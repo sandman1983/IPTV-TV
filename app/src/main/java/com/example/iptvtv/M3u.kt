@@ -111,14 +111,40 @@ fun loadXtream(s: Source): Pair<List<Channel>, String> {
         val o = ca.getJSONObject(i)
         cats[o.str("category_id")] = o.str("category_name")
     }
-    val st = JSONArray(get("$api&action=get_live_streams"))
-    val list = (0 until st.length()).map {
-        val o = st.getJSONObject(it)
-        val n = o.getInt("stream_id")
-        Channel(
-            "${s.id}:$n".hashCode(), o.str("name"), o.str("stream_icon"), o.str("epg_channel_id"),
-            cats[o.str("category_id")] ?: "Autres", false, "${s.host}/live/${s.user}/${s.pass}/$n." + (if (s.output == "ts") "ts" else "m3u8"), s.id
-        )
+    // Lecture en flux (sans charger tout le texte en mémoire) : les gros comptes Xtream dépassent sinon la mémoire.
+    val list = ArrayList<Channel>()
+    val liveUrl = "$api&action=get_live_streams"
+    android.util.JsonReader(java.io.InputStreamReader(openUrl(liveUrl, s.userAgent), Charsets.UTF_8).buffered(65536)).use { r ->
+        fun scalar(): String = when (r.peek()) {
+            android.util.JsonToken.NULL -> { r.nextNull(); "" }
+            android.util.JsonToken.STRING, android.util.JsonToken.NUMBER -> r.nextString()
+            android.util.JsonToken.BOOLEAN -> r.nextBoolean().toString()
+            else -> { r.skipValue(); "" }
+        }
+        r.beginArray()
+        while (r.hasNext()) {
+            var id = ""; var name = ""; var icon = ""; var epg = ""; var cat = ""
+            r.beginObject()
+            while (r.hasNext()) {
+                when (r.nextName()) {
+                    "stream_id" -> id = scalar()
+                    "name" -> name = scalar()
+                    "stream_icon" -> icon = scalar()
+                    "epg_channel_id" -> epg = scalar()
+                    "category_id" -> cat = scalar()
+                    else -> r.skipValue()
+                }
+            }
+            r.endObject()
+            val n = id.toIntOrNull() ?: continue
+            list.add(
+                Channel(
+                    "${s.id}:$n".hashCode(), name, icon, epg,
+                    cats[cat] ?: "Autres", false, "${s.host}/live/${s.user}/${s.pass}/$n." + (if (s.output == "ts") "ts" else "m3u8"), s.id
+                )
+            )
+        }
+        r.endArray()
     }
     return Pair(list, "${s.host}/xmltv.php?username=${s.user}&password=${s.pass}")
 }
