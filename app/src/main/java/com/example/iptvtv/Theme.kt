@@ -13,6 +13,13 @@ val LocalThemed = androidx.compose.runtime.compositionLocalOf { true }
 object Th {
     var mode by mutableStateOf(0)
 
+    // Mode performance (liste des chaînes et guide graphique seulement) : pas de grossissement, fonds opaques.
+    var perf by mutableStateOf(false)
+    fun setPerf(ctx: Context, on: Boolean) {
+        perf = on
+        ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("perf", on).apply()
+    }
+
     // Zones sombres : Accueil, mini lecteur et boîtes popup restent sombres même en thème clair.
     private var zones by mutableStateOf(0)
     fun enterDark() { zones++ }
@@ -23,6 +30,7 @@ object Th {
     val black: Boolean get() = mode == 2
 
     fun load(ctx: Context) {
+        perf = ctx.getSharedPreferences("iptv_player", 0).getBoolean("perf", false)
         mode = when (ctx.getSharedPreferences("iptv_player", 0).getString("theme", "dark")) {
             "black" -> 2
             "slate" -> 3
@@ -74,6 +82,8 @@ object Th {
     val cell: Color get() = pick(0xFF262626, 0xFFE3E8F1, 0xFF141414, 0xFF1B2430, 0xFF131C2C)
     val cellLive: Color get() = pick(0xFF2F3B48, 0xFFC3D6EA, 0xFF1B2A3A, 0xFF263647, 0xFF1B2D4A)
     val chip: Color get() = pick(0xFF232A36, 0xFFDDE3EE, 0xFF161616, 0xFF1B2430, 0xFF131C2C)
+    val guideBgP: Color get() = if (perf) guideBg.copy(alpha = 1f) else guideBg
+    val headerP: Color get() = if (perf) header.copy(alpha = 1f) else header
     val guideBg: Color get() = pick(0xE0141414, 0xF2F1F4F9, 0xE6000000, 0xE0111821, 0xE0070B14)
     val logoA: Color get() = pick(0xFF4B5568, 0xFFD3DBE8, 0xFF1C1C1C, 0xFF3D4A5E, 0xFF33425C)
     val logoB: Color get() = pick(0xFF333B49, 0xFFBFC9DA, 0xFF101010, 0xFF2A3546, 0xFF222D40)

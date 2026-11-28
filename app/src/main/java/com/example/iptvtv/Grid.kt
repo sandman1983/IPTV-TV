@@ -513,7 +513,7 @@ private val P_DARK_TXT: Color get() = Th.sel
 private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null, req: FocusRequester? = null, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
-    val gk by androidx.compose.animation.core.animateFloatAsState(if (f) 1f else 0f, androidx.compose.animation.core.tween(120), label = "chipGrow")
+    val gk by androidx.compose.animation.core.animateFloatAsState(if (f && !Th.perf) 1f else 0f, androidx.compose.animation.core.tween(120), label = "chipGrow")
     // La zone focalisable inclut une marge transparente : le défilement garde donc la place pour l'effet "grow".
     Box(
         Modifier.zIndex(if (f) 1f else 0f)
@@ -568,7 +568,7 @@ private fun GBlock(
         Modifier.offset(x = x).width(w).fillMaxHeight().padding(horizontal = 3.dp, vertical = 4.dp)
             .zIndex(if (f) 1f else 0f)
             .graphicsLayer {
-                if (f && size.width > 0f && size.height > 0f) {
+                if (f && !Th.perf && size.width > 0f && size.height > 0f) {
                     val grow = 10.dp.toPx()
                     scaleX = (size.width + grow) / size.width
                     scaleY = (size.height + grow) / size.height
@@ -779,11 +779,11 @@ fun EpgGrid(
     val nowX = ((nowMs - winStart) / 60000f * DPM).dp
 
     // Fond translucide comme avant : le direct reste visible derrière le guide
-    Box(Modifier.fillMaxSize().background(Th.guideBg)) {
+    Box(Modifier.fillMaxSize().background(Th.guideBgP)) {
     Column(Modifier.fillMaxSize()) {
         // En-tête identique aux autres écrans : logo, onglet, catégories, heure
         Row(
-            Modifier.fillMaxWidth().background(Th.header).padding(horizontal = 24.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().background(Th.headerP).padding(horizontal = 24.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             EliteLogo(Modifier.padding(end = 28.dp).size(44.dp))

@@ -1378,6 +1378,12 @@ fun SettingsHub(
             }
             item {
                 PSwitch(
+                    "Performance mode", "Channel list and guide only: no growing effect, solid backgrounds. For smoother scrolling", Th.perf,
+                    { Th.setPerf(ctx, !Th.perf) }
+                )
+            }
+            item {
+                PSwitch(
                     "Channel numbers", "Show numbers in the channel list", cfg.showNums,
                     { onCfg(cfg.copy(showNums = !cfg.showNums)) }
                 )

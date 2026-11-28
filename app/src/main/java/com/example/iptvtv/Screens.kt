@@ -97,6 +97,7 @@ fun FocusRow(
     tileBorder: Color = GOLD,
     tileVPad: androidx.compose.ui.unit.Dp = 4.dp,
     soft: Boolean = false,
+    grow: Boolean = true,
     content: @Composable RowScope.() -> Unit
 ) {
     var f by remember { mutableStateOf(false) }
@@ -104,7 +105,7 @@ fun FocusRow(
     val fbg = Th.focusBg
     val tcol = if (tileColor != Color.Unspecified) tileColor else Th.tile
     val fired = remember { booleanArrayOf(true) }
-    val gk by animateFloatAsState(if (tile && f) 1f else 0f, label = "tileGrow")
+    val gk by animateFloatAsState(if (tile && f && grow) 1f else 0f, label = "tileGrow")
     val base = if (!tile) {
         modifier.fillMaxWidth().clip(RoundedCornerShape(corner))
             .background(if (f) fbg else Color.Transparent)
@@ -120,7 +121,7 @@ fun FocusRow(
                     scaleY = (size.height + 2 * gy) / size.height
                 }
             }
-            .then(if (f) Modifier.shadow(12.dp, RoundedCornerShape(tileCorner)) else Modifier)
+            .then(if (f && grow) Modifier.shadow(12.dp, RoundedCornerShape(tileCorner)) else Modifier)
             .clip(RoundedCornerShape(tileCorner))
             .background(if (f && !soft) fbg else tcol)
             .then(if (f && soft) Modifier.background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
@@ -458,7 +459,7 @@ fun ChannelPanel(
                 delay(120)
                 try { catFr.requestFocus() } catch (ex: Exception) { }
             }
-            if (srcIds.size > 1) Column(Modifier.width(200.dp).fillMaxHeight().background(Th.guideBg)) {
+            if (srcIds.size > 1) Column(Modifier.width(200.dp).fillMaxHeight().background(Th.guideBgP)) {
                 ColTitle("Sources")
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val rowH2 = maxHeight / 8
@@ -469,14 +470,14 @@ fun ChannelPanel(
                                 inSrc = true
                                 selSrc = sid
                                 if (!all.any { it.src == sid && it.cat == selCat }) selCat = all.first { it.src == sid }.cat
-                            }, tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) {
+                            }, tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf) {
                                 Text(nm, color = fcolor(if (sid == selSrc) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
             }
-            Column(Modifier.width(280.dp).fillMaxHeight().background(Th.guideBg)) {
+            Column(Modifier.width(280.dp).fillMaxHeight().background(Th.guideBgP)) {
                 ColTitle("Categories")
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val rowH2 = maxHeight / 8
@@ -492,7 +493,7 @@ fun ChannelPanel(
                                 (if (cat == selCat) Modifier.focusRequester(catFr) else Modifier).height(rowH2),
                                 { inSrc = false; selCat = cat },
                                 { onEditCat(cat) },
-                                tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true
+                                tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf
                             ) {
                                 Text(cat, color = fcolor(if (cat == selCat) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -505,7 +506,7 @@ fun ChannelPanel(
         Column(
             Modifier.width(450.dp).fillMaxHeight()
                 .graphicsLayer { alpha = if (shown) 1f else 0f }
-                .background(Th.guideBg)
+                .background(Th.guideBgP)
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("‹", color = Th.sub, fontSize = 24.sp, lineHeight = 26.sp, modifier = Modifier.padding(horizontal = 8.dp))
@@ -529,7 +530,7 @@ fun ChannelPanel(
                             { focused = c; upIdx = -1 },
                             { onEdit(c) },
                             0.dp, 0.dp, tile = true,
-                            tileColor = Th.cell, tileCorner = 9.dp, tileBorder = GOLD, tileVPad = 3.dp, soft = true
+                            tileColor = Th.cell, tileCorner = 9.dp, tileBorder = GOLD, tileVPad = 3.dp, soft = true, grow = !Th.perf
                         ) {
                             val rf = LocalRowSel.current
                             Row(
@@ -607,7 +608,7 @@ fun ChannelPanel(
                 }
             }
         }
-        if (!cols) Box(Modifier.weight(1f).fillMaxHeight().background(Th.guideBg)) {
+        if (!cols) Box(Modifier.weight(1f).fillMaxHeight().background(Th.guideBgP)) {
             Column(Modifier.fillMaxSize().padding(24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 110.dp)) {
                 if (fc.icon.isNotBlank()) {
