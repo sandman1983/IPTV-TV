@@ -241,26 +241,58 @@ private val NONALNUM = Regex("[^\\p{L}\\p{N}]")
 
 fun mkey(s: String): String = NONALNUM.replace(TAGS.replace(s.lowercase(), " "), "")
 
+// Préfixes du fournisseur ("UK 4K- ", "FR | ", "|FR| "...) : un début de nom suivi d'un séparateur, répété sur beaucoup de chaînes.
+private val PFX = Regex("^\\s*([^-:|»>]{1,14}?)\\s*[-:|»>]+\\s+(?=\\S)")
+
+fun detectPrefixes(all: List<Channel>): Set<String> {
+    val cnt = HashMap<String, Int>()
+    for (c in all) {
+        val m = PFX.find(c.name) ?: continue
+        val p = m.groupValues[1].trim().lowercase()
+        if (p.isNotEmpty()) cnt[p] = (cnt[p] ?: 0) + 1
+    }
+    val min = maxOf(5, all.size / 200)
+    return cnt.filter { it.value >= min }.keys
+}
+
+private fun stripPrefixes(name: String, prefixes: Set<String>): String {
+    var s = name
+    repeat(2) {
+        val m = PFX.find(s)
+        if (m != null && m.groupValues[1].trim().lowercase() in prefixes) s = s.substring(m.range.last + 1)
+    }
+    return s
+}
+
+// "BBC One" et "BBC 1" donnent la même clé.
+private val NUMW = Regex("\\b(one|two|three|four|five|six|seven|eight|nine)\\b")
+private fun numWords(s: String): String = NUMW.replace(s.lowercase()) {
+    when (it.value) { "one" -> "1"; "two" -> "2"; "three" -> "3"; "four" -> "4"; "five" -> "5"; "six" -> "6"; "seven" -> "7"; "eight" -> "8"; else -> "9" }
+}
+
 // Associe automatiquement les chaînes sans ID EPG valide au guide, par comparaison des noms.
 fun autoMatch(all: List<Channel>, g: Cfg, guide: List<GuideCh>): Pair<Cfg, Int> {
     val ids = guide.map { it.id }.toHashSet()
     val idx = HashMap<String, String>()
     for (x in guide) {
-        for (k in listOf(mkey(x.name), mkey(x.id))) {
+        for (k in listOf(mkey(x.name), mkey(x.id), mkey(numWords(x.name)))) {
             if (k.isNotEmpty() && !idx.containsKey(k)) idx[k] = x.id
         }
     }
+    val prefixes = detectPrefixes(all)
     var n = 0
-    var ov = g.ov
+    val ov = HashMap(g.ov)
     for (c in all) {
         if (c.epgId.isNotBlank() && c.epgId in ids) continue
         // Un ID choisi à la main n'est jamais remplacé par le rapprochement automatique.
         if (!(ov[c.id]?.epg).isNullOrBlank()) continue
         val tail = c.name.substringAfterLast('|').substringAfterLast(':')
-        val key = listOf(mkey(c.name), mkey(tail)).firstOrNull { it.isNotEmpty() && idx.containsKey(it) }
+        val bare = stripPrefixes(c.name, prefixes)
+        val key = listOf(mkey(c.name), mkey(bare), mkey(tail), mkey(numWords(bare)), mkey(numWords(c.name)))
+            .firstOrNull { it.isNotEmpty() && idx.containsKey(it) }
         val hit = if (key == null) null else idx[key]
         if (hit != null) {
-            ov = ov + (c.id to (ov[c.id] ?: Ov()).copy(epg = hit))
+            ov[c.id] = (ov[c.id] ?: Ov()).copy(epg = hit)
             n++
         }
     }
