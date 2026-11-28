@@ -505,13 +505,8 @@ fun ChannelPanel(
                     LaunchedEffect(selCo) { try { catState.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                     LazyColumn(state = catState, modifier = Modifier.fillMaxSize()) {
                         item {
-                            FocusRow(
-                                { if (coList.size > 1) { val ci = coList.indexOf(selCo).coerceAtLeast(0); selCo = coList[(ci + 1) % coList.size] } },
-                                Modifier.height(rowH2),
-                                { inSrc = false },
-                                tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf
-                            ) {
-                                Text("Country: ${countryLabel(selCo)}  \u25B8", color = Th.sel, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Box(Modifier.fillMaxWidth().height(rowH2).padding(horizontal = 6.dp, vertical = 3.dp), contentAlignment = Alignment.CenterStart) {
+                                Text(countryLabel(selCo).uppercase(), color = Th.sel, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
                             }
                         }
                         item {
