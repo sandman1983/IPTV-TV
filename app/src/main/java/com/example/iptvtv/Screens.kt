@@ -269,6 +269,7 @@ fun ChannelPanel(
     var cols by remember { mutableStateOf(false) }
     val catFr = remember { FocusRequester() }
     var inSrc by remember { mutableStateOf(false) }
+    val srcFr = remember { FocusRequester() }
     val srcIds = remember(all) { all.map { it.src }.distinct() }
     // Toutes les catégories (de toutes les sources) à la suite : gauche / droite pour changer.
     val pairs = remember(all) { srcIds.flatMap { s -> all.filter { it.src == s }.map { it.cat }.distinct().map { s to it } } }
@@ -386,6 +387,15 @@ fun ChannelPanel(
                         }
                     }
                     true
+                } else if (ev.key == Key.DirectionLeft) {
+                    // Gauche : des catégories vers les sources (s'il y en a plusieurs).
+                    if (ev.type == KeyEventType.KeyDown && rc == 0 && !inSrc && srcIds.size > 1) {
+                        wrapScope.launch {
+                            delay(40)
+                            try { srcFr.requestFocus() } catch (ex: Exception) { }
+                        }
+                    }
+                    true
                 } else false
             } else if (ev.type == KeyEventType.KeyDown && upIdx < 0 && list.size > 1 &&
                 ((ev.key == Key.DirectionUp && focused.id == list.first().id) ||
@@ -403,11 +413,7 @@ fun ChannelPanel(
                 true
             } else if ((ev.key == Key.DirectionRight || ev.key == Key.DirectionLeft) && ev.type == KeyEventType.KeyUp) {
                 val ix = if (ev.key == Key.DirectionRight) 0 else 1
-                if (skipUp[ix]) {
-                    skipUp[ix] = false
-                } else if (upIdx < 0) {
-                    cycle(if (ix == 0) 1 else -1)
-                }
+                if (skipUp[ix]) skipUp[ix] = false
                 true
             } else if (ev.type != KeyEventType.KeyDown) {
                 false
@@ -435,14 +441,12 @@ fun ChannelPanel(
                     }
                 }
             } else if (ev.key == Key.DirectionRight) {
-                // Appui court : catégorie suivante (au relâchement). Appui long : "Up next".
-                if (rc == 0) skipUp[0] = false
-                else if (!skipUp[0] && ups.isNotEmpty()) { skipUp[0] = true; upIdx = 0 }
+                // Droite (appui court) : "Up next".
+                if (rc == 0 && ups.isNotEmpty()) { skipUp[0] = true; upIdx = 0 }
                 true
             } else if (ev.key == Key.DirectionLeft) {
-                // Appui court : catégorie précédente (au relâchement). Appui long : liste des catégories.
-                if (rc == 0) skipUp[1] = false
-                else if (!skipUp[1]) { skipUp[1] = true; cols = true }
+                // Gauche (appui court) : liste des catégories.
+                if (rc == 0) { skipUp[1] = true; cols = true }
                 true
             } else {
                 false
@@ -461,7 +465,7 @@ fun ChannelPanel(
                     LazyColumn(Modifier.fillMaxSize()) {
                         items(srcIds) { sid ->
                             val nm = sources.firstOrNull { it.id == sid || it.name == sid }?.name ?: "Source"
-                            FocusRow({ selSrc = sid }, Modifier.height(rowH2), {
+                            FocusRow({ selSrc = sid }, (if (sid == selSrc) Modifier.focusRequester(srcFr) else Modifier).height(rowH2), {
                                 inSrc = true
                                 selSrc = sid
                                 if (!all.any { it.src == sid && it.cat == selCat }) selCat = all.first { it.src == sid }.cat
