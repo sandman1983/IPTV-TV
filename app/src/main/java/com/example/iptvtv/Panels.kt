@@ -1133,6 +1133,12 @@ fun SettingsHub(
             }
             item {
                 PSwitch(
+                    "Use only my guides", "Ignore the guide your Xtream provider offers and load only the guides added above. Applies at the next guide update",
+                    cfg.ownEpgOnly, { onCfg(cfg.copy(ownEpgOnly = !cfg.ownEpgOnly)) }
+                )
+            }
+            item {
+                PSwitch(
                     "Keep only my playlist channels", "Import programmes only for channels in your playlists (faster, lighter). Applies at the next guide update",
                     cfg.epgMine, { onCfg(cfg.copy(epgMine = !cfg.epgMine)) }
                 )

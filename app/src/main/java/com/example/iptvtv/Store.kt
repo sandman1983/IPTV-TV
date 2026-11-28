@@ -69,7 +69,8 @@ data class Cfg(
     val epgMine: Boolean = false,
     val epgNames: Map<String, String> = emptyMap(),
     val deleted: List<Int> = emptyList(),
-    val series: List<SeriesRule> = emptyList()
+    val series: List<SeriesRule> = emptyList(),
+    val ownEpgOnly: Boolean = false
 )
 
 fun loadSources(c: Context): List<Source> {
@@ -131,6 +132,7 @@ fun cfgToJson(g: Cfg): JSONObject {
     j.put("us", g.updateOnStart)
     j.put("em", g.epgMine)
     j.put("del", JSONArray(g.deleted))
+    j.put("oe", g.ownEpgOnly)
     j.put("sr", JSONArray().also { a -> for (r in g.series) a.put(JSONObject().put("c", r.chId).put("t", r.title).put("n", r.chName)) })
     return j
 }
@@ -155,6 +157,7 @@ fun cfgFromJson(j: JSONObject): Cfg {
         j.optBoolean("us", false), j.optBoolean("em", false),
         j.optJSONObject("en")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
         deleted = j.optJSONArray("del")?.let { d -> (0 until d.length()).map { d.getInt(it) } } ?: emptyList(),
+        ownEpgOnly = j.optBoolean("oe", false),
         series = j.optJSONArray("sr")?.let { d -> (0 until d.length()).map { val o = d.getJSONObject(it); SeriesRule(o.optInt("c"), o.optString("t"), o.optString("n")) } } ?: emptyList()
     )
 }

@@ -770,10 +770,10 @@ fun App() {
     }
 
     // Chargement des sources et des guides, puis rechargement des guides toutes les 30 minutes.
-    LaunchedEffect(sources, cfg.epgs, cfg.epgMine, reload) {
+    LaunchedEffect(sources, cfg.epgs, cfg.epgMine, cfg.ownEpgOnly, reload) {
         val sources = sources.filter { it.enabled }
         val cacheKey = sources.joinToString("|") { "${it.id}${it.type}${it.host}${it.user}${it.pass}${it.url}${it.epg}${it.output}${it.useAuth}" } +
-            "#" + cfg.epgs.joinToString("|") + (if (cfg.epgMine) "#mine" else "")
+            "#" + cfg.epgs.joinToString("|") + (if (cfg.epgMine) "#mine" else "") + (if (cfg.ownEpgOnly) "#own" else "")
         val force = reload > 0
         // 0 = synchronisation périodique désactivée
         val maxAge = if (cfg.syncHours > 0) cfg.syncHours * 3600_000L else Long.MAX_VALUE / 4
@@ -827,7 +827,8 @@ fun App() {
                 try {
                     val r = loadSource(ctx, s)
                     chs.addAll(r.first)
-                    urls.add(s.epg.ifBlank { r.second })
+                    // Option « mes guides seulement » : le guide du fournisseur n'est pas chargé (sauf adresse saisie à la main dans la source).
+                    if (!cfg.ownEpgOnly) urls.add(s.epg.ifBlank { r.second }) else if (s.epg.isNotBlank()) urls.add(s.epg)
                     rep.add("OK - ${s.name} : ${r.first.size} channels")
                 } catch (ex: Exception) {
                     rep.add("ERROR - ${s.name} : ${ex.message}")
@@ -865,7 +866,7 @@ fun App() {
                 val u = ArrayList<String>(cfg.epgs)
                 for (s in sources) {
                     if (s.epg.isNotBlank()) u.add(s.epg)
-                    else try { u.add(loadSource(ctx, s).second) } catch (ex: Exception) { }
+                    else if (!cfg.ownEpgOnly) try { u.add(loadSource(ctx, s).second) } catch (ex: Exception) { }
                 }
                 guideUrls = u.filter { it.isNotBlank() }.distinct()
             }
