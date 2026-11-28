@@ -670,7 +670,7 @@ private fun DetailPane(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
 fun EpgGrid(
     chans: List<Channel>, epg: Epg, current: Channel?, showNums: Boolean,
     recs: List<Rec>, remOn: Boolean, dvrSet: Boolean,
-    onPlay: (Channel) -> Unit, onDvr: (Channel, Prog, String) -> Unit, onEdit: (Channel) -> Unit, onEditCat: (String) -> Unit, editing: Boolean = false, onBack: () -> Unit
+    onPlay: (Channel) -> Unit, onDvr: (Channel, Prog, String) -> Unit, onEdit: (Channel) -> Unit, onEditCat: (String) -> Unit, editing: Boolean = false, countryName: String = "", onCountry: () -> Unit = {}, onBack: () -> Unit
 ) {
     var dvrFor by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
     var toast by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -791,6 +791,12 @@ fun EpgGrid(
             Spacer(Modifier.width(14.dp))
             Box(Modifier.width(1.dp).height(22.dp).background(Th.divider))
             Spacer(Modifier.width(6.dp))
+            if (countryName.isNotBlank()) {
+                TopTab(countryName, false) { onCountry() }
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.width(1.dp).height(22.dp).background(Th.divider))
+                Spacer(Modifier.width(6.dp))
+            }
             LazyRow(
                 state = chipState,
                 modifier = Modifier.weight(1f),

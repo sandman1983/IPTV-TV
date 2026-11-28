@@ -642,7 +642,14 @@ fun CategoryEditor(
     }
     fun rename(from: String, to: String) {
         val ov = setOvMany(cfg.ov, all.filter { it.cat == from }) { it.copy(cat = to) }
-        onCfg(cfg.copy(ov = ov, cats = cfg.cats.map { if (it == from) to else it }.distinct()))
+        val cc = HashMap(cfg.catCountry)
+        cc.remove(from)?.let { cc[to] = it }
+        onCfg(cfg.copy(ov = ov, cats = cfg.cats.map { if (it == from) to else it }.distinct(), catCountry = cc))
+    }
+    fun setCountry(name: String, code: String) {
+        val m = HashMap(cfg.catCountry)
+        if (code == "auto") m.remove(name) else m[name] = code
+        onCfg(cfg.copy(catCountry = m))
     }
     fun restore(name: String) {
         onCfg(cfg.copy(ov = setOvMany(cfg.ov, all.filter { it.cat == name && cfg.ov[it.id]?.cat?.isNotBlank() == true }) { it.copy(cat = "") }))
@@ -654,8 +661,15 @@ fun CategoryEditor(
                 item { PItem("Move", "Several categories at once", { picked.clear(); picked.add(cur); page = "move" }, autoFocus = true) }
                 item { PItem("New category", "Create an empty category", { text = ""; page = "newcat" }) }
                 item { PItem("Edit category", "Rename, restore", { page = "edit" }) }
+                item { PItem("Country", countryLabel(countryOf(cur, cfg)) + if (cfg.catCountry.containsKey(cur)) "" else " (auto)", { page = "country" }) }
                 item { PItem("Show / Hide", "Choose from a list", { page = "vis" }) }
                 item { PItem("Delete category", "Remove it from the lists", { page = "del" }) }
+            }
+            "country" -> PanelShell("Country of this category", { page = "menu" }, false, actions = { PButton("Back", { page = "menu" }) }) {
+                item { PItem("Automatic", "Detected from the name (FR, UK, ES...)", { setCountry(cur, "auto"); onClose() }, autoFocus = true) }
+                for (code in COUNTRY_CODES) {
+                    item { PItem(countryLabel(code), "", { setCountry(cur, code); onClose() }) }
+                }
             }
             "del" -> PanelShell("Delete this category?", { page = "menu" }, false, actions = { PButton("Cancel", { page = "menu" }) }) {
                 item { PInfo("The category and its channels disappear from your lists. You can bring it back later with Show / Hide.") }

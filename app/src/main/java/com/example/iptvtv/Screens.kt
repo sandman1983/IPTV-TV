@@ -261,9 +261,17 @@ fun ChannelPanel(
     onEditCat: (String) -> Unit = {},
     recs: List<Rec> = emptyList(), remOn: Boolean = false,
     onDvr: (Channel, Prog, String) -> Unit = { _, _, _ -> },
+    cfgG: Cfg = Cfg(), country: String = "", onCountry: (String) -> Unit = {},
     onClose: () -> Unit = {}
 ) {
     var dvrFor by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
+    var selCo by remember { mutableStateOf(country) }
+    val onCountryNow by rememberUpdatedState(onCountry)
+    val selCoNow by rememberUpdatedState(selCo)
+    val countryIn = country
+    DisposableEffect(Unit) { onDispose { if (selCoNow != countryIn) onCountryNow(selCoNow) } }
+    val allC = remember(all, selCo, cfgG.catCountry) { filterCountry(all, selCo, cfgG) }
+    val coList = remember(all, cfgG.catCountry) { listOf("") + countriesPresent(all, cfgG) }
     var selSrc by remember { mutableStateOf(current.src) }
     var selCat by remember { mutableStateOf(current.cat) }
     var goList by remember { mutableStateOf(0) }
@@ -273,12 +281,12 @@ fun ChannelPanel(
     val srcFr = remember { FocusRequester() }
     val srcIds = remember(all) { all.map { it.src }.distinct() }
     // Toutes les catégories (de toutes les sources) à la suite : gauche / droite pour changer.
-    val pairs = remember(all) { srcIds.flatMap { s -> all.filter { it.src == s }.map { it.cat }.distinct().map { s to it } } }
+    val pairs = remember(allC) { srcIds.flatMap { s -> allC.filter { it.src == s }.map { it.cat }.distinct().map { s to it } } }
     if (pairs.isNotEmpty() && pairs.none { it.first == selSrc && it.second == selCat }) {
         selSrc = pairs.first().first
         selCat = pairs.first().second
     }
-    val srcCats = remember(all, selSrc) { all.filter { it.src == selSrc }.map { it.cat }.distinct() }
+    val srcCats = remember(allC, selSrc) { allC.filter { it.src == selSrc }.map { it.cat }.distinct() }
     // Pendant qu'on parcourt les catégories, la liste des chaînes n'est recalculée qu'après une courte pause (sinon chaque pas la refiltre).
     var listSrc by remember { mutableStateOf(selSrc) }
     var listCat by remember { mutableStateOf(selCat) }
@@ -287,7 +295,7 @@ fun ChannelPanel(
         listSrc = selSrc
         listCat = selCat
     }
-    val list = remember(all, listSrc, listCat) { all.filter { it.src == listSrc && it.cat == listCat } }
+    val list = remember(allC, listSrc, listCat) { allC.filter { it.src == listSrc && it.cat == listCat } }
     val numOf = remember(all) { all.withIndex().associate { it.value.id to it.index + 1 } }
     var focused by remember { mutableStateOf(current) }
     var wrapTo by remember { mutableStateOf<Int?>(null) }
@@ -398,7 +406,7 @@ fun ChannelPanel(
                     true
                 } else if (ev.key == Key.DirectionLeft) {
                     // Gauche : des catégories vers les sources (s'il y en a plusieurs).
-                    if (ev.type == KeyEventType.KeyDown && rc == 0 && !inSrc && srcIds.size > 1) {
+                    if (ev.type == KeyEventType.KeyDown && rc == 0 && !inSrc && (srcIds.size > 1 || coList.size > 1)) {
                         wrapScope.launch {
                             delay(40)
                             try { srcFr.requestFocus() } catch (ex: Exception) { }
@@ -466,6 +474,25 @@ fun ChannelPanel(
             LaunchedEffect(Unit) {
                 delay(120)
                 try { catFr.requestFocus() } catch (ex: Exception) { }
+            }
+            if (srcIds.size <= 1 && coList.size > 1) Column(Modifier.width(190.dp).fillMaxHeight().background(Th.guideBgP)) {
+                ColTitle("Countries")
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val rowH2 = maxHeight / 8
+                    LazyColumn(Modifier.fillMaxSize()) {
+                        items(coList) { co ->
+                            FocusRow({
+                                selCo = co
+                                wrapScope.launch { delay(60); try { catFr.requestFocus() } catch (ex: Exception) { } }
+                            }, (if (co == selCo) Modifier.focusRequester(srcFr) else Modifier).height(rowH2), {
+                                inSrc = true
+                                selCo = co
+                            }, tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf) {
+                                Text(countryLabel(co), color = fcolor(if (co == selCo) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
             }
             if (srcIds.size > 1) Column(Modifier.width(200.dp).fillMaxHeight().background(Th.guideBgP)) {
                 ColTitle("Sources")

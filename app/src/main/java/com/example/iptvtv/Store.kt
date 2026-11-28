@@ -70,7 +70,9 @@ data class Cfg(
     val epgNames: Map<String, String> = emptyMap(),
     val deleted: List<Int> = emptyList(),
     val series: List<SeriesRule> = emptyList(),
-    val ownEpgOnly: Boolean = false
+    val ownEpgOnly: Boolean = false,
+    val country: String = "",
+    val catCountry: Map<String, String> = emptyMap()
 )
 
 fun loadSources(c: Context): List<Source> {
@@ -133,6 +135,8 @@ fun cfgToJson(g: Cfg): JSONObject {
     j.put("em", g.epgMine)
     j.put("del", JSONArray(g.deleted))
     j.put("oe", g.ownEpgOnly)
+    j.put("co", g.country)
+    j.put("cc", JSONObject().also { o -> for ((k, v) in g.catCountry) o.put(k, v) })
     j.put("sr", JSONArray().also { a -> for (r in g.series) a.put(JSONObject().put("c", r.chId).put("t", r.title).put("n", r.chName)) })
     return j
 }
@@ -158,6 +162,8 @@ fun cfgFromJson(j: JSONObject): Cfg {
         j.optJSONObject("en")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
         deleted = j.optJSONArray("del")?.let { d -> (0 until d.length()).map { d.getInt(it) } } ?: emptyList(),
         ownEpgOnly = j.optBoolean("oe", false),
+        country = j.optString("co", ""),
+        catCountry = j.optJSONObject("cc")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
         series = j.optJSONArray("sr")?.let { d -> (0 until d.length()).map { val o = d.getJSONObject(it); SeriesRule(o.optInt("c"), o.optString("t"), o.optString("n")) } } ?: emptyList()
     )
 }
@@ -219,6 +225,57 @@ fun applyCfg(src: List<Channel>, g: Cfg, icons: Map<String, String>): List<Chann
         )
         Pair(pos[c.id] ?: (g.order.size + i), c2)
     }.sortedBy { it.first }.map { it.second }
+}
+
+// ---- Pays : regroupe les catégories (UK / Spain / France / Other) ----
+val COUNTRY_CODES = listOf("UK", "ES", "FR", "OTHER")
+
+fun countryLabel(c: String): String = when (c) {
+    "" -> "All countries"
+    "UK" -> "UK"
+    "ES" -> "Spain"
+    "FR" -> "France"
+    else -> "Other"
+}
+
+private val UK_W = setOf("UK", "GB", "GBR", "BRITAIN", "ENGLAND", "SCOTLAND", "WALES")
+private val ES_W = setOf("ES", "ESP", "SPAIN", "ESPANA", "ESPAÑA", "ESPANOL", "ESPAÑOL")
+private val FR_W = setOf("FR", "FRA", "FRANCE", "FRANCAIS", "FRANÇAIS")
+
+// Détecte le pays d'après le nom de la catégorie ("EU- FR CINEMA", "24/7| FR PLUTO", "UK | Sports"...).
+fun detectCountry(cat: String): String {
+    val t = cat.uppercase().split(Regex("[^\\p{L}]+"))
+    for (w in t) {
+        if (w in FR_W) return "FR"
+        if (w in UK_W) return "UK"
+        if (w in ES_W) return "ES"
+    }
+    return "OTHER"
+}
+
+fun countryOf(cat: String, g: Cfg): String {
+    val m = g.catCountry[cat]
+    return if (!m.isNullOrBlank()) m else detectCountry(cat)
+}
+
+// country = "" : toutes les chaînes.
+fun filterCountry(chs: List<Channel>, country: String, g: Cfg): List<Channel> {
+    if (country.isEmpty()) return chs
+    val memo = HashMap<String, Boolean>()
+    return chs.filter { c -> memo.getOrPut(c.cat) { countryOf(c.cat, g) == country } }
+}
+
+fun countriesPresent(chs: List<Channel>, g: Cfg): List<String> {
+    val has = HashSet<String>()
+    for (cat in chs.map { it.cat }.distinct()) has.add(countryOf(cat, g))
+    return COUNTRY_CODES.filter { it in has }
+}
+
+// Passe au pays suivant : All -> UK -> Spain -> France -> Other -> All (seuls les pays présents).
+fun cycleCountry(g: Cfg, chs: List<Channel>): Cfg {
+    val l = listOf("") + countriesPresent(chs, g)
+    val i = l.indexOf(g.country).coerceAtLeast(0)
+    return g.copy(country = l[(i + 1) % l.size])
 }
 
 // Échange la chaîne avec sa voisine de la même catégorie (dir = -1 monter, +1 descendre).

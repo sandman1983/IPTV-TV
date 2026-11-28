@@ -580,6 +580,8 @@ fun App() {
         }
     }
     val shown = remember(all) { all.filter { !it.hidden } }
+    val shownC = remember(shown, cfg.country, cfg.catCountry) { filterCountry(shown, cfg.country, cfg).ifEmpty { shown } }
+    val onCycleCountry = { cfg = cycleCountry(cfg, shown); saveCfg(ctx, cfg) }
     SeriesState.keys = remember(cfg.series) { cfg.series.map { seriesKey(it.chId, it.title) }.toSet() }
     // Règles de série : programme automatiquement les futurs épisodes trouvés dans le guide.
     LaunchedEffect(epg, cfg.series, all) {
@@ -929,7 +931,7 @@ fun App() {
                         }) { screen = "" }
                 }
                 screen == "guide" -> EpgGrid(
-                    shown, epg, cur, cfg.showNums, recs, cfg.remOn, cfg.dvrUri.isNotBlank(),
+                    shownC, epg, cur, cfg.showNums, recs, cfg.remOn, cfg.dvrUri.isNotBlank(),
                     { play(it); full = true; quietStart = false; miniStart = false; fromGuide = true; screen = "" },
                     { ch, p, act ->
                         when (act) {
@@ -943,7 +945,8 @@ fun App() {
                     },
                     { editCh = it.id },
                     { editCat = it },
-                    editCh != null
+                    editCh != null,
+                    countryName = countryLabel(cfg.country), onCountry = onCycleCountry
                 ) {
                     if (fromGuide) { fromGuide = false; full = false } else miniStart = true
                     screen = ""
@@ -960,19 +963,20 @@ fun App() {
                         }
                     },
                     sources,
-                    cur, exo, shown, epg, all, cfg, exitAsk || reminder != null, weather, miniStart, quietStart, hist, { cfg = it; saveCfg(ctx, it) }, { play(it) }, { screen = "guide" },
+                    cur, exo, shownC, epg, all, cfg, exitAsk || reminder != null, weather, miniStart, quietStart, hist, { cfg = it; saveCfg(ctx, it) }, { play(it) }, { screen = "guide" },
                     { hist = it; saveHist(ctx, it) }
                 ) {
                     if (fromGuide) screen = "guide" else onRootBack { full = false }
                 }
                 else -> CompositionLocalProvider(LocalThemed provides true) { Home(
-                    shown, sources, epg, status, hist, cur,
+                    shownC, sources, epg, status, hist, cur,
                     { play(it); full = true; quietStart = false; miniStart = true; fromGuide = false },
                     { screen = "search" }, { settingsPage = ""; screen = "settings" }, { settingsPage = "sources"; screen = "settings" },
                     { editCh = it.id },
                     { screen = "guide" },
                     { screen = "recs" }, { screen = "multi" },
-                    cfg.merge
+                    cfg.merge,
+                    countryName = countryLabel(cfg.country), onCountry = onCycleCountry
                 ) }
             }
             val ec = editCh
@@ -1191,7 +1195,7 @@ fun Home(
     ch: List<Channel>, sources: List<Source>, epg: Epg, status: String, hist: List<Int>, cur: Channel?,
     onPlay: (Channel) -> Unit, onSearch: () -> Unit, onSettings: () -> Unit, onSources: () -> Unit,
     onEdit: (Channel) -> Unit, onGuide: () -> Unit, onRecs: () -> Unit, onMulti: () -> Unit, merge: Boolean = false,
-    onSwitch: (Channel) -> Unit = {}
+    onSwitch: (Channel) -> Unit = {}, countryName: String = "", onCountry: () -> Unit = {}
 ) {
     DarkZone()
     val cp = cur?.let { epg.now(it.epgId) }
@@ -1201,10 +1205,10 @@ fun Home(
     val listState = rememberLazyListState()
     val homeScope = rememberCoroutineScope()
     // Au retour d'un écran ouvert depuis l'en-tête (recherche, réglages, guide...), la sélection revient sur cet élément.
-    val hdr = remember { List(5) { FocusRequester() } }
+    val hdr = remember { List(6) { FocusRequester() } }
     LaunchedEffect(Unit) {
         val k = HomeNav.last
-        if (k in 0..4) {
+        if (k in 0..5) {
             HomeNav.last = -1
             delay(350)
             try { hdr[k].requestFocus() } catch (e: Exception) { }
@@ -1245,6 +1249,7 @@ fun Home(
                 TopTab("Guide", false, hdr[0], 1) { HomeNav.last = 0; onGuide() }
                 TopTab("Recordings", false, hdr[1], 2) { HomeNav.last = 1; onRecs() }
                 TopTab("Multiview", false, hdr[2], 3) { HomeNav.last = 2; onMulti() }
+                TopTab(countryName, false, hdr[5], -1) { HomeNav.last = 5; onCountry() }
                 Spacer(Modifier.weight(1f))
                 HeaderIcon(0, hdr[3]) { HomeNav.last = 3; onSearch() }
                 Spacer(Modifier.width(10.dp))
@@ -1630,6 +1635,7 @@ fun PlayerScreen(
                 if (cfg.merge) channels.map { it.copy(src = "") } else channels, sources,
                 if (cfg.merge) c.copy(src = "") else c, epg, nowMs, focusId, refocus,
                 cfg.showNums, { onZap(it); panel = false; fromPanel = true }, { editId = it.id }, { editCatP = it },
+                cfgG = cfg, country = cfg.country, onCountry = { onCfg(cfg.copy(country = it)) },
                 recs = recs, remOn = cfg.remOn, onDvr = onDvr,
                 onClose = { panel = false }
             ) }
