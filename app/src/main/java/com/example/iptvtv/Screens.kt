@@ -279,7 +279,15 @@ fun ChannelPanel(
         selCat = pairs.first().second
     }
     val srcCats = remember(all, selSrc) { all.filter { it.src == selSrc }.map { it.cat }.distinct() }
-    val list = remember(all, selSrc, selCat) { all.filter { it.src == selSrc && it.cat == selCat } }
+    // Pendant qu'on parcourt les catégories, la liste des chaînes n'est recalculée qu'après une courte pause (sinon chaque pas la refiltre).
+    var listSrc by remember { mutableStateOf(selSrc) }
+    var listCat by remember { mutableStateOf(selCat) }
+    LaunchedEffect(selSrc, selCat, cols) {
+        if (cols) delay(220)
+        listSrc = selSrc
+        listCat = selCat
+    }
+    val list = remember(all, listSrc, listCat) { all.filter { it.src == listSrc && it.cat == listCat } }
     val numOf = remember(all) { all.withIndex().associate { it.value.id to it.index + 1 } }
     var focused by remember { mutableStateOf(current) }
     var wrapTo by remember { mutableStateOf<Int?>(null) }
@@ -360,7 +368,7 @@ fun ChannelPanel(
         }
     }
     var firstSel by remember { mutableStateOf(true) }
-    LaunchedEffect(selSrc, selCat) {
+    LaunchedEffect(listSrc, listCat) {
         if (firstSel) firstSel = false else ls.scrollToItem(0)
     }
     Row(
