@@ -516,10 +516,13 @@ fun ChannelEditor(
                         PButton("Move down", { moveSel(1) })
                         PButton("To top", { moveEdge(true) })
                         PButton("To bottom", { moveEdge(false) })
+                        PButton("To category", { if (picked.isEmpty()) picked.add(e.id); page = "bulkcat" })
+                        PButton("Select all", { list.forEach { if (it.id !in picked) picked.add(it.id) } })
+                        PButton("Clear", { picked.clear() })
                         PButton("Done", { page = "menu" })
                     }
                 ) {
-                    item { PInfo("OK = tick channels, then use the buttons on the right (Right key).") }
+                    item { PInfo("OK = tick channels (${picked.size} ticked), then use the buttons on the right (Right key). To category sends all ticked channels to a category.") }
                     items(list, key = { it.id }) { c ->
                         PSwitch(
                             c.name, "", c.id in picked,
@@ -616,6 +619,32 @@ fun ChannelEditor(
                 items(cats) { cat ->
                     PItem(cat, if (cat == e.cat) "Current category" else "", { upd { o -> o.copy(cat = cat) }; page = "menu" }, autoFocus = cat == e.cat)
                 }
+            }
+            "bulkcat" -> PanelShell("Add ${picked.size} channel(s) to a category", { page = "move" }, false, actions = { PButton("Back", { page = "move" }) }) {
+                item { PItem("New category", "", { text = ""; page = "bulknew" }, autoFocus = true) }
+                items(cats) { cat ->
+                    PItem(cat, "", {
+                        val ids = picked.toSet()
+                        onCfg(cfg.copy(ov = setOvMany(cfg.ov, all.filter { it.id in ids }) { it.copy(cat = cat) }))
+                        picked.clear()
+                        onClose()
+                    })
+                }
+            }
+            "bulknew" -> PanelShell("New category", { page = "bulkcat" }, false, actions = {
+                PButton("Save", {
+                    val v = text.trim()
+                    if (v.isNotBlank()) {
+                        val ids = picked.toSet()
+                        val g = withCountry(cfg.copy(cats = (cfg.cats + v).distinct()), v)
+                        onCfg(g.copy(ov = setOvMany(g.ov, all.filter { it.id in ids }) { it.copy(cat = v) }))
+                        picked.clear()
+                        onClose()
+                    }
+                })
+                PButton("Cancel", { page = "bulkcat" })
+            }) {
+                item { PInput("New category", text, { text = it }, autoFocus = true) }
             }
             else -> page = "menu"
         }
