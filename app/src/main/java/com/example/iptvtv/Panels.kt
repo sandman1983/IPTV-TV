@@ -772,6 +772,27 @@ fun SettingsHub(
     val ctx = LocalContext.current
     var page by remember { mutableStateOf(startPage) }
     var msg by remember { mutableStateOf("") }
+    var logoMsg by remember { mutableStateOf("") }
+    var logoBusy by remember { mutableStateOf(false) }
+    val logoScope = rememberCoroutineScope()
+    fun autoLogos(onlyMissing: Boolean) {
+        if (logoBusy) return
+        logoBusy = true
+        logoMsg = "Downloading the logo list..."
+        val cur = cfg
+        logoScope.launch {
+            try {
+                val p = LogoDb.paths(ctx, false)
+                val m = LogoDb.match(all, cur, p, onlyMissing)
+                if (m.isNotEmpty()) onCfg(cur.copy(ov = setLogos(cur.ov, m)))
+                val miss = all.count { it.icon.isBlank() }
+                logoMsg = "${m.size} logo(s) set. " + (if (onlyMissing) "${miss - m.size} still missing." else "")
+            } catch (e: Exception) {
+                logoMsg = "Failed: ${e.message}"
+            }
+            logoBusy = false
+        }
+    }
     var selSrc by remember { mutableStateOf<Source?>(null) }
     var editingId by remember { mutableStateOf<String?>(null) }
     var type by remember { mutableStateOf("xtream") }
@@ -1216,6 +1237,8 @@ fun SettingsHub(
                 val nh = all.count { it.hidden }
                 PItem("Delete hidden channels", if (nh == 0) "No hidden channel" else "$nh hidden · remove them from the app for good", { if (nh > 0) page = "delhidden" })
             }
+            item { PItem("Auto logos (tv-logos)", logoMsg.ifBlank { "Fill missing logos from GitHub, by country" }, { autoLogos(true) }) }
+            item { PItem("Replace all logos", "Use tv-logos even where the playlist has a logo (your own logos are kept)", { autoLogos(false) }) }
             item { PItem("Export playlist", "Save the visible channels as a new M3U file", { m3uExporter.launch("playlist.m3u") }) }
             if (cfg.deleted.isNotEmpty()) item { PItem("Restore deleted channels", "${cfg.deleted.size} deleted", { onCfg(cfg.copy(deleted = emptyList())); msg = "Deleted channels restored." }) }
             items(cats) { cat -> PItem(cat, "${byCat[cat]?.size ?: 0} channel(s)" + if (byCat[cat]?.any { !it.hidden } != true) " · hidden" else "", { selCat = cat; page = "chlist" }, onLong = { editCatName = cat }) }

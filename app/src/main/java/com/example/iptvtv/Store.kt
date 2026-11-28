@@ -316,7 +316,7 @@ fun detectPrefixes(all: List<Channel>): Set<String> {
     return cnt.filter { it.value >= min }.keys
 }
 
-private fun stripPrefixes(name: String, prefixes: Set<String>): String {
+fun stripPrefixes(name: String, prefixes: Set<String>): String {
     var s = name
     repeat(2) {
         val m = PFX.find(s)
@@ -334,7 +334,7 @@ fun searchName(name: String, all: List<Channel>): String {
 
 // "BBC One" et "BBC 1" donnent la même clé.
 private val NUMW = Regex("\\b(one|two|three|four|five|six|seven|eight|nine)\\b")
-private fun numWords(s: String): String = NUMW.replace(s.lowercase()) {
+fun numWords(s: String): String = NUMW.replace(s.lowercase()) {
     when (it.value) { "one" -> "1"; "two" -> "2"; "three" -> "3"; "four" -> "4"; "five" -> "5"; "six" -> "6"; "seven" -> "7"; "eight" -> "8"; else -> "9" }
 }
 
