@@ -269,7 +269,6 @@ fun ChannelPanel(
     val onCountryNow by rememberUpdatedState(onCountry)
     val selCoNow by rememberUpdatedState(selCo)
     val countryIn = country
-    LaunchedEffect(selCo) { if (selCo != country) { delay(400); onCountryNow(selCo) } }
     DisposableEffect(Unit) { onDispose { if (selCoNow != countryIn) onCountryNow(selCoNow) } }
     val allC = remember(all, selCo, cfgG.catCountry) { filterCountry(all, selCo, cfgG) }
     val coList = remember(all, cfgG.catCountry) { listOf("") + countriesPresent(all, cfgG) }
@@ -487,7 +486,13 @@ fun ChannelPanel(
                         items(coList) { co ->
                             FocusRow({
                                 selCo = co
-                                wrapScope.launch { delay(60); try { catFr.requestFocus() } catch (ex: Exception) { } }
+                                wrapScope.launch {
+                                    delay(120)
+                                    try { catFr.requestFocus() } catch (ex: Exception) {
+                                        delay(250)
+                                        try { catFr.requestFocus() } catch (ex2: Exception) { }
+                                    }
+                                }
                             }, (if (co == selCo) Modifier.focusRequester(srcFr) else Modifier).height(rowH2), {
                                 inSrc = true
                                 selCo = co
@@ -520,8 +525,9 @@ fun ChannelPanel(
                 ColTitle("Categories")
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val rowH2 = maxHeight / 8
-                    key(selSrc, selCo) {
+                    key(selSrc) {
                     val catState = rememberLazyListState(initialFirstVisibleItemIndex = (srcCats.indexOf(selCat) - 3).coerceAtLeast(0))
+                    LaunchedEffect(selCo) { try { catState.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                     LazyColumn(state = catState, modifier = Modifier.fillMaxSize()) {
                         items(srcCats) { cat ->
                             FocusRow(
@@ -531,7 +537,7 @@ fun ChannelPanel(
                                 },
                                 (if (cat == selCat) Modifier.focusRequester(catFr) else Modifier).height(rowH2),
                                 { inSrc = false; selCat = cat },
-                                { onEditCat(cat) },
+                                { if (selCo != country) onCountryNow(selCo); onEditCat(cat) },
                                 tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf
                             ) {
                                 Text(cat, color = fcolor(if (cat == selCat) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -567,7 +573,7 @@ fun ChannelPanel(
                             { onPick(c) },
                             (if (c.id == wrapTo) Modifier.focusRequester(wrapReq) else if (c.id == fid) Modifier.focusRequester(fr) else Modifier).height(rowH),
                             { focused = c; upIdx = -1 },
-                            { onEdit(c) },
+                            { if (selCo != country) onCountryNow(selCo); onEdit(c) },
                             0.dp, 0.dp, tile = true,
                             tileColor = Th.cell, tileCorner = 9.dp, tileBorder = GOLD, tileVPad = 3.dp, soft = true, grow = !Th.perf
                         ) {
