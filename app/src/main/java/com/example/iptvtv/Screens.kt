@@ -268,6 +268,7 @@ fun ChannelPanel(
     var goList by remember { mutableStateOf(0) }
     var cols by remember { mutableStateOf(false) }
     val catFr = remember { FocusRequester() }
+    var inSrc by remember { mutableStateOf(false) }
     val srcIds = remember(all) { all.map { it.src }.distinct() }
     // Toutes les catégories (de toutes les sources) à la suite : gauche / droite pour changer.
     val pairs = remember(all) { srcIds.flatMap { s -> all.filter { it.src == s }.map { it.cat }.distinct().map { s to it } } }
@@ -370,11 +371,19 @@ fun ChannelPanel(
                 true
             } else if (cols) {
                 if (ev.key == Key.DirectionRight) {
-                    // Droite : referme les catégories et affiche le panneau description / Up next.
                     if (ev.type == KeyEventType.KeyDown && rc == 0) {
-                        skipUp[0] = true
-                        cols = false
-                        goList++
+                        if (inSrc) {
+                            // Depuis la colonne des sources : on passe aux catégories (sans fermer le panneau).
+                            wrapScope.launch {
+                                delay(60)
+                                try { catFr.requestFocus() } catch (ex: Exception) { }
+                            }
+                        } else {
+                            // Droite : referme les catégories et affiche le panneau description / Up next.
+                            skipUp[0] = true
+                            cols = false
+                            goList++
+                        }
                     }
                     true
                 } else false
@@ -453,6 +462,7 @@ fun ChannelPanel(
                         items(srcIds) { sid ->
                             val nm = sources.firstOrNull { it.id == sid || it.name == sid }?.name ?: "Source"
                             FocusRow({ selSrc = sid }, Modifier.height(rowH2), {
+                                inSrc = true
                                 selSrc = sid
                                 if (!all.any { it.src == sid && it.cat == selCat }) selCat = all.first { it.src == sid }.cat
                             }, tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) {
@@ -466,6 +476,7 @@ fun ChannelPanel(
                 ColTitle("Categories")
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val rowH2 = maxHeight / 8
+                    key(selSrc) {
                     val catState = rememberLazyListState(initialFirstVisibleItemIndex = (srcCats.indexOf(selCat) - 3).coerceAtLeast(0))
                     LazyColumn(state = catState, modifier = Modifier.fillMaxSize()) {
                         items(srcCats) { cat ->
@@ -475,13 +486,14 @@ fun ChannelPanel(
                                     goList++
                                 },
                                 (if (cat == selCat) Modifier.focusRequester(catFr) else Modifier).height(rowH2),
-                                { selCat = cat },
+                                { inSrc = false; selCat = cat },
                                 { onEditCat(cat) },
                                 tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true
                             ) {
                                 Text(cat, color = fcolor(if (cat == selCat) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
+                    }
                     }
                 }
             }
