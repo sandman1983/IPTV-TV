@@ -277,6 +277,7 @@ fun ChannelPanel(
     var goList by remember { mutableStateOf(0) }
     var cols by remember { mutableStateOf(false) }
     val catFr = remember { FocusRequester() }
+    val catState = rememberLazyListState()
     var inSrc by remember { mutableStateOf(false) }
     val srcFr = remember { FocusRequester() }
     val srcIds = remember(all) { all.map { it.src }.distinct() }
@@ -476,6 +477,10 @@ fun ChannelPanel(
         if (cols) {
             LaunchedEffect(Unit) {
                 delay(120)
+                // La catégorie de la chaîne en cours est amenée à l'écran avant de recevoir le focus.
+                val ci = if (selCat.isEmpty()) 0 else srcCats.indexOf(selCat) + 1
+                try { catState.scrollToItem((ci - 3).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                delay(60)
                 try { catFr.requestFocus() } catch (ex: Exception) { }
             }
             if (srcIds.size > 1) Column(Modifier.width(200.dp).fillMaxHeight().background(Th.guideBgP)) {
@@ -497,18 +502,11 @@ fun ChannelPanel(
                 }
             }
             Column(Modifier.width(280.dp).fillMaxHeight().background(Th.guideBgP)) {
-                ColTitle("Categories")
+                ColTitle(if (selCo.isEmpty()) "Categories" else countryLabel(selCo))
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val rowH2 = maxHeight / 8
                     key(selSrc) {
-                    val catState = rememberLazyListState(initialFirstVisibleItemIndex = (srcCats.indexOf(selCat) - 1).coerceAtLeast(0))
-                    LaunchedEffect(selCo) { try { catState.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                     LazyColumn(state = catState, modifier = Modifier.fillMaxSize()) {
-                        item {
-                            Box(Modifier.fillMaxWidth().height(rowH2).padding(horizontal = 6.dp, vertical = 3.dp), contentAlignment = Alignment.CenterStart) {
-                                Text(countryLabel(selCo).uppercase(), color = Th.sel, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
-                            }
-                        }
                         item {
                             FocusRow(
                                 { cols = false; goList++ },
