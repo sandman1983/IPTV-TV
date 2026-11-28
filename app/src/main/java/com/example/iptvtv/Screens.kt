@@ -281,7 +281,7 @@ fun ChannelPanel(
     val srcFr = remember { FocusRequester() }
     val srcIds = remember(all) { all.map { it.src }.distinct() }
     // Toutes les catégories (de toutes les sources) à la suite : gauche / droite pour changer.
-    val pairs = remember(allC) { srcIds.flatMap { s -> allC.filter { it.src == s }.map { it.cat }.distinct().map { s to it } } }
+    val pairs = remember(allC) { srcIds.flatMap { s -> listOf(s to "") + allC.filter { it.src == s }.map { it.cat }.distinct().map { s to it } } }
     if (pairs.isNotEmpty() && pairs.none { it.first == selSrc && it.second == selCat }) {
         selSrc = pairs.first().first
         selCat = pairs.first().second
@@ -295,7 +295,7 @@ fun ChannelPanel(
         listSrc = selSrc
         listCat = selCat
     }
-    val list = remember(allC, listSrc, listCat) { allC.filter { it.src == listSrc && it.cat == listCat } }
+    val list = remember(allC, listSrc, listCat) { allC.filter { it.src == listSrc && (listCat.isEmpty() || it.cat == listCat) } }
     val numOf = remember(all) { all.withIndex().associate { it.value.id to it.index + 1 } }
     var focused by remember { mutableStateOf(current) }
     var wrapTo by remember { mutableStateOf<Int?>(null) }
@@ -409,7 +409,7 @@ fun ChannelPanel(
                     true
                 } else if (ev.key == Key.DirectionLeft) {
                     // Gauche : des catégories vers les sources (s'il y en a plusieurs).
-                    if (ev.type == KeyEventType.KeyDown && rc == 0 && !inSrc && (srcIds.size > 1 || coList.size > 1)) {
+                    if (ev.type == KeyEventType.KeyDown && rc == 0 && !inSrc && srcIds.size > 1) {
                         wrapScope.launch {
                             delay(40)
                             try { srcFr.requestFocus() } catch (ex: Exception) { }
@@ -478,31 +478,6 @@ fun ChannelPanel(
                 delay(120)
                 try { catFr.requestFocus() } catch (ex: Exception) { }
             }
-            if (srcIds.size <= 1 && coList.size > 1) Column(Modifier.width(190.dp).fillMaxHeight().background(Th.guideBgP)) {
-                ColTitle("Countries")
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val rowH2 = maxHeight / 8
-                    LazyColumn(Modifier.fillMaxSize()) {
-                        items(coList) { co ->
-                            FocusRow({
-                                selCo = co
-                                wrapScope.launch {
-                                    delay(120)
-                                    try { catFr.requestFocus() } catch (ex: Exception) {
-                                        delay(250)
-                                        try { catFr.requestFocus() } catch (ex2: Exception) { }
-                                    }
-                                }
-                            }, (if (co == selCo) Modifier.focusRequester(srcFr) else Modifier).height(rowH2), {
-                                inSrc = true
-                                selCo = co
-                            }, tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf) {
-                                Text(countryLabel(co), color = fcolor(if (co == selCo) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                }
-            }
             if (srcIds.size > 1) Column(Modifier.width(200.dp).fillMaxHeight().background(Th.guideBgP)) {
                 ColTitle("Sources")
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -513,7 +488,7 @@ fun ChannelPanel(
                             FocusRow({ selSrc = sid }, (if (sid == selSrc) Modifier.focusRequester(srcFr) else Modifier).height(rowH2), {
                                 inSrc = true
                                 selSrc = sid
-                                if (!all.any { it.src == sid && it.cat == selCat }) selCat = all.first { it.src == sid }.cat
+                                if (selCat.isNotEmpty() && !all.any { it.src == sid && it.cat == selCat }) selCat = all.first { it.src == sid }.cat
                             }, tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf) {
                                 Text(nm, color = fcolor(if (sid == selSrc) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -526,9 +501,29 @@ fun ChannelPanel(
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val rowH2 = maxHeight / 8
                     key(selSrc) {
-                    val catState = rememberLazyListState(initialFirstVisibleItemIndex = (srcCats.indexOf(selCat) - 3).coerceAtLeast(0))
+                    val catState = rememberLazyListState(initialFirstVisibleItemIndex = (srcCats.indexOf(selCat) - 1).coerceAtLeast(0))
                     LaunchedEffect(selCo) { try { catState.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                     LazyColumn(state = catState, modifier = Modifier.fillMaxSize()) {
+                        item {
+                            FocusRow(
+                                { if (coList.size > 1) { val ci = coList.indexOf(selCo).coerceAtLeast(0); selCo = coList[(ci + 1) % coList.size] } },
+                                Modifier.height(rowH2),
+                                { inSrc = false },
+                                tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf
+                            ) {
+                                Text("Country: ${countryLabel(selCo)}  \u25B8", color = Th.sel, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        item {
+                            FocusRow(
+                                { cols = false; goList++ },
+                                (if (selCat.isEmpty()) Modifier.focusRequester(catFr) else Modifier).height(rowH2),
+                                { inSrc = false; selCat = "" },
+                                tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf
+                            ) {
+                                Text("All channels", color = fcolor(if (selCat.isEmpty()) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                         items(srcCats) { cat ->
                             FocusRow(
                                 {
@@ -557,7 +552,7 @@ fun ChannelPanel(
                 Text("‹", color = Th.sub, fontSize = 24.sp, lineHeight = 26.sp, modifier = Modifier.padding(horizontal = 8.dp))
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        selCat.uppercase(), color = GOLD, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        (if (selCat.isEmpty()) (if (selCo.isEmpty()) "All channels" else countryLabel(selCo) + " · all") else selCat).uppercase(), color = GOLD, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                         letterSpacing = 3.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
