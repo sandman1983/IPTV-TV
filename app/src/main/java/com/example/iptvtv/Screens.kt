@@ -283,11 +283,20 @@ fun ChannelPanel(
     val srcIds = remember(all) { all.map { it.src }.distinct() }
     // Toutes les catégories (de toutes les sources) à la suite : gauche / droite pour changer.
     val pairs = remember(allC) { srcIds.flatMap { s -> listOf(s to "") + allC.filter { it.src == s }.map { it.cat }.distinct().map { s to it } } }
+    val srcCats = remember(allC, selSrc) { allC.filter { it.src == selSrc }.map { it.cat }.distinct() }
+    // Si la catégorie choisie disparaît (masquée), on passe à sa voisine (la suivante, sinon la précédente).
+    val prevCats = remember { arrayOf(srcCats) }
+    if (selCat.isNotEmpty() && selCat !in srcCats) {
+        val old = prevCats[0]
+        val pi = old.indexOf(selCat)
+        val nb = if (pi >= 0) (old.drop(pi + 1).firstOrNull { it in srcCats } ?: old.take(pi).lastOrNull { it in srcCats }) else null
+        if (nb != null) selCat = nb
+    }
+    if (selCat.isEmpty() || selCat in srcCats) prevCats[0] = srcCats
     if (pairs.isNotEmpty() && pairs.none { it.first == selSrc && it.second == selCat }) {
         selSrc = pairs.first().first
         selCat = pairs.first().second
     }
-    val srcCats = remember(allC, selSrc) { allC.filter { it.src == selSrc }.map { it.cat }.distinct() }
     // Pendant qu'on parcourt les catégories, la liste des chaînes n'est recalculée qu'après une courte pause (sinon chaque pas la refiltre).
     var listSrc by remember { mutableStateOf(selSrc) }
     var listCat by remember { mutableStateOf(selCat) }
@@ -344,9 +353,20 @@ fun ChannelPanel(
         delay(50)
         try { fr.requestFocus() } catch (ex: Exception) { }
     }
+    val colsNow by rememberUpdatedState(cols)
+    val srcCatsNow by rememberUpdatedState(srcCats)
+    val selCatNow by rememberUpdatedState(selCat)
     LaunchedEffect(refocus) {
         delay(120)
-        focusTarget()
+        if (colsNow) {
+            // Catégories ouvertes (ex. retour de l'éditeur de catégorie) : le focus reste sur la catégorie courante.
+            val ci = if (selCatNow.isEmpty()) 0 else srcCatsNow.indexOf(selCatNow) + 1
+            try { catState.scrollToItem((ci - 3).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+            delay(60)
+            try { catFr.requestFocus() } catch (ex: Exception) { }
+        } else {
+            focusTarget()
+        }
         shown = true
     }
     LaunchedEffect(wrapTo) {
