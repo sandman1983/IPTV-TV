@@ -448,6 +448,18 @@ fun ChannelEditor(
     var page by remember { mutableStateOf("menu") }
     var text by remember { mutableStateOf("") }
     val picked = remember { mutableStateListOf<Int>() }
+    val lctx = LocalContext.current
+    var lpaths by remember { mutableStateOf<List<String>?>(null) }
+    var lerr by remember { mutableStateOf("") }
+    LaunchedEffect(page) {
+        if (page == "logosearch" && lpaths == null) {
+            try { lpaths = LogoDb.paths(lctx, false) } catch (ex: Exception) {
+                if (ex is kotlinx.coroutines.CancellationException) throw ex
+                lerr = ex.message ?: "Download failed"
+            }
+        }
+    }
+    val logoRes = remember(lpaths, text, page) { if (page == "logosearch") (lpaths?.let { LogoDb.search(it, text) } ?: emptyList()) else emptyList() }
     // Seulement les catégories visibles (au moins une chaîne affichée) + les catégories créées + la catégorie actuelle
     val cats = (all.filter { !it.hidden }.map { it.cat } + cfg.cats + e.cat).distinct()
 
@@ -456,7 +468,7 @@ fun ChannelEditor(
     }
     fun back() {
         if (page == "menu") onClose()
-        else if (page in listOf("rename", "logo", "epgtxt", "epg")) page = "edit"
+        else if (page in listOf("rename", "logo", "epgtxt", "epg", "logosearch")) page = "edit"
         else page = "menu"
     }
     fun open(p: String, init: String) {
@@ -502,6 +514,7 @@ fun ChannelEditor(
             "edit" -> PanelShell("Edit channel", { back() }, false, actions = { PButton("Back", { page = "menu" }) }) {
                 item { PItem("Rename", e.name, { open("rename", e.name) }, autoFocus = true) }
                 item { PItem("Change logo (URL)", if (e.icon.isBlank()) "None" else e.icon, { open("logo", e.icon) }, icon = e.icon) }
+                item { PItem("Search logo (tv-logos)", "Find a logo by name on GitHub", { open("logosearch", searchName(e.name, all)) }) }
                 item { PItem("Change EPG ID", e.epgId.ifBlank { "None" }, { open("epg", searchName(e.name, all)) }) }
                 item { PSwitch("Invert logotype colors", "", e.invert, { upd { it.copy(inv = !e.invert) } }) }
                 item { PItem("Reset this channel", "", { onCfg(cfg.copy(ov = cfg.ov - e.id)); page = "menu" }) }
@@ -618,6 +631,14 @@ fun ChannelEditor(
                 item { PItem("New category", "", { open("newcat", "") }) }
                 items(cats) { cat ->
                     PItem(cat, if (cat == e.cat) "Current category" else "", { upd { o -> o.copy(cat = cat) }; page = "menu" }, autoFocus = cat == e.cat)
+                }
+            }
+            "logosearch" -> PanelShell("Search logo", { page = "edit" }, false, actions = { PButton("Back", { page = "edit" }) }) {
+                item { PInput("Channel name", text, { text = it }, autoFocus = true) }
+                if (lpaths == null) item { PInfo(if (lerr.isBlank()) "Loading the logo list..." else "Failed: $lerr") }
+                else if (logoRes.isEmpty()) item { PInfo("No logo found. Try a shorter name.") }
+                else items(logoRes) { r ->
+                    PItem(r.first, "", { upd { o -> o.copy(logo = r.second) }; page = "edit" }, icon = r.second)
                 }
             }
             "bulkcat" -> PanelShell("Add ${picked.size} channel(s) to a category", { page = "move" }, false, actions = { PButton("Back", { page = "move" }) }) {

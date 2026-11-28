@@ -54,6 +54,22 @@ object LogoDb {
 
     private fun lk(s: String): String = mkey(numWords(s.replace("+", " plus ").replace("&", " and ")))
 
+    // Recherche par nom : les logos dont le nom contient la requête (les plus proches d'abord).
+    fun search(paths: List<String>, query: String, limit: Int = 40): List<Pair<String, String>> {
+        val q = lk(query)
+        if (q.isEmpty()) return emptyList()
+        val hits = ArrayList<Triple<Int, String, String>>()
+        for (p in paths) {
+            val base = p.substringAfterLast('/').removeSuffix(".png")
+            val k = lk(base.lowercase().replace(SUFFIX, ""))
+            if (k.contains(q)) {
+                val folder = p.split('/').getOrNull(1) ?: ""
+                hits.add(Triple(k.length, "$base  ($folder)", RAW + p.replace(" ", "%20")))
+            }
+        }
+        return hits.sortedBy { it.first }.take(limit).map { it.second to it.third }
+    }
+
     // Associe chaque chaîne à un logo (même pays d'abord, puis les autres). onlyMissing : seulement celles sans logo.
     // Un logo choisi à la main n'est jamais remplacé.
     fun match(all: List<Channel>, g: Cfg, paths: List<String>, onlyMissing: Boolean): Map<Int, String> {
