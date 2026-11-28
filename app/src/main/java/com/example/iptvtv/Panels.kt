@@ -570,7 +570,7 @@ fun ChannelEditor(
                                 "logo" -> upd { o -> o.copy(logo = v) }
                                 "epgtxt" -> upd { o -> o.copy(epg = v) }
                                 else -> if (v.isNotBlank()) {
-                                    val g = cfg.copy(cats = (cfg.cats + v).distinct())
+                                    val g = withCountry(cfg.copy(cats = (cfg.cats + v).distinct()), v)
                                     onCfg(g.copy(ov = g.ov + (id to (g.ov[id] ?: Ov()).copy(cat = v))))
                                 }
                             }
@@ -703,7 +703,7 @@ fun CategoryEditor(
                 actions = {
                     PButton("Save", {
                         val v = text.trim()
-                        if (v.isNotBlank()) onCfg(cfg.copy(cats = (cfg.cats + v).distinct()))
+                        if (v.isNotBlank()) onCfg(withCountry(cfg.copy(cats = (cfg.cats + v).distinct()), v))
                         onClose()
                     })
                     PButton("Cancel", { page = "menu" })

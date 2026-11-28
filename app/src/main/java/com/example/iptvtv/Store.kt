@@ -271,6 +271,10 @@ fun countriesPresent(chs: List<Channel>, g: Cfg): List<String> {
     return COUNTRY_CODES.filter { it in has }
 }
 
+// Une catégorie créée pendant qu'un pays est choisi rejoint ce pays.
+fun withCountry(g: Cfg, name: String): Cfg =
+    if (g.country.isNotEmpty() && countryOf(name, g) != g.country) g.copy(catCountry = g.catCountry + (name to g.country)) else g
+
 // Passe au pays suivant : All -> UK -> Spain -> France -> Other -> All (seuls les pays présents).
 fun cycleCountry(g: Cfg, chs: List<Channel>): Cfg {
     val l = listOf("") + countriesPresent(chs, g)

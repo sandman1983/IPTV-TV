@@ -269,6 +269,7 @@ fun ChannelPanel(
     val onCountryNow by rememberUpdatedState(onCountry)
     val selCoNow by rememberUpdatedState(selCo)
     val countryIn = country
+    LaunchedEffect(selCo) { if (selCo != country) { delay(400); onCountryNow(selCo) } }
     DisposableEffect(Unit) { onDispose { if (selCoNow != countryIn) onCountryNow(selCoNow) } }
     val allC = remember(all, selCo, cfgG.catCountry) { filterCountry(all, selCo, cfgG) }
     val coList = remember(all, cfgG.catCountry) { listOf("") + countriesPresent(all, cfgG) }
