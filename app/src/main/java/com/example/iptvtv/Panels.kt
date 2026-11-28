@@ -502,7 +502,7 @@ fun ChannelEditor(
             "edit" -> PanelShell("Edit channel", { back() }, false, actions = { PButton("Back", { page = "menu" }) }) {
                 item { PItem("Rename", e.name, { open("rename", e.name) }, autoFocus = true) }
                 item { PItem("Change logo (URL)", if (e.icon.isBlank()) "None" else e.icon, { open("logo", e.icon) }, icon = e.icon) }
-                item { PItem("Change EPG ID", e.epgId.ifBlank { "None" }, { open("epg", e.name) }) }
+                item { PItem("Change EPG ID", e.epgId.ifBlank { "None" }, { open("epg", searchName(e.name, all)) }) }
                 item { PSwitch("Invert logotype colors", "", e.invert, { upd { it.copy(inv = !e.invert) } }) }
                 item { PItem("Reset this channel", "", { onCfg(cfg.copy(ov = cfg.ov - e.id)); page = "menu" }) }
             }
@@ -586,7 +586,10 @@ fun ChannelEditor(
                 val res = remember(text, guide) {
                     val t = text.trim().lowercase()
                     if (t.isEmpty()) guide.take(40)
-                    else guide.filter { it.name.lowercase().contains(t) || it.id.lowercase().contains(t) }.take(40)
+                    else {
+                        val k = mkey(t)
+                        guide.filter { it.name.lowercase().contains(t) || it.id.lowercase().contains(t) || (k.isNotEmpty() && mkey(it.name).contains(k)) }.take(40)
+                    }
                 }
                 PanelShell(
                     "Search the guide", { back() }, false,

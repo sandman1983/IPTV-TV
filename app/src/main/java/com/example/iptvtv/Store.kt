@@ -325,6 +325,13 @@ private fun stripPrefixes(name: String, prefixes: Set<String>): String {
     return s
 }
 
+// Nom nettoyé pour la recherche dans le guide : sans préfixe du fournisseur ni étiquettes (HD, 4K...).
+fun searchName(name: String, all: List<Channel>): String {
+    val s = stripPrefixes(name, detectPrefixes(all))
+    return Regex("\\b(hd|fhd|uhd|4k|sd|hevc|h265|raw|vip|backup)\\b", RegexOption.IGNORE_CASE).replace(s, " ")
+        .replace(Regex("\\s+"), " ").trim(' ', '-', ':', '|', '.')
+}
+
 // "BBC One" et "BBC 1" donnent la même clé.
 private val NUMW = Regex("\\b(one|two|three|four|five|six|seven|eight|nine)\\b")
 private fun numWords(s: String): String = NUMW.replace(s.lowercase()) {

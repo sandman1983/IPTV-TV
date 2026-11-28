@@ -394,8 +394,11 @@ fun ChannelPanel(
                         if (inSrc) {
                             // Depuis la colonne des sources : on passe aux catégories (sans fermer le panneau).
                             wrapScope.launch {
-                                delay(60)
-                                try { catFr.requestFocus() } catch (ex: Exception) { }
+                                delay(80)
+                                try { catFr.requestFocus() } catch (ex: Exception) {
+                                    delay(250)
+                                    try { catFr.requestFocus() } catch (ex2: Exception) { }
+                                }
                             }
                         } else {
                             // Droite : referme les catégories et affiche le panneau description / Up next.
@@ -517,7 +520,7 @@ fun ChannelPanel(
                 ColTitle("Categories")
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val rowH2 = maxHeight / 8
-                    key(selSrc) {
+                    key(selSrc, selCo) {
                     val catState = rememberLazyListState(initialFirstVisibleItemIndex = (srcCats.indexOf(selCat) - 3).coerceAtLeast(0))
                     LazyColumn(state = catState, modifier = Modifier.fillMaxSize()) {
                         items(srcCats) { cat ->
