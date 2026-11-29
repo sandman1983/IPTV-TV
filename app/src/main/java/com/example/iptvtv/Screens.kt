@@ -791,10 +791,20 @@ fun ChannelPanel(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Up next", color = upTxt, fontSize = if (Th.upList) 18.sp else 20.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.weight(1f))
-                        Text(
-                            "OK ON A SHOW · REMIND OR RECORD", color = upSub, fontSize = 10.sp, letterSpacing = 1.sp,
-                            maxLines = 1, softWrap = false
-                        )
+                        if (Th.upList) {
+                            val ref = ups.getOrNull(if (upIdx >= 0) upIdx else upState.firstVisibleItemIndex)
+                            if (ref != null) {
+                                Text(
+                                    dayLabel(ref.start, nowMs).uppercase(), color = upGold, fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, softWrap = false
+                                )
+                            }
+                        } else {
+                            Text(
+                                "OK ON A SHOW · REMIND OR RECORD", color = upSub, fontSize = 10.sp, letterSpacing = 1.sp,
+                                maxLines = 1, softWrap = false
+                            )
+                        }
                     }
                     Spacer(Modifier.height(if (Th.upList) 2.dp else 8.dp))
                     if (Th.upList) {
@@ -1480,4 +1490,21 @@ fun UpMark(t: String, c: Color) {
         t, color = c, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, softWrap = false,
         modifier = Modifier.padding(start = 8.dp).border(1.dp, c, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp)
     )
+}
+
+
+// "Today", "Tomorrow" ou "Mon 30 Nov" pour une heure donnée.
+fun dayLabel(ms: Long, nowMs: Long): String {
+    val c = java.util.Calendar.getInstance()
+    c.timeInMillis = nowMs
+    val t = c.get(java.util.Calendar.YEAR) * 1000 + c.get(java.util.Calendar.DAY_OF_YEAR)
+    c.add(java.util.Calendar.DAY_OF_YEAR, 1)
+    val tm = c.get(java.util.Calendar.YEAR) * 1000 + c.get(java.util.Calendar.DAY_OF_YEAR)
+    c.timeInMillis = ms
+    val d = c.get(java.util.Calendar.YEAR) * 1000 + c.get(java.util.Calendar.DAY_OF_YEAR)
+    return when (d) {
+        t -> "Today"
+        tm -> "Tomorrow"
+        else -> java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH).format(java.util.Date(ms))
+    }
 }
