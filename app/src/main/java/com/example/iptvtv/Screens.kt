@@ -756,14 +756,13 @@ fun ChannelPanel(
                                     Text(shownP.cat, color = GRAY, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
                                 }
                             }
-                            Box(Modifier.padding(start = 16.dp).width(180.dp).height(101.dp).clip(RoundedCornerShape(6.dp))) {
-                                ArtBg()
-                                if (shownP.icon.isNotBlank()) {
-                                    AsyncImage(
-                                        model = shownP.icon, contentDescription = null,
-                                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
-                                    )
-                                }
+                            if (shownP.icon.isNotBlank()) {
+                                AsyncImage(
+                                    model = shownP.icon, contentDescription = null,
+                                    modifier = Modifier.padding(start = 16.dp).width(180.dp).height(101.dp)
+                                        .clip(RoundedCornerShape(6.dp)),
+                                    contentScale = ContentScale.Crop
+                                )
                             }
                         }
                         AutoScrollText(
@@ -856,7 +855,7 @@ fun ChannelPanel(
                                     Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(7.dp))
                                         .background(Color(0xFF1B2230))
                                 ) {
-                                    ArtBg()
+                                    if (u.icon.isBlank()) ArtBg()
                                     if (u.icon.isNotBlank()) {
                                         AsyncImage(
                                             model = u.icon, contentDescription = null,
@@ -991,7 +990,7 @@ private fun SearchRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(150.dp, 84.dp).clip(RoundedCornerShape(8.dp)).background(Th.iconBg)) {
-            ArtBg(glyph = thumb.isBlank() && (c == null || c.icon.isBlank()))
+            if (thumb.isBlank()) ArtBg()
             if (thumb.isNotBlank()) {
                 AsyncImage(model = thumb, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
@@ -1349,7 +1348,7 @@ fun GuideNowCard(c: Channel, p: Prog?, onPlay: () -> Unit) {
             .clickable { onPlay() }
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color(0xFF14111B))) {
-            ArtBg(glyph = false)
+            if (p == null || p.icon.isBlank()) ArtBg()
             if (p != null && p.icon.isNotBlank()) {
                 AsyncImage(
                     model = p.icon, contentDescription = null,

@@ -348,7 +348,7 @@ fun MiniPlayer(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(150.dp).height(84.dp).clip(RoundedCornerShape(9.dp)).background(Th.cardBg)) {
                     val pic = p?.icon.orEmpty()
-                    ArtBg(glyph = pic.isBlank() && c.icon.isBlank())
+                    if (pic.isBlank()) ArtBg()
                     if (pic.isNotBlank()) {
                         AsyncImage(model = pic, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     }
@@ -633,7 +633,7 @@ private fun DetailPane(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
                 val sch = sp.first
                 val pr = sp.second
                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
-                    ArtBg()
+                    if (pr == null || pr.icon.isBlank()) ArtBg()
                     if (pr != null && pr.icon.isNotBlank()) {
                         AsyncImage(
                             model = pr.icon, contentDescription = null,
