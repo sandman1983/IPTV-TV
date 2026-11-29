@@ -137,7 +137,16 @@ fun dedupEpg(e: Epg): Epg = Epg(
         l.groupBy { it.start }.values.map { g ->
             if (g.size == 1) g[0]
             else g.maxWithOrNull(compareBy<Prog>({ it.icon.isNotBlank() }, { it.desc.length }, { it.title.length }))!!
-        }.sortedBy { it.start }
+        }.sortedBy { it.start }.let { sorted ->
+            // Fournisseur fautif : fin == début (durée nulle). On prend le début du programme suivant comme fin.
+            sorted.mapIndexed { i, p ->
+                if (p.stop > p.start) p
+                else {
+                    val nx = sorted.drop(i + 1).firstOrNull { it.start > p.start }
+                    p.copy(stop = nx?.start ?: (p.start + 60 * 60000L))
+                }
+            }
+        }
     },
     e.chans
 )
