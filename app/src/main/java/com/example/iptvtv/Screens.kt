@@ -339,7 +339,7 @@ fun ChannelPanel(
     val ls = rememberLazyListState(initialFirstVisibleItemIndex = (idx - 3).coerceAtLeast(0))
     val fc = list.firstOrNull { it.id == focused.id } ?: focused
     val fp = epg.now(fc.epgId)
-    val ups = epg.upcoming(fc.epgId, 6)
+    val ups = epg.upcoming(fc.epgId, if (Th.upList) 6 else 4)
     val shownP: Prog? = if (upIdx in ups.indices) ups[upIdx] else fp
     var shown by remember { mutableStateOf(false) }
     val fidNow by rememberUpdatedState(fid)
@@ -465,20 +465,31 @@ fun ChannelPanel(
                     when (ev.key) {
                         Key.DirectionRight -> {
                             skipUp[0] = true
+                            if (!Th.upList && upIdx < ups.size - 1) upIdx++
                             true
                         }
                         Key.DirectionLeft -> {
                             skipUp[1] = true
-                            upIdx = -1
+                            if (Th.upList) upIdx = -1 else upIdx--
                             true
                         }
                         Key.DirectionDown -> {
-                            if (upIdx < ups.size - 1) upIdx++
-                            true
+                            if (Th.upList) {
+                                if (upIdx < ups.size - 1) upIdx++
+                                true
+                            } else {
+                                upIdx = -1
+                                false
+                            }
                         }
                         Key.DirectionUp -> {
-                            if (upIdx > 0) upIdx--
-                            true
+                            if (Th.upList) {
+                                if (upIdx > 0) upIdx--
+                                true
+                            } else {
+                                upIdx = -1
+                                false
+                            }
                         }
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> true
                         else -> false
@@ -775,6 +786,7 @@ fun ChannelPanel(
                         )
                     }
                     Spacer(Modifier.height(8.dp))
+                    if (Th.upList) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         ups.forEachIndexed { i, u ->
                             val sel = i == upIdx
@@ -804,6 +816,42 @@ fun ChannelPanel(
                                 Text(durTxt, color = upSub, fontSize = 12.sp, maxLines = 1, softWrap = false)
                             }
                         }
+                    }
+                    } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ups.forEachIndexed { i, u ->
+                            val sel = i == upIdx
+                            val chipScale by animateFloatAsState(if (sel) 1.07f else 1f, label = "chip")
+                            Column(
+                                Modifier.weight(1f).graphicsLayer { scaleX = chipScale; scaleY = chipScale }
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(if (sel) (if (ltUp) Color(0x14000000) else Color(0x22FFFFFF)) else Color.Transparent)
+                                    .then(if (sel) Modifier.border(2.dp, GOLD, RoundedCornerShape(9.dp)) else Modifier).padding(4.dp)
+                            ) {
+                                Box(
+                                    Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(7.dp))
+                                        .background(Color(0xFF1B2230))
+                                ) {
+                                    ArtBg()
+                                    if (u.icon.isNotBlank()) {
+                                        AsyncImage(
+                                            model = u.icon, contentDescription = null,
+                                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
+                                        )
+                                    }
+                                }
+                                Text(
+                                    hm(u.start), color = upGold,
+                                    fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                                )
+                                Text(
+                                    u.title, color = if (sel) upTxt else upSub, fontSize = 13.sp, lineHeight = 17.sp,
+                                    minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        repeat(4 - ups.size) { Spacer(Modifier.weight(1f)) }
+                    }
                     }
                 }
             }

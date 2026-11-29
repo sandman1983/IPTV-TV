@@ -1474,6 +1474,12 @@ fun SettingsHub(
             }
             item {
                 PSwitch(
+                    "Up next as a list", "Channel list: vertical lines (time, title, duration). Off = thumbnail cards", Th.upList,
+                    { Th.setUpList(ctx, !Th.upList) }
+                )
+            }
+            item {
+                PSwitch(
                     "Channel numbers", "Show numbers in the channel list", cfg.showNums,
                     { onCfg(cfg.copy(showNums = !cfg.showNums)) }
                 )

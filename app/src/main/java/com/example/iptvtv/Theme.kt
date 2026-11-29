@@ -20,6 +20,13 @@ object Th {
         ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("perf", on).apply()
     }
 
+    // Liste "Up next" de la liste des chaînes : true = lignes verticales (nouvelle), false = vignettes (ancienne).
+    var upList by mutableStateOf(true)
+    fun setUpList(ctx: Context, on: Boolean) {
+        upList = on
+        ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("uplist", on).apply()
+    }
+
     // Zones sombres : Accueil, mini lecteur et boîtes popup restent sombres même en thème clair.
     private var zones by mutableStateOf(0)
     fun enterDark() { zones++ }
@@ -31,6 +38,7 @@ object Th {
 
     fun load(ctx: Context) {
         perf = ctx.getSharedPreferences("iptv_player", 0).getBoolean("perf", false)
+        upList = ctx.getSharedPreferences("iptv_player", 0).getBoolean("uplist", true)
         mode = when (ctx.getSharedPreferences("iptv_player", 0).getString("theme", "dark")) {
             "black" -> 2
             "slate" -> 3
