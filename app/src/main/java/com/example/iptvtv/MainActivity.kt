@@ -1792,15 +1792,11 @@ fun BottomInfo(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.padding(start = 24.dp).width(150.dp).height(84.dp).clip(RoundedCornerShape(9.dp)).background(Th.cardBg)) {
+                    ArtBg(glyph = (sp == null || sp.icon.isBlank()) && c.icon.isBlank())
                     if (sp != null && sp.icon.isNotBlank()) {
                         AsyncImage(
                             model = sp.icon, contentDescription = null,
                             modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
-                        )
-                    } else if (c.icon.isNotBlank()) {
-                        AsyncImage(
-                            model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert),
-                            modifier = Modifier.fillMaxSize().padding(12.dp), contentScale = ContentScale.Fit
                         )
                     }
                 }

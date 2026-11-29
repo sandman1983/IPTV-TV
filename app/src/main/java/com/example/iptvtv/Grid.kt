@@ -348,13 +348,9 @@ fun MiniPlayer(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(150.dp).height(84.dp).clip(RoundedCornerShape(9.dp)).background(Th.cardBg)) {
                     val pic = p?.icon.orEmpty()
+                    ArtBg(glyph = pic.isBlank() && c.icon.isBlank())
                     if (pic.isNotBlank()) {
                         AsyncImage(model = pic, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    } else if (c.icon.isNotBlank()) {
-                        AsyncImage(
-                            model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert),
-                            modifier = Modifier.fillMaxSize().padding(12.dp), contentScale = ContentScale.Fit
-                        )
                     }
                 }
                 Column(Modifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {

@@ -918,6 +918,7 @@ private fun SearchRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(150.dp, 84.dp).clip(RoundedCornerShape(8.dp)).background(Th.iconBg)) {
+            ArtBg(glyph = thumb.isBlank() && (c == null || c.icon.isBlank()))
             if (thumb.isNotBlank()) {
                 AsyncImage(model = thumb, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
@@ -1275,6 +1276,7 @@ fun GuideNowCard(c: Channel, p: Prog?, onPlay: () -> Unit) {
             .clickable { onPlay() }
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color(0xFF14111B))) {
+            ArtBg(glyph = false)
             if (p != null && p.icon.isNotBlank()) {
                 AsyncImage(
                     model = p.icon, contentDescription = null,
