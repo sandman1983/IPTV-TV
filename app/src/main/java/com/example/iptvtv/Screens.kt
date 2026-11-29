@@ -339,7 +339,7 @@ fun ChannelPanel(
     val ls = rememberLazyListState(initialFirstVisibleItemIndex = (idx - 3).coerceAtLeast(0))
     val fc = list.firstOrNull { it.id == focused.id } ?: focused
     val fp = epg.now(fc.epgId)
-    val ups = epg.upcoming(fc.epgId, 4)
+    val ups = epg.upcoming(fc.epgId, 6)
     val shownP: Prog? = if (upIdx in ups.indices) ups[upIdx] else fp
     var shown by remember { mutableStateOf(false) }
     val fidNow by rememberUpdatedState(fid)
@@ -465,17 +465,20 @@ fun ChannelPanel(
                     when (ev.key) {
                         Key.DirectionRight -> {
                             skipUp[0] = true
-                            if (upIdx < ups.size - 1) upIdx++
                             true
                         }
                         Key.DirectionLeft -> {
                             skipUp[1] = true
-                            upIdx--
+                            upIdx = -1
                             true
                         }
-                        Key.DirectionUp, Key.DirectionDown -> {
-                            upIdx = -1
-                            false
+                        Key.DirectionDown -> {
+                            if (upIdx < ups.size - 1) upIdx++
+                            true
+                        }
+                        Key.DirectionUp -> {
+                            if (upIdx > 0) upIdx--
+                            true
                         }
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> true
                         else -> false
@@ -772,39 +775,35 @@ fun ChannelPanel(
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         ups.forEachIndexed { i, u ->
                             val sel = i == upIdx
-                            val chipScale by animateFloatAsState(if (sel) 1.07f else 1f, label = "chip")
-                            Column(
-                                Modifier.weight(1f).graphicsLayer { scaleX = chipScale; scaleY = chipScale }
-                                    .clip(RoundedCornerShape(9.dp))
+                            val mins = ((u.stop - u.start) / 60000L).toInt()
+                            val durTxt = if (mins >= 60) "${mins / 60}h" + (if (mins % 60 > 0) " ${mins % 60}" else "") else "$mins min"
+                            val hasR = recs.any { it.id == "${fc.id}_${u.start}_rec" && (it.state == "scheduled" || it.state == "recording") }
+                            val hasM = recs.any { it.id == "${fc.id}_${u.start}_rem" && it.state == "scheduled" }
+                            Row(
+                                Modifier.fillMaxWidth().height(26.dp).clip(RoundedCornerShape(7.dp))
                                     .background(if (sel) (if (ltUp) Color(0x14000000) else Color(0x22FFFFFF)) else Color.Transparent)
-                                    .then(if (sel) Modifier.border(2.dp, GOLD, RoundedCornerShape(9.dp)) else Modifier).padding(4.dp)
+                                    .then(if (sel) Modifier.border(1.5.dp, GOLD, RoundedCornerShape(7.dp)) else Modifier)
+                                    .padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(7.dp))
-                                        .background(Color(0xFF1B2230))
-                                ) {
-                                    ArtBg()
-                                    if (u.icon.isNotBlank()) {
-                                        AsyncImage(
-                                            model = u.icon, contentDescription = null,
-                                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
-                                        )
-                                    }
-                                }
                                 Text(
-                                    hm(u.start), color = upGold,
-                                    fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                                    "${hm(u.start)} - ${hm(u.stop)}", color = upGold, fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false
                                 )
+                                Spacer(Modifier.width(12.dp))
                                 Text(
-                                    u.title, color = if (sel) upTxt else upSub, fontSize = 13.sp, lineHeight = 17.sp,
-                                    minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis
+                                    u.title, color = if (sel) upTxt else upSub, fontSize = 14.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                                 )
+                                if (hasR) UpMark("REC", Color(0xFFE5484D))
+                                if (hasM) UpMark("REMIND", GOLD)
+                                Spacer(Modifier.width(10.dp))
+                                Text(durTxt, color = upSub, fontSize = 12.sp, maxLines = 1, softWrap = false)
                             }
                         }
-                        repeat(4 - ups.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -1409,4 +1408,14 @@ fun GuideScreen(chans: List<Channel>, epg: Epg, onPlay: (Channel) -> Unit, onBac
             items(cats) { c2 -> PItem(c2, "", { cat = c2; pickCat = false }) }
         }
     }
+}
+
+
+// Petite pastille "REC" / "REMIND" sur une ligne de la liste Up next.
+@Composable
+fun UpMark(t: String, c: Color) {
+    Text(
+        t, color = c, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, softWrap = false,
+        modifier = Modifier.padding(start = 8.dp).border(1.dp, c, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp)
+    )
 }
