@@ -632,14 +632,16 @@ private fun DetailPane(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
             if (sp != null) {
                 val sch = sp.first
                 val pr = sp.second
-                if (pr != null && pr.icon.isNotBlank()) {
-                    AsyncImage(
-                        model = pr.icon, contentDescription = null,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)),
-                        contentScale = ContentScale.Crop
-                    )
-                    Spacer(Modifier.height(10.dp))
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
+                    ArtBg()
+                    if (pr != null && pr.icon.isNotBlank()) {
+                        AsyncImage(
+                            model = pr.icon, contentDescription = null,
+                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
+                        )
+                    }
                 }
+                Spacer(Modifier.height(10.dp))
                 Text(sch.name, color = M_GRAY, fontSize = 13.sp, maxLines = 1)
                 Text(
                     pr?.title ?: "No information", color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold,

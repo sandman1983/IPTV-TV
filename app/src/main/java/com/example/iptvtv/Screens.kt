@@ -731,13 +731,14 @@ fun ChannelPanel(
                                     Text(shownP.cat, color = GRAY, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
                                 }
                             }
-                            if (shownP.icon.isNotBlank()) {
-                                AsyncImage(
-                                    model = shownP.icon, contentDescription = null,
-                                    modifier = Modifier.padding(start = 16.dp).width(180.dp).height(101.dp)
-                                        .clip(RoundedCornerShape(6.dp)),
-                                    contentScale = ContentScale.Crop
-                                )
+                            Box(Modifier.padding(start = 16.dp).width(180.dp).height(101.dp).clip(RoundedCornerShape(6.dp))) {
+                                ArtBg()
+                                if (shownP.icon.isNotBlank()) {
+                                    AsyncImage(
+                                        model = shownP.icon, contentDescription = null,
+                                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
+                                    )
+                                }
                             }
                         }
                         AutoScrollText(
@@ -785,6 +786,7 @@ fun ChannelPanel(
                                     Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(7.dp))
                                         .background(Color(0xFF1B2230))
                                 ) {
+                                    ArtBg()
                                     if (u.icon.isNotBlank()) {
                                         AsyncImage(
                                             model = u.icon, contentDescription = null,
