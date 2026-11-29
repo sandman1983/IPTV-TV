@@ -339,7 +339,7 @@ fun ChannelPanel(
     val ls = rememberLazyListState(initialFirstVisibleItemIndex = (idx - 3).coerceAtLeast(0))
     val fc = list.firstOrNull { it.id == focused.id } ?: focused
     val fp = epg.now(fc.epgId)
-    val ups = epg.upcoming(fc.epgId, if (Th.upList) 6 else 4)
+    val ups = epg.upcoming(fc.epgId, if (Th.upList) 5 else 4)
     val shownP: Prog? = if (upIdx in ups.indices) ups[upIdx] else fp
     var shown by remember { mutableStateOf(false) }
     val fidNow by rememberUpdatedState(fid)
@@ -775,19 +775,19 @@ fun ChannelPanel(
                         .clip(RoundedCornerShape(14.dp))
                         .background(Th.cell)
                         .then(if (browsing) Modifier.border(1.5.dp, GOLD, RoundedCornerShape(14.dp)) else Modifier)
-                        .padding(12.dp)
+                        .padding(horizontal = 12.dp, vertical = if (Th.upList) 6.dp else 12.dp)
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Up next", color = upTxt, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("Up next", color = upTxt, fontSize = if (Th.upList) 18.sp else 20.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.weight(1f))
                         Text(
                             "OK ON A SHOW · REMIND OR RECORD", color = upSub, fontSize = 10.sp, letterSpacing = 1.sp,
                             maxLines = 1, softWrap = false
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(if (Th.upList) 2.dp else 8.dp))
                     if (Th.upList) {
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         ups.forEachIndexed { i, u ->
                             val sel = i == upIdx
                             val mins = ((u.stop - u.start) / 60000L).toInt()
@@ -795,7 +795,7 @@ fun ChannelPanel(
                             val hasR = recs.any { it.id == "${fc.id}_${u.start}_rec" && (it.state == "scheduled" || it.state == "recording") }
                             val hasM = recs.any { it.id == "${fc.id}_${u.start}_rem" && it.state == "scheduled" }
                             Row(
-                                Modifier.fillMaxWidth().height(26.dp).clip(RoundedCornerShape(7.dp))
+                                Modifier.fillMaxWidth().height(23.dp).clip(RoundedCornerShape(7.dp))
                                     .background(if (sel) (if (ltUp) Color(0x14000000) else Color(0x22FFFFFF)) else Color.Transparent)
                                     .then(if (sel) Modifier.border(1.5.dp, GOLD, RoundedCornerShape(7.dp)) else Modifier)
                                     .padding(horizontal = 8.dp),
