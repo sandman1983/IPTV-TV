@@ -360,7 +360,7 @@ fun ChannelPanel(
         delay(120)
         if (colsNow) {
             // Catégories ouvertes (ex. retour de l'éditeur de catégorie) : le focus reste sur la catégorie courante.
-            val ci = if (selCatNow.isEmpty()) 0 else srcCatsNow.indexOf(selCatNow) + 1
+            val ci = if (selCatNow.isEmpty()) 1 else srcCatsNow.indexOf(selCatNow) + 2
             try { catState.scrollToItem((ci - 3).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
             delay(60)
             try { catFr.requestFocus() } catch (ex: Exception) { }
@@ -498,7 +498,7 @@ fun ChannelPanel(
             LaunchedEffect(Unit) {
                 delay(120)
                 // La catégorie de la chaîne en cours est amenée à l'écran avant de recevoir le focus.
-                val ci = if (selCat.isEmpty()) 0 else srcCats.indexOf(selCat) + 1
+                val ci = if (selCat.isEmpty()) 1 else srcCats.indexOf(selCat) + 2
                 try { catState.scrollToItem((ci - 3).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                 delay(60)
                 try { catFr.requestFocus() } catch (ex: Exception) { }
@@ -526,7 +526,18 @@ fun ChannelPanel(
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val rowH2 = maxHeight / 8
                     key(selSrc) {
+                    LaunchedEffect(selCo) { if (selCo != country) try { catState.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                     LazyColumn(state = catState, modifier = Modifier.fillMaxSize()) {
+                        item {
+                            FocusRow(
+                                { if (coList.size > 1) { val ci = coList.indexOf(selCo).coerceAtLeast(0); selCo = coList[(ci + 1) % coList.size] } },
+                                Modifier.height(rowH2),
+                                { inSrc = false },
+                                tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf
+                            ) {
+                                Text("Country: ${countryLabel(selCo)}  \u25B8", color = Th.sel, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                         item {
                             FocusRow(
                                 { cols = false; goList++ },
