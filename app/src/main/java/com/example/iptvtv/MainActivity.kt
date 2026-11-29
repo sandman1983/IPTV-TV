@@ -1216,6 +1216,12 @@ fun Home(
         }
     }
     val baseIdx = (if (status.isNotBlank()) 1 else 0) + (if (recent.isNotEmpty()) 1 else 0)
+    // Une demande de focus par rangée : "Bas" va toujours à la première carte de la rangée suivante.
+    val hasRecent = recent.isNotEmpty()
+    val rowNums = remember(rows, hasRecent) { var k = if (hasRecent) 1 else 0; rows.map { if (it.header) -1 else k++ } }
+    val nRows = (if (hasRecent) 1 else 0) + rows.count { !it.header }
+    val rowReqs = remember(nRows) { List(nRows) { FocusRequester() } }
+    val rowReady = remember(nRows) { BooleanArray(nRows) }
     var lastRow by remember { mutableStateOf(-1) }
     fun rowFocus(idx: Int) {
         val aligned = listState.firstVisibleItemIndex == idx && listState.firstVisibleItemScrollOffset == 0
@@ -1323,7 +1329,7 @@ fun Home(
                                 "CONTINUE WATCHING", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 2.dp)
                             )
-                            CardRow(recent, epg, onPlay, onEdit, { rowFocus(baseIdx - 1) }, pvc.player, pvc.pvId, pvc.ready) { c, fo -> pvc.focus(c.id, fo) }
+                            CardRow(recent, epg, onPlay, onEdit, { rowFocus(baseIdx - 1) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = 0, reqs = rowReqs, ready = rowReady) { c, fo -> pvc.focus(c.id, fo) }
                         }
                     }
                 }
@@ -1340,7 +1346,7 @@ fun Home(
                                 r.title.uppercase(), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 2.dp)
                             )
-                            CardRow(r.chans, epg, onPlay, onEdit, { rowFocus(baseIdx + ri - (if (ri > 0 && rows[ri - 1].header) 1 else 0)) }, pvc.player, pvc.pvId, pvc.ready) { c, fo -> pvc.focus(c.id, fo) }
+                            CardRow(r.chans, epg, onPlay, onEdit, { rowFocus(baseIdx + ri - (if (ri > 0 && rows[ri - 1].header) 1 else 0)) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = rowNums.getOrElse(ri) { -1 }, reqs = rowReqs, ready = rowReady) { c, fo -> pvc.focus(c.id, fo) }
                         }
                     }
                 }
@@ -1356,11 +1362,14 @@ fun Home(
 @Composable
 fun CardRow(
     list: List<Channel>, epg: Epg, onPlay: (Channel) -> Unit, onEdit: (Channel) -> Unit, onRowFocus: () -> Unit,
-    pv: ExoPlayer? = null, pvId: Int? = null, pvReady: Boolean = false, onCardFocus: (Channel, Boolean) -> Unit = { _, _ -> }
+    pv: ExoPlayer? = null, pvId: Int? = null, pvReady: Boolean = false,
+    rowIdx: Int = -1, reqs: List<FocusRequester>? = null, ready: BooleanArray? = null,
+    onCardFocus: (Channel, Boolean) -> Unit = { _, _ -> }
 ) {
     val st = rememberLazyListState()
     val sc = rememberCoroutineScope()
-    val firstReq = remember { FocusRequester() }
+    val ownReq = remember { FocusRequester() }
+    val firstReq = reqs?.getOrNull(rowIdx) ?: ownReq
     var firstReady by remember { mutableStateOf(false) }
     var hadFocus by remember { mutableStateOf(false) }
     LazyRow(
@@ -1368,6 +1377,15 @@ fun CardRow(
         modifier = Modifier
             .focusProperties { enter = { if (firstReady) firstReq else FocusRequester.Default } }
             .focusGroup()
+            .onPreviewKeyEvent { ev ->
+                // Bas : toujours la première carte de la rangée suivante (jamais un saut vers la droite).
+                val nxt = rowIdx + 1
+                if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && reqs != null && rowIdx >= 0 &&
+                    nxt < reqs.size && ready != null && ready.getOrElse(nxt) { false }
+                ) {
+                    try { reqs[nxt].requestFocus(); true } catch (e: Exception) { false }
+                } else false
+            }
             .onFocusChanged {
                 // Leaving the row: put it back at its first card, so coming back always starts there.
                 if (hadFocus && !it.hasFocus) sc.launch { try { st.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
@@ -1380,7 +1398,11 @@ fun CardRow(
             if (i == 0) {
                 DisposableEffect(Unit) {
                     firstReady = true
-                    onDispose { firstReady = false }
+                    if (ready != null && rowIdx in ready.indices) ready[rowIdx] = true
+                    onDispose {
+                        firstReady = false
+                        if (ready != null && rowIdx in ready.indices) ready[rowIdx] = false
+                    }
                 }
             }
             ChannelCard(c, epg, { onPlay(c) }, { onEdit(c) }, if (i == 0) firstReq else null, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it) }) {
