@@ -1,0 +1,1411 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
+package com.example.iptvtv
+
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.border
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+private val GRAY = Color(0xFFB0B8C8)
+private val CYAN = Color(0xFF1EB6E8)
+private val BLUE = Color(0xFF8AB4F8)
+private val TITLE = Color(0xFFFFD166)
+private val GOLD: Color get() = Th.sel
+
+val LocalRowFocused = compositionLocalOf { false }
+val LocalRowSel = compositionLocalOf { false }
+
+// Couleur d'un texte dans une ligne : devient sombre quand la barre de sélection blanche est active.
+@Composable
+fun fcolor(normal: Color, focused: Color = Color(0xFF14213D)): Color =
+    (Th.light && LocalThemed.current).let { lt ->
+        if (LocalRowFocused.current) Th.mapFocused(focused, lt) else Th.mapNormal(normal, lt)
+    }
+
+@Composable
+fun FocusRow(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onFocus: () -> Unit = {},
+    onLong: (() -> Unit)? = null,
+    pad: androidx.compose.ui.unit.Dp = 10.dp,
+    corner: androidx.compose.ui.unit.Dp = 8.dp,
+    tile: Boolean = false,
+    tileColor: Color = Color.Unspecified,
+    tileCorner: androidx.compose.ui.unit.Dp = 3.dp,
+    tileBorder: Color = GOLD,
+    tileVPad: androidx.compose.ui.unit.Dp = 4.dp,
+    soft: Boolean = false,
+    grow: Boolean = true,
+    content: @Composable RowScope.() -> Unit
+) {
+    var f by remember { mutableStateOf(false) }
+    val lt = Th.light && LocalThemed.current
+    val fbg = Th.focusBg
+    val tcol = if (tileColor != Color.Unspecified) tileColor else Th.tile
+    val fired = remember { booleanArrayOf(true) }
+    val gk by animateFloatAsState(if (tile && f && grow) 1f else 0f, label = "tileGrow")
+    val base = if (!tile) {
+        modifier.fillMaxWidth().clip(RoundedCornerShape(corner))
+            .background(if (f) fbg else Color.Transparent)
+            .then(if (f) Modifier.border(2.dp, GOLD, RoundedCornerShape(corner)) else Modifier)
+    } else {
+        modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = tileVPad)
+            .zIndex(if (f) 1f else 0f)
+            .graphicsLayer {
+                if (size.width > 0f && size.height > 0f) {
+                    val gx = 6.dp.toPx() * gk
+                    val gy = 3.dp.toPx() * gk
+                    scaleX = (size.width + 2 * gx) / size.width
+                    scaleY = (size.height + 2 * gy) / size.height
+                }
+            }
+            .then(if (f && grow) Modifier.shadow(12.dp, RoundedCornerShape(tileCorner)) else Modifier)
+            .clip(RoundedCornerShape(tileCorner))
+            .background(if (f && !soft) fbg else tcol)
+            .then(if (f && soft) Modifier.background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
+            .then(if (f && tileBorder != Color.Unspecified) Modifier.border(2.dp, tileBorder, RoundedCornerShape(tileCorner)) else Modifier)
+    }
+    Row(
+        modifier = base
+            .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
+            .onPreviewKeyEvent { if (holdGuard(it)) true else if (onLong == null) false else okLong(it, fired, onClick, onLong) }
+            .clickable { onClick() }.padding(pad),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CompositionLocalProvider(LocalRowFocused provides (f && !soft), LocalRowSel provides f) { content() }
+    }
+}
+
+@Composable
+fun Bar(frac: Float, modifier: Modifier = Modifier, h: androidx.compose.ui.unit.Dp = 8.dp) {
+    val shape = RoundedCornerShape(2.dp)
+    val foc = LocalRowFocused.current
+    Box(
+        modifier.height(h.coerceAtMost(5.dp)).clip(shape)
+            .background(if (foc || Th.light) Color(0x33000000) else Color(0x33FFFFFF))
+    ) {
+        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Th.sel))
+    }
+}
+
+fun fracOf(p: Prog, nowMs: Long): Float =
+    ((nowMs - p.start).toFloat() / (p.stop - p.start).coerceAtLeast(1L)).coerceIn(0f, 1f)
+
+@Composable
+fun Section(t: String) {
+    Text(t, color = CYAN, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
+}
+
+// ---------------------------------------------------------------------------
+// Panneau latéral ouvert avec OK pendant la lecture
+// ---------------------------------------------------------------------------
+// Texte long : défile automatiquement de haut en bas, puis revient au début.
+// Fine barre de progression dorée (liste des chaînes).
+@Composable
+fun GoldBar(frac: Float, modifier: Modifier = Modifier, h: androidx.compose.ui.unit.Dp = 4.dp, onDark: Boolean = false) {
+    val foc = LocalRowFocused.current && !onDark
+    Box(modifier.height(h).clip(RoundedCornerShape(2.dp)).background(if (foc) Color(0x33000000) else Color(0x33FFFFFF))) {
+        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(GOLD))
+    }
+}
+
+fun leftText(p: Prog, nowMs: Long): String {
+    val m = ((p.stop - nowMs) / 60000).toInt().coerceAtLeast(0)
+    return if (m >= 60) "${m / 60} h ${"%02d".format(m % 60)}" else "$m min"
+}
+
+@Composable
+fun ColTitle(t: String) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            t.uppercase(), color = GOLD, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = 3.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+fun AutoScrollText(
+    text: String, modifier: Modifier = Modifier,
+    fontSz: androidx.compose.ui.unit.TextUnit = 14.sp, line: androidx.compose.ui.unit.TextUnit = 20.sp,
+    speed: Float = 9f
+) {
+    val st = rememberScrollState()
+    val dens = androidx.compose.ui.platform.LocalDensity.current.density
+    LaunchedEffect(text) {
+        st.scrollTo(0)
+        delay(4000)
+        while (true) {
+            val max = st.maxValue
+            if (max > 0) {
+                // vitesse lente et constante (dp par seconde)
+                val ms = (max / (speed * dens) * 1000f).toInt().coerceAtLeast(3000)
+                try {
+                    st.animateScrollTo(max, tween(durationMillis = ms, easing = LinearEasing))
+                } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                delay(4000)
+                st.scrollTo(0)
+            }
+            delay(4000)
+        }
+    }
+    // On n'affiche que des lignes entières : plus de ligne coupée au bord de la zone.
+    BoxWithConstraints(modifier) {
+        val lineDp = with(androidx.compose.ui.platform.LocalDensity.current) { line.toDp() }
+        val n = (maxHeight.value / lineDp.value).toInt()
+        val h = if (n >= 1) lineDp * n else maxHeight
+        Box(
+            Modifier.fillMaxWidth().height(h).clipToBounds()
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    // Petit fondu pendant le défilement
+                    val f = (8.dp.toPx() / this.size.height).coerceIn(0.01f, 0.3f)
+                    val top = if (st.value > 0) f else 0f
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to (if (top > 0f) Color.Transparent else Color.Black),
+                            (if (top > 0f) top else 0.001f) to Color.Black,
+                            (1f - f) to Color.Black,
+                            1f to (if (st.value < st.maxValue) Color.Transparent else Color.Black)
+                        ),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                    )
+                }
+        ) {
+            Text(
+                text, color = Color(0xFFD5DAE3), fontSize = fontSz, lineHeight = line,
+                modifier = Modifier.fillMaxWidth().verticalScroll(st)
+            )
+        }
+    }
+}
+
+@Composable
+fun PanelHeader(t: String) {
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(3.dp)).background(Th.headerBox).padding(vertical = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(t, color = Th.accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+fun ChannelPanel(
+    all: List<Channel>, sources: List<Source>, current: Channel, epg: Epg, nowMs: Long, focusId: Int, refocus: Int,
+    showNums: Boolean, onPick: (Channel) -> Unit, onEdit: (Channel) -> Unit,
+    onEditCat: (String) -> Unit = {},
+    recs: List<Rec> = emptyList(), remOn: Boolean = false,
+    onDvr: (Channel, Prog, String) -> Unit = { _, _, _ -> },
+    cfgG: Cfg = Cfg(), country: String = "", onCountry: (String) -> Unit = {},
+    onClose: () -> Unit = {}
+) {
+    var dvrFor by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
+    var selCo by remember { mutableStateOf(country) }
+    val onCountryNow by rememberUpdatedState(onCountry)
+    val selCoNow by rememberUpdatedState(selCo)
+    val countryIn = country
+    DisposableEffect(Unit) { onDispose { if (selCoNow != countryIn) onCountryNow(selCoNow) } }
+    val allC = remember(all, selCo, cfgG.catCountry) { filterCountry(all, selCo, cfgG) }
+    val coList = remember(all, cfgG.catCountry) { listOf("") + countriesPresent(all, cfgG) }
+    var selSrc by remember { mutableStateOf(current.src) }
+    var selCat by remember { mutableStateOf(current.cat) }
+    var goList by remember { mutableStateOf(0) }
+    var cols by remember { mutableStateOf(false) }
+    val catFr = remember { FocusRequester() }
+    val catState = rememberLazyListState()
+    var inSrc by remember { mutableStateOf(false) }
+    val srcFr = remember { FocusRequester() }
+    val srcIds = remember(all) { all.map { it.src }.distinct() }
+    // Toutes les catégories (de toutes les sources) à la suite : gauche / droite pour changer.
+    val pairs = remember(allC) { srcIds.flatMap { s -> listOf(s to "") + allC.filter { it.src == s }.map { it.cat }.distinct().map { s to it } } }
+    val srcCats = remember(allC, selSrc) { allC.filter { it.src == selSrc }.map { it.cat }.distinct() }
+    // Si la catégorie choisie disparaît (masquée), on passe à sa voisine (la suivante, sinon la précédente).
+    val prevCats = remember { arrayOf(srcCats) }
+    if (selCat.isNotEmpty() && selCat !in srcCats) {
+        val old = prevCats[0]
+        val pi = old.indexOf(selCat)
+        val nb = if (pi >= 0) (old.drop(pi + 1).firstOrNull { it in srcCats } ?: old.take(pi).lastOrNull { it in srcCats }) else null
+        if (nb != null) selCat = nb
+    }
+    if (selCat.isEmpty() || selCat in srcCats) prevCats[0] = srcCats
+    if (pairs.isNotEmpty() && pairs.none { it.first == selSrc && it.second == selCat }) {
+        selSrc = pairs.first().first
+        selCat = pairs.first().second
+    }
+    // Pendant qu'on parcourt les catégories, la liste des chaînes n'est recalculée qu'après une courte pause (sinon chaque pas la refiltre).
+    var listSrc by remember { mutableStateOf(selSrc) }
+    var listCat by remember { mutableStateOf(selCat) }
+    LaunchedEffect(selSrc, selCat, cols) {
+        if (cols) delay(220)
+        listSrc = selSrc
+        listCat = selCat
+    }
+    val list = remember(allC, listSrc, listCat) { allC.filter { it.src == listSrc && (listCat.isEmpty() || it.cat == listCat) } }
+    val numOf = remember(all) { all.withIndex().associate { it.value.id to it.index + 1 } }
+    var focused by remember { mutableStateOf(current) }
+    var wrapTo by remember { mutableStateOf<Int?>(null) }
+    val wrapReq = remember { FocusRequester() }
+    val wrapScope = rememberCoroutineScope()
+    var upIdx by remember { mutableStateOf(-1) }
+    val skipUp = remember { booleanArrayOf(false, false) } // [droite, gauche] : ignorer le prochain KeyUp
+    fun cycle(d: Int) {
+        if (pairs.isEmpty()) return
+        val i = pairs.indexOfFirst { it.first == selSrc && it.second == selCat }.coerceAtLeast(0)
+        val n = pairs[(i + d + pairs.size) % pairs.size]
+        selSrc = n.first
+        selCat = n.second
+        upIdx = -1
+        goList++
+    }
+    val fr = remember { FocusRequester() }
+    val idx = list.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
+    // Si la chaîne visée a disparu (masquée), on prend sa voisine (la suivante, sinon la précédente), pas la première.
+    val prevList = remember { arrayOf(list) }
+    if (list.any { it.id == focused.id }) prevList[0] = list
+    val fid = if (list.any { it.id == focusId }) {
+        focusId
+    } else {
+        val old = prevList[0]
+        val pi = old.indexOfFirst { it.id == focused.id }
+        val ids = list.map { it.id }.toHashSet()
+        val nb = if (pi >= 0) (old.drop(pi + 1).firstOrNull { it.id in ids } ?: old.take(pi).lastOrNull { it.id in ids }) else null
+        nb?.id ?: (list.firstOrNull()?.id ?: -1)
+    }
+    val ls = rememberLazyListState(initialFirstVisibleItemIndex = (idx - 3).coerceAtLeast(0))
+    val fc = list.firstOrNull { it.id == focused.id } ?: focused
+    val fp = epg.now(fc.epgId)
+    val ups = epg.upcoming(fc.epgId, 4)
+    val shownP: Prog? = if (upIdx in ups.indices) ups[upIdx] else fp
+    var shown by remember { mutableStateOf(false) }
+    val fidNow by rememberUpdatedState(fid)
+    val listNow0 by rememberUpdatedState(list)
+    // Fait défiler jusqu'à la ligne cible AVANT de lui donner le focus (sinon elle n'est pas composée).
+    suspend fun focusTarget() {
+        val l = listNow0
+        val i = l.indexOfFirst { it.id == fidNow }.coerceAtLeast(0)
+        val t = (i - 3).coerceIn(0, (l.size - 8).coerceAtLeast(0))
+        try { ls.scrollToItem(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+        delay(50)
+        try { fr.requestFocus() } catch (ex: Exception) { }
+    }
+    val colsNow by rememberUpdatedState(cols)
+    val srcCatsNow by rememberUpdatedState(srcCats)
+    val selCatNow by rememberUpdatedState(selCat)
+    LaunchedEffect(refocus) {
+        delay(120)
+        if (colsNow) {
+            // Catégories ouvertes (ex. retour de l'éditeur de catégorie) : le focus reste sur la catégorie courante.
+            val ci = if (selCatNow.isEmpty()) 1 else srcCatsNow.indexOf(selCatNow) + 2
+            try { catState.scrollToItem((ci - 3).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+            delay(60)
+            try { catFr.requestFocus() } catch (ex: Exception) { }
+        } else {
+            focusTarget()
+        }
+        shown = true
+    }
+    LaunchedEffect(wrapTo) {
+        if (wrapTo != null) {
+            delay(80)
+            try { wrapReq.requestFocus() } catch (ex: Exception) { }
+            wrapTo = null
+        }
+    }
+    LaunchedEffect(goList) {
+        if (goList > 0) {
+            delay(150)
+            focusTarget()
+        }
+    }
+    // La barre de sélection reste vers le milieu (5e ligne) et c'est la liste qui défile ;
+    // elle ne descend jusqu'en bas que pour les dernières chaînes.
+    val listNow by rememberUpdatedState(list)
+    LaunchedEffect(Unit) {
+        snapshotFlow { focused.id }.collect { id ->
+            val i = listNow.indexOfFirst { it.id == id }
+            if (i >= 0) {
+                val target = (i - 3).coerceIn(0, (listNow.size - 8).coerceAtLeast(0))
+                if (target != ls.firstVisibleItemIndex || ls.firstVisibleItemScrollOffset != 0) {
+                    try { ls.scrollToItem(target) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                }
+            }
+        }
+    }
+    var firstSel by remember { mutableStateOf(true) }
+    LaunchedEffect(listSrc, listCat) {
+        if (firstSel) firstSel = false else ls.scrollToItem(0)
+    }
+    Row(
+        Modifier.fillMaxSize().onPreviewKeyEvent { ev ->
+            val rc = ev.nativeKeyEvent.repeatCount
+            if (holdGuard(ev)) {
+                true
+            } else if (ev.key == Key.Back || ev.key == Key.Escape) {
+                if (ev.type == KeyEventType.KeyUp) { if (cols) { cols = false; goList++ } else onClose() }
+                true
+            } else if (cols) {
+                if (ev.key == Key.DirectionRight) {
+                    if (ev.type == KeyEventType.KeyDown && rc == 0) {
+                        if (inSrc) {
+                            // Depuis la colonne des sources : on passe aux catégories (sans fermer le panneau).
+                            wrapScope.launch {
+                                delay(80)
+                                try { catFr.requestFocus() } catch (ex: Exception) {
+                                    delay(250)
+                                    try { catFr.requestFocus() } catch (ex2: Exception) { }
+                                }
+                            }
+                        } else {
+                            // Droite : referme les catégories et affiche le panneau description / Up next.
+                            skipUp[0] = true
+                            cols = false
+                            goList++
+                        }
+                    }
+                    true
+                } else if (ev.key == Key.DirectionLeft) {
+                    // Gauche : des catégories vers les sources (s'il y en a plusieurs).
+                    if (ev.type == KeyEventType.KeyDown && rc == 0 && !inSrc && srcIds.size > 1) {
+                        wrapScope.launch {
+                            delay(40)
+                            try { srcFr.requestFocus() } catch (ex: Exception) { }
+                        }
+                    }
+                    true
+                } else false
+            } else if (ev.type == KeyEventType.KeyDown && upIdx < 0 && list.size > 1 &&
+                ((ev.key == Key.DirectionUp && focused.id == list.first().id) ||
+                    (ev.key == Key.DirectionDown && focused.id == list.last().id))
+            ) {
+                // Boucle : première chaîne -> dernière, et inversement.
+                val toLast = ev.key == Key.DirectionUp
+                wrapScope.launch {
+                    try { ls.scrollToItem(if (toLast) (list.size - 8).coerceAtLeast(0) else 0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                    wrapTo = if (toLast) list.last().id else list.first().id
+                }
+                true
+            } else if (upIdx >= 0 && (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter)) {
+                if (ev.type == KeyEventType.KeyUp && upIdx in ups.indices) dvrFor = Pair(fc, ups[upIdx])
+                true
+            } else if ((ev.key == Key.DirectionRight || ev.key == Key.DirectionLeft) && ev.type == KeyEventType.KeyUp) {
+                val ix = if (ev.key == Key.DirectionRight) 0 else 1
+                if (skipUp[ix]) skipUp[ix] = false
+                true
+            } else if (ev.type != KeyEventType.KeyDown) {
+                false
+            } else if (upIdx >= 0) {
+                if (rc > 0) {
+                    true
+                } else {
+                    when (ev.key) {
+                        Key.DirectionRight -> {
+                            skipUp[0] = true
+                            if (upIdx < ups.size - 1) upIdx++
+                            true
+                        }
+                        Key.DirectionLeft -> {
+                            skipUp[1] = true
+                            upIdx--
+                            true
+                        }
+                        Key.DirectionUp, Key.DirectionDown -> {
+                            upIdx = -1
+                            false
+                        }
+                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> true
+                        else -> false
+                    }
+                }
+            } else if (ev.key == Key.DirectionRight) {
+                // Droite (appui court) : "Up next".
+                if (rc == 0 && ups.isNotEmpty()) { skipUp[0] = true; upIdx = 0 }
+                true
+            } else if (ev.key == Key.DirectionLeft) {
+                // Gauche (appui court) : liste des catégories.
+                if (rc == 0) { skipUp[1] = true; cols = true }
+                true
+            } else {
+                false
+            }
+        }
+    ) {
+        if (cols) {
+            LaunchedEffect(Unit) {
+                delay(120)
+                // La catégorie de la chaîne en cours est amenée à l'écran avant de recevoir le focus.
+                val ci = if (selCat.isEmpty()) 1 else srcCats.indexOf(selCat) + 2
+                try { catState.scrollToItem((ci - 3).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                delay(60)
+                try { catFr.requestFocus() } catch (ex: Exception) { }
+            }
+            if (srcIds.size > 1) Column(Modifier.width(200.dp).fillMaxHeight().background(Th.guideBgP)) {
+                ColTitle("Sources")
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val rowH2 = maxHeight / 8
+                    LazyColumn(Modifier.fillMaxSize()) {
+                        items(srcIds) { sid ->
+                            val nm = sources.firstOrNull { it.id == sid || it.name == sid }?.name ?: "Source"
+                            FocusRow({ selSrc = sid }, (if (sid == selSrc) Modifier.focusRequester(srcFr) else Modifier).height(rowH2), {
+                                inSrc = true
+                                selSrc = sid
+                                if (selCat.isNotEmpty() && !all.any { it.src == sid && it.cat == selCat }) selCat = all.first { it.src == sid }.cat
+                            }, tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf) {
+                                Text(nm, color = fcolor(if (sid == selSrc) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+            Column(Modifier.width(280.dp).fillMaxHeight().background(Th.guideBgP)) {
+                ColTitle(if (selCo.isEmpty()) "Categories" else countryLabel(selCo))
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val rowH2 = maxHeight / 8
+                    key(selSrc) {
+                    LaunchedEffect(selCo) { if (selCo != country) try { catState.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                    LazyColumn(state = catState, modifier = Modifier.fillMaxSize()) {
+                        item {
+                            FocusRow(
+                                { if (coList.size > 1) { val ci = coList.indexOf(selCo).coerceAtLeast(0); selCo = coList[(ci + 1) % coList.size] } },
+                                Modifier.height(rowH2),
+                                { inSrc = false },
+                                tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf
+                            ) {
+                                Text("Country: ${countryLabel(selCo)}  \u25B8", color = Th.sel, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        item {
+                            FocusRow(
+                                { cols = false; goList++ },
+                                (if (selCat.isEmpty()) Modifier.focusRequester(catFr) else Modifier).height(rowH2),
+                                { inSrc = false; selCat = "" },
+                                tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf
+                            ) {
+                                Text("All channels", color = fcolor(if (selCat.isEmpty()) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        items(srcCats) { cat ->
+                            FocusRow(
+                                {
+                                    cols = false
+                                    goList++
+                                },
+                                (if (cat == selCat) Modifier.focusRequester(catFr) else Modifier).height(rowH2),
+                                { inSrc = false; selCat = cat },
+                                { if (selCo != country) onCountryNow(selCo); onEditCat(cat) },
+                                tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf
+                            ) {
+                                Text(cat, color = fcolor(if (cat == selCat) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                    }
+                }
+            }
+        }
+        Column(
+            Modifier.width(450.dp).fillMaxHeight()
+                .graphicsLayer { alpha = if (shown) 1f else 0f }
+                .background(Th.guideBgP)
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("‹", color = Th.sub, fontSize = 24.sp, lineHeight = 26.sp, modifier = Modifier.padding(horizontal = 8.dp))
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        (if (selCat.isEmpty()) (if (selCo.isEmpty()) "All channels" else countryLabel(selCo) + " · all") else selCat).uppercase(), color = GOLD, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        letterSpacing = 3.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
+                Text("›", color = Th.sub, fontSize = 24.sp, lineHeight = 26.sp, modifier = Modifier.padding(horizontal = 8.dp))
+            }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val rowH = maxHeight / 8
+                LazyColumn(state = ls, modifier = Modifier.fillMaxSize()) {
+                    items(list, key = { it.id }) { c ->
+                        val pr = epg.now(c.epgId)
+                        FocusRow(
+                            { onPick(c) },
+                            (if (c.id == wrapTo) Modifier.focusRequester(wrapReq) else if (c.id == fid) Modifier.focusRequester(fr) else Modifier).height(rowH),
+                            { focused = c; upIdx = -1 },
+                            { if (selCo != country) onCountryNow(selCo); onEdit(c) },
+                            0.dp, 0.dp, tile = true,
+                            tileColor = Th.cell, tileCorner = 9.dp, tileBorder = GOLD, tileVPad = 3.dp, soft = true, grow = !Th.perf
+                        ) {
+                            val rf = LocalRowSel.current
+                            Row(
+                                Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (showNums) {
+                                    Text(
+                                        "${numOf[c.id] ?: 0}", color = fcolor(GRAY, Color(0xFF45557A)), fontSize = 18.sp,
+                                        fontWeight = FontWeight.Medium, maxLines = 1,
+                                        modifier = Modifier.width(40.dp)
+                                    )
+                                }
+                                Box(Modifier.size(56.dp, 34.dp)) {
+                                    if (c.icon.isNotBlank()) {
+                                        AsyncImage(
+                                            model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert),
+                                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit
+                                        )
+                                    }
+                                }
+                                Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                                    Row(Modifier.height(19.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            c.name, color = fcolor(Color.White), fontSize = 17.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold,
+                                            maxLines = 1, softWrap = false,
+                                            overflow = if (rf) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                            modifier = (if (rf) Modifier.basicMarquee() else Modifier).weight(1f, fill = false)
+                                        )
+                                        if (c.id == current.id) {
+                                            Spacer(Modifier.width(8.dp))
+                                            Row(
+                                                Modifier.height(15.dp).clip(RoundedCornerShape(8.dp)).background(Th.selTint)
+                                                    .padding(horizontal = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                val eq = androidx.compose.animation.core.rememberInfiniteTransition(label = "eq")
+                                                val e1 by eq.animateFloat(3f, 10f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(420), androidx.compose.animation.core.RepeatMode.Reverse), label = "e1")
+                                                val e2 by eq.animateFloat(10f, 4f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(540), androidx.compose.animation.core.RepeatMode.Reverse), label = "e2")
+                                                val e3 by eq.animateFloat(5f, 10f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(340), androidx.compose.animation.core.RepeatMode.Reverse), label = "e3")
+                                                val ec = GOLD
+                                                Row(Modifier.height(10.dp), verticalAlignment = Alignment.Bottom) {
+                                                    Box(Modifier.width(2.dp).height(e1.dp).background(ec))
+                                                    Spacer(Modifier.width(1.dp))
+                                                    Box(Modifier.width(2.dp).height(e2.dp).background(ec))
+                                                    Spacer(Modifier.width(1.dp))
+                                                    Box(Modifier.width(2.dp).height(e3.dp).background(ec))
+                                                }
+                                                Text(
+                                                    " PLAYING", color = GOLD, fontSize = 10.sp, lineHeight = 12.sp,
+                                                    fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, softWrap = false
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        pr?.title ?: "", color = fcolor(GRAY, Color(0xFF45557A)), fontSize = 13.sp, lineHeight = 16.sp,
+                                        maxLines = 1, softWrap = false,
+                                        overflow = if (rf) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                        modifier = if (rf) Modifier.basicMarquee() else Modifier
+                                    )
+                                    if (pr != null) {
+                                        Row(Modifier.fillMaxWidth().height(13.dp).padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            GoldBar(fracOf(pr, nowMs), Modifier.weight(1f), 4.dp)
+                                            Text(
+                                                leftText(pr, nowMs), color = fcolor(GRAY, Color(0xFF45557A)), fontSize = 11.sp, lineHeight = 12.sp,
+                                                maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (!cols) Box(Modifier.weight(1f).fillMaxHeight().background(Th.guideBgP)) {
+            Column(Modifier.fillMaxSize().padding(24.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 110.dp)) {
+                if (fc.icon.isNotBlank()) {
+                    AsyncImage(
+                        model = fc.icon, contentDescription = null, colorFilter = invFilter(fc.invert),
+                        modifier = Modifier.size(72.dp, 48.dp), contentScale = ContentScale.Fit,
+                        alignment = Alignment.CenterStart
+                    )
+                    Spacer(Modifier.width(14.dp))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (shownP == null) {
+                    Text("No guide information", color = GRAY, fontSize = 16.sp)
+                } else {
+                    Column(Modifier.fillMaxSize()) {
+                        Row(Modifier.fillMaxWidth()) {
+                            Column(Modifier.weight(1f)) {
+                                Row(
+                                    Modifier.clip(RoundedCornerShape(4.dp))
+                                        .background(if (upIdx < 0) Color(0xFFE5484D) else Th.selTint)
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (upIdx < 0) {
+                                        Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color.White))
+                                        Spacer(Modifier.width(6.dp))
+                                    }
+                                    Text(
+                                        if (upIdx < 0) "ON NOW" else "UP NEXT", color = if (upIdx < 0) Color.White else GOLD,
+                                        fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1
+                                    )
+                                }
+                                Text(
+                                    shownP.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                                    maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                                    Text(
+                                        "${hm(shownP.start)} - ${hm(shownP.stop)}",
+                                        color = Color(0xFFDDE2EA), fontSize = 14.sp, maxLines = 1, softWrap = false
+                                    )
+                                    if (upIdx < 0) {
+                                        GoldBar(fracOf(shownP, nowMs), Modifier.padding(start = 12.dp).weight(1f), 4.dp, true)
+                                        Text(
+                                            leftText(shownP, nowMs) + " left", color = GRAY, fontSize = 13.sp,
+                                            maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 10.dp)
+                                        )
+                                    }
+                                }
+                                if (shownP.sub.isNotBlank() && shownP.sub != shownP.desc) {
+                                    Text(shownP.sub, color = Color(0xFFFFE9A8), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                                if (shownP.cat.isNotBlank()) {
+                                    Text(shownP.cat, color = GRAY, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+                                }
+                            }
+                            if (shownP.icon.isNotBlank()) {
+                                AsyncImage(
+                                    model = shownP.icon, contentDescription = null,
+                                    modifier = Modifier.padding(start = 16.dp).width(180.dp).height(101.dp)
+                                        .clip(RoundedCornerShape(6.dp)),
+                                    contentScale = ContentScale.Crop
+                                )
+                            }
+                        }
+                        AutoScrollText(
+                            shownP.desc.ifBlank { shownP.sub },
+                            Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp),
+                            speed = 4.5f
+                        )
+                    }
+                }
+            }
+            if (ups.isNotEmpty()) {
+                val browsing = upIdx >= 0
+                val ltUp = Th.light
+                val upTxt = if (ltUp) Color(0xFF14213D) else Color.White
+                val upSub = if (ltUp) Color(0xFF45557A) else GRAY
+                val upGold = if (ltUp) Color(0xFF8A6100) else GOLD
+                val boxScale by animateFloatAsState(if (browsing) 1.03f else 1f, label = "upBox")
+                Column(
+                    Modifier.fillMaxWidth().graphicsLayer { scaleX = boxScale; scaleY = boxScale }
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Th.cell)
+                        .then(if (browsing) Modifier.border(1.5.dp, GOLD, RoundedCornerShape(14.dp)) else Modifier)
+                        .padding(12.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Up next", color = upTxt, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "OK ON A SHOW · REMIND OR RECORD", color = upSub, fontSize = 10.sp, letterSpacing = 1.sp,
+                            maxLines = 1, softWrap = false
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ups.forEachIndexed { i, u ->
+                            val sel = i == upIdx
+                            val chipScale by animateFloatAsState(if (sel) 1.07f else 1f, label = "chip")
+                            Column(
+                                Modifier.weight(1f).graphicsLayer { scaleX = chipScale; scaleY = chipScale }
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(if (sel) (if (ltUp) Color(0x14000000) else Color(0x22FFFFFF)) else Color.Transparent)
+                                    .then(if (sel) Modifier.border(2.dp, GOLD, RoundedCornerShape(9.dp)) else Modifier).padding(4.dp)
+                            ) {
+                                Box(
+                                    Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(7.dp))
+                                        .background(Color(0xFF1B2230))
+                                ) {
+                                    ArtBg()
+                                    if (u.icon.isNotBlank()) {
+                                        AsyncImage(
+                                            model = u.icon, contentDescription = null,
+                                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
+                                        )
+                                    }
+                                }
+                                Text(
+                                    hm(u.start), color = upGold,
+                                    fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                                )
+                                Text(
+                                    u.title, color = if (sel) upTxt else upSub, fontSize = 13.sp, lineHeight = 17.sp,
+                                    minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        repeat(4 - ups.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+            Text(hm(nowMs), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 16.dp))
+        }
+        val dv = dvrFor
+        if (dv != null) {
+            val dch = dv.first
+            val dp = dv.second
+            val recId = "${dch.id}_${dp.start}_rec"
+            val remId = "${dch.id}_${dp.start}_rem"
+            val hasRec = recs.any { it.id == recId && (it.state == "scheduled" || it.state == "recording") }
+            val hasRem = recs.any { it.id == remId && it.state == "scheduled" }
+            val closeDvr: () -> Unit = { dvrFor = null; goList += 1 }
+            PanelDialog(dp.title, closeDvr, actions = { PButton("Close", closeDvr) }) {
+                item { PInfo(dch.name + "  ·  " + hm(dp.start) + " - " + hm(dp.stop)) }
+                item {
+                    PItem(
+                        if (hasRec) "Cancel recording" else "Record",
+                        if (hasRec) "" else "Recorded automatically at start time",
+                        { onDvr(dch, dp, if (hasRec) "unrec" else "rec"); closeDvr() },
+                        autoFocus = true
+                    )
+                }
+                item {
+                    val on = SeriesState.keys.contains(seriesKey(dch.id, dp.title))
+                    PItem(
+                        if (on) "Stop series recording" else "Record series",
+                        if (on) "" else "All future episodes of this title on this channel",
+                        { onDvr(dch, dp, if (on) "unseries" else "series"); closeDvr() }
+                    )
+                }
+                if (remOn) {
+                    item {
+                        PItem(
+                            if (hasRem) "Remove reminder" else "Set reminder", "A notice appears when it starts",
+                            { onDvr(dch, dp, if (hasRem) "unrem" else "rem"); closeDvr() }
+                        )
+                    }
+                }
+                item { PItem("Watch channel", "", { dvrFor = null; onPick(dch) }) }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Audio et sous-titres
+// ---------------------------------------------------------------------------
+fun trackLabel(f: Format, n: Int): String {
+    val lang = f.language
+    val ln = if (lang != null && lang != "und") Locale(lang).displayLanguage else ""
+    val parts = listOf(f.label ?: "", ln).filter { it.isNotBlank() }.distinct()
+    val base = if (parts.isEmpty()) "Track $n" else parts.joinToString(" · ")
+    return if (f.channelCount > 0) "$base (${f.channelCount} ch)" else base
+}
+
+@OptIn(UnstableApi::class)
+fun resetTracks(exo: ExoPlayer) {
+    exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+        .clearOverrides()
+        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+        .build()
+}
+
+// ---------------------------------------------------------------------------
+// Recherche de chaînes
+// ---------------------------------------------------------------------------
+@Composable
+private fun SearchTab(label: String, count: Int, sel: Boolean, onFocus: () -> Unit, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(9.dp)
+    Column(
+        Modifier.clip(shape)
+            .background(if (f) (if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Color.Transparent)
+            .border(if (f) 2.dp else 0.dp, if (f) GOLD else Color.Transparent, shape)
+            .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            androidx.compose.ui.text.buildAnnotatedString {
+                withStyle(androidx.compose.ui.text.SpanStyle(color = if (sel) GOLD else Th.text, fontWeight = FontWeight.Bold)) { append(label) }
+                withStyle(androidx.compose.ui.text.SpanStyle(color = Th.sub)) { append("  $count") }
+            },
+            fontSize = 15.sp, maxLines = 1
+        )
+        Box(Modifier.padding(top = 3.dp).width(22.dp).height(2.dp).background(if (sel && !f) GOLD else Color.Transparent))
+    }
+}
+
+@Composable
+private fun SearchRow(
+    c: Channel?, num: Int, title: String, line1: String, frac: Float?, next: String?,
+    live: Boolean, thumb: String, onClick: () -> Unit,
+    pv: ExoPlayer? = null, pvReady: Boolean = false, onFocusState: (Boolean) -> Unit = {}, rec: Boolean = false
+) {
+    var f by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(9.dp)
+    val tx = Th.text
+    val sb = Th.sub
+    Row(
+        Modifier.fillMaxWidth().height(104.dp).clip(shape)
+            .background(Th.cell)
+            .then(if (f) Modifier.background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
+            .border(if (f) 2.dp else 0.dp, if (f) GOLD else Color.Transparent, shape)
+            .onFocusChanged { f = it.isFocused; onFocusState(it.isFocused) }
+            .clickable { onClick() }
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(150.dp, 84.dp).clip(RoundedCornerShape(8.dp)).background(Th.iconBg)) {
+            ArtBg(glyph = thumb.isBlank() && (c == null || c.icon.isBlank()))
+            if (thumb.isNotBlank()) {
+                AsyncImage(model = thumb, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            if (pv != null && f) {
+                androidx.compose.ui.viewinterop.AndroidView(
+                    factory = { cx -> android.view.TextureView(cx).also { tv -> pv.setVideoTextureView(tv) } },
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (pvReady) 1f else 0f }
+                )
+            }
+            Box(
+                Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 8.dp).size(38.dp, 26.dp),
+                contentAlignment = Alignment.BottomStart
+            ) {
+                if (c != null && c.icon.isNotBlank()) {
+                    AsyncImage(
+                        model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert),
+                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alignment = Alignment.BottomStart
+                    )
+                } else {
+                    Text((c?.name ?: "?").take(3), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (live) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(5.dp).height(10.dp).width(30.dp)
+                        .clip(RoundedCornerShape(50)).background(Color(0xFFE5484D)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "● LIVE", color = Color.White, fontSize = 6.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, softWrap = false,
+                        style = androidx.compose.ui.text.TextStyle(
+                            lineHeight = 6.sp,
+                            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+                        )
+                    )
+                }
+            }
+            if (frac != null) {
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Th.barTrack)) {
+                    Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).fillMaxHeight().background(GOLD))
+                }
+            }
+        }
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (num > 0) Text("$num  ", color = sb, fontSize = 15.sp)
+                Text(
+                    c?.name ?: "", color = GOLD, fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(title, color = tx, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (line1.isNotBlank() || frac != null || rec) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (rec) {
+                        val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "srec")
+                        val a by tr.animateFloat(1f, 0.15f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(650), androidx.compose.animation.core.RepeatMode.Reverse), label = "srecA")
+                        Box(Modifier.padding(end = 6.dp).size(9.dp).graphicsLayer { alpha = a }.clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFE5242B)))
+                    }
+                    Text(line1, color = GOLD, fontSize = 13.sp, maxLines = 1)
+                    if (frac != null) {
+                        Box(Modifier.padding(horizontal = 8.dp).weight(1f).height(3.dp).background(Th.barTrack)) {
+                            Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).fillMaxHeight().background(GOLD))
+                        }
+                        Text("${(frac * 100).toInt().coerceIn(0, 100)}%", color = sb, fontSize = 13.sp)
+                    }
+                }
+            }
+            if (!next.isNullOrBlank()) Text(next, color = sb, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+fun SearchScreen(
+    chans: List<Channel>, epg: Epg, recs: List<Rec>, remOn: Boolean, curId: Int?,
+    onPlay: (Channel) -> Unit, onRecs: () -> Unit, onDvr: (Channel, Prog, String) -> Unit, onBack: () -> Unit
+) {
+    BackHandler { onBack() }
+    var dvrFor by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
+    val prev = rememberCardPreview(chans, curId)
+    var focIdx by remember { mutableStateOf(0) }
+    var q by remember { mutableStateOf("") }
+    var tab by remember { mutableStateOf(0) }
+    val fr = remember { FocusRequester() }
+    var ff by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(150); try { fr.requestFocus() } catch (e: Exception) { } }
+    val ctx = LocalContext.current
+    var listening by remember { mutableStateOf(false) }
+    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val s = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!s.isNullOrBlank()) q = s
+    }
+    val sr = remember {
+        if (android.speech.SpeechRecognizer.isRecognitionAvailable(ctx)) android.speech.SpeechRecognizer.createSpeechRecognizer(ctx) else null
+    }
+    DisposableEffect(Unit) { onDispose { try { sr?.destroy() } catch (e: Exception) { } } }
+    val voiceIntent = remember {
+        Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
+            putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        }
+    }
+    val startListen = {
+        if (sr == null) {
+            try { voice.launch(voiceIntent) } catch (e: Exception) { }
+        } else {
+            sr.setRecognitionListener(object : android.speech.RecognitionListener {
+                override fun onReadyForSpeech(p: android.os.Bundle?) {}
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(v: Float) {}
+                override fun onBufferReceived(b: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onError(e: Int) { listening = false }
+                override fun onEvent(t: Int, p: android.os.Bundle?) {}
+                override fun onPartialResults(b: android.os.Bundle?) {
+                    val x = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if (!x.isNullOrBlank()) q = x
+                }
+                override fun onResults(b: android.os.Bundle?) {
+                    val x = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if (!x.isNullOrBlank()) q = x
+                    listening = false
+                }
+            })
+            try { sr.startListening(voiceIntent); listening = true } catch (e: Exception) { listening = false }
+        }
+    }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) startListen()
+    }
+    val t = q.trim().lowercase()
+    val chRes = remember(t, chans) {
+        if (t.isEmpty()) emptyList()
+        else chans.withIndex().filter { it.value.name.lowercase().contains(t) }
+            .map { Pair(it.index + 1, it.value) }.take(60)
+    }
+    val byEpg = remember(chans) {
+        val m = HashMap<String, Pair<Int, Channel>>()
+        chans.forEachIndexed { i, c -> if (c.epgId.isNotBlank() && !m.containsKey(c.epgId)) m[c.epgId] = Pair(i + 1, c) }
+        m
+    }
+    val prRes = remember(t, byEpg, epg) {
+        if (t.length < 2) emptyList()
+        else {
+            val now = System.currentTimeMillis()
+            val l = ArrayList<Triple<Int, Channel, Prog>>()
+            for ((id, list) in epg.progs) {
+                val ch = byEpg[id] ?: continue
+                for (p in list) if (p.stop > now && p.title.lowercase().contains(t)) l.add(Triple(ch.first, ch.second, p))
+            }
+            l.sortBy { it.third.start }
+            l.take(60)
+        }
+    }
+    val recRes = remember(t, recs) {
+        if (t.isEmpty()) emptyList()
+        else recs.filter { it.kind == "rec" && (it.title.lowercase().contains(t) || it.chName.lowercase().contains(t)) }.take(60)
+    }
+    val now = System.currentTimeMillis()
+    val shape = RoundedCornerShape(8.dp)
+
+    Row(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(0.50f).fillMaxHeight().background(Th.scrim))
+        Box(Modifier.width(1.dp).fillMaxHeight().background(Th.divider))
+        Column(Modifier.weight(0.50f).fillMaxHeight().background(Th.guideBg).padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.weight(1f).height(42.dp).clip(shape).background(Th.cell)
+                        .border(if (ff) 2.dp else 1.dp, if (ff) GOLD else Th.divider, shape)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    androidx.compose.foundation.Canvas(Modifier.size(18.dp)) {
+                        val sw = 2.2.dp.toPx()
+                        drawCircle(Th.sub, radius = size.minDimension * 0.34f, center = androidx.compose.ui.geometry.Offset(size.width * 0.42f, size.height * 0.42f), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+                        drawLine(Th.sub, androidx.compose.ui.geometry.Offset(size.width * 0.66f, size.height * 0.66f), androidx.compose.ui.geometry.Offset(size.width * 0.92f, size.height * 0.92f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    androidx.compose.foundation.text.BasicTextField(
+                        q, { q = it }, singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Th.text, fontSize = 17.sp),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(GOLD),
+                        modifier = Modifier.weight(1f).focusRequester(fr).onFocusChanged { ff = it.isFocused }
+                    )
+                    Text("Search program or channel", color = Th.sub, fontSize = 12.sp, maxLines = 1)
+                }
+                Spacer(Modifier.width(12.dp))
+                var mf by remember { mutableStateOf(false) }
+                Box(
+                    Modifier.size(42.dp).clip(shape).background(if (listening) GOLD else Th.cell)
+                        .border(if (mf) 2.dp else 0.dp, if (mf) GOLD else Color.Transparent, shape)
+                        .onFocusChanged { mf = it.isFocused }
+                        .clickable {
+                            if (listening) {
+                                try { sr?.stopListening() } catch (e: Exception) { }
+                                listening = false
+                            } else if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) ==
+                                android.content.pm.PackageManager.PERMISSION_GRANTED || sr == null
+                            ) startListen()
+                            else permLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
+                        val col = if (listening) Color(0xFF14213D) else if (mf) GOLD else Th.text
+                        val sw = 2.dp.toPx()
+                        drawRoundRect(col, androidx.compose.ui.geometry.Offset(size.width * 0.35f, 0f), androidx.compose.ui.geometry.Size(size.width * 0.3f, size.height * 0.58f), androidx.compose.ui.geometry.CornerRadius(size.width * 0.15f))
+                        drawArc(col, 0f, 180f, false, androidx.compose.ui.geometry.Offset(size.width * 0.18f, size.height * 0.2f), androidx.compose.ui.geometry.Size(size.width * 0.64f, size.height * 0.55f), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+                        drawLine(col, androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.75f), androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.95f), sw)
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                SearchTab("Channels", chRes.size, tab == 0, { tab = 0 }) { tab = 0 }
+                SearchTab("Programs", prRes.size, tab == 1, { tab = 1 }) { tab = 1 }
+                SearchTab("Recordings", recRes.size, tab == 2, { tab = 2 }) { tab = 2 }
+            }
+            Spacer(Modifier.height(8.dp))
+            val empty = when (tab) { 0 -> chRes.isEmpty(); 1 -> prRes.isEmpty(); else -> recRes.isEmpty() }
+            if (empty) {
+                Spacer(Modifier.weight(1f))
+            } else {
+                val ls = rememberLazyListState()
+                // La sélection reste vers la 2e carte et c'est la liste qui défile (comme dans la liste des chaînes).
+                LaunchedEffect(tab, t) { focIdx = 0; try { ls.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                LaunchedEffect(Unit) {
+                    snapshotFlow { focIdx }.collect { i ->
+                        val target = (i - 1).coerceAtLeast(0)
+                        if (target != ls.firstVisibleItemIndex || ls.firstVisibleItemScrollOffset != 0) {
+                            try { ls.scrollToItem(target) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                        }
+                    }
+                }
+                // La hauteur de la liste est un multiple exact de la hauteur d'une carte : aucune carte coupée en haut ni en bas.
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    // La liste remplit toute la hauteur : une 4e carte apparaît en bas avec un fondu.
+                    LazyColumn(
+                        Modifier.fillMaxSize()
+                            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                // Fondu seulement s'il reste des résultats en dessous
+                                if (ls.canScrollForward) drawRect(
+                                    Brush.verticalGradient(
+                                        0.78f to Color.Black, 1f to Color.Transparent
+                                    ),
+                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                                )
+                            },
+                        state = ls, verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    when (tab) {
+                        0 -> itemsIndexed(chRes, key = { _, it -> it.second.id }) { ix, (n, c) ->
+                            val p = epg.now(c.epgId)
+                            val nx = if (p != null) epg.upcoming(c.epgId, 1).firstOrNull() else null
+                            SearchRow(
+                                c, n, p?.title ?: "No information",
+                                if (p != null) "${hm(p.start)} – ${hm(p.stop)}" else "",
+                                if (p != null) fracOf(p, now) else null,
+                                null,
+                                p != null, p?.icon ?: "", { onPlay(c) },
+                                if (prev.pvId == c.id) prev.player else null, prev.ready, { if (it) focIdx = ix; if (p != null) prev.focus(c.id, it) }
+                            )
+                        }
+                        1 -> itemsIndexed(prRes) { ix, (n, c, p) ->
+                            val live = p.start <= now && now < p.stop
+                            val day = if (java.text.SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(java.util.Date(p.start)) ==
+                                java.text.SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(java.util.Date(now))) ""
+                                else java.text.SimpleDateFormat("EEE d  ", Locale.getDefault()).format(java.util.Date(p.start))
+                            SearchRow(
+                                c, n, p.title, "$day${hm(p.start)} – ${hm(p.stop)}",
+                                if (live) fracOf(p, now) else null, null, live, p.icon, { if (live) onPlay(c) else dvrFor = Pair(c, p) },
+                                if (live && prev.pvId == c.id) prev.player else null, prev.ready, { if (it) focIdx = ix; if (live) prev.focus(c.id, it) },
+                                recs.any { it.id == "${c.id}_${p.start}_rec" && (it.state == "scheduled" || it.state == "recording") }
+                            )
+                        }
+                        else -> itemsIndexed(recRes, key = { _, it -> it.id }) { ix, r ->
+                            val c = chans.firstOrNull { it.id == r.chId }
+                            SearchRow(
+                                c, 0, r.title, "${hm(r.start)} – ${hm(r.stop)}  ·  ${r.state}",
+                                null, null, false, r.thumb, { onRecs() },
+                                onFocusState = { if (it) focIdx = ix }
+                            )
+                        }
+                    }
+                }
+                }
+            }
+        }
+    }
+    val dv = dvrFor
+    if (dv != null) {
+        val dch = dv.first
+        val dp = dv.second
+        val recId = "${dch.id}_${dp.start}_rec"
+        val remId = "${dch.id}_${dp.start}_rem"
+        val hasRec = recs.any { it.id == recId && (it.state == "scheduled" || it.state == "recording") }
+        val hasRem = recs.any { it.id == remId && it.state == "scheduled" }
+        val closeDvr: () -> Unit = { dvrFor = null }
+        PanelDialog(dp.title, closeDvr, actions = { PButton("Close", closeDvr) }) {
+            item { PInfo(dch.name + "  ·  " + hm(dp.start) + " - " + hm(dp.stop)) }
+            item {
+                PItem(
+                    if (hasRec) "Cancel recording" else "Record",
+                    if (hasRec) "" else "Recorded automatically at start time",
+                    { onDvr(dch, dp, if (hasRec) "unrec" else "rec"); closeDvr() },
+                    autoFocus = true
+                )
+            }
+            item {
+                val on = SeriesState.keys.contains(seriesKey(dch.id, dp.title))
+                PItem(
+                    if (on) "Stop series recording" else "Record series",
+                    if (on) "" else "All future episodes of this title on this channel",
+                    { onDvr(dch, dp, if (on) "unseries" else "series"); closeDvr() }
+                )
+            }
+            if (remOn) {
+                item {
+                    PItem(
+                        if (hasRem) "Remove reminder" else "Set reminder", "A notice appears when it starts",
+                        { onDvr(dch, dp, if (hasRem) "unrem" else "rem"); closeDvr() }
+                    )
+                }
+            }
+            item { PItem("Watch channel", "", { dvrFor = null; onPlay(dch) }) }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Guide : une colonne par chaîne (logo, programme en cours, programmes suivants)
+// ---------------------------------------------------------------------------
+private val PINK = Color(0xFFE20074)
+
+@Composable
+fun GuideBar(frac: Float, modifier: Modifier = Modifier) {
+    Box(modifier.height(3.dp).background(Color(0x44FFFFFF))) {
+        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(PINK))
+    }
+}
+
+@Composable
+fun GuideNowCard(c: Channel, p: Prog?, onPlay: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(8.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(Color(0xFF221E2C))
+            .border(if (f) 3.dp else 0.dp, if (f) Color.White else Color.Transparent, shape)
+            .onFocusChanged { f = it.isFocused }
+            .clickable { onPlay() }
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color(0xFF14111B))) {
+            ArtBg(glyph = false)
+            if (p != null && p.icon.isNotBlank()) {
+                AsyncImage(
+                    model = p.icon, contentDescription = null,
+                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
+                )
+            } else {
+                Text(
+                    c.name, color = GRAY, fontSize = 13.sp, maxLines = 2,
+                    modifier = Modifier.align(Alignment.Center).padding(8.dp)
+                )
+            }
+        }
+        Column(Modifier.padding(8.dp)) {
+            if (p != null) {
+                Text("${hm(p.start)} - ${hm(p.stop)}", color = GRAY, fontSize = 11.sp)
+                Text(
+                    p.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+                GuideBar(fracOf(p, System.currentTimeMillis()), Modifier.padding(top = 6.dp).fillMaxWidth())
+            } else {
+                Text("No information", color = GRAY, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun GuideRow(u: Prog, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(6.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(if (f) Color(0xFF3A3348) else Color(0xFF1A1722))
+            .border(if (f) 2.dp else 0.dp, if (f) Color.White else Color.Transparent, shape)
+            .onFocusChanged { f = it.isFocused }
+            .clickable { onClick() }.padding(8.dp)
+    ) {
+        Text(hm(u.start), color = PINK, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(u.title, color = Color.White, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+fun GuideColumn(c: Channel, epg: Epg, onPlay: () -> Unit, onDetail: (Prog) -> Unit) {
+    val p = epg.now(c.epgId)
+    val ups = epg.upcoming(c.epgId, 5)
+    Column(Modifier.width(190.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().height(44.dp), contentAlignment = Alignment.Center) {
+            if (c.icon.isNotBlank()) {
+                AsyncImage(
+                    model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert),
+                    modifier = Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit
+                )
+            } else {
+                Text(c.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        GuideNowCard(c, p, onPlay)
+        for (u in ups) {
+            Spacer(Modifier.height(5.dp))
+            GuideRow(u) { onDetail(u) }
+        }
+    }
+}
+
+@Composable
+fun GuideScreen(chans: List<Channel>, epg: Epg, onPlay: (Channel) -> Unit, onBack: () -> Unit) {
+    BackHandler { onBack() }
+    var cat by remember { mutableStateOf("") }
+    var pickCat by remember { mutableStateOf(false) }
+    var detail by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
+    val cats = remember(chans) { chans.map { it.cat }.distinct() }
+    val cols = remember(chans, cat, epg.progs) {
+        val l = if (cat.isEmpty()) chans else chans.filter { it.cat == cat }
+        val withData = l.filter { epg.progs.containsKey(it.epgId) }
+        if (withData.isNotEmpty()) withData else l
+    }
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF1D1330), Color(0xFF0B0A12))))) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Today", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(24.dp))
+                FocusRow({ pickCat = true }, Modifier.width(340.dp)) {
+                    Text(
+                        (if (cat.isEmpty()) "All categories" else cat) + "  (change)",
+                        color = fcolor(PINK), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text("${cols.size} channels", color = GRAY, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp))
+            }
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(cols, key = { it.id }) { c ->
+                        GuideColumn(c, epg, { onPlay(c) }) { p -> detail = Pair(c, p) }
+                    }
+                }
+            }
+        }
+    }
+
+    val d = detail
+    if (d != null) {
+        val dc = d.first
+        val dp = d.second
+        PanelDialog(
+            dp.title, { detail = null },
+            actions = {
+                PButton("Watch channel", { detail = null; onPlay(dc) }, autoFocus = true)
+                PButton("Close", { detail = null })
+            }
+        ) {
+            item { PInfo("${dc.name}  ·  ${hm(dp.start)} - ${hm(dp.stop)}") }
+            if (dp.sub.isNotBlank() && dp.sub != dp.desc) item { PInfo(dp.sub) }
+            item { PInfo(dp.desc.ifBlank { dp.sub }.ifBlank { "No description." }) }
+        }
+    }
+    if (pickCat) {
+        PanelDialog("Category", { pickCat = false }, actions = { PButton("Close", { pickCat = false }) }) {
+            item { PItem("All categories", "", { cat = ""; pickCat = false }, autoFocus = true) }
+            items(cats) { c2 -> PItem(c2, "", { cat = c2; pickCat = false }) }
+        }
+    }
+}
