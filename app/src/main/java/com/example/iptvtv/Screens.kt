@@ -312,6 +312,7 @@ fun ChannelPanel(
     val wrapReq = remember { FocusRequester() }
     val wrapScope = rememberCoroutineScope()
     var upIdx by remember { mutableStateOf(-1) }
+    val upState = rememberLazyListState()
     val skipUp = remember { booleanArrayOf(false, false) } // [droite, gauche] : ignorer le prochain KeyUp
     fun cycle(d: Int) {
         if (pairs.isEmpty()) return
@@ -339,7 +340,17 @@ fun ChannelPanel(
     val ls = rememberLazyListState(initialFirstVisibleItemIndex = (idx - 3).coerceAtLeast(0))
     val fc = list.firstOrNull { it.id == focused.id } ?: focused
     val fp = epg.now(fc.epgId)
-    val ups = epg.upcoming(fc.epgId, if (Th.upList) 5 else 4)
+    val ups = remember(fc.epgId, epg, nowMs / 60000L, Th.upList) { epg.upcoming(fc.epgId, if (Th.upList) 60 else 4) }
+    LaunchedEffect(fc.id) { try { upState.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+    LaunchedEffect(upIdx) {
+        if (upIdx >= 0 && Th.upList) {
+            val first = upState.firstVisibleItemIndex
+            try {
+                if (upIdx < first) upState.animateScrollToItem(upIdx)
+                else if (upIdx > first + 4) upState.animateScrollToItem(upIdx - 4)
+            } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+        }
+    }
     val shownP: Prog? = if (upIdx in ups.indices) ups[upIdx] else fp
     var shown by remember { mutableStateOf(false) }
     val fidNow by rememberUpdatedState(fid)
@@ -459,7 +470,7 @@ fun ChannelPanel(
             } else if (ev.type != KeyEventType.KeyDown) {
                 false
             } else if (upIdx >= 0) {
-                if (rc > 0) {
+                if (rc > 0 && !(Th.upList && (ev.key == Key.DirectionDown || ev.key == Key.DirectionUp))) {
                     true
                 } else {
                     when (ev.key) {
@@ -787,8 +798,11 @@ fun ChannelPanel(
                     }
                     Spacer(Modifier.height(if (Th.upList) 2.dp else 8.dp))
                     if (Th.upList) {
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        ups.forEachIndexed { i, u ->
+                    LazyColumn(
+                        state = upState, modifier = Modifier.fillMaxWidth().height((minOf(ups.size, 5) * 24).dp),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        itemsIndexed(ups) { i, u ->
                             val sel = i == upIdx
                             val mins = ((u.stop - u.start) / 60000L).toInt()
                             val durTxt = if (mins >= 60) "${mins / 60}h" + (if (mins % 60 > 0) " ${mins % 60}" else "") else "$mins min"
