@@ -151,6 +151,15 @@ fun dedupEpg(e: Epg): Epg = Epg(
     e.chans
 )
 
+// Décale les horaires des chaînes concernées (clé : ID EPG, valeur : minutes).
+fun shiftEpg(e: Epg, sh: Map<String, Int>): Epg {
+    if (sh.isEmpty() || sh.values.all { it == 0 }) return e
+    return Epg(e.progs.mapValues { (id, l) ->
+        val m = sh[id] ?: 0
+        if (m == 0) l else l.map { it.copy(start = it.start + m * 60000L, stop = it.stop + m * 60000L) }
+    }, e.chans)
+}
+
 // Fusionne deux guides : le premier a la priorité.
 fun mergeEpg(a: Epg, b: Epg): Epg {
     val ids = a.chans.map { it.id }.toHashSet()
@@ -436,7 +445,9 @@ fun App() {
     var cfg by remember { mutableStateOf(loadCfg(ctx)) }
     var hist by remember { mutableStateOf(loadHist(ctx)) }
     var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
-    var epg by remember { mutableStateOf(Epg(emptyMap())) }
+    var epgRaw by remember { mutableStateOf(Epg(emptyMap())) }
+    // Décalage horaire du guide, réglé par chaîne (heure d'été / d'hiver).
+    val epg = remember(epgRaw, cfg.epgShift) { shiftEpg(epgRaw, cfg.epgShift) }
     var status by remember { mutableStateOf("") }
     var report by remember { mutableStateOf<List<String>>(emptyList()) }
     var reload by remember { mutableStateOf(0) }
@@ -776,15 +787,16 @@ fun App() {
     LaunchedEffect(Unit) {
         while (true) {
             delay(30000)
-            epg = epg.touch()
+            epgRaw = epgRaw.touch()
         }
     }
 
     // Chargement des sources et des guides, puis rechargement des guides toutes les 30 minutes.
-    LaunchedEffect(sources, cfg.epgs, cfg.epgMine, cfg.ownEpgOnly, reload) {
+    LaunchedEffect(sources, cfg.epgs, cfg.epgMine, cfg.ownEpgOnly, cfg.guideShift, reload) {
         val sources = sources.filter { it.enabled }
         val cacheKey = sources.joinToString("|") { "${it.id}${it.type}${it.host}${it.user}${it.pass}${it.url}${it.epg}${it.output}${it.useAuth}" } +
-            "#" + cfg.epgs.joinToString("|") + (if (cfg.epgMine) "#mine" else "") + (if (cfg.ownEpgOnly) "#own" else "")
+            "#" + cfg.epgs.joinToString("|") + (if (cfg.epgMine) "#mine" else "") + (if (cfg.ownEpgOnly) "#own" else "") +
+            cfg.guideShift.filter { it.value != 0 }.entries.sortedBy { it.key }.joinToString("") { "#gs${it.key}${it.value}" }
         val force = reload > 0
         // 0 = synchronisation périodique désactivée
         val maxAge = if (cfg.syncHours > 0) cfg.syncHours * 3600_000L else Long.MAX_VALUE / 4
@@ -800,7 +812,7 @@ fun App() {
             val ce = withContext(Dispatchers.IO) { GuideCache.loadEpg(ctx, cacheKey) }
             if (cc != null && ce != null) {
                 channels = cc.first
-                epg = dedupEpg(ce.first)
+                epgRaw = dedupEpg(ce.first)
                 lastSync = ce.second
                 haveCache = true
                 fresh = System.currentTimeMillis() - ce.second < maxAge && !(cfg.updateOnStart && firstRun)
@@ -816,7 +828,7 @@ fun App() {
                 n++
                 if (show) status = "Loading guide $n/${urls.size}…"
                 try {
-                    val e = loadEpg(u, only)
+                    val e = loadEpg(u, only).let { x -> val m = cfg.guideShift[u] ?: 0; if (m == 0) x else shiftEpg(x, x.progs.keys.associateWith { m }) }
                     g = mergeEpg(g, e)
                     into.add("OK - Guide $n : ${e.chans.size} channels, ${e.progs.size} with programmes")
                 } catch (ex: Exception) {
@@ -855,7 +867,7 @@ fun App() {
             val okAll = rep.none { it.startsWith("ERROR") }
             if (newCh.isNotEmpty() || !haveCache) channels = newCh
             val g = fetchGuides(guideUrls, rep, !haveCache, newCh)
-            if (g.progs.isNotEmpty() || g.chans.isNotEmpty() || !haveCache) epg = g
+            if (g.progs.isNotEmpty() || g.chans.isNotEmpty() || !haveCache) epgRaw = g
             lastSync = System.currentTimeMillis()
             report = rep.toList()
             status = if (rep.any { it.startsWith("ERROR") }) "A source failed: see Settings > Sources" else ""
@@ -885,7 +897,7 @@ fun App() {
             val g2 = fetchGuides(guideUrls, ArrayList(), false, channels)
             SyncState.busy = false
             if (g2.progs.isNotEmpty() || g2.chans.isNotEmpty()) {
-                epg = g2
+                epgRaw = g2
                 lastSync = System.currentTimeMillis()
                 withContext(Dispatchers.IO) { GuideCache.saveEpg(ctx, cacheKey, g2) }
             }
@@ -1393,22 +1405,30 @@ fun CardRow(
     val restoreK = remember { if (restoreId >= 0) list.indexOfFirst { it.id == restoreId } else -1 }
     val restoreReq = remember { FocusRequester() }
     var kFocused by remember { mutableStateOf(false) }
+    var userMoved by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (restoreK >= 0) {
             try {
                 delay(300)
-                // Plusieurs essais : la carte (ou la rangée) peut ne pas être encore affichée.
-                var n = 0
-                while (!kFocused && n < 30) {
-                    try {
-                        st.scrollToItem((restoreK - 1).coerceAtLeast(0))
-                        delay(80)
-                        (if (restoreK == 0) firstReq else restoreReq).requestFocus()
-                    } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                // Plusieurs essais, et surveillance : si quelque chose reprend le focus juste après, on le remet.
+                var t = 0
+                var okAt = -1
+                while (t < 45 && !userMoved) {
+                    if (!kFocused) {
+                        okAt = -1
+                        try {
+                            st.scrollToItem((restoreK - 1).coerceAtLeast(0))
+                            delay(80)
+                            (if (restoreK == 0) firstReq else restoreReq).requestFocus()
+                        } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                    } else {
+                        if (okAt < 0) okAt = t
+                        if (t - okAt >= 12) break
+                    }
                     delay(120)
-                    n++
+                    t++
                 }
-                if (kFocused) HomeNav.cardId = -1
+                if (kFocused || userMoved) HomeNav.cardId = -1
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         }
     }
@@ -1421,6 +1441,7 @@ fun CardRow(
             .onPreviewKeyEvent { ev ->
                 // Bas : toujours la première carte de la rangée suivante (jamais un saut vers la droite).
                 val nxt = rowIdx + 1
+                if (ev.type == KeyEventType.KeyDown) userMoved = true
                 if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && reqs != null && rowIdx >= 0 &&
                     nxt < reqs.size && ready != null && ready.getOrElse(nxt) { false }
                 ) {
@@ -1446,7 +1467,7 @@ fun CardRow(
                     }
                 }
             }
-            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; onPlay(c) }, { onEdit(c) }, if (i == 0) firstReq else if (i == restoreK) restoreReq else null, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (i == restoreK && restoreK >= 0 && it) kFocused = true }) {
+            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; onPlay(c) }, { onEdit(c) }, if (i == 0) firstReq else if (i == restoreK) restoreReq else null, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (i == restoreK && restoreK >= 0) kFocused = it }) {
                 onRowFocus()
                 sc.launch { try { st.animateScrollToItem((i - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
             }

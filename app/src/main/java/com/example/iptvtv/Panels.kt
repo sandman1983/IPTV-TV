@@ -439,6 +439,9 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, onClose: () -> Unit) {
 // ---------------------------------------------------------------------------
 // Options d'une chaîne : Add to category / Move / Edit channel / Show-Hide
 // ---------------------------------------------------------------------------
+val SHIFT_OPTIONS: List<Int> = (-24..28).map { it * 30 }
+fun shiftLabel(m: Int): String = if (m == 0) "Default" else (if (m < 0) "-" else "+") + "%02d:%02d".format(Math.abs(m) / 60, Math.abs(m) % 60)
+
 @Composable
 fun ChannelEditor(
     id: Int, all: List<Channel>, cfg: Cfg, guide: List<GuideCh>,
@@ -468,7 +471,7 @@ fun ChannelEditor(
     }
     fun back() {
         if (page == "menu") onClose()
-        else if (page in listOf("rename", "logo", "epgtxt", "epg", "logosearch")) page = "edit"
+        else if (page in listOf("rename", "logo", "epgtxt", "epg", "logosearch", "shift")) page = "edit"
         else page = "menu"
     }
     fun open(p: String, init: String) {
@@ -516,6 +519,7 @@ fun ChannelEditor(
                 item { PItem("Change logo (URL)", if (e.icon.isBlank()) "None" else e.icon, { open("logo", e.icon) }, icon = e.icon) }
                 item { PItem("Search logo (tv-logos)", "Find a logo by name on GitHub", { open("logosearch", searchName(e.name, all)) }) }
                 item { PItem("Change EPG ID", e.epgId.ifBlank { "None" }, { open("epg", searchName(e.name, all)) }) }
+                item { PItem("Shift EPG time", shiftLabel(cfg.epgShift[e.epgId] ?: 0), { if (e.epgId.isNotBlank()) page = "shift" }) }
                 item { PSwitch("Invert logotype colors", "", e.invert, { upd { it.copy(inv = !e.invert) } }) }
                 item { PItem("Reset this channel", "", { onCfg(cfg.copy(ov = cfg.ov - e.id)); page = "menu" }) }
             }
@@ -631,6 +635,16 @@ fun ChannelEditor(
                 item { PItem("New category", "", { open("newcat", "") }) }
                 items(cats) { cat ->
                     PItem(cat, if (cat == e.cat) "Current category" else "", { upd { o -> o.copy(cat = cat) }; page = "menu" }, autoFocus = cat == e.cat)
+                }
+            }
+            "shift" -> PanelShell("Shift EPG time", { page = "edit" }, false, actions = { PButton("Back", { page = "edit" }) },
+                scrollTo = SHIFT_OPTIONS.indexOf(cfg.epgShift[e.epgId] ?: 0).coerceAtLeast(0)) {
+                items(SHIFT_OPTIONS, key = { it }) { m ->
+                    PRadio(
+                        shiftLabel(m), if (m == 0) "Applies to every channel using this EPG ID" else "", (cfg.epgShift[e.epgId] ?: 0) == m,
+                        { onCfg(cfg.copy(epgShift = if (m == 0) cfg.epgShift - e.epgId else cfg.epgShift + (e.epgId to m))); page = "edit" },
+                        autoFocus = m == (cfg.epgShift[e.epgId] ?: 0)
+                    )
                 }
             }
             "logosearch" -> PanelShell("Search logo", { page = "edit" }, false, actions = { PButton("Back", { page = "edit" }) }) {
@@ -948,6 +962,7 @@ fun SettingsHub(
             "src_type" -> if (canExit) page = "setup"
             "src_form" -> page = if (editingId != null) "src_menu" else "src_type"
             "guide_menu", "guide_add" -> page = "guides"
+            "guide_shift" -> page = "guide_menu"
             "guide_ren" -> page = "guide_menu"
             "chlist", "newcat", "delhidden" -> page = "channels"
             "city" -> page = "display"
@@ -1243,11 +1258,22 @@ fun SettingsHub(
         "guide_menu" -> PanelShell("Guide", { back() }, actions = { PButton("Back", { back() }) }) {
             item { PInfo(selEpg) }
             item { PItem("Rename", cfg.epgNames[selEpg].orEmpty().ifBlank { "No name" }, { epgName = cfg.epgNames[selEpg].orEmpty(); page = "guide_ren" }, autoFocus = true) }
+            item { PItem("Shift time", shiftLabel(cfg.guideShift[selEpg] ?: 0) + " · all channels of this guide", { page = "guide_shift" }) }
             item {
-                PItem("Delete this guide", "", { onCfg(cfg.copy(epgs = cfg.epgs.filter { it != selEpg }, epgNames = cfg.epgNames - selEpg)); page = "guides" })
+                PItem("Delete this guide", "", { onCfg(cfg.copy(epgs = cfg.epgs.filter { it != selEpg }, epgNames = cfg.epgNames - selEpg, guideShift = cfg.guideShift - selEpg)); page = "guides" })
             }
             item {
                 PItem("Move to top (priority)", "", { onCfg(cfg.copy(epgs = listOf(selEpg) + cfg.epgs.filter { it != selEpg })); page = "guides" })
+            }
+        }
+        "guide_shift" -> PanelShell("Shift time of this guide", { page = "guide_menu" }, actions = { PButton("Back", { page = "guide_menu" }) },
+            scrollTo = SHIFT_OPTIONS.indexOf(cfg.guideShift[selEpg] ?: 0).coerceAtLeast(0)) {
+            items(SHIFT_OPTIONS, key = { it }) { m ->
+                PRadio(
+                    shiftLabel(m), if (m == 0) "The guide is downloaded again after a change" else "", (cfg.guideShift[selEpg] ?: 0) == m,
+                    { onCfg(cfg.copy(guideShift = if (m == 0) cfg.guideShift - selEpg else cfg.guideShift + (selEpg to m))); page = "guide_menu" },
+                    autoFocus = m == (cfg.guideShift[selEpg] ?: 0)
+                )
             }
         }
         "guide_ren" -> PanelShell(
