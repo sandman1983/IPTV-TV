@@ -17,8 +17,8 @@ object LogoDb {
     private const val RAW2 = "https://raw.githubusercontent.com/davidmuma/picons_dobleM/master/"
     private const val TREE2 = "https://api.github.com/repos/davidmuma/picons_dobleM/git/trees/master?recursive=1"
     private fun rawOf(p: String): String = (if (p.startsWith("icon/")) RAW2 else RAW) + p.replace(" ", "%20")
-    private val FOLDERS = mapOf("UK" to "united-kingdom", "FR" to "france", "ES" to "spain")
-    private val SUFFIX = Regex("-(uk|gb|fr|es|ie)$")
+    private val FOLDERS = mapOf("UK" to "united-kingdom", "FR" to "france", "ES" to "spain", "BE" to "belgium", "PT" to "portugal", "DE" to "germany")
+    private val SUFFIX = Regex("-(uk|gb|fr|es|ie|be|pt|de)$")
 
     // Liste des fichiers .png des dossiers UK / France / Spain, gardée 7 jours dans le cache de l'application.
     suspend fun paths(ctx: Context, force: Boolean): List<String> = withContext(Dispatchers.IO) {

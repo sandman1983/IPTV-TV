@@ -234,19 +234,25 @@ fun applyCfg(src: List<Channel>, g: Cfg, icons: Map<String, String>): List<Chann
 }
 
 // ---- Pays : regroupe les catégories (UK / Spain / France / Other) ----
-val COUNTRY_CODES = listOf("UK", "ES", "FR", "OTHER")
+val COUNTRY_CODES = listOf("UK", "ES", "FR", "BE", "PT", "DE", "OTHER")
 
 fun countryLabel(c: String): String = when (c) {
     "" -> "All countries"
     "UK" -> "UK"
     "ES" -> "Spain"
     "FR" -> "France"
+    "BE" -> "Belgium"
+    "PT" -> "Portugal"
+    "DE" -> "Germany"
     else -> "Other"
 }
 
 private val UK_W = setOf("UK", "GB", "GBR", "BRITAIN", "ENGLAND", "SCOTLAND", "WALES")
 private val ES_W = setOf("ES", "ESP", "SPAIN", "ESPANA", "ESPAÑA", "ESPANOL", "ESPAÑOL")
 private val FR_W = setOf("FR", "FRA", "FRANCE", "FRANCAIS", "FRANÇAIS")
+private val BE_W = setOf("BE", "BEL", "BELGIUM", "BELGIQUE", "BELGIE", "BELGIË", "BELGICA", "BELGIEN")
+private val PT_W = setOf("PT", "PRT", "POR", "PORTUGAL", "PORTUGUES", "PORTUGUÊS")
+private val DE_W = setOf("DEU", "GER", "GERMANY", "GERMAN", "DEUTSCHLAND", "DEUTSCH", "ALLEMAGNE", "ALEMANIA")
 
 // Détecte le pays d'après le nom de la catégorie ("EU- FR CINEMA", "24/7| FR PLUTO", "UK | Sports"...).
 fun detectCountry(cat: String): String {
@@ -255,7 +261,12 @@ fun detectCountry(cat: String): String {
         if (w in FR_W) return "FR"
         if (w in UK_W) return "UK"
         if (w in ES_W) return "ES"
+        if (w in BE_W) return "BE"
+        if (w in PT_W) return "PT"
+        if (w in DE_W) return "DE"
     }
+    // "DE" seul est aussi un mot courant (« cine de ... ») : il ne compte qu'en premier mot de la catégorie.
+    if (t.firstOrNull { it.isNotEmpty() } == "DE") return "DE"
     return "OTHER"
 }
 
@@ -281,7 +292,7 @@ fun countriesPresent(chs: List<Channel>, g: Cfg): List<String> {
 fun withCountry(g: Cfg, name: String): Cfg =
     if (g.country.isNotEmpty() && countryOf(name, g) != g.country) g.copy(catCountry = g.catCountry + (name to g.country)) else g
 
-// Passe au pays suivant : All -> UK -> Spain -> France -> Other -> All (seuls les pays présents).
+// Passe au pays suivant : All -> UK -> Spain -> France -> Belgium -> Portugal -> Germany -> Other -> All (seuls les pays présents).
 fun cycleCountry(g: Cfg, chs: List<Channel>): Cfg {
     val l = listOf("") + countriesPresent(chs, g)
     val i = l.indexOf(g.country).coerceAtLeast(0)

@@ -439,6 +439,14 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, onClose: () -> Unit) {
 // ---------------------------------------------------------------------------
 // Options d'une chaîne : Add to category / Move / Edit channel / Show-Hide
 // ---------------------------------------------------------------------------
+val BUF_OPTIONS: List<Pair<String, String>> = listOf("5" to "5 Seconds", "10" to "10 Seconds", "20" to "20 Seconds", "30" to "30 Seconds", "60" to "60 Seconds")
+val LANG_OPTIONS: List<Pair<String, String>> = listOf(
+    "" to "Not set", "en" to "English", "fr" to "French", "es" to "Spanish", "ar" to "Arabic", "de" to "German", "it" to "Italian",
+    "pt" to "Portuguese", "nl" to "Dutch", "ca" to "Catalan", "tr" to "Turkish", "ru" to "Russian", "pl" to "Polish",
+    "ro" to "Romanian", "el" to "Greek", "sv" to "Swedish", "da" to "Danish", "no" to "Norwegian", "fi" to "Finnish",
+    "cs" to "Czech", "hu" to "Hungarian", "he" to "Hebrew", "fa" to "Persian", "hi" to "Hindi", "zh" to "Chinese", "ja" to "Japanese"
+)
+fun langLabel(code: String): String = LANG_OPTIONS.firstOrNull { it.first == code }?.second ?: code
 val SHIFT_OPTIONS: List<Int> = (-24..28).map { it * 30 }
 fun shiftLabel(m: Int): String = if (m == 0) "Default" else (if (m < 0) "-" else "+") + "%02d:%02d".format(Math.abs(m) / 60, Math.abs(m) % 60)
 
@@ -955,6 +963,7 @@ fun SettingsHub(
         msg = ""
         when (page) {
             "" -> onExit()
+            "pick_alang", "pick_tlang", "pick_buf" -> page = "player"
             "sync", "setup" -> page = "sources"
             "theme" -> page = "display"
             "src_menu" -> page = "setup"
@@ -1359,6 +1368,31 @@ fun SettingsHub(
                 }
             }
         }
+        "pick_buf" -> {
+            val curB = PlayerPrefs.str(ctx, "buf", "20")
+            PanelShell("Playback buffer", { page = "player" }, actions = { PButton("Back", { page = "player" }) },
+                scrollTo = BUF_OPTIONS.indexOfFirst { it.first == curB }.coerceAtLeast(0)) {
+                items(BUF_OPTIONS, key = { it.first }) { (code, name) ->
+                    PRadio(name, "Restart the app to apply", curB == code, {
+                        PlayerPrefs.sp(ctx).edit().putString("buf", code).apply()
+                        page = "player"
+                    }, autoFocus = code == curB)
+                }
+            }
+        }
+        "pick_alang", "pick_tlang" -> {
+            val key = if (page == "pick_alang") "alang" else "tlang"
+            val curL = PlayerPrefs.str(ctx, key, "")
+            PanelShell(if (key == "alang") "Preferred audio language" else "Subtitle language", { page = "player" }, actions = { PButton("Back", { page = "player" }) },
+                scrollTo = LANG_OPTIONS.indexOfFirst { it.first == curL }.coerceAtLeast(0)) {
+                items(LANG_OPTIONS, key = { it.first }) { (code, name) ->
+                    PRadio(name, "", curL == code, {
+                        PlayerPrefs.sp(ctx).edit().putString(key, code).apply()
+                        page = "player"
+                    }, autoFocus = code == curL)
+                }
+            }
+        }
         "player" -> PanelShell("Player", { back() }, actions = { PButton("Done", { back() }) }) {
             item {
                 PSwitch(
@@ -1369,7 +1403,7 @@ fun SettingsHub(
             item { PrefSwitch("Card preview", "Home and mini player: rest on a card to preview it (muted). OK opens the channel", "cardPreview", true) }
             item { PHeader("Video") }
             item { PrefCycle("Video decoder", "vdec", listOf("hw" to "Hardware", "sw" to "Software"), "hw", "  (restart the app to apply)") }
-            item { PrefCycle("Playback buffer", "buf", listOf("5" to "5 Seconds", "10" to "10 Seconds", "20" to "20 Seconds", "30" to "30 Seconds", "60" to "60 Seconds"), "20", "  (restart the app to apply)") }
+            item { PItem("Playback buffer", (BUF_OPTIONS.firstOrNull { it.first == PlayerPrefs.str(ctx, "buf", "20") }?.second ?: "20 Seconds") + "  (restart the app to apply)", { page = "pick_buf" }) }
             item { PrefSwitch("Auto frame rate", "Enable to match display refresh rate to frame rate", "afr", true) }
             item { PHeader("Audio") }
             item {
@@ -1381,21 +1415,9 @@ fun SettingsHub(
                 })
             }
             item { PrefCycle("Audio decoder", "adec", listOf("hw" to "Hardware", "sw" to "Software"), "hw", "  (restart the app to apply)") }
-            item {
-                PrefCycle(
-                    "Preferred audio language", "alang",
-                    listOf("" to "Not set", "en" to "English", "fr" to "French", "es" to "Spanish", "ar" to "Arabic", "de" to "German", "it" to "Italian", "pt" to "Portuguese"),
-                    ""
-                )
-            }
+            item { PItem("Preferred audio language", langLabel(PlayerPrefs.str(ctx, "alang", "")), { page = "pick_alang" }) }
             item { PHeader("Text") }
-            item {
-                PrefCycle(
-                    "Subtitle language", "tlang",
-                    listOf("" to "Not set", "en" to "English", "fr" to "French", "es" to "Spanish", "ar" to "Arabic", "de" to "German", "it" to "Italian", "pt" to "Portuguese"),
-                    ""
-                )
-            }
+            item { PItem("Subtitle language", langLabel(PlayerPrefs.str(ctx, "tlang", "")), { page = "pick_tlang" }) }
             item { PHeader("Advanced") }
             item { PrefSwitch("Allow insecure streams", "Skip verification of SSL certificates", "insecure", false) }
         }
