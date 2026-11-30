@@ -10,6 +10,7 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1425,6 +1426,7 @@ fun CardRow(
     val restoreId = remember { if (rowIdx >= 0 && rowIdx == HomeNav.cardRow) HomeNav.cardId else -1 }
     val restoreK = remember { if (restoreId >= 0) list.indexOfFirst { it.id == restoreId } else -1 }
     val st = rememberLazyListState(initialFirstVisibleItemIndex = (restoreK - 1).coerceAtLeast(0))
+    val peekPx = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
     val sc = rememberCoroutineScope()
     val ownReq = remember { FocusRequester() }
     val firstReq = reqs?.getOrNull(rowIdx) ?: ownReq
@@ -1495,7 +1497,18 @@ fun CardRow(
             }
             ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; onPlay(c) }, { onEdit(c) }, if (i == 0) firstReq else if (i == restoreK) restoreReq else null, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (i == restoreK && restoreK >= 0) kFocused = it }) {
                 onRowFocus()
-                sc.launch { try { st.animateScrollToItem((i - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                // Défilement doux et régulier : la carte choisie se place toujours au même endroit,
+                // avec un bout de la carte précédente visible à gauche (sauf la première carte).
+                sc.launch {
+                    try {
+                        val it0 = st.layoutInfo.visibleItemsInfo.firstOrNull { v -> v.index == i }
+                        val target = if (i == 0) 0f else peekPx - st.layoutInfo.beforeContentPadding
+                        if (it0 != null) {
+                            val d = it0.offset - target
+                            if (kotlin.math.abs(d) > 1f) st.animateScrollBy(d, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                        } else st.animateScrollToItem(i)
+                    } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                }
             }
         }
     }
