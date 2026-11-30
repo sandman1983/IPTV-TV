@@ -311,6 +311,10 @@ fun ChannelPanel(
     var wrapTo by remember { mutableStateOf<Int?>(null) }
     val wrapReq = remember { FocusRequester() }
     val wrapScope = rememberCoroutineScope()
+    // Catégories : Haut sur la première ligne -> dernière catégorie, Bas sur la dernière -> première ligne.
+    var catFoc by remember { mutableStateOf(-1) }
+    val catTopReq = remember { FocusRequester() }
+    val catLastReq = remember { FocusRequester() }
     var upIdx by remember { mutableStateOf(-1) }
     val upState = rememberLazyListState()
     val skipUp = remember { booleanArrayOf(false, false) } // [droite, gauche] : ignorer le prochain KeyUp
@@ -552,12 +556,26 @@ fun ChannelPanel(
                     val rowH2 = maxHeight / 8
                     key(selSrc) {
                     LaunchedEffect(selCo) { if (selCo != country) try { catState.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
-                    LazyColumn(state = catState, modifier = Modifier.fillMaxSize()) {
+                    val lastCi = srcCats.size + 1
+                    LazyColumn(state = catState, modifier = Modifier.fillMaxSize().onPreviewKeyEvent { ev ->
+                        if (ev.type != KeyEventType.KeyDown) false
+                        else if (ev.key == Key.DirectionUp && catFoc == 0 && lastCi > 1) {
+                            wrapScope.launch {
+                                try { catState.scrollToItem((lastCi - 6).coerceAtLeast(0)); delay(60); catLastReq.requestFocus() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                            }
+                            true
+                        } else if (ev.key == Key.DirectionDown && catFoc == lastCi && lastCi > 1) {
+                            wrapScope.launch {
+                                try { catState.scrollToItem(0); delay(60); catTopReq.requestFocus() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                            }
+                            true
+                        } else false
+                    }) {
                         item {
                             FocusRow(
                                 { if (coList.size > 1) { val ci = coList.indexOf(selCo).coerceAtLeast(0); selCo = coList[(ci + 1) % coList.size] } },
-                                Modifier.height(rowH2),
-                                { inSrc = false },
+                                Modifier.focusRequester(catTopReq).height(rowH2),
+                                { inSrc = false; catFoc = 0 },
                                 tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf
                             ) {
                                 Text("Country: ${countryLabel(selCo)}  \u25B8", color = Th.sel, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -567,20 +585,21 @@ fun ChannelPanel(
                             FocusRow(
                                 { cols = false; goList++ },
                                 (if (selCat.isEmpty()) Modifier.focusRequester(catFr) else Modifier).height(rowH2),
-                                { inSrc = false; selCat = "" },
+                                { inSrc = false; selCat = ""; catFoc = 1 },
                                 tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf
                             ) {
                                 Text("All channels", color = fcolor(if (selCat.isEmpty()) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        items(srcCats) { cat ->
+                        itemsIndexed(srcCats) { k, cat ->
                             FocusRow(
                                 {
                                     cols = false
                                     goList++
                                 },
-                                (if (cat == selCat) Modifier.focusRequester(catFr) else Modifier).height(rowH2),
-                                { inSrc = false; selCat = cat },
+                                (if (cat == selCat) Modifier.focusRequester(catFr) else Modifier)
+                                    .then(if (k == srcCats.size - 1) Modifier.focusRequester(catLastReq) else Modifier).height(rowH2),
+                                { inSrc = false; selCat = cat; catFoc = k + 2 },
                                 { if (selCo != country) onCountryNow(selCo); onEditCat(cat) },
                                 tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf
                             ) {
