@@ -183,8 +183,18 @@ fun loadCfg(c: Context): Cfg {
     }
 }
 
+// Sauvegarde en arrière-plan ; si plusieurs sauvegardes s'enchaînent (ex. "Move up" répété), seule la dernière est écrite.
+private val cfgPending = java.util.concurrent.atomic.AtomicReference<Cfg?>(null)
+private val cfgSaver = java.util.concurrent.Executors.newSingleThreadExecutor()
 fun saveCfg(c: Context, g: Cfg) {
-    c.getSharedPreferences("cfg", 0).edit().putString("j", cfgToJson(g).toString()).apply()
+    val app = c.applicationContext
+    cfgPending.set(g)
+    cfgSaver.execute {
+        val x = cfgPending.getAndSet(null) ?: return@execute
+        try {
+            app.getSharedPreferences("cfg", 0).edit().putString("j", cfgToJson(x).toString()).apply()
+        } catch (e: Exception) { }
+    }
 }
 
 // Export / restauration de la configuration (sources + réglages) au format JSON.
