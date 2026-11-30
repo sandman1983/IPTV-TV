@@ -14,10 +14,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: 8.7
-      - run: gradle assembleDebug --no-daemon
+      - run: gradle assembleRelease --no-daemon
       - name: Rename APK
-        run: mv app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Elite-TV.apk
+        run: mv app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/Elite-TV.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Elite-TV
-          path: app/build/outputs/apk/debug/Elite-TV.apk
+          path: app/build/outputs/apk/release/Elite-TV.apk
