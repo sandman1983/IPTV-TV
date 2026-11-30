@@ -502,6 +502,21 @@ fun ChannelEditor(
         }
         onCfg(cfg.copy(order = order))
     }
+    // Mode "placer" : les chaînes cochées vont juste après la chaîne choisie (null = tout en haut).
+    var placing by remember { mutableStateOf(false) }
+    fun placeAfter(targetId: Int?) {
+        val sel = picked.toSet()
+        val cat = e.cat
+        val inCat = all.filter { it.cat == cat }.map { it.id }
+        val moved = inCat.filter { it in sel }
+        val rest = inCat.filter { it !in sel }
+        val at = if (targetId == null) -1 else rest.indexOf(targetId)
+        val newCat = rest.take(at + 1) + moved + rest.drop(at + 1)
+        var k = 0
+        val order = all.map { if (it.cat == cat) newCat[k++] else it.id }
+        onCfg(cfg.copy(order = order))
+        placing = false
+    }
     fun moveEdge(top: Boolean) {
         val sel = (if (picked.isEmpty()) listOf(e.id) else picked.toList()).toSet()
         val cat = e.cat
@@ -533,10 +548,27 @@ fun ChannelEditor(
             }
             "move" -> {
                 val list = all.filter { it.cat == e.cat && (!it.hidden || it.id == e.id) }
+                if (placing) {
+                    val rest = list.filter { it.id !in picked }
+                    val firstTick = list.indexOfFirst { it.id in picked }
+                    val anchor = if (firstTick > 0) list.take(firstTick).lastOrNull { it.id !in picked }?.id else null
+                    PanelShell(
+                        "Place ${picked.size} channel(s) under…", { placing = false }, false,
+                        scrollTo = 1 + rest.indexOfFirst { it.id == anchor }.coerceAtLeast(-1) + 1,
+                        actions = { PButton("Cancel", { placing = false }) }
+                    ) {
+                        item { PInfo("Go to the channel you want them under, then press OK. Back = cancel.") }
+                        item { PItem("At the top of ${e.cat}", "", { placeAfter(null) }, autoFocus = anchor == null) }
+                        items(rest, key = { it.id }) { c ->
+                            PItem(niceName(c.name), "Place the ${picked.size} ticked channel(s) under this one", { placeAfter(c.id) }, autoFocus = c.id == anchor)
+                        }
+                    }
+                } else
                 PanelShell(
                     "Move (${e.cat})", { back() }, false,
                     scrollTo = 1 + list.indexOfFirst { it.id == e.id }.coerceAtLeast(0),
                     actions = {
+                        PButton("Place under…", { if (picked.isEmpty()) picked.add(e.id); placing = true })
                         PButton("Move up", { moveSel(-1) })
                         PButton("Move down", { moveSel(1) })
                         PButton("To top", { moveEdge(true) })
@@ -547,7 +579,7 @@ fun ChannelEditor(
                         PButton("Done", { page = "menu" })
                     }
                 ) {
-                    item { PInfo("OK = tick channels (${picked.size} ticked), then use the buttons on the right (Right key). To category sends all ticked channels to a category.") }
+                    item { PInfo("OK = tick channels (${picked.size} ticked), then use the buttons on the right (Right key). \"Place under…\" lets you pick the channel they go under; To category sends them to another category.") }
                     items(list, key = { it.id }) { c ->
                         PSwitch(
                             niceName(c.name), "", c.id in picked,
