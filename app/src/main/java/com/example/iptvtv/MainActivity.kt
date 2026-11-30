@@ -1078,7 +1078,7 @@ fun buildRows(ch: List<Channel>, sources: List<Source>, merge: Boolean = false):
 }
 
 // Onglet de l'en-tête : le carré blanc (sans coins arrondis) grandit quand il est sélectionné.
-object HomeNav { var last = -1 }
+object HomeNav { var last = -1; var cardId = -1; var cardRow = -1 }
 
 // Petits pictogrammes des onglets : 0 accueil, 1 guide, 2 enregistrements, 3 multi-vues.
 @Composable
@@ -1225,12 +1225,21 @@ fun Home(
         }
     }
     val baseIdx = (if (status.isNotBlank()) 1 else 0) + (if (recent.isNotEmpty()) 1 else 0)
+    // Retour du lecteur : on remet la sélection sur la carte lancée (même rangée).
+    val restoreRow = remember { if (HomeNav.cardId >= 0) HomeNav.cardRow else -1 }
     // Une demande de focus par rangée : "Bas" va toujours à la première carte de la rangée suivante.
     val hasRecent = recent.isNotEmpty()
     val rowNums = remember(rows, hasRecent) { var k = if (hasRecent) 1 else 0; rows.map { if (it.header) -1 else k++ } }
     val nRows = (if (hasRecent) 1 else 0) + rows.count { !it.header }
     val rowReqs = remember(nRows) { List(nRows) { FocusRequester() } }
     val rowReady = remember(nRows) { BooleanArray(nRows) }
+    LaunchedEffect(Unit) {
+        if (restoreRow >= 0) {
+            val li = if (restoreRow == 0 && hasRecent) baseIdx - 1
+                     else (rows.indices.firstOrNull { rowNums.getOrElse(it) { -1 } == restoreRow }?.let { baseIdx + it } ?: -1)
+            if (li >= 0) { try { listState.scrollToItem(li) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+        }
+    }
     var lastRow by remember { mutableStateOf(-1) }
     fun rowFocus(idx: Int) {
         val aligned = listState.firstVisibleItemIndex == idx && listState.firstVisibleItemScrollOffset == 0
@@ -1380,6 +1389,20 @@ fun CardRow(
     val ownReq = remember { FocusRequester() }
     val firstReq = reqs?.getOrNull(rowIdx) ?: ownReq
     var firstReady by remember { mutableStateOf(false) }
+    val restoreId = remember { if (rowIdx >= 0 && rowIdx == HomeNav.cardRow) HomeNav.cardId else -1 }
+    val restoreK = remember { if (restoreId >= 0) list.indexOfFirst { it.id == restoreId } else -1 }
+    val restoreReq = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (restoreK >= 0) {
+            HomeNav.cardId = -1
+            try {
+                delay(150)
+                st.scrollToItem((restoreK - 1).coerceAtLeast(0))
+                delay(150)
+                (if (restoreK == 0) firstReq else restoreReq).requestFocus()
+            } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+        }
+    }
     var hadFocus by remember { mutableStateOf(false) }
     LazyRow(
         state = st,
@@ -1414,7 +1437,7 @@ fun CardRow(
                     }
                 }
             }
-            ChannelCard(c, epg, { onPlay(c) }, { onEdit(c) }, if (i == 0) firstReq else null, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it) }) {
+            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; onPlay(c) }, { onEdit(c) }, if (i == 0) firstReq else if (i == restoreK) restoreReq else null, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it) }) {
                 onRowFocus()
                 sc.launch { try { st.animateScrollToItem((i - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
             }
