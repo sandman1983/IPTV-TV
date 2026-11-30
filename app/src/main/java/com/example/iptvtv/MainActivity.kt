@@ -1422,7 +1422,7 @@ fun CardRow(
     LaunchedEffect(Unit) {
         if (restoreK >= 0) {
             try {
-                delay(300)
+                delay(40)
                 // Plusieurs essais, et surveillance : si quelque chose reprend le focus juste après, on le remet.
                 var t = 0
                 var okAt = -1
@@ -1449,7 +1449,7 @@ fun CardRow(
     LazyRow(
         state = st,
         modifier = Modifier
-            .focusProperties { enter = { if (firstReady) firstReq else FocusRequester.Default } }
+            .focusProperties { enter = { if (restoreK > 0 && !kFocused) restoreReq else if (firstReady) firstReq else FocusRequester.Default } }
             .focusGroup()
             .onPreviewKeyEvent { ev ->
                 // Bas : toujours la première carte de la rangée suivante (jamais un saut vers la droite).
