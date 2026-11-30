@@ -176,7 +176,7 @@ fun PanelDialog(
     content: LazyListScope.() -> Unit
 ) {
     DarkZone()
-    PanelDialogHost(onBack) { PanelShell(title, onBack, false, actions, 0, content) }
+    PanelDialogHost(onBack) { PanelShell(title, onBack, false, actions, 0, content = content) }
 }
 
 // Mémoire du dernier choix par page des réglages : au retour, le focus revient sur l'entrée choisie.
@@ -581,7 +581,7 @@ fun ChannelEditor(
                             PItem(niceName(c.name), "Place the ${picked.size} ticked channel(s) under this one", { placeAfter(c.id) }, autoFocus = c.id == anchor)
                         }
                     }
-                } else
+                } else {
                 val selIdx = list.indexOfFirst { it.id in picked }.let { if (it >= 0) it else list.indexOfFirst { c -> c.id == e.id } }
                 PanelShell(
                     "Move (${e.cat})", { back() }, false,
@@ -608,6 +608,7 @@ fun ChannelEditor(
                             autoFocus = c.id == e.id
                         )
                     }
+                }
                 }
             }
             "vis" -> {
