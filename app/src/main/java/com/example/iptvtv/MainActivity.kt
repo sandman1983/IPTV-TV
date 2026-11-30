@@ -357,6 +357,8 @@ class MainActivity : ComponentActivity() {
                             .build()
                     }
                     .respectCacheHeaders(false)
+                    // Images sans transparence (vignettes) : 2 fois moins de mémoire.
+                    .allowRgb565(true)
                     .crossfade(false)
                     .build()
             )
@@ -1526,8 +1528,14 @@ fun ChannelCard(
         ) {
             Box(Modifier.fillMaxSize().clip(inner).background(Th.cardBg)) {
                 if (p != null && p.icon.isNotBlank()) {
+                    // Vignette décodée à 480 x 270 : nette sur la carte (même agrandie), mais légère en mémoire.
+                    val cardCtx = androidx.compose.ui.platform.LocalContext.current
+                    val req = remember(p.icon) {
+                        coil.request.ImageRequest.Builder(cardCtx).data(p.icon).size(480, 270)
+                            .precision(coil.size.Precision.INEXACT).build()
+                    }
                     AsyncImage(
-                        model = p.icon, contentDescription = null,
+                        model = req, contentDescription = null,
                         modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
                     )
                 } else {

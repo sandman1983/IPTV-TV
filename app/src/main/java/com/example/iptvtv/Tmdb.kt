@@ -38,7 +38,7 @@ fun applyPics(e: Epg, pics: Map<String, String>): Epg {
     if (pics.isEmpty()) return e
     return Epg(e.progs.mapValues { (_, l) ->
         if (l.none { picKey(it.title) in pics }) l
-        else l.map { p -> pics[picKey(p.title)]?.let { p.copy(icon = it) } ?: p }
+        else l.map { p -> pics[picKey(p.title)]?.let { p.copy(icon = it.replace("/t/p/w780/", "/t/p/w500/")) } ?: p }
     }, e.chans)
 }
 
@@ -79,7 +79,7 @@ object Tmdb {
             val label = name + (if (year.isNotBlank()) " ($year)" else "") + if (type == "tv") " · series" else " · film"
             hits.add(Triple(type, o.optInt("id"), label))
             val bp = o.optString("backdrop_path", "")
-            if (bp.isNotBlank() && bp != "null" && seen.add(bp)) out.add(TmdbPic(label, "https://image.tmdb.org/t/p/w780$bp"))
+            if (bp.isNotBlank() && bp != "null" && seen.add(bp)) out.add(TmdbPic(label, "https://image.tmdb.org/t/p/w500$bp"))
         }
         // Plus d'images pour les deux premiers résultats.
         for ((type, id, label) in hits.take(2)) {
@@ -87,7 +87,7 @@ object Tmdb {
                 val bd = get(key, "$type/$id/images?include_image_language=es,en,fr,null").optJSONArray("backdrops") ?: continue
                 for (i in 0 until minOf(bd.length(), 8)) {
                     val p = bd.getJSONObject(i).optString("file_path", "")
-                    if (p.isNotBlank() && seen.add(p)) out.add(TmdbPic(label, "https://image.tmdb.org/t/p/w780$p"))
+                    if (p.isNotBlank() && seen.add(p)) out.add(TmdbPic(label, "https://image.tmdb.org/t/p/w500$p"))
                 }
             } catch (e: Exception) { }
         }

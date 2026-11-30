@@ -121,7 +121,6 @@ fun FocusRow(
                     scaleY = (size.height + 2 * gy) / size.height
                 }
             }
-            .then(if (f && grow) Modifier.shadow(12.dp, RoundedCornerShape(tileCorner)) else Modifier)
             .clip(RoundedCornerShape(tileCorner))
             .background(if (f && !soft) fbg else tcol)
             .then(if (f && soft) Modifier.background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
