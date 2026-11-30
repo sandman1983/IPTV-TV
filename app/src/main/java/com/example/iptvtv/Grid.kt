@@ -1034,6 +1034,7 @@ fun EpgGrid(
                     autoFocus = !live
                 )
             }
+            item { PItem("Find better picture", "Search TMDB for this programme", { PicFind.title = dp.title; dvrFor = null }) }
             item {
                 val on = SeriesState.keys.contains(seriesKey(dch.id, dp.title))
                 PItem(

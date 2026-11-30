@@ -467,7 +467,7 @@ fun shiftLabel(m: Int): String = if (m == 0) "Default" else (if (m < 0) "-" else
 @Composable
 fun ChannelEditor(
     id: Int, all: List<Channel>, cfg: Cfg, guide: List<GuideCh>,
-    onCfg: (Cfg) -> Unit, onClose: () -> Unit
+    onCfg: (Cfg) -> Unit, nowTitle: String = "", onClose: () -> Unit
 ) {
     val e = all.firstOrNull { it.id == id } ?: return
     var page by remember { mutableStateOf("menu") }
@@ -550,6 +550,7 @@ fun ChannelEditor(
     PanelDialogHost({ back() }) {
         when (page) {
             "menu" -> PanelShell(niceName(e.name), { back() }, false, actions = { PButton("Close", { onClose() }) }) {
+                if (nowTitle.isNotBlank()) item { PItem("Find better picture", "Now: $nowTitle", { PicFind.title = nowTitle; onClose() }) }
                 item { PItem("Add to category", e.cat, { page = "cat" }, autoFocus = true) }
                 item { PItem("Move", "Several channels at once", { picked.clear(); picked.add(e.id); page = "move" }) }
                 item { PItem("Edit channel", "Name, logo, EPG ID", { page = "edit" }) }
@@ -1028,6 +1029,7 @@ fun SettingsHub(
             "src_form" -> page = if (editingId != null) "src_menu" else "src_type"
             "guide_menu", "guide_add" -> page = "guides"
             "guide_shift" -> page = "guide_menu"
+            "tmdb_key" -> page = "guides"
             "guide_ren" -> page = "guide_menu"
             "chlist", "newcat", "delhidden" -> page = "channels"
             "city" -> page = "display"
@@ -1295,6 +1297,10 @@ fun SettingsHub(
         }
         "guides" -> PanelShell("Guides (EPG)", { back() }, actions = { PButton("Done", { back() }) }) {
             item { PItem("Add XMLTV guide", "URL of an .xml or .gz file", { epgIn = ""; epgName = ""; page = "guide_add" }, autoFocus = true) }
+            item {
+                PItem("TMDB key (Find better picture)", if (Tmdb.key(ctx).isBlank()) "Not set · free key from themoviedb.org" else "Set · OK to change",
+                    { epgIn = Tmdb.key(ctx); page = "tmdb_key" })
+            }
             items(cfg.epgs) { u ->
                 val nm = cfg.epgNames[u].orEmpty()
                 PItem(nm.ifBlank { u }, if (nm.isBlank()) "Top guide has priority · OK: manage" else u, { selEpg = u; epgName = nm; page = "guide_menu" })
@@ -1319,6 +1325,14 @@ fun SettingsHub(
                 )
             }
             if (msg.isNotBlank()) item { PInfo(msg) }
+        }
+        "tmdb_key" -> PanelShell("TMDB key", { page = "guides" }, actions = {
+            PButton("Save", { Tmdb.setKey(ctx, epgIn); page = "guides" })
+            PButton("Clear", { Tmdb.setKey(ctx, ""); page = "guides" })
+            PButton("Cancel", { page = "guides" })
+        }) {
+            item { PInfo("On themoviedb.org: create a free account, then Settings > API, and copy the \"API Key\". Used to find better programme pictures.") }
+            item { PInput("TMDB API key", epgIn, { epgIn = it }, autoFocus = true) }
         }
         "guide_menu" -> PanelShell("Guide", { back() }, actions = { PButton("Back", { back() }) }) {
             item { PInfo(selEpg) }

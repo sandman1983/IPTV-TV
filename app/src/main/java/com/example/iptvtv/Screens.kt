@@ -920,6 +920,7 @@ fun ChannelPanel(
                         autoFocus = true
                     )
                 }
+                item { PItem("Find better picture", "Search TMDB for this programme", { PicFind.title = dp.title; dvrFor = null }) }
                 item {
                     val on = SeriesState.keys.contains(seriesKey(dch.id, dp.title))
                     PItem(
@@ -1323,6 +1324,7 @@ fun SearchScreen(
                     autoFocus = true
                 )
             }
+            item { PItem("Find better picture", "Search TMDB for this programme", { PicFind.title = dp.title; dvrFor = null }) }
             item {
                 val on = SeriesState.keys.contains(seriesKey(dch.id, dp.title))
                 PItem(

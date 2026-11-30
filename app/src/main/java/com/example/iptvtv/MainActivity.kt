@@ -447,7 +447,7 @@ fun App() {
     var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
     var epgRaw by remember { mutableStateOf(Epg(emptyMap())) }
     // Décalage horaire du guide, réglé par chaîne (heure d'été / d'hiver).
-    val epg = remember(epgRaw, cfg.epgShift) { shiftEpg(epgRaw, cfg.epgShift) }
+    val epg = remember(epgRaw, cfg.epgShift, cfg.pics) { applyPics(shiftEpg(epgRaw, cfg.epgShift), cfg.pics) }
     var status by remember { mutableStateOf("") }
     var report by remember { mutableStateOf<List<String>>(emptyList()) }
     var reload by remember { mutableStateOf(0) }
@@ -1003,11 +1003,19 @@ fun App() {
             }
             val ec = editCh
             if (ec != null) {
-                ChannelEditor(ec, all, cfg, epg.chans, { cfg = it; saveCfg(ctx, it) }) { editCh = null }
+                ChannelEditor(ec, all, cfg, epg.chans, { cfg = it; saveCfg(ctx, it) }, nowTitle = all.firstOrNull { it.id == ec }?.let { epg.now(it.epgId)?.title }.orEmpty()) { editCh = null }
             }
             val ecat = editCat
             if (ecat != null) {
                 CategoryEditor(ecat, all, cfg, { cfg = it; saveCfg(ctx, it) }) { editCat = null }
+            }
+            // "Find better picture" (ouvert depuis le menu d'un programme ou d'une carte de l'accueil).
+            val pft = PicFind.title
+            if (pft != null) {
+                PicFinder(pft, cfg.pics[picKey(pft)], { url ->
+                    cfg = cfg.copy(pics = if (url == null) cfg.pics - picKey(pft) else cfg.pics + (picKey(pft) to url))
+                    saveCfg(ctx, cfg)
+                }) { PicFind.title = null }
             }
             val cr = crash
             if (cr != null) {
@@ -1745,7 +1753,7 @@ fun PlayerScreen(
         if (ecp != null) CategoryEditor(ecp, all, cfg, onCfg) { editCatP = null; refocus++ }
         val ed = editId
         if (ed != null) {
-            ChannelEditor(ed, all, cfg, epg.chans, onCfg) {
+            ChannelEditor(ed, all, cfg, epg.chans, onCfg, nowTitle = all.firstOrNull { it.id == ed }?.let { epg.now(it.epgId)?.title }.orEmpty()) {
                 editId = null
                 focusId = ed
                 refocus++

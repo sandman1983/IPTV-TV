@@ -74,7 +74,8 @@ data class Cfg(
     val country: String = "",
     val catCountry: Map<String, String> = emptyMap(),
     val epgShift: Map<String, Int> = emptyMap(),   // ID EPG -> décalage en minutes
-    val guideShift: Map<String, Int> = emptyMap()  // adresse du guide -> décalage en minutes
+    val guideShift: Map<String, Int> = emptyMap(),  // adresse du guide -> décalage en minutes
+    val pics: Map<String, String> = emptyMap()      // titre de programme -> image choisie (Find better picture)
 )
 
 fun loadSources(c: Context): List<Source> {
@@ -138,6 +139,7 @@ fun cfgToJson(g: Cfg): JSONObject {
     j.put("del", JSONArray(g.deleted))
     j.put("oe", g.ownEpgOnly)
     j.put("co", g.country)
+    j.put("px", JSONObject().also { o -> for ((k, v) in g.pics) o.put(k, v) })
     j.put("gs", JSONObject().also { o -> for ((k, v) in g.guideShift) if (v != 0) o.put(k, v) })
     j.put("sh", JSONObject().also { o -> for ((k, v) in g.epgShift) if (v != 0) o.put(k, v) })
     j.put("cc", JSONObject().also { o -> for ((k, v) in g.catCountry) o.put(k, v) })
@@ -167,6 +169,7 @@ fun cfgFromJson(j: JSONObject): Cfg {
         deleted = j.optJSONArray("del")?.let { d -> (0 until d.length()).map { d.getInt(it) } } ?: emptyList(),
         ownEpgOnly = j.optBoolean("oe", false),
         country = j.optString("co", ""),
+        pics = j.optJSONObject("px")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
         guideShift = j.optJSONObject("gs")?.let { o -> o.keys().asSequence().associateWith { k -> o.optInt(k) } } ?: emptyMap(),
         epgShift = j.optJSONObject("sh")?.let { o -> o.keys().asSequence().associateWith { k -> o.optInt(k) } } ?: emptyMap(),
         catCountry = j.optJSONObject("cc")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
