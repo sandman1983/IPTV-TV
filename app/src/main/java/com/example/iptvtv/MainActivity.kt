@@ -350,7 +350,11 @@ class MainActivity : ComponentActivity() {
         try {
             coil.Coil.setImageLoader(
                 coil.ImageLoader.Builder(applicationContext)
-                    .memoryCache { coil.memory.MemoryCache.Builder(applicationContext).maxSizePercent(0.25).build() }
+                    .memoryCache {
+                        // Vignettes gardées en mémoire : 15 % de la mémoire de l'app, 64 Mo au plus.
+                        val cap = minOf(64L * 1024 * 1024, (Runtime.getRuntime().maxMemory() * 0.15).toLong()).toInt()
+                        coil.memory.MemoryCache.Builder(applicationContext).maxSizeBytes(cap).build()
+                    }
                     .diskCache {
                         coil.disk.DiskCache.Builder()
                             .directory(applicationContext.filesDir.resolve("img_cache"))
@@ -541,7 +545,6 @@ fun App() {
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
         val l = object : Player.Listener {
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                playErr = friendlyError(error)
                 if ((error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ||
                     error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED
                 ) && retries[0] >= 1
@@ -552,14 +555,20 @@ fun App() {
                         .build()
                 }
                 val code = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode ?: 0
-                if (code in 400..499 || retries[0] >= 3) return
+                // 456 / 458 / 429 : serveur occupé ou connexion précédente pas encore fermée -> un seul nouvel essai.
+                val busy = code == 456 || code == 458 || code == 429
+                val canRetry = if (code in 400..499) busy && retries[0] < 1 else retries[0] < 3
+                if (!canRetry) { playErr = friendlyError(error); return }
+                // Pendant le nouvel essai, pas de message d'erreur à l'écran.
+                playErr = ""
+                val wait = if (retries[0] == 0) 1000L else 3000L
                 retries[0]++
                 handler.postDelayed({
                     try {
                         exo.prepare()
                         exo.playWhenReady = true
                     } catch (ex: Exception) { }
-                }, 3000)
+                }, wait)
             }
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY) { retries[0] = 0; playErr = "" }
