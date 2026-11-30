@@ -1392,15 +1392,24 @@ fun CardRow(
     val restoreId = remember { if (rowIdx >= 0 && rowIdx == HomeNav.cardRow) HomeNav.cardId else -1 }
     val restoreK = remember { if (restoreId >= 0) list.indexOfFirst { it.id == restoreId } else -1 }
     val restoreReq = remember { FocusRequester() }
+    var kFocused by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (restoreK >= 0) {
-            HomeNav.cardId = -1
             try {
-                delay(150)
-                st.scrollToItem((restoreK - 1).coerceAtLeast(0))
-                delay(150)
-                (if (restoreK == 0) firstReq else restoreReq).requestFocus()
-            } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                delay(300)
+                // Plusieurs essais : la carte (ou la rangée) peut ne pas être encore affichée.
+                var n = 0
+                while (!kFocused && n < 30) {
+                    try {
+                        st.scrollToItem((restoreK - 1).coerceAtLeast(0))
+                        delay(80)
+                        (if (restoreK == 0) firstReq else restoreReq).requestFocus()
+                    } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                    delay(120)
+                    n++
+                }
+                if (kFocused) HomeNav.cardId = -1
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         }
     }
     var hadFocus by remember { mutableStateOf(false) }
@@ -1437,7 +1446,7 @@ fun CardRow(
                     }
                 }
             }
-            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; onPlay(c) }, { onEdit(c) }, if (i == 0) firstReq else if (i == restoreK) restoreReq else null, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it) }) {
+            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; onPlay(c) }, { onEdit(c) }, if (i == 0) firstReq else if (i == restoreK) restoreReq else null, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (i == restoreK && restoreK >= 0 && it) kFocused = true }) {
                 onRowFocus()
                 sc.launch { try { st.animateScrollToItem((i - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
             }
