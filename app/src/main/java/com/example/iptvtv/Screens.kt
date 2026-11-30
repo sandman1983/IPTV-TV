@@ -542,7 +542,7 @@ fun ChannelPanel(
                                 inSrc = true
                                 selSrc = sid
                                 if (selCat.isNotEmpty() && !all.any { it.src == sid && it.cat == selCat }) selCat = all.first { it.src == sid }.cat
-                            }, tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf) {
+                            }, tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = Th.listGrow && !Th.perf) {
                                 Text(nm, color = fcolor(if (sid == selSrc) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -575,7 +575,7 @@ fun ChannelPanel(
                                 { if (coList.size > 1) { val ci = coList.indexOf(selCo).coerceAtLeast(0); selCo = coList[(ci + 1) % coList.size] } },
                                 Modifier.focusRequester(catTopReq).height(rowH2),
                                 { inSrc = false; catFoc = 0 },
-                                tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf
+                                tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = Th.listGrow && !Th.perf
                             ) {
                                 Text("Country: ${countryLabel(selCo)}  \u25B8", color = Th.sel, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -585,7 +585,7 @@ fun ChannelPanel(
                                 { cols = false; goList++ },
                                 (if (selCat.isEmpty()) Modifier.focusRequester(catFr) else Modifier).height(rowH2),
                                 { inSrc = false; selCat = ""; catFoc = 1 },
-                                tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf
+                                tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = Th.listGrow && !Th.perf
                             ) {
                                 Text("All channels", color = fcolor(if (selCat.isEmpty()) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -600,7 +600,7 @@ fun ChannelPanel(
                                     .then(if (k == srcCats.size - 1) Modifier.focusRequester(catLastReq) else Modifier).height(rowH2),
                                 { inSrc = false; selCat = cat; catFoc = k + 2 },
                                 { if (selCo != country) onCountryNow(selCo); onEditCat(cat) },
-                                tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = !Th.perf
+                                tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = Th.listGrow && !Th.perf
                             ) {
                                 Text(cat, color = fcolor(if (cat == selCat) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -637,7 +637,7 @@ fun ChannelPanel(
                             { focused = c; upIdx = -1 },
                             { if (selCo != country) onCountryNow(selCo); onEdit(c) },
                             0.dp, 0.dp, tile = true,
-                            tileColor = Th.cell, tileCorner = 9.dp, tileBorder = GOLD, tileVPad = 3.dp, soft = true, grow = !Th.perf
+                            tileColor = Th.cell, tileCorner = 9.dp, tileBorder = GOLD, tileVPad = 3.dp, soft = true, grow = Th.listGrow && !Th.perf
                         ) {
                             val rf = LocalRowSel.current
                             Row(

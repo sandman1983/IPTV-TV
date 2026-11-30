@@ -1596,6 +1596,12 @@ fun SettingsHub(
             }
             item {
                 PSwitch(
+                    "Grow effect in channel list", "Tiles zoom slightly when selected. Off = smoother on slow boxes (Home cards keep their effect)", Th.listGrow,
+                    { Th.setListGrow(ctx, !Th.listGrow) }
+                )
+            }
+            item {
+                PSwitch(
                     "Readable channel names", "Everywhere: SKY CINEMA ACTION shown as Sky Cinema Action (more room, less cut)", Th.niceNames,
                     { Th.setNiceNames(ctx, !Th.niceNames) }
                 )

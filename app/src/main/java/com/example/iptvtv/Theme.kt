@@ -27,6 +27,13 @@ object Th {
         ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("uplist", on).apply()
     }
 
+    // Effet d'agrandissement des tuiles de la liste des chaînes (désactivé par défaut : plus fluide).
+    var listGrow by mutableStateOf(false)
+    fun setListGrow(ctx: Context, on: Boolean) {
+        listGrow = on
+        ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("listgrow", on).apply()
+    }
+
     // Noms de chaînes écrits en capitales -> "Sky Cinema Action" (plus étroit, moins coupé).
     var niceNames by mutableStateOf(true)
     fun setNiceNames(ctx: Context, on: Boolean) {
@@ -47,6 +54,7 @@ object Th {
         perf = ctx.getSharedPreferences("iptv_player", 0).getBoolean("perf", false)
         upList = ctx.getSharedPreferences("iptv_player", 0).getBoolean("uplist", true)
         niceNames = ctx.getSharedPreferences("iptv_player", 0).getBoolean("nicenames", true)
+        listGrow = ctx.getSharedPreferences("iptv_player", 0).getBoolean("listgrow", false)
         mode = when (ctx.getSharedPreferences("iptv_player", 0).getString("theme", "dark")) {
             "black" -> 2
             "slate" -> 3
