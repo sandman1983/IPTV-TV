@@ -21,6 +21,15 @@ android {
         versionCode = 1
         versionName = "0.1"
     }
+    buildTypes {
+        // Version "release" : beaucoup plus fluide (pas de mode débogage). Même clé que la version debug,
+        // donc elle s'installe par-dessus et garde tous les réglages.
+        getByName("release") {
+            isMinifyEnabled = false
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
