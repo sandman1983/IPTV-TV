@@ -1224,7 +1224,20 @@ fun Home(
     val pvc = rememberCardPreview(ch, cur?.id)
     val recent = remember(hist, ch) { hist.mapNotNull { id -> ch.firstOrNull { it.id == id } } }
     val rows = remember(ch, sources, merge) { buildRows(ch, sources, merge) }
-    val listState = rememberLazyListState()
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = run {
+            val cr = if (HomeNav.cardId >= 0) HomeNav.cardRow else -1
+            val hr = recent.isNotEmpty()
+            val base = (if (status.isNotBlank()) 1 else 0) + (if (hr) 1 else 0)
+            var idx = 0
+            if (cr == 0 && hr) idx = base - 1
+            else if (cr > 0) {
+                var k = if (hr) 1 else 0
+                for ((i, r) in rows.withIndex()) { if (!r.header) { if (k == cr) { idx = base + i; break }; k++ } }
+            }
+            maxOf(idx, 0)
+        }
+    )
     val homeScope = rememberCoroutineScope()
     // Au retour d'un écran ouvert depuis l'en-tête (recherche, réglages, guide...), la sélection revient sur cet élément.
     val hdr = remember { List(6) { FocusRequester() } }
@@ -1396,13 +1409,13 @@ fun CardRow(
     rowIdx: Int = -1, reqs: List<FocusRequester>? = null, ready: BooleanArray? = null,
     onCardFocus: (Channel, Boolean) -> Unit = { _, _ -> }
 ) {
-    val st = rememberLazyListState()
+    val restoreId = remember { if (rowIdx >= 0 && rowIdx == HomeNav.cardRow) HomeNav.cardId else -1 }
+    val restoreK = remember { if (restoreId >= 0) list.indexOfFirst { it.id == restoreId } else -1 }
+    val st = rememberLazyListState(initialFirstVisibleItemIndex = (restoreK - 1).coerceAtLeast(0))
     val sc = rememberCoroutineScope()
     val ownReq = remember { FocusRequester() }
     val firstReq = reqs?.getOrNull(rowIdx) ?: ownReq
     var firstReady by remember { mutableStateOf(false) }
-    val restoreId = remember { if (rowIdx >= 0 && rowIdx == HomeNav.cardRow) HomeNav.cardId else -1 }
-    val restoreK = remember { if (restoreId >= 0) list.indexOfFirst { it.id == restoreId } else -1 }
     val restoreReq = remember { FocusRequester() }
     var kFocused by remember { mutableStateOf(false) }
     var userMoved by remember { mutableStateOf(false) }
