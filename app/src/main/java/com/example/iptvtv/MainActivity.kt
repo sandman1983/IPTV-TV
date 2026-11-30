@@ -447,7 +447,10 @@ fun App() {
     var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
     var epgRaw by remember { mutableStateOf(Epg(emptyMap())) }
     // Décalage horaire du guide, réglé par chaîne (heure d'été / d'hiver).
-    val epg = remember(epgRaw, cfg.epgShift, cfg.pics) { applyPics(shiftEpg(epgRaw, cfg.epgShift), cfg.pics) }
+    // Décalages et images choisies : calculés seulement quand le guide ou ces réglages changent
+    // (pas à chaque rafraîchissement de 30 s, qui ne fait que recalculer "en cours").
+    val epgBase = remember(epgRaw.progs, epgRaw.chans, cfg.epgShift, cfg.pics) { applyPics(shiftEpg(epgRaw, cfg.epgShift), cfg.pics) }
+    val epg = remember(epgRaw, epgBase) { if (epgBase === epgRaw) epgRaw else epgBase.touch() }
     var status by remember { mutableStateOf("") }
     var report by remember { mutableStateOf<List<String>>(emptyList()) }
     var reload by remember { mutableStateOf(0) }
