@@ -459,6 +459,7 @@ fun ChannelEditor(
     var page by remember { mutableStateOf("menu") }
     var text by remember { mutableStateOf("") }
     val picked = remember { mutableStateListOf<Int>() }
+    var showHid by remember { mutableStateOf(false) }
     val lctx = LocalContext.current
     var lpaths by remember { mutableStateOf<List<String>?>(null) }
     var lerr by remember { mutableStateOf("") }
@@ -492,7 +493,8 @@ fun ChannelEditor(
         val order = all.map { it.id }.toMutableList()
         val sel = ids.toSet()
         val catOf = HashMap<Int, String>(all.size * 2)
-        for (c in all) catOf[c.id] = c.cat
+        // Chaînes masquées non affichées : on les saute, sinon "Move up" semble ne rien faire.
+        for (c in all) catOf[c.id] = if (c.hidden && !showHid && c.id != e.id) "\u0000" else c.cat
         val seq = if (dir < 0) order.indices else order.indices.reversed()
         for (i in seq) {
             if (order[i] !in sel) continue
@@ -549,7 +551,7 @@ fun ChannelEditor(
                 item { PItem("Reset this channel", "", { onCfg(cfg.copy(ov = cfg.ov - e.id)); page = "menu" }) }
             }
             "move" -> {
-                val list = all.filter { it.cat == e.cat && (!it.hidden || it.id == e.id) }
+                val list = all.filter { it.cat == e.cat && (showHid || !it.hidden || it.id == e.id) }
                 if (placing) {
                     val rest = list.filter { it.id !in picked }
                     val firstTick = list.indexOfFirst { it.id in picked }
@@ -576,6 +578,7 @@ fun ChannelEditor(
                         PButton("To top", { moveEdge(true) })
                         PButton("To bottom", { moveEdge(false) })
                         PButton("To category", { if (picked.isEmpty()) picked.add(e.id); page = "bulkcat" })
+                        PButton(if (showHid) "Hide hidden" else "Show hidden", { showHid = !showHid })
                         PButton("Select all", { list.forEach { if (it.id !in picked) picked.add(it.id) } })
                         PButton("Clear", { picked.clear() })
                         PButton("Done", { page = "menu" })
@@ -584,7 +587,7 @@ fun ChannelEditor(
                     item { PInfo("OK = tick channels (${picked.size} ticked), then use the buttons on the right (Right key). \"Place under…\" lets you pick the channel they go under; To category sends them to another category.") }
                     items(list, key = { it.id }) { c ->
                         PSwitch(
-                            niceName(c.name), "", c.id in picked,
+                            niceName(c.name), if (c.hidden) "Hidden" else "", c.id in picked,
                             { if (c.id in picked) picked.remove(c.id) else picked.add(c.id) },
                             autoFocus = c.id == e.id
                         )
@@ -913,6 +916,7 @@ fun SettingsHub(
     var fUa by remember { mutableStateOf("") }
     var fAuth by remember { mutableStateOf(false) }
     var selCat by remember { mutableStateOf("") }
+    var chShowHid by remember { mutableStateOf(false) }
     var editCatName by remember { mutableStateOf<String?>(null) }
     var accTxt by remember { mutableStateOf("") }
     var selEpg by remember { mutableStateOf("") }
@@ -1388,10 +1392,14 @@ fun SettingsHub(
             item { PInput("Category name", catIn, { catIn = it }, autoFocus = true) }
         }
         "chlist" -> {
-            val list = all.filter { it.cat == selCat }
+            val nHid = all.count { it.cat == selCat && it.hidden }
+            val list = all.filter { it.cat == selCat && (chShowHid || !it.hidden) }
             val firstId = list.firstOrNull()?.id
-            PanelShell(selCat, { back() }, actions = { PButton("Back", { back() }) }) {
-                if (list.isEmpty()) item { PInfo("No channel in this category.") }
+            PanelShell(selCat, { back() }, actions = {
+                if (nHid > 0) PButton(if (chShowHid) "Hide hidden" else "Show hidden ($nHid)", { chShowHid = !chShowHid })
+                PButton("Back", { back() })
+            }) {
+                if (list.isEmpty()) item { PInfo(if (nHid > 0) "All channels here are hidden. Use Show hidden on the right." else "No channel in this category.") }
                 items(list, key = { it.id }) { c ->
                     PItem(
                         niceName(c.name) + if (c.hidden) "  (hidden)" else "",
