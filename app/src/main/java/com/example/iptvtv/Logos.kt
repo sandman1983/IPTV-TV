@@ -13,18 +13,29 @@ import java.net.URL
 object LogoDb {
     private const val RAW = "https://raw.githubusercontent.com/tv-logo/tv-logos/main/"
     private const val TREE = "https://api.github.com/repos/tv-logo/tv-logos/git/trees/main?recursive=1"
+    // Deuxième source : picons_dobleM (dossier "icon", chaînes espagnoles surtout).
+    private const val RAW2 = "https://raw.githubusercontent.com/davidmuma/picons_dobleM/master/"
+    private const val TREE2 = "https://api.github.com/repos/davidmuma/picons_dobleM/git/trees/master?recursive=1"
+    private fun rawOf(p: String): String = (if (p.startsWith("icon/")) RAW2 else RAW) + p.replace(" ", "%20")
     private val FOLDERS = mapOf("UK" to "united-kingdom", "FR" to "france", "ES" to "spain")
     private val SUFFIX = Regex("-(uk|gb|fr|es|ie)$")
 
     // Liste des fichiers .png des dossiers UK / France / Spain, gardée 7 jours dans le cache de l'application.
     suspend fun paths(ctx: Context, force: Boolean): List<String> = withContext(Dispatchers.IO) {
-        val f = File(ctx.cacheDir, "tvlogos.txt")
+        val f = File(ctx.cacheDir, "tvlogos2.txt")
         if (!force && f.exists() && System.currentTimeMillis() - f.lastModified() < 7L * 24 * 3600 * 1000) {
             val l = f.readLines().filter { it.isNotBlank() }
             if (l.isNotEmpty()) return@withContext l
         }
         val out = ArrayList<String>()
-        val c = URL(TREE).openConnection() as HttpURLConnection
+        try { fetchTree(TREE) { p -> if (p.endsWith(".png") && FOLDERS.values.any { p.startsWith("countries/$it/") }) out.add(p) } } catch (e: Exception) { }
+        try { fetchTree(TREE2) { p -> if (p.endsWith(".png", true) && p.startsWith("icon/")) out.add(p) } } catch (e: Exception) { }
+        if (out.isNotEmpty()) f.writeText(out.joinToString("\n"))
+        out
+    }
+
+    private fun fetchTree(url: String, onPath: (String) -> Unit) {
+        val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 20000
         c.readTimeout = 60000
         c.setRequestProperty("User-Agent", "EliteTV")
@@ -41,15 +52,13 @@ object LogoDb {
                             if (r.nextName() == "path") p = r.nextString() else r.skipValue()
                         }
                         r.endObject()
-                        if (p.endsWith(".png") && FOLDERS.values.any { p.startsWith("countries/$it/") }) out.add(p)
+                        onPath(p)
                     }
                     r.endArray()
                 } else r.skipValue()
             }
             r.endObject()
         }
-        if (out.isNotEmpty()) f.writeText(out.joinToString("\n"))
-        out
     }
 
     private fun lk(s: String): String = mkey(numWords(s.replace("+", " plus ").replace("&", " and ")))
@@ -60,11 +69,11 @@ object LogoDb {
         if (q.isEmpty()) return emptyList()
         val hits = ArrayList<Triple<Int, String, String>>()
         for (p in paths) {
-            val base = p.substringAfterLast('/').removeSuffix(".png")
+            val base = p.substringAfterLast('/').replace(Regex("\\.png$", RegexOption.IGNORE_CASE), "")
             val k = lk(base.lowercase().replace(SUFFIX, ""))
             if (k.contains(q)) {
-                val folder = p.split('/').getOrNull(1) ?: ""
-                hits.add(Triple(k.length, "$base  ($folder)", RAW + p.replace(" ", "%20")))
+                val folder = if (p.startsWith("icon/")) "dobleM" else (p.split('/').getOrNull(1) ?: "")
+                hits.add(Triple(k.length, "$base  ($folder)", rawOf(p)))
             }
         }
         return hits.sortedBy { it.first }.take(limit).map { it.second to it.third }
@@ -77,13 +86,14 @@ object LogoDb {
         val any = HashMap<String, String>()
         for (p in paths) {
             val parts = p.split('/')
-            if (parts.size < 3) continue
-            val code = FOLDERS.entries.firstOrNull { it.value == parts[1] }?.key ?: continue
-            val base = parts.last().removeSuffix(".png").lowercase().replace(SUFFIX, "")
+            val dm = p.startsWith("icon/")
+            if (!dm && parts.size < 3) continue
+            val code = if (dm) null else (FOLDERS.entries.firstOrNull { it.value == parts[1] }?.key ?: continue)
+            val base = parts.last().replace(Regex("\\.png$", RegexOption.IGNORE_CASE), "").lowercase().replace(SUFFIX, "")
             val k = lk(base)
             if (k.isEmpty()) continue
-            val url = RAW + p.replace(" ", "%20")
-            byC.getOrPut(code) { HashMap() }.putIfAbsent(k, url)
+            val url = rawOf(p)
+            if (code != null) byC.getOrPut(code) { HashMap() }.putIfAbsent(k, url)
             any.putIfAbsent(k, url)
         }
         val prefixes = detectPrefixes(all)
