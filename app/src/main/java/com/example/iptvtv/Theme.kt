@@ -27,6 +27,13 @@ object Th {
         ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("uplist", on).apply()
     }
 
+    // Noms de chaînes écrits en capitales -> "Sky Cinema Action" (plus étroit, moins coupé).
+    var niceNames by mutableStateOf(true)
+    fun setNiceNames(ctx: Context, on: Boolean) {
+        niceNames = on
+        ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("nicenames", on).apply()
+    }
+
     // Zones sombres : Accueil, mini lecteur et boîtes popup restent sombres même en thème clair.
     private var zones by mutableStateOf(0)
     fun enterDark() { zones++ }
@@ -39,6 +46,7 @@ object Th {
     fun load(ctx: Context) {
         perf = ctx.getSharedPreferences("iptv_player", 0).getBoolean("perf", false)
         upList = ctx.getSharedPreferences("iptv_player", 0).getBoolean("uplist", true)
+        niceNames = ctx.getSharedPreferences("iptv_player", 0).getBoolean("nicenames", true)
         mode = when (ctx.getSharedPreferences("iptv_player", 0).getString("theme", "dark")) {
             "black" -> 2
             "slate" -> 3
@@ -131,4 +139,25 @@ object Th {
 fun DarkZone() {
     androidx.compose.runtime.remember { Th.enterDark(); true }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Th.leaveDark() } }
+}
+
+
+// Sigles gardés en capitales ; les mots de 3 lettres ou moins restent en capitales sauf ceux de la liste.
+private val KEEP_UP = setOf("ESPN", "DAZN", "CNBC", "RTBF", "RTVE", "FHD", "UHD", "WWE", "NASA", "ARTE2", "MTV", "BBC", "CNN", "HBO", "NRJ")
+private val SMALL_WORDS = setOf("SKY", "THE", "AND", "FOR", "ONE", "TWO", "NEW", "DE", "LA", "LE", "EL", "DU", "DES", "LOS", "DOS", "DAS", "UND", "RED", "FOX", "SUN", "HOT", "MAX", "KIX", "GOLD", "STAR")
+private val WORD_RE = Regex("\\p{L}+")
+
+// Un nom entièrement en capitales devient "Sky Cinema Hd" -> "Sky Cinema HD" ; un nom déjà en minuscules n'est pas touché.
+fun niceName(s: String): String {
+    if (!Th.niceNames || s.none { it.isLetter() } || s.any { it.isLowerCase() }) return s
+    return WORD_RE.replace(s) { m ->
+        val w = m.value
+        val full = w.uppercase()
+        val tag = full in setOf("HD", "SD", "FHD", "UHD", "TV", "UK", "FR", "ES", "PT", "DE", "BE", "US", "VOD", "RAW")
+        when {
+            full in KEEP_UP || tag -> full
+            w.length <= 3 && full !in SMALL_WORDS -> full
+            else -> full.substring(0, 1) + full.substring(1).lowercase()
+        }
+    }
 }

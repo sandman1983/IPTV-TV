@@ -365,7 +365,7 @@ fun MiniPlayer(
                                 contentScale = ContentScale.Fit
                             )
                         }
-                        Text(c.name, color = M_GRAY, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(niceName(c.name), color = M_GRAY, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (p == null) {
                         Text("No guide information", color = M_GRAY, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
@@ -443,7 +443,7 @@ fun MiniPlayer(
                     val num = channels.indexOfFirst { it.id == ch.id } + 1
                     MiniItem(
                         { onPick(ch) }, itemReqs.getOrPut(ch.id) { FocusRequester() },
-                        pr?.title ?: ch.name, "$num - ${ch.name.uppercase()}",
+                        pr?.title ?: niceName(ch.name), "$num - ${ch.name.uppercase()}",
                         if (pr != null) fracOf(pr, nowMs) else null,
                         if (pr?.icon.isNullOrBlank()) null else ch.icon,
                         { focusItem(ri + 1) },
@@ -471,7 +471,7 @@ fun MiniPlayer(
                     .border(1.dp, Th.divider, RoundedCornerShape(14.dp)).padding(14.dp)
             ) {
                 Text("CLEAR RECENT", color = Th.sel, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                Text(cf.name, color = M_GRAY, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+                Text(niceName(cf.name), color = M_GRAY, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
                 FocusRow({
                     val ix = shownRecent.indexOfFirst { it.id == cf.id }
                     pendId = (shownRecent.getOrNull(ix + 1) ?: shownRecent.getOrNull(ix - 1))?.takeIf { it.id != cf.id }?.id
@@ -642,7 +642,7 @@ private fun DetailPane(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Text(sch.name, color = M_GRAY, fontSize = 13.sp, maxLines = 1)
+                Text(niceName(sch.name), color = M_GRAY, fontSize = 13.sp, maxLines = 1)
                 Text(
                     pr?.title ?: "No information", color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                     maxLines = 3, overflow = TextOverflow.Ellipsis
@@ -912,7 +912,7 @@ fun EpgGrid(
                                         )
                                     } else {
                                         Text(
-                                            ch.name, color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                            niceName(ch.name), color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                                             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(6.dp)
                                         )
                                     }
@@ -1022,7 +1022,7 @@ fun EpgGrid(
         val hasRem = recs.any { it.id == remId && it.state == "scheduled" }
         val live = dp.start <= nowMs && nowMs < dp.stop
         PanelDialog(dp.title, { dvrFor = null }, actions = { PButton("Close", { dvrFor = null }) }) {
-            item { PInfo(dch.name + "  ·  " + hm(dp.start) + " - " + hm(dp.stop)) }
+            item { PInfo(niceName(dch.name) + "  ·  " + hm(dp.start) + " - " + hm(dp.stop)) }
             if (live) {
                 item { PItem("Watch now", "", { dvrFor = null; play(dch) }, autoFocus = true) }
             }

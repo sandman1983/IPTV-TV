@@ -1318,7 +1318,7 @@ fun Home(
                                     contentScale = ContentScale.Fit
                                 )
                             }
-                            Text(cur.name, color = Th.sub, fontSize = 16.sp)
+                            Text(niceName(cur.name), color = Th.sub, fontSize = 16.sp)
                             Spacer(Modifier.width(10.dp))
                             Box(Modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xFFE5484D)).padding(horizontal = 7.dp, vertical = 2.dp)) {
                                 Text("LIVE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -1521,7 +1521,7 @@ fun ChannelCard(
                     )
                 } else {
                     Text(
-                        c.name, color = Th.sub, fontSize = 14.sp, maxLines = 2, textAlign = TextAlign.Center,
+                        niceName(c.name), color = Th.sub, fontSize = 14.sp, maxLines = 2, textAlign = TextAlign.Center,
                         modifier = Modifier.align(Alignment.Center).padding(8.dp)
                     )
                 }
@@ -1549,14 +1549,14 @@ fun ChannelCard(
             }
         }
         Text(
-            p?.title ?: c.name, color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            p?.title ?: niceName(c.name), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
             maxLines = 1, softWrap = false, overflow = if (f) TextOverflow.Clip else TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp, start = 3.dp, end = 6.dp)
                 .then(if (f) Modifier.basicMarquee() else Modifier)
         )
         Row(Modifier.padding(start = 3.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (p != null) {
-                Text(c.name, color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(niceName(c.name), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Text("  ·  ", color = Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false)
                 Text("${hm(p.start)} - ${hm(p.stop)}", color = Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false)
             }
@@ -1826,7 +1826,7 @@ fun TopInfo(c: Channel, num: Int, weather: String, codec: String, quality: Strin
     ) {
         Text("$num", color = Th.sel, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(20.dp))
-        Text(c.name, color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
+        Text(niceName(c.name), color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
         Text(
             weather, color = Color(0xFFE0E4EC), fontSize = 16.sp, maxLines = 1,
             textAlign = TextAlign.Center, modifier = Modifier.weight(1.3f)
@@ -1911,7 +1911,7 @@ fun BottomInfo(
                                 contentScale = ContentScale.Fit
                             )
                         }
-                        Text(c.name, color = Th.sub, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(niceName(c.name), color = Th.sub, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (sp == null) {
                         Text("No guide information", color = Th.sub, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))

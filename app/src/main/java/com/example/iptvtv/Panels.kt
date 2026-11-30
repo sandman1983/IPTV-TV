@@ -516,7 +516,7 @@ fun ChannelEditor(
 
     PanelDialogHost({ back() }) {
         when (page) {
-            "menu" -> PanelShell(e.name, { back() }, false, actions = { PButton("Close", { onClose() }) }) {
+            "menu" -> PanelShell(niceName(e.name), { back() }, false, actions = { PButton("Close", { onClose() }) }) {
                 item { PItem("Add to category", e.cat, { page = "cat" }, autoFocus = true) }
                 item { PItem("Move", "Several channels at once", { picked.clear(); picked.add(e.id); page = "move" }) }
                 item { PItem("Edit channel", "Name, logo, EPG ID", { page = "edit" }) }
@@ -550,7 +550,7 @@ fun ChannelEditor(
                     item { PInfo("OK = tick channels (${picked.size} ticked), then use the buttons on the right (Right key). To category sends all ticked channels to a category.") }
                     items(list, key = { it.id }) { c ->
                         PSwitch(
-                            c.name, "", c.id in picked,
+                            niceName(c.name), "", c.id in picked,
                             { if (c.id in picked) picked.remove(c.id) else picked.add(c.id) },
                             autoFocus = c.id == e.id
                         )
@@ -574,7 +574,7 @@ fun ChannelEditor(
                 ) {
                     items(list, key = { it.id }) { c ->
                         PSwitch(
-                            c.name, "", !c.hidden,
+                            niceName(c.name), "", !c.hidden,
                             { onCfg(cfg.copy(ov = cfg.ov + (c.id to (cfg.ov[c.id] ?: Ov()).copy(hidden = !c.hidden)))) },
                             autoFocus = c.id == e.id
                         )
@@ -1360,7 +1360,7 @@ fun SettingsHub(
                 if (list.isEmpty()) item { PInfo("No channel in this category.") }
                 items(list, key = { it.id }) { c ->
                     PItem(
-                        c.name + if (c.hidden) "  (hidden)" else "",
+                        niceName(c.name) + if (c.hidden) "  (hidden)" else "",
                         "EPG : ${c.epgId.ifBlank { "—" }}",
                         { editCh = c.id },
                         autoFocus = c.id == firstId, icon = c.icon
@@ -1518,6 +1518,12 @@ fun SettingsHub(
                 PSwitch(
                     "Performance mode", "Channel list and guide only: no growing effect, solid backgrounds. For smoother scrolling", Th.perf,
                     { Th.setPerf(ctx, !Th.perf) }
+                )
+            }
+            item {
+                PSwitch(
+                    "Readable channel names", "Everywhere: SKY CINEMA ACTION shown as Sky Cinema Action (more room, less cut)", Th.niceNames,
+                    { Th.setNiceNames(ctx, !Th.niceNames) }
                 )
             }
             item {

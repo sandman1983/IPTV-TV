@@ -644,7 +644,7 @@ fun ChannelPanel(
                                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
                                     Row(Modifier.height(19.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            c.name, color = fcolor(Color.White), fontSize = 17.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold,
+                                            niceName(c.name), color = fcolor(Color.White), fontSize = 17.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold,
                                             maxLines = 1, softWrap = false,
                                             overflow = if (rf) TextOverflow.Clip else TextOverflow.Ellipsis,
                                             modifier = (if (rf) Modifier.basicMarquee() else Modifier).weight(1f, fill = false)
@@ -892,7 +892,7 @@ fun ChannelPanel(
             val hasRem = recs.any { it.id == remId && it.state == "scheduled" }
             val closeDvr: () -> Unit = { dvrFor = null; goList += 1 }
             PanelDialog(dp.title, closeDvr, actions = { PButton("Close", closeDvr) }) {
-                item { PInfo(dch.name + "  ·  " + hm(dp.start) + " - " + hm(dp.stop)) }
+                item { PInfo(niceName(dch.name) + "  ·  " + hm(dp.start) + " - " + hm(dp.stop)) }
                 item {
                     PItem(
                         if (hasRec) "Cancel recording" else "Record",
@@ -1039,7 +1039,7 @@ private fun SearchRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (num > 0) Text("$num  ", color = sb, fontSize = 15.sp)
                 Text(
-                    c?.name ?: "", color = GOLD, fontSize = 16.sp,
+                    niceName(c?.name ?: ""), color = GOLD, fontSize = 16.sp,
                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
@@ -1295,7 +1295,7 @@ fun SearchScreen(
         val hasRem = recs.any { it.id == remId && it.state == "scheduled" }
         val closeDvr: () -> Unit = { dvrFor = null }
         PanelDialog(dp.title, closeDvr, actions = { PButton("Close", closeDvr) }) {
-            item { PInfo(dch.name + "  ·  " + hm(dp.start) + " - " + hm(dp.stop)) }
+            item { PInfo(niceName(dch.name) + "  ·  " + hm(dp.start) + " - " + hm(dp.stop)) }
             item {
                 PItem(
                     if (hasRec) "Cancel recording" else "Record",
@@ -1356,7 +1356,7 @@ fun GuideNowCard(c: Channel, p: Prog?, onPlay: () -> Unit) {
                 )
             } else {
                 Text(
-                    c.name, color = GRAY, fontSize = 13.sp, maxLines = 2,
+                    niceName(c.name), color = GRAY, fontSize = 13.sp, maxLines = 2,
                     modifier = Modifier.align(Alignment.Center).padding(8.dp)
                 )
             }
@@ -1404,7 +1404,7 @@ fun GuideColumn(c: Channel, epg: Epg, onPlay: () -> Unit, onDetail: (Prog) -> Un
                     modifier = Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit
                 )
             } else {
-                Text(c.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(niceName(c.name), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -1468,7 +1468,7 @@ fun GuideScreen(chans: List<Channel>, epg: Epg, onPlay: (Channel) -> Unit, onBac
                 PButton("Close", { detail = null })
             }
         ) {
-            item { PInfo("${dc.name}  ·  ${hm(dp.start)} - ${hm(dp.stop)}") }
+            item { PInfo("${niceName(dc.name)}  ·  ${hm(dp.start)} - ${hm(dp.stop)}") }
             if (dp.sub.isNotBlank() && dp.sub != dp.desc) item { PInfo(dp.sub) }
             item { PInfo(dp.desc.ifBlank { dp.sub }.ifBlank { "No description." }) }
         }

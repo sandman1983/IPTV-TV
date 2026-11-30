@@ -671,7 +671,7 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
             }
             itemsIndexed(channels, key = { i, c -> "${c.id}_$i" }) { idx, c ->
                 PItem(
-                    "${idx + 1}   ${c.name}", epg.now(c.epgId)?.title ?: c.cat,
+                    "${idx + 1}   ${niceName(c.name)}", epg.now(c.epgId)?.title ?: c.cat,
                     { slots[pi] = c; sel = pi; picking = -1 },
                     autoFocus = idx == 0 && slots[pi] == null, icon = c.icon
                 )
@@ -713,7 +713,7 @@ private fun MvCell(
                     .padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(ch.name, color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(niceName(ch.name), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 if (selected) {
                     Spacer(Modifier.width(8.dp))
                     Text("AUDIO", color = Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold)
