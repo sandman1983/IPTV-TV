@@ -1308,17 +1308,21 @@ fun Home(
     val rowReqs = remember(nRows) { List(nRows) { FocusRequester() } }
     val rowReady = remember(nRows) { BooleanArray(nRows) }
     var homeFocus by remember { mutableStateOf(false) }
+    var homeAny by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (restoreTitle.isNotEmpty()) {
             val ri = rows.indexOfFirst { !it.header && it.title == restoreTitle }
             val li = if (restoreTitle == "#recent" && hasRecent) baseIdx - 1 else if (ri >= 0) baseIdx + ri else -1
             if (li >= 0) { try { listState.scrollToItem(li) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
-            // Filet de sécurité : si rien n'a la sélection après 2,5 s, on la pose sur la rangée (sinon la première).
-            delay(2500)
-            if (!homeFocus && HomeNav.cardId >= 0) {
-                HomeNav.cardId = -1
-                val rn = if (restoreTitle == "#recent") 0 else rowNums.getOrElse(ri) { -1 }
-                try { (rowReqs.getOrNull(rn) ?: rowReqs.firstOrNull())?.requestFocus() } catch (e: Exception) { }
+            // Filet de sécurité : si plus rien sur l'accueil n'a la sélection (ni carte ni onglet),
+            // on la remet sur la rangée de la carte lancée (sinon la première). Vérifié plusieurs fois.
+            val rn = if (restoreTitle == "#recent") 0 else rowNums.getOrElse(ri) { -1 }
+            for (wait in listOf(1200L, 1300L, 1500L, 2000L)) {
+                delay(wait)
+                if (!homeAny) {
+                    HomeNav.cardId = -1
+                    try { (rowReqs.getOrNull(rn) ?: rowReqs.firstOrNull())?.requestFocus() } catch (e: Exception) { }
+                }
             }
         }
     }
@@ -1337,7 +1341,7 @@ fun Home(
             }
         }
     }
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().onFocusChanged { homeAny = it.hasFocus }) {
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
