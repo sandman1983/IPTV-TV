@@ -1040,6 +1040,7 @@ fun SettingsHub(
         when (page) {
             "" -> onExit()
             "pick_alang", "pick_tlang", "pick_buf" -> page = "player"
+            "logos" -> page = "channels"
             "pick_recstart", "pick_recstop" -> page = "dvr"
             "sync", "setup" -> page = "sources"
             "theme" -> page = "display"
@@ -1402,16 +1403,19 @@ fun SettingsHub(
         }
         "channels" -> PanelShell("Channels", { back() }, actions = { PButton("Done", { back() }) }) {
             item { PSwitch("Merge sources", "Same categories from all sources shown together", cfg.merge, { onCfg(cfg.copy(merge = !cfg.merge)) }, autoFocus = true) }
-            item { PItem("New category", "", { catIn = ""; page = "newcat" }) }
+            item { PItem("Logos", logoMsg.ifBlank { "Fill or replace channel logos from GitHub" }, { page = "logos" }) }
             item {
                 val nh = all.count { it.hidden }
-                PItem("Delete hidden channels", if (nh == 0) "No hidden channel" else "$nh hidden · remove them from the app for good", { if (nh > 0) page = "delhidden" })
+                PItem("Delete hidden channels", if (nh == 0) "No hidden channel" else "$nh hidden · remove them from the app (Restore brings them back)", { if (nh > 0) page = "delhidden" })
             }
-            item { PItem("Auto logos (tv-logos)", logoMsg.ifBlank { "Fill missing logos from GitHub, by country" }, { autoLogos(true) }) }
-            item { PItem("Replace all logos", "Use tv-logos even where the playlist has a logo (your own logos are kept)", { autoLogos(false) }) }
             item { PItem("Export playlist", "Save the visible channels as a new M3U file", { m3uExporter.launch("playlist.m3u") }) }
             if (cfg.deleted.isNotEmpty()) item { PItem("Restore deleted channels", "${cfg.deleted.size} deleted", { onCfg(cfg.copy(deleted = emptyList())); msg = "Deleted channels restored." }) }
-            items(cats) { cat -> PItem(cat, "${byCat[cat]?.size ?: 0} channel(s)" + if (byCat[cat]?.any { !it.hidden } != true) " · hidden" else "", { selCat = cat; page = "chlist" }, onLong = { editCatName = cat }) }
+            if (msg.isNotBlank()) item { PInfo(msg) }
+        }
+        "logos" -> PanelShell("Logos", { page = "channels" }, actions = { PButton("Back", { page = "channels" }) }) {
+            item { PItem("Auto logos", "Fill missing logos from GitHub (tv-logos), by country", { autoLogos(true) }, autoFocus = true) }
+            item { PItem("Replace all logos", "Use tv-logos even where the playlist has a logo (your own logos are kept)", { autoLogos(false) }) }
+            if (logoMsg.isNotBlank()) item { PInfo(logoMsg) }
         }
         "delhidden" -> {
             val hid = all.filter { it.hidden }
