@@ -60,6 +60,7 @@ object Th {
             // Thèmes proposés : Dark, Black, Midnight Teal (les autres reviennent à Dark).
             "black" -> 2
             "teal" -> 5
+            "copper" -> 7
             else -> 0
         }
     }
@@ -67,12 +68,12 @@ object Th {
     fun set(ctx: Context, m: Int) {
         mode = m
         ctx.getSharedPreferences("iptv_player", 0).edit()
-            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; else -> "dark" }).apply()
+            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "copper"; else -> "dark" }).apply()
     }
 
     // 5 = Midnight Teal, 6 = Amber Noir : couleurs dans TEAL / AMBER ci-dessous (sinon reprend Slate / Black).
     private fun pick(dark: Long, light: Long, black: Long, slate: Long = dark, sky: Long = slate): Color =
-        Color(when (eff) { 1 -> light; 2 -> black; 3 -> slate; 4 -> sky; 5 -> slate; 6 -> black; else -> dark })
+        Color(when (eff) { 1 -> light; 2 -> black; 3 -> slate; 4 -> sky; 5 -> slate; 6 -> black; 7 -> dark; else -> dark })
     private val TEAL: Map<String, Long> = mapOf(
         "text" to 0xFFF1F5F9L,
         "sub" to 0xFF94A3B8L,
@@ -149,10 +150,49 @@ object Th {
         "mvCell" to 0xFF0A0A0AL,
         "nowLine" to 0xFFF5B544L
     )
+    private val COPPER: Map<String, Long> = mapOf(
+        "text" to 0xFFF7E9DCL,
+        "sub" to 0xFFC9A68AL,
+        "accent" to 0xFFE0701AL,
+        "accentSoft" to 0xFFF2B27AL,
+        "focusBg" to 0xFFD9650BL,
+        "focusText" to 0xFFFFFFFFL,
+        "focusSub" to 0xFFFFE2C8L,
+        "tile" to 0xE63A1F0FL,
+        "tileCur" to 0xFF7A3A0EL,
+        "panel" to 0xF52B1609L,
+        "panel2" to 0xF531190BL,
+        "panel3" to 0xF5261307L,
+        "header" to 0xB3200F05L,
+        "headerBox" to 0xCC3A1F0FL,
+        "bgBottom" to 0xFF241206L,
+        "bgMid" to 0xEB241206L,
+        "barFill" to 0xFFE0701AL,
+        "selTint" to 0x33E0701AL,
+        "selLine" to 0x55E0701AL,
+        "sel" to 0xFFE0701AL,
+        "cardBg" to 0xFF3A1F0FL,
+        "iconBg" to 0xFF432410L,
+        "desc" to 0xFFEAD6C4L,
+        "time" to 0xFFF2A45CL,
+        "gold" to 0xFFF2B27AL,
+        "goldSoft" to 0xFFD99A62L,
+        "popup" to 0xF2311A0BL,
+        "cell" to 0xFF3A1F0FL,
+        "cellLive" to 0xFF5A2E12L,
+        "chip" to 0xFF432410L,
+        "guideBg" to 0xE02B1609L,
+        "logoA" to 0xFF5A3A24L,
+        "logoB" to 0xFF3E2716L,
+        "divider" to 0xFF4A2A15L,
+        "mvCell" to 0xFF200F05L,
+        "nowLine" to 0xFFE0701AL
+    )
     private fun pk(name: String, dark: Long, light: Long, black: Long, slate: Long = dark, sky: Long = slate): Color =
         when (eff) {
             5 -> TEAL[name]?.let { Color(it) } ?: Color(slate)
             6 -> AMBER[name]?.let { Color(it) } ?: Color(black)
+            7 -> COPPER[name]?.let { Color(it) } ?: Color(dark)
             else -> pick(dark, light, black, slate, sky)
         }
 
