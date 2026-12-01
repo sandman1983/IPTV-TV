@@ -59,6 +59,8 @@ object Th {
             "black" -> 2
             "slate" -> 3
             "sky" -> 4
+            "teal" -> 5
+            "amber" -> 6
             else -> 0
         }
     }
@@ -66,59 +68,142 @@ object Th {
     fun set(ctx: Context, m: Int) {
         mode = m
         ctx.getSharedPreferences("iptv_player", 0).edit()
-            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; else -> "dark" }).apply()
+            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; else -> "dark" }).apply()
     }
 
+    // 5 = Midnight Teal, 6 = Amber Noir : couleurs dans TEAL / AMBER ci-dessous (sinon reprend Slate / Black).
     private fun pick(dark: Long, light: Long, black: Long, slate: Long = dark, sky: Long = slate): Color =
-        Color(when (eff) { 1 -> light; 2 -> black; 3 -> slate; 4 -> sky; else -> dark })
+        Color(when (eff) { 1 -> light; 2 -> black; 3 -> slate; 4 -> sky; 5 -> slate; 6 -> black; else -> dark })
+    private val TEAL: Map<String, Long> = mapOf(
+        "text" to 0xFFF1F5F9L,
+        "sub" to 0xFF94A3B8L,
+        "accent" to 0xFF2DD4BFL,
+        "accentSoft" to 0xFF99F6E4L,
+        "focusBg" to 0xFFF1F5F9L,
+        "focusText" to 0xFF0B1220L,
+        "focusSub" to 0xFF475569L,
+        "tile" to 0xE6162033L,
+        "tileCur" to 0xFF115E59L,
+        "panel" to 0xF50B1220L,
+        "panel2" to 0xF50E1626L,
+        "panel3" to 0xF5091020L,
+        "header" to 0xB30B1220L,
+        "headerBox" to 0xCC111A2BL,
+        "bgBottom" to 0xFF0B1220L,
+        "bgMid" to 0xEB0B1220L,
+        "barFill" to 0xFF2DD4BFL,
+        "selTint" to 0x332DD4BFL,
+        "selLine" to 0x552DD4BFL,
+        "sel" to 0xFF2DD4BFL,
+        "cardBg" to 0xFF162033L,
+        "iconBg" to 0xFF1A2639L,
+        "desc" to 0xFFDCE4EEL,
+        "time" to 0xFF5EEAD4L,
+        "gold" to 0xFF99F6E4L,
+        "goldSoft" to 0xFF7DD3C0L,
+        "popup" to 0xF20E1626L,
+        "cell" to 0xFF162033L,
+        "cellLive" to 0xFF1B3340L,
+        "chip" to 0xFF1A2639L,
+        "guideBg" to 0xE00B1220L,
+        "logoA" to 0xFF334155L,
+        "logoB" to 0xFF1E293BL,
+        "divider" to 0xFF1E2A3DL,
+        "mvCell" to 0xFF0A101CL,
+        "nowLine" to 0xFF2DD4BFL
+    )
+    private val AMBER: Map<String, Long> = mapOf(
+        "text" to 0xFFF5F0E8L,
+        "sub" to 0xFFA8A29EL,
+        "accent" to 0xFFF5B544L,
+        "accentSoft" to 0xFFFCD9A0L,
+        "focusBg" to 0xFFF5F0E8L,
+        "focusText" to 0xFF0D0D0DL,
+        "focusSub" to 0xFF57534EL,
+        "tile" to 0xE61A1714L,
+        "tileCur" to 0xFF5A4318L,
+        "panel" to 0xF50D0D0DL,
+        "panel2" to 0xF5121110L,
+        "panel3" to 0xF50A0A0AL,
+        "header" to 0xCC0D0D0DL,
+        "headerBox" to 0xCC1A1714L,
+        "bgBottom" to 0xFF0D0D0DL,
+        "bgMid" to 0xF00D0D0DL,
+        "barFill" to 0xFFF5B544L,
+        "selTint" to 0x33F5B544L,
+        "selLine" to 0x55F5B544L,
+        "sel" to 0xFFF5B544L,
+        "cardBg" to 0xFF1A1714L,
+        "iconBg" to 0xFF201C18L,
+        "desc" to 0xFFE7E1D8L,
+        "time" to 0xFFFCD38DL,
+        "gold" to 0xFFFCD9A0L,
+        "goldSoft" to 0xFFE8C88AL,
+        "popup" to 0xF2121110L,
+        "cell" to 0xFF1A1714L,
+        "cellLive" to 0xFF2A2218L,
+        "chip" to 0xFF201C18L,
+        "guideBg" to 0xE60D0D0DL,
+        "logoA" to 0xFF3A342DL,
+        "logoB" to 0xFF24201BL,
+        "divider" to 0xFF2A2520L,
+        "mvCell" to 0xFF0A0A0AL,
+        "nowLine" to 0xFFF5B544L
+    )
+    private fun pk(name: String, dark: Long, light: Long, black: Long, slate: Long = dark, sky: Long = slate): Color =
+        when (eff) {
+            5 -> TEAL[name]?.let { Color(it) } ?: Color(slate)
+            6 -> AMBER[name]?.let { Color(it) } ?: Color(black)
+            else -> pick(dark, light, black, slate, sky)
+        }
 
-    val text: Color get() = pick(0xFFFFFFFF, 0xFF14213D, 0xFFFFFFFF, 0xFFE6EAF0, 0xFFFFFFFF)
-    val sub: Color get() = pick(0xFFB0B8C8, 0xFF55627A, 0xFFA9ADB6, 0xFF9AA6B8, 0xFF9BA7BD)
-    val accent: Color get() = pick(0xFF1EB6E8, 0xFF0B6FA8, 0xFF2CC4F0, 0xFF1EB6E8, 0xFF3DA9FC)
-    val accentSoft: Color get() = pick(0xFF9CC2F5, 0xFF2A6FB0, 0xFF8FCBF7)
-    val focusBg: Color get() = pick(0xFFFFFFFF, 0xFF14213D, 0xFFFFFFFF)
-    val focusText: Color get() = pick(0xFF14213D, 0xFFFFFFFF, 0xFF000000)
-    val focusSub: Color get() = pick(0xFF45557A, 0xFFC9D3E6, 0xFF444444)
-    val tile: Color get() = pick(0xE62A313E, 0xFFDDE3EE, 0xFF161616, 0xE61B2330, 0xE6101827)
-    val tileCur: Color get() = pick(0xFF1F5FA6, 0xFFBBD6F5, 0xFF16406B)
-    val panel: Color get() = pick(0xF5171717, 0xFFF1F4F9, 0xF0000000, 0xF5121820, 0xF50A0F1C)
-    val panel2: Color get() = pick(0xF5191919, 0xFFE3E8F1, 0xF00A0A0A, 0xF5141B24, 0xF50C1220)
-    val panel3: Color get() = pick(0xF5151515, 0xFFE9EDF4, 0xF0050505, 0xF50F151C, 0xF5080C16)
-    val scrim: Color get() = pick(0x80000000, 0x66FFFFFF, 0xB3000000)
-    val header: Color get() = pick(0xB3000000, 0xCCFFFFFF, 0xFF000000, 0xB30B1016, 0xB3030509)
-    val headerBox: Color get() = pick(0xCC0C0C0C, 0xFFD3DBE8, 0xFF141414, 0xCC111822, 0xCC0B111D)
-    val bgBottom: Color get() = pick(0xFF0E1117, 0xFFF1F4F9, 0xFF000000, 0xFF0B1118, 0xFF05070D)
-    val bgMid: Color get() = pick(0xEB0E1117, 0xEBF1F4F9, 0xF2000000, 0xEB0B1118, 0xEB05070D)
-    val gradTop: Color get() = pick(0x99000000, 0x66FFFFFF, 0x99000000)
-    val gradMid: Color get() = pick(0x55000000, 0x33FFFFFF, 0x66000000)
-    val barTrack: Color get() = pick(0x33FFFFFF, 0x33000000, 0x33FFFFFF)
-    val barFill: Color get() = pick(0xFF3DDC97, 0xFFE0B85A, 0xFFE0B85A, 0xFF9B8CFF, 0xFF3DA9FC)
-    val selTint: Color get() = pick(0x333DDC97, 0x33E0B85A, 0x33E0B85A, 0x339B8CFF, 0x333DA9FC)
-    val selLine: Color get() = pick(0x553DDC97, 0x55E0B85A, 0x55E0B85A, 0x559B8CFF, 0x553DA9FC)
-    val sel: Color get() = pick(0xFF3DDC97, 0xFFE0B85A, 0xFFE0B85A, 0xFF9B8CFF, 0xFF3DA9FC)
-    val cardBg: Color get() = pick(0xFF1B2230, 0xFFDDE3EE, 0xFF121212, 0xFF17202B, 0xFF0E1522)
-    val iconBg: Color get() = pick(0xFF1F2733, 0xFFDDE3EE, 0xFF1A1A1A, 0xFF1B2531, 0xFF131C2C)
-    val desc: Color get() = pick(0xFFDDE2EA, 0xFF2B3750, 0xFFDDDDDD, 0xFFD3DAE5, 0xFFDCE6F5)
-    val time: Color get() = pick(0xFF8FCBF7, 0xFF0B6FA8, 0xFF8FCBF7, 0xFF8FCBF7, 0xFF7CC4FF)
-    val gold: Color get() = pick(0xFFB8F2D6, 0xFF8A6100, 0xFFFFE9A8, 0xFFD3CCFF, 0xFFBFE0FF)
-    val goldSoft: Color get() = pick(0xFFA5E6C8, 0xFF9A7A20, 0xFFEFE6C8, 0xFFC0B8F2, 0xFFA9C8E6)
-    val popup: Color get() = pick(0xF2151A24, 0xFFF1F4F9, 0xF00A0A0A, 0xF2111822, 0xF20A0F1C)
-    val cell: Color get() = pick(0xFF262626, 0xFFE3E8F1, 0xFF141414, 0xFF1B2430, 0xFF131C2C)
-    val cellLive: Color get() = pick(0xFF2F3B48, 0xFFC3D6EA, 0xFF1B2A3A, 0xFF263647, 0xFF1B2D4A)
-    val chip: Color get() = pick(0xFF232A36, 0xFFDDE3EE, 0xFF161616, 0xFF1B2430, 0xFF131C2C)
+    val text: Color get() = pk("text", 0xFFFFFFFF, 0xFF14213D, 0xFFFFFFFF, 0xFFE6EAF0, 0xFFFFFFFF)
+    val sub: Color get() = pk("sub", 0xFFB0B8C8, 0xFF55627A, 0xFFA9ADB6, 0xFF9AA6B8, 0xFF9BA7BD)
+    val accent: Color get() = pk("accent", 0xFF1EB6E8, 0xFF0B6FA8, 0xFF2CC4F0, 0xFF1EB6E8, 0xFF3DA9FC)
+    val accentSoft: Color get() = pk("accentSoft", 0xFF9CC2F5, 0xFF2A6FB0, 0xFF8FCBF7)
+    val focusBg: Color get() = pk("focusBg", 0xFFFFFFFF, 0xFF14213D, 0xFFFFFFFF)
+    val focusText: Color get() = pk("focusText", 0xFF14213D, 0xFFFFFFFF, 0xFF000000)
+    val focusSub: Color get() = pk("focusSub", 0xFF45557A, 0xFFC9D3E6, 0xFF444444)
+    val tile: Color get() = pk("tile", 0xE62A313E, 0xFFDDE3EE, 0xFF161616, 0xE61B2330, 0xE6101827)
+    val tileCur: Color get() = pk("tileCur", 0xFF1F5FA6, 0xFFBBD6F5, 0xFF16406B)
+    val panel: Color get() = pk("panel", 0xF5171717, 0xFFF1F4F9, 0xF0000000, 0xF5121820, 0xF50A0F1C)
+    val panel2: Color get() = pk("panel2", 0xF5191919, 0xFFE3E8F1, 0xF00A0A0A, 0xF5141B24, 0xF50C1220)
+    val panel3: Color get() = pk("panel3", 0xF5151515, 0xFFE9EDF4, 0xF0050505, 0xF50F151C, 0xF5080C16)
+    val scrim: Color get() = pk("scrim", 0x80000000, 0x66FFFFFF, 0xB3000000)
+    val header: Color get() = pk("header", 0xB3000000, 0xCCFFFFFF, 0xFF000000, 0xB30B1016, 0xB3030509)
+    val headerBox: Color get() = pk("headerBox", 0xCC0C0C0C, 0xFFD3DBE8, 0xFF141414, 0xCC111822, 0xCC0B111D)
+    val bgBottom: Color get() = pk("bgBottom", 0xFF0E1117, 0xFFF1F4F9, 0xFF000000, 0xFF0B1118, 0xFF05070D)
+    val bgMid: Color get() = pk("bgMid", 0xEB0E1117, 0xEBF1F4F9, 0xF2000000, 0xEB0B1118, 0xEB05070D)
+    val gradTop: Color get() = pk("gradTop", 0x99000000, 0x66FFFFFF, 0x99000000)
+    val gradMid: Color get() = pk("gradMid", 0x55000000, 0x33FFFFFF, 0x66000000)
+    val barTrack: Color get() = pk("barTrack", 0x33FFFFFF, 0x33000000, 0x33FFFFFF)
+    val barFill: Color get() = pk("barFill", 0xFF3DDC97, 0xFFE0B85A, 0xFFE0B85A, 0xFF9B8CFF, 0xFF3DA9FC)
+    val selTint: Color get() = pk("selTint", 0x333DDC97, 0x33E0B85A, 0x33E0B85A, 0x339B8CFF, 0x333DA9FC)
+    val selLine: Color get() = pk("selLine", 0x553DDC97, 0x55E0B85A, 0x55E0B85A, 0x559B8CFF, 0x553DA9FC)
+    val sel: Color get() = pk("sel", 0xFF3DDC97, 0xFFE0B85A, 0xFFE0B85A, 0xFF9B8CFF, 0xFF3DA9FC)
+    val cardBg: Color get() = pk("cardBg", 0xFF1B2230, 0xFFDDE3EE, 0xFF121212, 0xFF17202B, 0xFF0E1522)
+    val iconBg: Color get() = pk("iconBg", 0xFF1F2733, 0xFFDDE3EE, 0xFF1A1A1A, 0xFF1B2531, 0xFF131C2C)
+    val desc: Color get() = pk("desc", 0xFFDDE2EA, 0xFF2B3750, 0xFFDDDDDD, 0xFFD3DAE5, 0xFFDCE6F5)
+    val time: Color get() = pk("time", 0xFF8FCBF7, 0xFF0B6FA8, 0xFF8FCBF7, 0xFF8FCBF7, 0xFF7CC4FF)
+    val gold: Color get() = pk("gold", 0xFFB8F2D6, 0xFF8A6100, 0xFFFFE9A8, 0xFFD3CCFF, 0xFFBFE0FF)
+    val goldSoft: Color get() = pk("goldSoft", 0xFFA5E6C8, 0xFF9A7A20, 0xFFEFE6C8, 0xFFC0B8F2, 0xFFA9C8E6)
+    val popup: Color get() = pk("popup", 0xF2151A24, 0xFFF1F4F9, 0xF00A0A0A, 0xF2111822, 0xF20A0F1C)
+    val cell: Color get() = pk("cell", 0xFF262626, 0xFFE3E8F1, 0xFF141414, 0xFF1B2430, 0xFF131C2C)
+    val cellLive: Color get() = pk("cellLive", 0xFF2F3B48, 0xFFC3D6EA, 0xFF1B2A3A, 0xFF263647, 0xFF1B2D4A)
+    val chip: Color get() = pk("chip", 0xFF232A36, 0xFFDDE3EE, 0xFF161616, 0xFF1B2430, 0xFF131C2C)
     val guideBgP: Color get() = if (perf) guideBg.copy(alpha = 1f) else guideBg
     val headerP: Color get() = if (perf) header.copy(alpha = 1f) else header
-    val guideBg: Color get() = pick(0xE0141414, 0xF2F1F4F9, 0xE6000000, 0xE0111821, 0xE0070B14)
-    val logoA: Color get() = pick(0xFF4B5568, 0xFFD3DBE8, 0xFF1C1C1C, 0xFF3D4A5E, 0xFF33425C)
-    val logoB: Color get() = pick(0xFF333B49, 0xFFBFC9DA, 0xFF101010, 0xFF2A3546, 0xFF222D40)
-    val divider: Color get() = pick(0xFF2A3140, 0xFFC3CCDA, 0xFF2A2A2A, 0xFF263040, 0xFF1C2638)
-    val ovMid: Color get() = pick(0xE6000000, 0xE6F1F4F9, 0xE6000000)
-    val ovEnd: Color get() = pick(0xF5000000, 0xF5F1F4F9, 0xFF000000)
-    val ovTop: Color get() = pick(0xEE000000, 0xEEF1F4F9, 0xEE000000)
-    val ovCtl: Color get() = pick(0x66FFFFFF, 0x2214213D, 0x66FFFFFF)
-    val mvCell: Color get() = pick(0xFF11151C, 0xFFE3E8F1, 0xFF0A0A0A, 0xFF0E141C, 0xFF0A101B)
-    val lime: Color get() = pick(0xFFB5D334, 0xFF5E7A00, 0xFFB5D334)
-    val nowLine: Color get() = pick(0xFF3DDC97, 0xFF0B6FA8, 0xFF8FCBF7, 0xFF9B8CFF, 0xFF7CC4FF)
+    val guideBg: Color get() = pk("guideBg", 0xE0141414, 0xF2F1F4F9, 0xE6000000, 0xE0111821, 0xE0070B14)
+    val logoA: Color get() = pk("logoA", 0xFF4B5568, 0xFFD3DBE8, 0xFF1C1C1C, 0xFF3D4A5E, 0xFF33425C)
+    val logoB: Color get() = pk("logoB", 0xFF333B49, 0xFFBFC9DA, 0xFF101010, 0xFF2A3546, 0xFF222D40)
+    val divider: Color get() = pk("divider", 0xFF2A3140, 0xFFC3CCDA, 0xFF2A2A2A, 0xFF263040, 0xFF1C2638)
+    val ovMid: Color get() = pk("ovMid", 0xE6000000, 0xE6F1F4F9, 0xE6000000)
+    val ovEnd: Color get() = pk("ovEnd", 0xF5000000, 0xF5F1F4F9, 0xFF000000)
+    val ovTop: Color get() = pk("ovTop", 0xEE000000, 0xEEF1F4F9, 0xEE000000)
+    val ovCtl: Color get() = pk("ovCtl", 0x66FFFFFF, 0x2214213D, 0x66FFFFFF)
+    val mvCell: Color get() = pk("mvCell", 0xFF11151C, 0xFFE3E8F1, 0xFF0A0A0A, 0xFF0E141C, 0xFF0A101B)
+    val lime: Color get() = pk("lime", 0xFFB5D334, 0xFF5E7A00, 0xFFB5D334)
+    val nowLine: Color get() = pk("nowLine", 0xFF3DDC97, 0xFF0B6FA8, 0xFF8FCBF7, 0xFF9B8CFF, 0xFF7CC4FF)
 
     // Adapte une couleur de texte "sombre par défaut" au thème clair (utilisé par fcolor).
     fun mapNormal(c: Color, lt: Boolean = light): Color {

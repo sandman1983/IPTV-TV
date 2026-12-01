@@ -1584,7 +1584,7 @@ fun SettingsHub(
         "display" -> PanelShell("Display", { back() }, actions = { PButton("Done", { back() }) }) {
             item {
                 PItem(
-                    "Theme", when (Th.mode) { 2 -> "Black"; 3 -> "Midnight Slate"; 4 -> "Sky"; else -> "Dark" },
+                    "Theme", when (Th.mode) { 2 -> "Black"; 3 -> "Midnight Slate"; 4 -> "Sky"; 5 -> "Midnight Teal"; 6 -> "Amber Noir"; else -> "Dark" },
                     { page = "theme" }, autoFocus = true
                 )
             }
@@ -1624,6 +1624,8 @@ fun SettingsHub(
             item { PRadio("Sky", "Deep navy-black, white text, Sky-blue accent", Th.mode == 4, { Th.set(ctx, 4); page = "display" }, autoFocus = Th.mode == 4) }
             item { PRadio("Midnight Slate", "Cool blue-grey, soft white text, violet accent", Th.mode == 3, { Th.set(ctx, 3); page = "display" }, autoFocus = Th.mode == 3) }
             item { PRadio("Black", "Pure black background (OLED)", Th.mode == 2, { Th.set(ctx, 2); page = "display" }, autoFocus = Th.mode == 2) }
+            item { PRadio("Midnight Teal", "Deep navy-black, slate panels, aqua accent", Th.mode == 5, { Th.set(ctx, 5); page = "display" }, autoFocus = Th.mode == 5) }
+            item { PRadio("Amber Noir", "Pure dark, warm charcoal panels, soft amber accent", Th.mode == 6, { Th.set(ctx, 6); page = "display" }, autoFocus = Th.mode == 6) }
         }
         "city" -> PanelShell(
             "Weather", { back() },
