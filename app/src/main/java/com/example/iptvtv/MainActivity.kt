@@ -1140,6 +1140,9 @@ fun buildRows(ch: List<Channel>, sources: List<Source>, merge: Boolean = false):
 // Onglet de l'en-tête : le carré blanc (sans coins arrondis) grandit quand il est sélectionné.
 object HomeNav { var last = -1; var cardId = -1; var cardRow = -1; var cardRowTitle = "" }
 
+// DIAGNOSTIC TEMPORAIRE : ligne affichée en haut de l'accueil pendant 10 s après un retour du lecteur.
+object HomeDbg { var text by androidx.compose.runtime.mutableStateOf(""); fun add(s: String) { text = (text + " | " + s).takeLast(220) } }
+
 // Petits pictogrammes des onglets : 0 accueil, 1 guide, 2 enregistrements, 3 multi-vues.
 @Composable
 fun TabGlyph(kind: Int, col: Color) {
@@ -1309,6 +1312,15 @@ fun Home(
     val rowReady = remember(nRows) { BooleanArray(nRows) }
     var homeFocus by remember { mutableStateOf(false) }
     var homeAny by remember { mutableStateOf(false) }
+    var dbgOn by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (HomeNav.cardId >= 0) {
+            HomeDbg.text = "row='" + HomeNav.cardRowTitle + "' id=" + HomeNav.cardId
+            dbgOn = true
+            delay(10000)
+            dbgOn = false
+        }
+    }
     LaunchedEffect(Unit) {
         if (restoreTitle.isNotEmpty()) {
             val ri = rows.indexOfFirst { !it.header && it.title == restoreTitle }
@@ -1317,8 +1329,10 @@ fun Home(
             // Filet de sécurité : si plus rien sur l'accueil n'a la sélection (ni carte ni onglet),
             // on la remet sur la rangée de la carte lancée (sinon la première). Vérifié plusieurs fois.
             val rn = if (restoreTitle == "#recent") 0 else rowNums.getOrElse(ri) { -1 }
+            HomeDbg.add("li=$li ri=$ri rn=$rn")
             for (wait in listOf(1200L, 1300L, 1500L, 2000L)) {
                 delay(wait)
+                HomeDbg.add("chk any=$homeAny col=$homeFocus")
                 if (!homeAny) {
                     HomeNav.cardId = -1
                     try { (rowReqs.getOrNull(rn) ?: rowReqs.firstOrNull())?.requestFocus() } catch (e: Exception) { }
@@ -1342,6 +1356,7 @@ fun Home(
         }
     }
     Box(Modifier.fillMaxSize().onFocusChanged { homeAny = it.hasFocus }) {
+        if (dbgOn) Text(HomeDbg.text, color = Color.Yellow, fontSize = 11.sp, modifier = Modifier.zIndex(10f).align(Alignment.BottomStart).background(Color(0xCC000000)).padding(6.dp))
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
@@ -1485,6 +1500,7 @@ fun CardRow(
     var kFocused by remember { mutableStateOf(false) }
     var userMoved by remember { mutableStateOf(false) }
     LaunchedEffect(restoreK) {
+        if (restoreId >= 0) HomeDbg.add("rowOK '" + rowTitle + "' k=$restoreK n=${list.size}")
         if (restoreK >= 0) {
             try {
                 delay(40)
@@ -1506,6 +1522,7 @@ fun CardRow(
                     delay(120)
                     t++
                 }
+                HomeDbg.add("loop t=$t foc=$kFocused moved=$userMoved")
                 if (kFocused || userMoved) { HomeNav.cardId = -1; restoreDone = true }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         }
@@ -1545,7 +1562,7 @@ fun CardRow(
                     }
                 }
             }
-            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; onPlay(c) }, { onEdit(c) }, if (i == 0) firstReq else if (i == restoreK) restoreReq else null, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (i == restoreK && restoreK >= 0) kFocused = it }) {
+            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; onPlay(c) }, { onEdit(c) }, if (i == 0) firstReq else if (i == restoreK) restoreReq else null, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (i == restoreK && restoreK >= 0) { kFocused = it; HomeDbg.add("card$i=" + (if (it) "ON" else "off")) } }) {
                 onRowFocus()
                 // Défilement doux et régulier : la carte choisie se place toujours au même endroit,
                 // avec un bout de la carte précédente visible à gauche (sauf la première carte).
