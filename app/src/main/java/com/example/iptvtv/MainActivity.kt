@@ -1579,13 +1579,15 @@ fun ChannelCard(
             modifier = Modifier.padding(top = 6.dp, start = 3.dp, end = 6.dp)
                 .then(if (f) Modifier.basicMarquee() else Modifier)
         )
-        Row(Modifier.padding(start = 3.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 3.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (p != null) {
-                Text(niceName(c.name), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                Text("  ·  ", color = Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false)
-                // Temps restant au lieu des heures de début / fin : plus de place pour le nom de la chaîne.
+                // Nom de la chaîne à gauche, temps restant calé tout à droite.
+                Text(niceName(c.name), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 val left = ((p.stop - System.currentTimeMillis()) / 60000L).coerceAtLeast(0)
-                Text(if (left >= 60) "${left / 60} h ${"%02d".format(left % 60)}" else "$left min", color = Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                Text(
+                    (if (left >= 60) "${left / 60} h ${"%02d".format(left % 60)}" else "$left min") + " left",
+                    color = Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 6.dp)
+                )
             }
         }
     }
@@ -1772,7 +1774,7 @@ fun PlayerScreen(
         if (ecp != null) CategoryEditor(ecp, all, cfg, onCfg) { editCatP = null; refocus++ }
         val ed = editId
         if (ed != null) {
-            ChannelEditor(ed, all, cfg, epg.chans, onCfg, nowTitle = all.firstOrNull { it.id == ed }?.let { epg.now(it.epgId)?.title }.orEmpty()) {
+            ChannelEditor(ed, all, cfg, epg.chans, onCfg) {
                 editId = null
                 focusId = ed
                 refocus++
