@@ -1583,7 +1583,9 @@ fun ChannelCard(
             if (p != null) {
                 Text(niceName(c.name), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Text("  ·  ", color = Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false)
-                Text("${hm(p.start)} - ${hm(p.stop)}", color = Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                // Temps restant au lieu des heures de début / fin : plus de place pour le nom de la chaîne.
+                val left = ((p.stop - System.currentTimeMillis()) / 60000L).coerceAtLeast(0)
+                Text(if (left >= 60) "${left / 60} h ${"%02d".format(left % 60)}" else "$left min", color = Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false)
             }
         }
     }

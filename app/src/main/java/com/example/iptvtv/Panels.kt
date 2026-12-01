@@ -1349,12 +1349,12 @@ fun SettingsHub(
         "guide_menu" -> PanelShell("Guide", { back() }, actions = { PButton("Back", { back() }) }) {
             item { PItem("Rename", cfg.epgNames[selEpg].orEmpty().ifBlank { "No name" }, { epgName = cfg.epgNames[selEpg].orEmpty(); page = "guide_ren" }, autoFocus = true) }
             item { PItem("Address", selEpg, { epgIn = selEpg; page = "guide_url" }) }
+            item {
+                PItem("Move to top (priority)", "", { onCfg(cfg.copy(epgs = listOf(selEpg) + cfg.epgs.filter { it != selEpg })); page = "guides" })
+            }
             item { PItem("Shift time", shiftLabel(cfg.guideShift[selEpg] ?: 0) + " · all channels of this guide", { page = "guide_shift" }) }
             item {
                 PItem("Delete this guide", "", { onCfg(cfg.copy(epgs = cfg.epgs.filter { it != selEpg }, epgNames = cfg.epgNames - selEpg, guideShift = cfg.guideShift - selEpg)); page = "guides" })
-            }
-            item {
-                PItem("Move to top (priority)", "", { onCfg(cfg.copy(epgs = listOf(selEpg) + cfg.epgs.filter { it != selEpg })); page = "guides" })
             }
         }
         "guide_shift" -> PickList(
@@ -1586,7 +1586,7 @@ fun SettingsHub(
         "display" -> PanelShell("Display", { back() }, actions = { PButton("Done", { back() }) }) {
             item {
                 PItem(
-                    "Theme", when (Th.mode) { 2 -> "Black"; 5 -> "Midnight Teal"; 7 -> "Copper"; else -> "Dark" },
+                    "Theme", when (Th.mode) { 2 -> "Black"; 5 -> "Midnight Teal"; else -> "Dark" },
                     { page = "theme" }, autoFocus = true
                 )
             }
@@ -1619,7 +1619,6 @@ fun SettingsHub(
             item { PRadio("Midnight Teal", "Deep navy-black, slate panels, aqua accent", Th.mode == 5, { Th.set(ctx, 5); page = "display" }, autoFocus = Th.mode == 5) }
             item { PRadio("Dark", "Dark charcoal panels, white text, mint-green accent", Th.mode == 0, { Th.set(ctx, 0); page = "display" }, autoFocus = Th.mode == 0) }
             item { PRadio("Black", "Pure black background (OLED)", Th.mode == 2, { Th.set(ctx, 2); page = "display" }, autoFocus = Th.mode == 2) }
-            item { PRadio("Copper", "Warm espresso-brown panels, orange accent", Th.mode == 7, { Th.set(ctx, 7); page = "display" }, autoFocus = Th.mode == 7) }
         }
         "city" -> PanelShell(
             "Weather", { back() },
