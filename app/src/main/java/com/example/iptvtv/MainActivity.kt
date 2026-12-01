@@ -1314,12 +1314,11 @@ fun Home(
     var homeAny by remember { mutableStateOf(false) }
     var dbgOn by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        if (HomeNav.cardId >= 0) {
-            HomeDbg.text = "row='" + HomeNav.cardRowTitle + "' id=" + HomeNav.cardId
-            dbgOn = true
-            delay(10000)
-            dbgOn = false
-        }
+        // Toujours affichée 10 s à chaque ouverture de l'accueil (diagnostic).
+        HomeDbg.text = HomeDbg.text.takeLast(90) + " || NEW HOME id=" + HomeNav.cardId + " row='" + HomeNav.cardRowTitle + "' st=" + HomeNav.stamp
+        dbgOn = true
+        delay(10000)
+        dbgOn = false
     }
     LaunchedEffect(Unit) {
         if (restoreTitle.isNotEmpty()) {
@@ -1337,6 +1336,7 @@ fun Home(
                 HomeDbg.add("chk any=$homeAny col=$homeFocus")
                 if (HomeNav.stamp != startStamp) break
                 if (!homeAny && HomeNav.cardId == startId) {
+                    HomeDbg.add("NET reset")
                     HomeNav.cardId = -1
                     try { (rowReqs.getOrNull(rn) ?: rowReqs.firstOrNull())?.requestFocus() } catch (e: Exception) { }
                 }
@@ -1528,7 +1528,7 @@ fun CardRow(
                 }
                 HomeDbg.add("loop t=$t foc=$kFocused moved=$userMoved")
                 // N'efface que la carte qu'on restaurait : si une autre carte vient d'être lancée, on n'y touche pas.
-                if (kFocused || userMoved) { if (HomeNav.stamp == myStamp && HomeNav.cardId == restoreId) HomeNav.cardId = -1; restoreDone = true }
+                if (kFocused || userMoved) { if (HomeNav.stamp == myStamp && HomeNav.cardId == restoreId) { HomeNav.cardId = -1; HomeDbg.add("LOOP reset") }; restoreDone = true }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         }
     }
@@ -1567,7 +1567,7 @@ fun CardRow(
                     }
                 }
             }
-            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; HomeNav.stamp++; onPlay(c) }, { onEdit(c) }, if (i == 0) firstReq else if (i == restoreK) restoreReq else null, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (i == restoreK && restoreK >= 0) { kFocused = it; HomeDbg.add("card$i=" + (if (it) "ON" else "off")) } }) {
+            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; HomeNav.stamp++; HomeDbg.text = "CLICK id=" + c.id + " row='" + rowTitle + "'"; onPlay(c) }, { onEdit(c) }, if (i == 0) firstReq else if (i == restoreK) restoreReq else null, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (i == restoreK && restoreK >= 0) { kFocused = it; HomeDbg.add("card$i=" + (if (it) "ON" else "off")) } }) {
                 onRowFocus()
                 // Défilement doux et régulier : la carte choisie se place toujours au même endroit,
                 // avec un bout de la carte précédente visible à gauche (sauf la première carte).
