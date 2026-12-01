@@ -453,6 +453,30 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, onClose: () -> Unit) {
 // ---------------------------------------------------------------------------
 // Options d'une chaîne : Add to category / Move / Edit channel / Show-Hide
 // ---------------------------------------------------------------------------
+// Écran partagé "choisir dans une liste" : langues, mémoire tampon, décalage horaire, heures d'enregistrement…
+@Composable
+fun <T> PickList(
+    title: String, options: List<Pair<T, String>>, current: T,
+    onPick: (T) -> Unit, onBack: () -> Unit,
+    backEnabled: Boolean = true, sub: (T) -> String = { "" }
+) {
+    PanelShell(
+        title, onBack, backEnabled, actions = { PButton("Back", onBack) },
+        scrollTo = options.indexOfFirst { it.first == current }.coerceAtLeast(0)
+    ) {
+        items(options.size) { i ->
+            val (v, name) = options[i]
+            PRadio(name, sub(v), v == current, { onPick(v) }, autoFocus = v == current)
+        }
+    }
+}
+
+// Enregistrement : début (positif = minutes avant, négatif = minutes après), fin (positif = après, négatif = avant).
+val REC_START_OPTIONS: List<Int> = listOf(15, 10, 5, 2, 1, 0, -1, -2, -5, -10, -15)
+val REC_STOP_OPTIONS: List<Int> = listOf(-15, -10, -5, -2, -1, 0, 1, 2, 5, 10, 15, 30, 60)
+fun recStartLabel(m: Int): String = when { m == 0 -> "On time"; m > 0 -> "$m min before"; else -> "${-m} min after" }
+fun recStopLabel(m: Int): String = when { m == 0 -> "On time"; m > 0 -> "$m min after"; else -> "${-m} min before" }
+
 val BUF_OPTIONS: List<Pair<String, String>> = listOf("5" to "5 Seconds", "10" to "10 Seconds", "20" to "20 Seconds", "30" to "30 Seconds", "60" to "60 Seconds")
 val LANG_OPTIONS: List<Pair<String, String>> = listOf(
     "" to "Not set", "en" to "English", "fr" to "French", "es" to "Spanish", "ar" to "Arabic", "de" to "German", "it" to "Italian",
@@ -700,16 +724,11 @@ fun ChannelEditor(
                     PItem(cat, if (cat == e.cat) "Current category" else "", { upd { o -> o.copy(cat = cat) }; page = "menu" }, autoFocus = cat == e.cat)
                 }
             }
-            "shift" -> PanelShell("Shift EPG time", { page = "edit" }, false, actions = { PButton("Back", { page = "edit" }) },
-                scrollTo = SHIFT_OPTIONS.indexOf(cfg.epgShift[e.epgId] ?: 0).coerceAtLeast(0)) {
-                items(SHIFT_OPTIONS, key = { it }) { m ->
-                    PRadio(
-                        shiftLabel(m), if (m == 0) "Applies to every channel using this EPG ID" else "", (cfg.epgShift[e.epgId] ?: 0) == m,
-                        { onCfg(cfg.copy(epgShift = if (m == 0) cfg.epgShift - e.epgId else cfg.epgShift + (e.epgId to m))); page = "edit" },
-                        autoFocus = m == (cfg.epgShift[e.epgId] ?: 0)
-                    )
-                }
-            }
+            "shift" -> PickList(
+                "Shift EPG time", SHIFT_OPTIONS.map { it to shiftLabel(it) }, cfg.epgShift[e.epgId] ?: 0,
+                { m -> onCfg(cfg.copy(epgShift = if (m == 0) cfg.epgShift - e.epgId else cfg.epgShift + (e.epgId to m))); page = "edit" },
+                { page = "edit" }, backEnabled = false, sub = { m -> if (m == 0) "Applies to every channel using this EPG ID" else "" }
+            )
             "logosearch" -> PanelShell("Search logo", { page = "edit" }, false, actions = { PButton("Back", { page = "edit" }) }) {
                 item { PInput("Channel name", text, { text = it }, autoFocus = true) }
                 if (lpaths == null) item { PInfo(if (lerr.isBlank()) "Loading the logo list..." else "Failed: $lerr") }
@@ -1021,6 +1040,7 @@ fun SettingsHub(
         when (page) {
             "" -> onExit()
             "pick_alang", "pick_tlang", "pick_buf" -> page = "player"
+            "pick_recstart", "pick_recstop" -> page = "dvr"
             "sync", "setup" -> page = "sources"
             "theme" -> page = "display"
             "src_menu" -> page = "setup"
@@ -1345,16 +1365,11 @@ fun SettingsHub(
                 PItem("Move to top (priority)", "", { onCfg(cfg.copy(epgs = listOf(selEpg) + cfg.epgs.filter { it != selEpg })); page = "guides" })
             }
         }
-        "guide_shift" -> PanelShell("Shift time of this guide", { page = "guide_menu" }, actions = { PButton("Back", { page = "guide_menu" }) },
-            scrollTo = SHIFT_OPTIONS.indexOf(cfg.guideShift[selEpg] ?: 0).coerceAtLeast(0)) {
-            items(SHIFT_OPTIONS, key = { it }) { m ->
-                PRadio(
-                    shiftLabel(m), if (m == 0) "The guide is downloaded again after a change" else "", (cfg.guideShift[selEpg] ?: 0) == m,
-                    { onCfg(cfg.copy(guideShift = if (m == 0) cfg.guideShift - selEpg else cfg.guideShift + (selEpg to m))); page = "guide_menu" },
-                    autoFocus = m == (cfg.guideShift[selEpg] ?: 0)
-                )
-            }
-        }
+        "guide_shift" -> PickList(
+            "Shift time of this guide", SHIFT_OPTIONS.map { it to shiftLabel(it) }, cfg.guideShift[selEpg] ?: 0,
+            { m -> onCfg(cfg.copy(guideShift = if (m == 0) cfg.guideShift - selEpg else cfg.guideShift + (selEpg to m))); page = "guide_menu" },
+            { page = "guide_menu" }, sub = { m -> if (m == 0) "The guide is downloaded again after a change" else "" }
+        )
         "guide_ren" -> PanelShell(
             "Rename guide", { page = "guide_menu" },
             actions = {
@@ -1442,31 +1457,27 @@ fun SettingsHub(
                 }
             }
         }
-        "pick_buf" -> {
-            val curB = PlayerPrefs.str(ctx, "buf", "20")
-            PanelShell("Playback buffer", { page = "player" }, actions = { PButton("Back", { page = "player" }) },
-                scrollTo = BUF_OPTIONS.indexOfFirst { it.first == curB }.coerceAtLeast(0)) {
-                items(BUF_OPTIONS, key = { it.first }) { (code, name) ->
-                    PRadio(name, "Restart the app to apply", curB == code, {
-                        PlayerPrefs.sp(ctx).edit().putString("buf", code).apply()
-                        page = "player"
-                    }, autoFocus = code == curB)
-                }
-            }
-        }
+        "pick_buf" -> PickList(
+            "Playback buffer", BUF_OPTIONS, PlayerPrefs.str(ctx, "buf", "20"),
+            { code -> PlayerPrefs.sp(ctx).edit().putString("buf", code).apply(); page = "player" },
+            { page = "player" }, sub = { "Restart the app to apply" }
+        )
         "pick_alang", "pick_tlang" -> {
             val key = if (page == "pick_alang") "alang" else "tlang"
-            val curL = PlayerPrefs.str(ctx, key, "")
-            PanelShell(if (key == "alang") "Preferred audio language" else "Subtitle language", { page = "player" }, actions = { PButton("Back", { page = "player" }) },
-                scrollTo = LANG_OPTIONS.indexOfFirst { it.first == curL }.coerceAtLeast(0)) {
-                items(LANG_OPTIONS, key = { it.first }) { (code, name) ->
-                    PRadio(name, "", curL == code, {
-                        PlayerPrefs.sp(ctx).edit().putString(key, code).apply()
-                        page = "player"
-                    }, autoFocus = code == curL)
-                }
-            }
+            PickList(
+                if (key == "alang") "Preferred audio language" else "Subtitle language", LANG_OPTIONS, PlayerPrefs.str(ctx, key, ""),
+                { code -> PlayerPrefs.sp(ctx).edit().putString(key, code).apply(); page = "player" },
+                { page = "player" }
+            )
         }
+        "pick_recstart" -> PickList(
+            "Recording start time", REC_START_OPTIONS.map { it to recStartLabel(it) }, cfg.recStart,
+            { m -> onCfg(cfg.copy(recStart = m)); page = "dvr" }, { page = "dvr" }
+        )
+        "pick_recstop" -> PickList(
+            "Recording stop time", REC_STOP_OPTIONS.map { it to recStopLabel(it) }, cfg.recStop,
+            { m -> onCfg(cfg.copy(recStop = m)); page = "dvr" }, { page = "dvr" }
+        )
         "player" -> PanelShell("Player", { back() }, actions = { PButton("Done", { back() }) }) {
             item {
                 PSwitch(
@@ -1497,43 +1508,17 @@ fun SettingsHub(
         }
         "dvr" -> PanelShell("DVR", { back() }, actions = { PButton("Done", { back() }) }) {
             item {
-                PSwitch(
-                    "Enable reminders", "Ability to add reminders", cfg.remOn,
-                    { onCfg(cfg.copy(remOn = !cfg.remOn)) }, autoFocus = true
-                )
-            }
-            item {
                 PItem(
                     "DVR location",
                     if (cfg.dvrUri.isBlank()) "Internal app storage" else (Uri.parse(cfg.dvrUri).lastPathSegment ?: cfg.dvrUri),
                     {
                         try { treePicker.launch(null) } catch (ex: Exception) { msg = "No folder picker on this TV: internal storage is used." }
-                    }
+                    }, autoFocus = true
                 )
             }
-            if (cfg.dvrUri.isNotBlank()) {
-                item { PItem("Use internal storage", "Reset the DVR location", { onCfg(cfg.copy(dvrUri = "")) }) }
-            }
-            item {
-                PItem(
-                    "Recording start time", if (cfg.recStart == 0) "On time" else "${cfg.recStart} min before",
-                    {
-                        val o = listOf(0, 1, 2, 5, 10, 15)
-                        onCfg(cfg.copy(recStart = o[(o.indexOf(cfg.recStart) + 1) % o.size]))
-                    }
-                )
-            }
-            item {
-                PItem(
-                    "Recording stop time", if (cfg.recStop == 0) "On time" else "${cfg.recStop} min after",
-                    {
-                        val o = listOf(0, 1, 2, 5, 10, 15, 30)
-                        onCfg(cfg.copy(recStop = o[(o.indexOf(cfg.recStop) + 1) % o.size]))
-                    }
-                )
-            }
+            item { PItem("Recording start time", recStartLabel(cfg.recStart), { page = "pick_recstart" }) }
+            item { PItem("Recording stop time", recStopLabel(cfg.recStop), { page = "pick_recstop" }) }
             item { PItem("Series recordings", if (cfg.series.isEmpty()) "None yet · choose Record series on a programme" else "${cfg.series.size} series", { page = "series" }) }
-            item { PItem("Recordings and reminders", "${recs.size} item(s)", { page = "recs" }) }
             if (msg.isNotBlank()) item { PInfo(msg) }
         }
         "series" -> PanelShell("Series recordings", { back() }, actions = { PButton("Back", { back() }) }) {

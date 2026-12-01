@@ -163,7 +163,7 @@ fun cfgFromJson(j: JSONObject): Cfg {
     return Cfg(
         m, ord, cs, es, j.optString("lp", "playlist").ifBlank { "playlist" },
         j.optBoolean("bs", true), j.optString("ct", ""), j.optInt("sh", 24), j.optBoolean("sn", true),
-        j.optString("du", ""), j.optInt("rb", 0), j.optInt("ra", 0), j.optBoolean("rm", true), j.optBoolean("mg", false),
+        j.optString("du", ""), j.optInt("rb", 0), j.optInt("ra", 0), true /* rappels toujours actifs (réglage retiré) */, j.optBoolean("mg", false),
         j.optBoolean("us", false), j.optBoolean("em", false),
         j.optJSONObject("en")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
         deleted = j.optJSONArray("del")?.let { d -> (0 until d.length()).map { d.getInt(it) } } ?: emptyList(),
