@@ -162,7 +162,7 @@ fun cfgFromJson(j: JSONObject): Cfg {
     val es = if (ea == null) emptyList() else (0 until ea.length()).map { ea.getString(it) }
     return Cfg(
         m, ord, cs, es, j.optString("lp", "playlist").ifBlank { "playlist" },
-        j.optBoolean("bs", true), j.optString("ct", ""), j.optInt("sh", 24), j.optBoolean("sn", true),
+        true /* son de l'arrière-plan toujours actif (réglage retiré) */, j.optString("ct", ""), j.optInt("sh", 24), j.optBoolean("sn", true),
         j.optString("du", ""), j.optInt("rb", 0), j.optInt("ra", 0), true /* rappels toujours actifs (réglage retiré) */, j.optBoolean("mg", false),
         j.optBoolean("us", false), j.optBoolean("em", false),
         j.optJSONObject("en")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),

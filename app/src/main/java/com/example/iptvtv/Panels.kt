@@ -1479,13 +1479,6 @@ fun SettingsHub(
             { m -> onCfg(cfg.copy(recStop = m)); page = "dvr" }, { page = "dvr" }
         )
         "player" -> PanelShell("Player", { back() }, actions = { PButton("Done", { back() }) }) {
-            item {
-                PSwitch(
-                    "Background preview sound", "On the home screen", cfg.bgSound,
-                    { onCfg(cfg.copy(bgSound = !cfg.bgSound)) }, autoFocus = true
-                )
-            }
-            item { PrefSwitch("Card preview", "Home and mini player: rest on a card to preview it (muted). OK opens the channel", "cardPreview", true) }
             item { PHeader("Video") }
             item { PrefCycle("Video decoder", "vdec", listOf("hw" to "Hardware", "sw" to "Software"), "hw", "  (restart the app to apply)") }
             item { PItem("Playback buffer", (BUF_OPTIONS.firstOrNull { it.first == PlayerPrefs.str(ctx, "buf", "20") }?.second ?: "20 Seconds") + "  (restart the app to apply)", { page = "pick_buf" }) }
@@ -1578,6 +1571,13 @@ fun SettingsHub(
                 PSwitch(
                     "Channel selection V2", "Up next with thumbnails", !Th.upList,
                     { Th.setUpList(ctx, !Th.upList) }
+                )
+            }
+            item {
+                PrefSwitch(
+                    "Card preview",
+                    "Rest 1.5 s on a Home card to preview it (muted). Each preview uses an extra connection: check how many your subscription allows",
+                    "cardPreview", true
                 )
             }
             item {

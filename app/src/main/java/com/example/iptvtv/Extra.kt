@@ -597,7 +597,7 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
             .setConnectTimeoutMs(15000)
             .setReadTimeoutMs(15000)
         List(4) { pi ->
-            ExoPlayer.Builder(ctx)
+            ExoPlayer.Builder(ctx, PlayerPrefs.renderers(ctx))
                 .setMediaSourceFactory(DefaultMediaSourceFactory(StreamHdr.factory(ctx, mvHdr[pi])))
                 .build()
         }
@@ -780,7 +780,7 @@ fun rememberCardPreview(ch: List<Channel>, curId: Int?): CardPreview {
         val c = if (id != null) ch.firstOrNull { it.id == id } else null
         val on = ctx.getSharedPreferences("iptv_player", 0).getBoolean("cardPreview", true)
         if (c != null && on && c.id != curId) {
-            delay(250) // petit délai anti-rebond quand on défile vite
+            delay(1500) // l'aperçu ne démarre qu'après 1,5 s sur la même carte (défilement fluide, moins de connexions)
             try {
                 val su = StreamHdr.split(c.url)
                 cp.hdr.cur = su.second

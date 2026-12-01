@@ -78,7 +78,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     }
     val ctx = LocalContext.current
     val player = remember(rec.id) {
-        ExoPlayer.Builder(ctx)
+        ExoPlayer.Builder(ctx, PlayerPrefs.renderers(ctx))
             .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx)))
             .build()
     }

@@ -29,6 +29,28 @@ object PlayerPrefs {
 
     // Décodeurs "software" en premier si demandé (appliqué au démarrage de l'app).
     @OptIn(UnstableApi::class)
+    // Lecteurs de l'app (direct, enregistrements, multiview) : même réglage passthrough / décodeurs partout.
+    fun renderers(c: Context): DefaultRenderersFactory {
+        val passthrough = c.getSharedPreferences("iptv_audio", Context.MODE_PRIVATE).getBoolean("pt", false)
+        val f = if (passthrough) {
+            DefaultRenderersFactory(c).setEnableDecoderFallback(true)
+        } else {
+            // Passthrough désactivé : le son est décodé en PCM stéréo par l'app (pas de Dolby envoyé à l'ampli).
+            object : DefaultRenderersFactory(c) {
+                override fun buildAudioSink(
+                    context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean
+                ): androidx.media3.exoplayer.audio.AudioSink? =
+                    androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                        .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+                        .setEnableFloatOutput(enableFloatOutput)
+                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        .build()
+            }.setEnableDecoderFallback(true)
+        }
+        applyCodecs(c, f)
+        return f
+    }
+
     fun applyCodecs(c: Context, f: DefaultRenderersFactory) {
         val vSoft = str(c, "vdec", "hw") == "sw"
         val aSoft = str(c, "adec", "hw") == "sw"
