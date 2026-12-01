@@ -1050,7 +1050,8 @@ fun SettingsHub(
             "src_form" -> page = if (editingId != null) "src_menu" else "src_type"
             "guide_menu", "guide_add" -> page = "guides"
             "guide_shift" -> page = "guide_menu"
-            "tmdb_key" -> page = "guides"
+            "tmdb_key" -> page = "display"
+            "guide_url" -> page = "guide_menu"
             "guide_ren" -> page = "guide_menu"
             "chlist", "newcat", "delhidden" -> page = "channels"
             "city" -> page = "display"
@@ -1318,39 +1319,29 @@ fun SettingsHub(
         }
         "guides" -> PanelShell("Guides (EPG)", { back() }, actions = { PButton("Done", { back() }) }) {
             item { PItem("Add XMLTV guide", "URL of an .xml or .gz file", { epgIn = ""; epgName = ""; page = "guide_add" }, autoFocus = true) }
-            item {
-                PItem("TMDB key (Find better picture)", if (Tmdb.key(ctx).isBlank()) "Not set · free key from themoviedb.org" else "Set · OK to change",
-                    { epgIn = Tmdb.key(ctx); page = "tmdb_key" })
-            }
-            items(cfg.epgs) { u ->
+            items(cfg.epgs.size) { i ->
+                val u = cfg.epgs[i]
                 val nm = cfg.epgNames[u].orEmpty()
-                PItem(nm.ifBlank { u }, if (nm.isBlank()) "Top guide has priority · OK: manage" else u, { selEpg = u; epgName = nm; page = "guide_menu" })
+                PItem(nm.ifBlank { "Source ${i + 1}" }, if (i == 0) "Top guide has priority" else "", { selEpg = u; epgName = nm; page = "guide_menu" })
             }
             item {
                 PSwitch(
-                    "Use only my guides", "Ignore the guide your Xtream provider offers and load only the guides added above. Applies at the next guide update",
+                    "Own guides", "Ignore the guide your Xtream provider offers and load only the guides added above. Applies at the next guide update",
                     cfg.ownEpgOnly, { onCfg(cfg.copy(ownEpgOnly = !cfg.ownEpgOnly)) }
                 )
             }
             item {
                 PSwitch(
-                    "Keep only my playlist channels", "Import programmes only for channels in your playlists (faster, lighter). Applies at the next guide update",
+                    "Playlist channels only", "Import programmes only for channels in your playlists (faster, lighter). Applies at the next guide update",
                     cfg.epgMine, { onCfg(cfg.copy(epgMine = !cfg.epgMine)) }
-                )
-            }
-            item {
-                PItem(
-                    "Logo priority",
-                    if (cfg.logoPrio == "xmltv") "1) XMLTV guide   2) playlist" else "1) playlist   2) XMLTV guide",
-                    { onCfg(cfg.copy(logoPrio = if (cfg.logoPrio == "xmltv") "playlist" else "xmltv")) }
                 )
             }
             if (msg.isNotBlank()) item { PInfo(msg) }
         }
-        "tmdb_key" -> PanelShell("TMDB key", { page = "guides" }, actions = {
-            PButton("Save", { Tmdb.setKey(ctx, epgIn); page = "guides" })
-            PButton("Clear", { Tmdb.setKey(ctx, ""); page = "guides" })
-            PButton("Cancel", { page = "guides" })
+        "tmdb_key" -> PanelShell("EPG thumbnails", { page = "display" }, actions = {
+            PButton("Save", { Tmdb.setKey(ctx, epgIn); page = "display" })
+            PButton("Clear", { Tmdb.setKey(ctx, ""); page = "display" })
+            PButton("Cancel", { page = "display" })
         }) {
             item { PInfo("On themoviedb.org: create a free account, then Settings > API, and copy the \"API Key\". Used to find better programme pictures.") }
             item { PInput("TMDB API key", epgIn, { epgIn = it }, autoFocus = true) }
@@ -1358,6 +1349,7 @@ fun SettingsHub(
         "guide_menu" -> PanelShell("Guide", { back() }, actions = { PButton("Back", { back() }) }) {
             item { PInfo(selEpg) }
             item { PItem("Rename", cfg.epgNames[selEpg].orEmpty().ifBlank { "No name" }, { epgName = cfg.epgNames[selEpg].orEmpty(); page = "guide_ren" }, autoFocus = true) }
+            item { PItem("Address", selEpg, { epgIn = selEpg; page = "guide_url" }) }
             item { PItem("Shift time", shiftLabel(cfg.guideShift[selEpg] ?: 0) + " · all channels of this guide", { page = "guide_shift" }) }
             item {
                 PItem("Delete this guide", "", { onCfg(cfg.copy(epgs = cfg.epgs.filter { it != selEpg }, epgNames = cfg.epgNames - selEpg, guideShift = cfg.guideShift - selEpg)); page = "guides" })
@@ -1371,6 +1363,28 @@ fun SettingsHub(
             { m -> onCfg(cfg.copy(guideShift = if (m == 0) cfg.guideShift - selEpg else cfg.guideShift + (selEpg to m))); page = "guide_menu" },
             { page = "guide_menu" }, sub = { m -> if (m == 0) "The guide is downloaded again after a change" else "" }
         )
+        "guide_url" -> PanelShell(
+            "Guide address", { page = "guide_menu" },
+            actions = {
+                PButton("Save", {
+                    val nu = norm(epgIn.trim())
+                    if (epgIn.isNotBlank() && nu != selEpg && nu !in cfg.epgs) {
+                        val old = selEpg
+                        // Le nom et le décalage horaire suivent la nouvelle adresse.
+                        onCfg(cfg.copy(
+                            epgs = cfg.epgs.map { if (it == old) nu else it },
+                            epgNames = cfg.epgNames[old]?.let { (cfg.epgNames - old) + (nu to it) } ?: cfg.epgNames,
+                            guideShift = cfg.guideShift[old]?.let { (cfg.guideShift - old) + (nu to it) } ?: cfg.guideShift
+                        ))
+                        selEpg = nu
+                    }
+                    page = "guide_menu"
+                })
+                PButton("Back", { page = "guide_menu" })
+            }
+        ) {
+            item { PInput("URL of an .xml or .gz file", epgIn, { epgIn = it }, autoFocus = true) }
+        }
         "guide_ren" -> PanelShell(
             "Rename guide", { page = "guide_menu" },
             actions = {
@@ -1415,6 +1429,13 @@ fun SettingsHub(
         "logos" -> PanelShell("Logos", { page = "channels" }, actions = { PButton("Back", { page = "channels" }) }) {
             item { PItem("Auto logos", "Fill missing logos from GitHub (tv-logos), by country", { autoLogos(true) }, autoFocus = true) }
             item { PItem("Replace all logos", "Use tv-logos even where the playlist has a logo (your own logos are kept)", { autoLogos(false) }) }
+            item {
+                PItem(
+                    "Logo priority",
+                    if (cfg.logoPrio == "xmltv") "1) XMLTV guide   2) playlist" else "1) playlist   2) XMLTV guide",
+                    { onCfg(cfg.copy(logoPrio = if (cfg.logoPrio == "xmltv") "playlist" else "xmltv")) }
+                )
+            }
             if (logoMsg.isNotBlank()) item { PInfo(logoMsg) }
         }
         "delhidden" -> {
@@ -1569,6 +1590,10 @@ fun SettingsHub(
                     "Theme", when (Th.mode) { 2 -> "Black"; 5 -> "Midnight Teal"; else -> "Dark" },
                     { page = "theme" }, autoFocus = true
                 )
+            }
+            item {
+                PItem("EPG thumbnails", "TMDB key · " + if (Tmdb.key(ctx).isBlank()) "not set (free key from themoviedb.org)" else "set, OK to change",
+                    { epgIn = Tmdb.key(ctx); page = "tmdb_key" })
             }
             item {
                 // Activé = ancienne présentation "Up next" avec vignettes ; désactivé = liste verticale.
