@@ -1589,26 +1589,9 @@ fun SettingsHub(
                 )
             }
             item {
+                // Activé = ancienne présentation "Up next" avec vignettes ; désactivé = liste verticale.
                 PSwitch(
-                    "Performance mode", "Channel list and guide only: no growing effect, solid backgrounds. For smoother scrolling", Th.perf,
-                    { Th.setPerf(ctx, !Th.perf) }
-                )
-            }
-            item {
-                PSwitch(
-                    "Grow effect in channel list", "Tiles zoom slightly when selected. Off = smoother on slow boxes (Home cards keep their effect)", Th.listGrow,
-                    { Th.setListGrow(ctx, !Th.listGrow) }
-                )
-            }
-            item {
-                PSwitch(
-                    "Readable channel names", "Everywhere: SKY CINEMA ACTION shown as Sky Cinema Action (more room, less cut)", Th.niceNames,
-                    { Th.setNiceNames(ctx, !Th.niceNames) }
-                )
-            }
-            item {
-                PSwitch(
-                    "Up next as a list", "Channel list: vertical lines (time, title, duration). Off = thumbnail cards", Th.upList,
+                    "Channel selection V2", "Up next with thumbnails", !Th.upList,
                     { Th.setUpList(ctx, !Th.upList) }
                 )
             }
