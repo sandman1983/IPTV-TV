@@ -1138,10 +1138,9 @@ fun buildRows(ch: List<Channel>, sources: List<Source>, merge: Boolean = false):
 }
 
 // Onglet de l'en-tête : le carré blanc (sans coins arrondis) grandit quand il est sélectionné.
-object HomeNav { var last = -1; var cardId = -1; var cardRow = -1; var cardRowTitle = ""; var stamp = 0 }
+// Les identifiants de chaînes peuvent être négatifs : "aucune carte" = NONE (et non -1).
+object HomeNav { const val NONE = Int.MIN_VALUE; var last = -1; var cardId = NONE; var cardRow = -1; var cardRowTitle = ""; var stamp = 0 }
 
-// DIAGNOSTIC TEMPORAIRE : ligne affichée en haut de l'accueil pendant 10 s après un retour du lecteur.
-object HomeDbg { var text by androidx.compose.runtime.mutableStateOf(""); fun add(s: String) { text = (text + " | " + s).takeLast(220) } }
 
 // Petits pictogrammes des onglets : 0 accueil, 1 guide, 2 enregistrements, 3 multi-vues.
 @Composable
@@ -1278,7 +1277,7 @@ fun Home(
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = run {
             // Rangée retrouvée par son nom (et non par sa position, qui peut changer quand "Continue watching" se met à jour).
-            val t = if (HomeNav.cardId >= 0) HomeNav.cardRowTitle else ""
+            val t = if (HomeNav.cardId != HomeNav.NONE) HomeNav.cardRowTitle else ""
             val hr = recent.isNotEmpty()
             val base = (if (status.isNotBlank()) 1 else 0) + (if (hr) 1 else 0)
             var idx = 0
@@ -1303,7 +1302,7 @@ fun Home(
     }
     val baseIdx = (if (status.isNotBlank()) 1 else 0) + (if (recent.isNotEmpty()) 1 else 0)
     // Retour du lecteur : on remet la sélection sur la carte lancée (même rangée).
-    val restoreTitle = remember { if (HomeNav.cardId >= 0) HomeNav.cardRowTitle else "" }
+    val restoreTitle = remember { if (HomeNav.cardId != HomeNav.NONE) HomeNav.cardRowTitle else "" }
     // Une demande de focus par rangée : "Bas" va toujours à la première carte de la rangée suivante.
     val hasRecent = recent.isNotEmpty()
     val rowNums = remember(rows, hasRecent) { var k = if (hasRecent) 1 else 0; rows.map { if (it.header) -1 else k++ } }
@@ -1312,14 +1311,6 @@ fun Home(
     val rowReady = remember(nRows) { BooleanArray(nRows) }
     var homeFocus by remember { mutableStateOf(false) }
     var homeAny by remember { mutableStateOf(false) }
-    var dbgOn by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        // Toujours affichée 10 s à chaque ouverture de l'accueil (diagnostic).
-        HomeDbg.text = HomeDbg.text.takeLast(90) + " || NEW HOME id=" + HomeNav.cardId + " row='" + HomeNav.cardRowTitle + "' st=" + HomeNav.stamp
-        dbgOn = true
-        delay(10000)
-        dbgOn = false
-    }
     LaunchedEffect(Unit) {
         if (restoreTitle.isNotEmpty()) {
             val ri = rows.indexOfFirst { !it.header && it.title == restoreTitle }
@@ -1330,14 +1321,11 @@ fun Home(
             val rn = if (restoreTitle == "#recent") 0 else rowNums.getOrElse(ri) { -1 }
             val startId = HomeNav.cardId
             val startStamp = HomeNav.stamp
-            HomeDbg.add("li=$li ri=$ri rn=$rn")
             for (wait in listOf(1200L, 1300L, 1500L, 2000L)) {
                 delay(wait)
-                HomeDbg.add("chk any=$homeAny col=$homeFocus")
                 if (HomeNav.stamp != startStamp) break
                 if (!homeAny && HomeNav.cardId == startId) {
-                    HomeDbg.add("NET reset")
-                    HomeNav.cardId = -1
+                    HomeNav.cardId = HomeNav.NONE
                     try { (rowReqs.getOrNull(rn) ?: rowReqs.firstOrNull())?.requestFocus() } catch (e: Exception) { }
                 }
             }
@@ -1359,7 +1347,6 @@ fun Home(
         }
     }
     Box(Modifier.fillMaxSize().onFocusChanged { homeAny = it.hasFocus }) {
-        if (dbgOn) Text(HomeDbg.text, color = Color.Yellow, fontSize = 11.sp, modifier = Modifier.zIndex(10f).align(Alignment.BottomStart).background(Color(0xCC000000)).padding(6.dp))
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
@@ -1378,7 +1365,7 @@ fun Home(
                 TopTab("Guide", false, hdr[0], 1) { HomeNav.last = 0; onGuide() }
                 TopTab("Recordings", false, hdr[1], 2) { HomeNav.last = 1; onRecs() }
                 TopTab("Multiview", false, hdr[2], 3) { HomeNav.last = 2; onMulti() }
-                TopTab(countryName, false, hdr[5], -1) { HomeNav.last = 5; onCountry() }
+                TopTab(countryName, false, hdr[5], -1) { onCountry() }
                 Spacer(Modifier.weight(1f))
                 HeaderIcon(0, hdr[3]) { HomeNav.last = 3; onSearch() }
                 Spacer(Modifier.width(10.dp))
@@ -1489,10 +1476,10 @@ fun CardRow(
     rowIdx: Int = -1, reqs: List<FocusRequester>? = null, ready: BooleanArray? = null, rowTitle: String = "",
     onCardFocus: (Channel, Boolean) -> Unit = { _, _ -> }
 ) {
-    val restoreId = remember { if (rowTitle.isNotEmpty() && rowTitle == HomeNav.cardRowTitle) HomeNav.cardId else -1 }
+    val restoreId = remember { if (rowTitle.isNotEmpty() && rowTitle == HomeNav.cardRowTitle) HomeNav.cardId else HomeNav.NONE }
     var restoreDone by remember { mutableStateOf(false) }
     // Recalculé si la liste de la rangée change (ex. "Continue watching" mis à jour au retour).
-    val restoreK = if (restoreId >= 0 && !restoreDone) list.indexOfFirst { it.id == restoreId } else -1
+    val restoreK = if (restoreId != HomeNav.NONE && !restoreDone) list.indexOfFirst { it.id == restoreId } else -1
     val st = rememberLazyListState(initialFirstVisibleItemIndex = (restoreK - 1).coerceAtLeast(0))
     val peekPx = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
     val sc = rememberCoroutineScope()
@@ -1504,7 +1491,6 @@ fun CardRow(
     var userMoved by remember { mutableStateOf(false) }
     val myStamp = remember { HomeNav.stamp }
     LaunchedEffect(restoreK) {
-        if (restoreId >= 0) HomeDbg.add("rowOK '" + rowTitle + "' k=$restoreK n=${list.size}")
         if (restoreK >= 0) {
             try {
                 delay(40)
@@ -1526,9 +1512,8 @@ fun CardRow(
                     delay(120)
                     t++
                 }
-                HomeDbg.add("loop t=$t foc=$kFocused moved=$userMoved")
                 // N'efface que la carte qu'on restaurait : si une autre carte vient d'être lancée, on n'y touche pas.
-                if (kFocused || userMoved) { if (HomeNav.stamp == myStamp && HomeNav.cardId == restoreId) { HomeNav.cardId = -1; HomeDbg.add("LOOP reset") }; restoreDone = true }
+                if (kFocused || userMoved) { if (HomeNav.stamp == myStamp && HomeNav.cardId == restoreId) HomeNav.cardId = HomeNav.NONE; restoreDone = true }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         }
     }
@@ -1567,7 +1552,7 @@ fun CardRow(
                     }
                 }
             }
-            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; HomeNav.stamp++; HomeDbg.text = "CLICK id=" + c.id + " row='" + rowTitle + "'"; onPlay(c) }, { onEdit(c) }, if (i == 0) firstReq else if (i == restoreK) restoreReq else null, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (i == restoreK && restoreK >= 0) { kFocused = it; HomeDbg.add("card$i=" + (if (it) "ON" else "off")) } }) {
+            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; HomeNav.stamp++; onPlay(c) }, { onEdit(c) }, if (i == 0) firstReq else if (i == restoreK) restoreReq else null, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (i == restoreK && restoreK >= 0) kFocused = it }) {
                 onRowFocus()
                 // Défilement doux et régulier : la carte choisie se place toujours au même endroit,
                 // avec un bout de la carte précédente visible à gauche (sauf la première carte).
