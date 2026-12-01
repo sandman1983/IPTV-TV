@@ -340,7 +340,12 @@ fun ChannelPanel(
     val prevKey = remember { arrayOf(listKey) }
     val sameCat = prevKey[0] == listKey
     if (list.any { it.id == focused.id }) { prevList[0] = list; prevKey[0] = listKey }
-    val fid = if (list.any { it.id == focused.id }) {
+    // À l'ouverture du panneau (ou au retour de l'éditeur), la chaîne visée (en cours) passe avant tout :
+    // sinon le focus posé par défaut sur une ligne visible serait pris pour la sélection.
+    var opening by remember { mutableStateOf(true) }
+    val fid = if (opening && list.any { it.id == focusId }) {
+        focusId
+    } else if (list.any { it.id == focused.id }) {
         focused.id
     } else if (sameCat) {
         val old = prevList[0]
@@ -354,7 +359,11 @@ fun ChannelPanel(
         list.firstOrNull()?.id ?: -1
     }
     val ls = rememberLazyListState(initialFirstVisibleItemIndex = (idx - 3).coerceAtLeast(0))
-    val fc = list.firstOrNull { it.id == focused.id } ?: focused
+    // Panneau de droite (description, Up next) : mis à jour 0,18 s après le dernier déplacement.
+    // Pendant qu'on fait défiler, la liste glisse sans être freinée par le redessin du panneau.
+    var infoId by remember { mutableStateOf(focused.id) }
+    LaunchedEffect(focused.id) { delay(180); infoId = focused.id }
+    val fc = list.firstOrNull { it.id == infoId } ?: list.firstOrNull { it.id == focused.id } ?: focused
     val fp = epg.now(fc.epgId)
     val ups = remember(fc.epgId, epg, nowMs / 60000L, Th.upList) { epg.upcoming(fc.epgId, if (Th.upList) 60 else 4) }
     LaunchedEffect(fc.id) { try { upState.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
@@ -384,6 +393,7 @@ fun ChannelPanel(
     val srcCatsNow by rememberUpdatedState(srcCats)
     val selCatNow by rememberUpdatedState(selCat)
     LaunchedEffect(refocus) {
+        opening = true
         delay(120)
         if (colsNow) {
             // Catégories ouvertes (ex. retour de l'éditeur de catégorie) : le focus reste sur la catégorie courante.
@@ -395,6 +405,8 @@ fun ChannelPanel(
             focusTarget()
         }
         shown = true
+        delay(150)
+        opening = false
     }
     LaunchedEffect(wrapTo) {
         if (wrapTo != null) {
@@ -532,7 +544,8 @@ fun ChannelPanel(
                 }
             } else if (ev.key == Key.DirectionRight) {
                 // Droite (appui court) : "Up next".
-                if (rc == 0 && ups.isNotEmpty()) { skipUp[0] = true; upIdx = 0 }
+                if (rc == 0 && infoId != focused.id) { infoId = focused.id; skipUp[0] = true; upIdx = 0 }
+                else if (rc == 0 && ups.isNotEmpty()) { skipUp[0] = true; upIdx = 0 }
                 true
             } else if (ev.key == Key.DirectionLeft) {
                 // Gauche (appui court) : liste des catégories.

@@ -1347,7 +1347,6 @@ fun SettingsHub(
             item { PInput("TMDB API key", epgIn, { epgIn = it }, autoFocus = true) }
         }
         "guide_menu" -> PanelShell("Guide", { back() }, actions = { PButton("Back", { back() }) }) {
-            item { PInfo(selEpg) }
             item { PItem("Rename", cfg.epgNames[selEpg].orEmpty().ifBlank { "No name" }, { epgName = cfg.epgNames[selEpg].orEmpty(); page = "guide_ren" }, autoFocus = true) }
             item { PItem("Address", selEpg, { epgIn = selEpg; page = "guide_url" }) }
             item { PItem("Shift time", shiftLabel(cfg.guideShift[selEpg] ?: 0) + " · all channels of this guide", { page = "guide_shift" }) }
