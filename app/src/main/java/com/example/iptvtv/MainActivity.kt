@@ -571,12 +571,19 @@ fun App() {
         var okMs = 0L
         var attempts = 0
         var lastPos = -1L
+        var lastItem: Any? = null
+        var hadReady = false
         while (true) {
             delay(500)
             val playing = exo.playWhenReady && exo.currentMediaItem != null
             val st = exo.playbackState
+            // Nouvelle chaîne (zapping) : le chargement normal du début ne montre pas la roue.
+            val item = exo.currentMediaItem
+            if (item !== lastItem) { lastItem = item; hadReady = false }
+            if (st == Player.STATE_READY) hadReady = true
             val buffering = playing && st == Player.STATE_BUFFERING
-            bufShow = buffering && stuckMs >= 500
+            // Roue seulement pour un vrai blocage : la chaîne jouait déjà et attend depuis plus d'1,5 s.
+            bufShow = buffering && hadReady && stuckMs >= 1500
             if (buffering) stuckMs += 500 else stuckMs = 0
             val pos = try { exo.currentPosition } catch (e: Exception) { -1L }
             if (playing && st == Player.STATE_READY) {
@@ -1131,7 +1138,7 @@ fun buildRows(ch: List<Channel>, sources: List<Source>, merge: Boolean = false):
 }
 
 // Onglet de l'en-tête : le carré blanc (sans coins arrondis) grandit quand il est sélectionné.
-object HomeNav { var last = -1; var cardId = -1; var cardRow = -1 }
+object HomeNav { var last = -1; var cardId = -1; var cardRow = -1; var cardRowTitle = "" }
 
 // Petits pictogrammes des onglets : 0 accueil, 1 guide, 2 enregistrements, 3 multi-vues.
 @Composable
@@ -1267,14 +1274,15 @@ fun Home(
     val rows = remember(ch, sources, merge) { buildRows(ch, sources, merge) }
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = run {
-            val cr = if (HomeNav.cardId >= 0) HomeNav.cardRow else -1
+            // Rangée retrouvée par son nom (et non par sa position, qui peut changer quand "Continue watching" se met à jour).
+            val t = if (HomeNav.cardId >= 0) HomeNav.cardRowTitle else ""
             val hr = recent.isNotEmpty()
             val base = (if (status.isNotBlank()) 1 else 0) + (if (hr) 1 else 0)
             var idx = 0
-            if (cr == 0 && hr) idx = base - 1
-            else if (cr > 0) {
-                var k = if (hr) 1 else 0
-                for ((i, r) in rows.withIndex()) { if (!r.header) { if (k == cr) { idx = base + i; break }; k++ } }
+            if (t == "#recent" && hr) idx = base - 1
+            else if (t.isNotEmpty()) {
+                val i = rows.indexOfFirst { !it.header && it.title == t }
+                if (i >= 0) idx = base + i
             }
             maxOf(idx, 0)
         }
@@ -1292,18 +1300,26 @@ fun Home(
     }
     val baseIdx = (if (status.isNotBlank()) 1 else 0) + (if (recent.isNotEmpty()) 1 else 0)
     // Retour du lecteur : on remet la sélection sur la carte lancée (même rangée).
-    val restoreRow = remember { if (HomeNav.cardId >= 0) HomeNav.cardRow else -1 }
+    val restoreTitle = remember { if (HomeNav.cardId >= 0) HomeNav.cardRowTitle else "" }
     // Une demande de focus par rangée : "Bas" va toujours à la première carte de la rangée suivante.
     val hasRecent = recent.isNotEmpty()
     val rowNums = remember(rows, hasRecent) { var k = if (hasRecent) 1 else 0; rows.map { if (it.header) -1 else k++ } }
     val nRows = (if (hasRecent) 1 else 0) + rows.count { !it.header }
     val rowReqs = remember(nRows) { List(nRows) { FocusRequester() } }
     val rowReady = remember(nRows) { BooleanArray(nRows) }
+    var homeFocus by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        if (restoreRow >= 0) {
-            val li = if (restoreRow == 0 && hasRecent) baseIdx - 1
-                     else (rows.indices.firstOrNull { rowNums.getOrElse(it) { -1 } == restoreRow }?.let { baseIdx + it } ?: -1)
+        if (restoreTitle.isNotEmpty()) {
+            val ri = rows.indexOfFirst { !it.header && it.title == restoreTitle }
+            val li = if (restoreTitle == "#recent" && hasRecent) baseIdx - 1 else if (ri >= 0) baseIdx + ri else -1
             if (li >= 0) { try { listState.scrollToItem(li) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+            // Filet de sécurité : si rien n'a la sélection après 2,5 s, on la pose sur la rangée (sinon la première).
+            delay(2500)
+            if (!homeFocus && HomeNav.cardId >= 0) {
+                HomeNav.cardId = -1
+                val rn = if (restoreTitle == "#recent") 0 else rowNums.getOrElse(ri) { -1 }
+                try { (rowReqs.getOrNull(rn) ?: rowReqs.firstOrNull())?.requestFocus() } catch (e: Exception) { }
+            }
         }
     }
     var lastRow by remember { mutableStateOf(-1) }
@@ -1391,6 +1407,7 @@ fun Home(
             val rowH = maxHeight / 2.3f
             LazyColumn(
                 Modifier.fillMaxSize()
+                    .onFocusChanged { homeFocus = it.hasFocus }
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
@@ -1413,7 +1430,7 @@ fun Home(
                                 "CONTINUE WATCHING", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 2.dp)
                             )
-                            CardRow(recent, epg, onPlay, onEdit, { rowFocus(baseIdx - 1) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = 0, reqs = rowReqs, ready = rowReady) { c, fo -> pvc.focus(c.id, fo) }
+                            CardRow(recent, epg, onPlay, onEdit, { rowFocus(baseIdx - 1) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = 0, reqs = rowReqs, ready = rowReady, rowTitle = "#recent") { c, fo -> pvc.focus(c.id, fo) }
                         }
                     }
                 }
@@ -1430,7 +1447,7 @@ fun Home(
                                 r.title.uppercase(), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 2.dp)
                             )
-                            CardRow(r.chans, epg, onPlay, onEdit, { rowFocus(baseIdx + ri - (if (ri > 0 && rows[ri - 1].header) 1 else 0)) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = rowNums.getOrElse(ri) { -1 }, reqs = rowReqs, ready = rowReady) { c, fo -> pvc.focus(c.id, fo) }
+                            CardRow(r.chans, epg, onPlay, onEdit, { rowFocus(baseIdx + ri - (if (ri > 0 && rows[ri - 1].header) 1 else 0)) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = rowNums.getOrElse(ri) { -1 }, reqs = rowReqs, ready = rowReady, rowTitle = r.title) { c, fo -> pvc.focus(c.id, fo) }
                         }
                     }
                 }
@@ -1447,11 +1464,13 @@ fun Home(
 fun CardRow(
     list: List<Channel>, epg: Epg, onPlay: (Channel) -> Unit, onEdit: (Channel) -> Unit, onRowFocus: () -> Unit,
     pv: ExoPlayer? = null, pvId: Int? = null, pvReady: Boolean = false,
-    rowIdx: Int = -1, reqs: List<FocusRequester>? = null, ready: BooleanArray? = null,
+    rowIdx: Int = -1, reqs: List<FocusRequester>? = null, ready: BooleanArray? = null, rowTitle: String = "",
     onCardFocus: (Channel, Boolean) -> Unit = { _, _ -> }
 ) {
-    val restoreId = remember { if (rowIdx >= 0 && rowIdx == HomeNav.cardRow) HomeNav.cardId else -1 }
-    val restoreK = remember { if (restoreId >= 0) list.indexOfFirst { it.id == restoreId } else -1 }
+    val restoreId = remember { if (rowTitle.isNotEmpty() && rowTitle == HomeNav.cardRowTitle) HomeNav.cardId else -1 }
+    var restoreDone by remember { mutableStateOf(false) }
+    // Recalculé si la liste de la rangée change (ex. "Continue watching" mis à jour au retour).
+    val restoreK = if (restoreId >= 0 && !restoreDone) list.indexOfFirst { it.id == restoreId } else -1
     val st = rememberLazyListState(initialFirstVisibleItemIndex = (restoreK - 1).coerceAtLeast(0))
     val peekPx = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
     val sc = rememberCoroutineScope()
@@ -1461,7 +1480,7 @@ fun CardRow(
     val restoreReq = remember { FocusRequester() }
     var kFocused by remember { mutableStateOf(false) }
     var userMoved by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(restoreK) {
         if (restoreK >= 0) {
             try {
                 delay(40)
@@ -1483,7 +1502,7 @@ fun CardRow(
                     delay(120)
                     t++
                 }
-                if (kFocused || userMoved) HomeNav.cardId = -1
+                if (kFocused || userMoved) { HomeNav.cardId = -1; restoreDone = true }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         }
     }
@@ -1522,7 +1541,7 @@ fun CardRow(
                     }
                 }
             }
-            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; onPlay(c) }, { onEdit(c) }, if (i == 0) firstReq else if (i == restoreK) restoreReq else null, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (i == restoreK && restoreK >= 0) kFocused = it }) {
+            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; onPlay(c) }, { onEdit(c) }, if (i == 0) firstReq else if (i == restoreK) restoreReq else null, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (i == restoreK && restoreK >= 0) kFocused = it }) {
                 onRowFocus()
                 // Défilement doux et régulier : la carte choisie se place toujours au même endroit,
                 // avec un bout de la carte précédente visible à gauche (sauf la première carte).
