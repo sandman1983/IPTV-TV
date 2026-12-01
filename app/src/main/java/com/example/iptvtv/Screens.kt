@@ -64,6 +64,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.gestures.animateScrollBy
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -329,16 +331,27 @@ fun ChannelPanel(
     val fr = remember { FocusRequester() }
     val idx = list.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
     // Si la chaîne visée a disparu (masquée), on prend sa voisine (la suivante, sinon la précédente), pas la première.
+    // Chaîne à sélectionner dans la liste de droite :
+    //  1) la chaîne déjà sélectionnée si elle est dans la liste (aller-retour gauche/droite : on ne bouge pas) ;
+    //  2) même catégorie mais chaîne masquée : sa voisine ;
+    //  3) autre catégorie : la chaîne en cours si elle y est, sinon la première de la liste.
+    val listKey = "$listSrc|$listCat"
     val prevList = remember { arrayOf(list) }
-    if (list.any { it.id == focused.id }) prevList[0] = list
-    val fid = if (list.any { it.id == focusId }) {
-        focusId
-    } else {
+    val prevKey = remember { arrayOf(listKey) }
+    val sameCat = prevKey[0] == listKey
+    if (list.any { it.id == focused.id }) { prevList[0] = list; prevKey[0] = listKey }
+    val fid = if (list.any { it.id == focused.id }) {
+        focused.id
+    } else if (sameCat) {
         val old = prevList[0]
         val pi = old.indexOfFirst { it.id == focused.id }
         val ids = list.map { it.id }.toHashSet()
         val nb = if (pi >= 0) (old.drop(pi + 1).firstOrNull { it.id in ids } ?: old.take(pi).lastOrNull { it.id in ids }) else null
         nb?.id ?: (list.firstOrNull()?.id ?: -1)
+    } else if (list.any { it.id == focusId }) {
+        focusId
+    } else {
+        list.firstOrNull()?.id ?: -1
     }
     val ls = rememberLazyListState(initialFirstVisibleItemIndex = (idx - 3).coerceAtLeast(0))
     val fc = list.firstOrNull { it.id == focused.id } ?: focused
@@ -400,12 +413,20 @@ fun ChannelPanel(
     // elle ne descend jusqu'en bas que pour les dernières chaînes.
     val listNow by rememberUpdatedState(list)
     LaunchedEffect(Unit) {
-        snapshotFlow { focused.id }.collect { id ->
+        snapshotFlow { focused.id }.collectLatest { id ->
             val i = listNow.indexOfFirst { it.id == id }
             if (i >= 0) {
                 val target = (i - 3).coerceIn(0, (listNow.size - 8).coerceAtLeast(0))
                 if (target != ls.firstVisibleItemIndex || ls.firstVisibleItemScrollOffset != 0) {
-                    try { ls.scrollToItem(target) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                    try {
+                        // Glissement doux d'une ligne (au lieu d'un saut) ; saut direct seulement pour les grands écarts.
+                        val h = ls.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: 0
+                        val rows = target - ls.firstVisibleItemIndex
+                        if (h > 0 && kotlin.math.abs(rows) <= 3) {
+                            val d = rows * h.toFloat() - ls.firstVisibleItemScrollOffset
+                            ls.animateScrollBy(d, androidx.compose.animation.core.tween(170, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                        } else ls.scrollToItem(target)
+                    } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                 }
             }
         }
