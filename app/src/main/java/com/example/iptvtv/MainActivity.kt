@@ -561,16 +561,43 @@ fun App() {
         exo.addListener(l)
         onDispose { handler.removeCallbacksAndMessages(null); exo.removeListener(l) }
     }
+    // Surveillance du flux (comme Sparkle) : roue de chargement pendant l'attente, et reconnexion complète
+    // si le flux reste bloqué 5 s (chargement sans fin) ou si l'image est figée (la position n'avance plus).
+    // Au plus 3 tentatives d'affilée ; le compteur repart à zéro après 20 s de lecture normale.
+    var bufShow by remember { mutableStateOf(false) }
     LaunchedEffect(exo) {
-        var stuck = 0
+        var stuckMs = 0L
+        var frozenMs = 0L
+        var okMs = 0L
+        var attempts = 0
+        var lastPos = -1L
         while (true) {
-            delay(1000)
-            if (exo.playbackState == Player.STATE_BUFFERING && exo.playWhenReady) stuck++ else stuck = 0
-            if (stuck >= 10) {
-                stuck = 0
+            delay(500)
+            val playing = exo.playWhenReady && exo.currentMediaItem != null
+            val st = exo.playbackState
+            val buffering = playing && st == Player.STATE_BUFFERING
+            bufShow = buffering && stuckMs >= 500
+            if (buffering) stuckMs += 500 else stuckMs = 0
+            val pos = try { exo.currentPosition } catch (e: Exception) { -1L }
+            if (playing && st == Player.STATE_READY) {
+                if (pos == lastPos) { frozenMs += 500; okMs = 0 } else { frozenMs = 0; okMs += 500 }
+            } else frozenMs = 0
+            lastPos = pos
+            if (okMs >= 20000) attempts = 0
+            if ((stuckMs >= 5000 || frozenMs >= 5000) && attempts < 3) {
+                attempts++
+                stuckMs = 0
+                frozenMs = 0
+                okMs = 0
                 try {
-                    exo.seekToDefaultPosition()
-                    exo.prepare()
+                    // Réouverture complète, comme si on quittait la chaîne et qu'on y revenait.
+                    val item = exo.currentMediaItem
+                    if (item != null) {
+                        exo.stop()
+                        exo.setMediaItem(item)
+                        exo.prepare()
+                        exo.playWhenReady = true
+                    }
                 } catch (ex: Exception) { }
             }
         }
@@ -923,6 +950,13 @@ fun App() {
                 },
                 modifier = Modifier.fillMaxSize()
             )
+            // Roue de chargement quand le flux attend des données (plein écran uniquement).
+            if (bufShow && full && screen == "") {
+                androidx.compose.material3.CircularProgressIndicator(
+                    color = Th.sel, strokeWidth = 4.dp,
+                    modifier = Modifier.align(Alignment.Center).size(56.dp)
+                )
+            }
             when {
                 sources.isEmpty() || screen == "settings" -> CompositionLocalProvider(LocalThemed provides true) { SettingsHub(
                     if (sources.isEmpty()) "src_type" else settingsPage,
