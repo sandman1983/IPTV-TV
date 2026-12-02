@@ -827,9 +827,9 @@ fun CategoryEditor(
     PanelDialogHost({ back() }) {
         when (page) {
             "menu" -> PanelShell(cur, { back() }, false, actions = { PButton("Close", { onClose() }) }) {
-                item { PItem("Move", "Several categories at once", { picked.clear(); picked.add(cur); page = "move" }, autoFocus = true) }
-                item { PItem("New category", "Create an empty category", { text = ""; page = "newcat" }) }
+                item { PItem("New category", "Create an empty category", { text = ""; page = "newcat" }, autoFocus = true) }
                 item { PItem("Edit category", "Rename, restore", { page = "edit" }) }
+                item { PItem("Move", "Several categories at once", { picked.clear(); picked.add(cur); page = "move" }) }
                 item { PItem("Country", countryLabel(countryOf(cur, cfg)) + if (cfg.catCountry.containsKey(cur)) "" else " (auto)", { page = "country" }) }
                 item { PItem("Show / Hide", "Choose from a list", { page = "vis" }) }
                 item { PItem("Delete category", "Remove it from the lists", { page = "del" }) }
