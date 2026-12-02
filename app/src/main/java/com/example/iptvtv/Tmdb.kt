@@ -29,6 +29,8 @@ import java.net.URLEncoder
 object PicFind {
     // Titre du programme dont on cherche l'image ; null = fenêtre fermée.
     var title by mutableStateOf<String?>(null)
+    // Programme visé par un appui long dans le guide (sinon : celui en cours).
+    var forMenu: String? = null
 }
 
 fun picKey(title: String): String = title.lowercase().trim().replace(Regex("\\s+"), " ")

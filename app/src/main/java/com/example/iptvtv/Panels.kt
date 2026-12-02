@@ -576,7 +576,7 @@ fun ChannelEditor(
         when (page) {
             "menu" -> PanelShell(niceName(e.name), { back() }, false, actions = { PButton("Close", { onClose() }) }) {
                 // Sur l'accueil (nowTitle rempli) : "Find better picture" en premier ; ailleurs, "Edit channel" en premier.
-                if (nowTitle.isNotBlank()) item { PItem("Find better picture", "Now: $nowTitle", { PicFind.title = nowTitle; onClose() }, autoFocus = true) }
+                if (nowTitle.isNotBlank()) item { PItem("Find better picture", nowTitle, { PicFind.title = nowTitle; onClose() }, autoFocus = true) }
                 item { PItem("Edit channel", "Name, logo, EPG ID", { page = "edit" }, autoFocus = nowTitle.isBlank()) }
                 item { PItem("Add to category", e.cat, { page = "cat" }) }
                 item { PItem("Move", "Several channels at once", { picked.clear(); picked.add(e.id); page = "move" }) }

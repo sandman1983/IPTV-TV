@@ -975,7 +975,8 @@ fun EpgGrid(
                                                         dvrFor = Pair(ch, p)
                                                     } else play(ch)
                                                 },
-                                                { onEdit(ch) }
+                                                // Appui long : le menu proposera "Find better picture" pour CE programme.
+                                                { PicFind.forMenu = p.title; onEdit(ch) }
                                             )
                                         }
                                         if (nowX > 0.dp) {

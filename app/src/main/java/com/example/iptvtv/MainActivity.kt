@@ -1089,7 +1089,7 @@ fun App() {
             }
             val ec = editCh
             if (ec != null) {
-                ChannelEditor(ec, all, cfg, epg.chans, { cfg = it; saveCfg(ctx, it) }, nowTitle = all.firstOrNull { it.id == ec }?.let { epg.now(it.epgId)?.title }.orEmpty()) { editCh = null }
+                ChannelEditor(ec, all, cfg, epg.chans, { cfg = it; saveCfg(ctx, it) }, nowTitle = remember(ec) { PicFind.forMenu.also { PicFind.forMenu = null } ?: all.firstOrNull { it.id == ec }?.let { epg.now(it.epgId)?.title }.orEmpty() }) { editCh = null }
             }
             val ecat = editCat
             if (ecat != null) {
