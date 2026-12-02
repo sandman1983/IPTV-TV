@@ -284,12 +284,19 @@ private val WORD_RE = Regex("\\p{L}+")
 private val NICE_CACHE = java.util.concurrent.ConcurrentHashMap<String, String>()
 
 fun niceName(s: String): String {
-    if (!Th.niceNames || s.none { it.isLetter() } || s.any { it.isLowerCase() }) return s
     NICE_CACHE[s]?.let { return it }
     if (NICE_CACHE.size > 20000) NICE_CACHE.clear()
-    val r = niceNameRaw(s)
+    // Préfixe du fournisseur ("ES- ", "UK | "…) retiré à l'affichage ; le nom d'origine n'est pas modifié.
+    val b = if (NamePfx.set.isEmpty()) s else stripPrefixes(s, NamePfx.set).ifBlank { s }
+    val r = if (!Th.niceNames || b.none { it.isLetter() } || b.any { it.isLowerCase() }) b else niceNameRaw(b)
     NICE_CACHE[s] = r
     return r
+}
+
+// Préfixes détectés dans la playlist (refaits quand la playlist change).
+object NamePfx {
+    @Volatile var set: Set<String> = emptySet()
+    fun update(p: Set<String>) { if (p != set) { set = p; NICE_CACHE.clear() } }
 }
 
 private fun niceNameRaw(s: String): String {

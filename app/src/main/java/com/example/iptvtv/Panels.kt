@@ -585,7 +585,7 @@ fun ChannelEditor(
                 item { PItem("Show / Hide", "Choose from a list", { page = "vis" }) }
             }
             "edit" -> PanelShell("Edit channel", { back() }, false, actions = { PButton("Back", { page = "menu" }) }) {
-                item { PItem("Rename", e.name, { open("rename", e.name) }, autoFocus = true) }
+                item { PItem("Rename", niceName(e.name), { open("rename", niceName(e.name)) }, autoFocus = true) }
                 item { PItem("Change logo (URL)", if (e.icon.isBlank()) "None" else e.icon, { open("logo", e.icon) }, icon = e.icon) }
                 item { PItem("Search logo (tv-logos)", "Find a logo by name on GitHub", { open("logosearch", searchName(e.name, all)) }) }
                 item { PItem("Change EPG ID", e.epgId.ifBlank { "None" }, { open("epg", searchName(e.name, all)) }) }

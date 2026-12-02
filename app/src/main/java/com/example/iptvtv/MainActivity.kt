@@ -722,6 +722,7 @@ fun App() {
 
     // Liste toute prête : refaite seulement quand ce qui touche les chaînes change
     // (modifs, ordre, suppression, priorité des logos, playlist, logos du guide) ; pas pour le thème, le tampon, etc.
+    remember(channels) { NamePfx.update(detectPrefixes(channels)); 0 }
     val all = remember(channels, cfg.ov, cfg.order, cfg.deleted, cfg.logoPrio, epg.chans) { applyCfg(channels, cfg, epg.icons) }
     // Chaînes supprimées, gardées à part pour pouvoir les rétablir depuis "Show / Hide".
     DeletedChans.list = remember(channels, cfg.ov, cfg.deleted, cfg.logoPrio, epg.chans) {
