@@ -1224,6 +1224,26 @@ fun App() {
 
 class HomeRow(val header: Boolean, val title: String, val chans: List<Channel>)
 
+// Catégorie des chaînes d'événements (nom "Events", majuscules ignorées).
+fun isEventsCat(cat: String): Boolean = cat.trim().equals("events", true) || niceName(cat).trim().equals("events", true)
+
+// Mots qui annoncent un vrai événement, et textes de remplissage connus.
+private val EVENT_RX = Regex("\\b(directo|en vivo|en direct|live|vs\\.?|jornada)\\b", RegexOption.IGNORE_CASE)
+private val FILLER_RX = Regex("por determinar|sin emisi[oó]n|fin de emisi[oó]n|pr[oó]ximamente|no event|no hay evento", RegexOption.IGNORE_CASE)
+
+// Vrai événement maintenant ? Un titre répété juste avant ou juste après sur la même chaîne = remplissage.
+fun isRealEvent(epg: Epg, c: Channel): Boolean {
+    val p = epg.now(c.epgId) ?: return false
+    val t = p.title.trim()
+    if (t.isEmpty() || FILLER_RX.containsMatchIn(t)) return false
+    if (EVENT_RX.containsMatchIn(t)) return true
+    val l = epg.progs[c.epgId] ?: return true
+    val i = l.indexOfFirst { it.start == p.start && it.title == p.title }
+    if (i < 0) return true
+    val same = { k: Int -> k in l.indices && l[k].title.trim().equals(t, true) }
+    return !(same(i - 1) || same(i + 1))
+}
+
 // Une section par source (si plusieurs), puis une rangée par catégorie.
 fun buildRows(ch: List<Channel>, sources: List<Source>, merge: Boolean = false): List<HomeRow> {
     val out = ArrayList<HomeRow>()
@@ -1377,7 +1397,19 @@ fun Home(
     val cp = cur?.let { epg.now(it.epgId) }
     val pvc = rememberCardPreview(ch, cur?.id)
     val recent = remember(hist, ch) { hist.mapNotNull { id -> ch.firstOrNull { it.id == id } } }
-    val rows = remember(ch, sources, merge) { buildRows(ch, sources, merge) }
+    val baseRows = remember(ch, sources, merge) { buildRows(ch, sources, merge) }
+    // Catégorie "Events" : sur l'accueil, seulement les chaînes qui passent un vrai événement (pas le programme de remplissage).
+    val evIds = remember(baseRows, epg) {
+        val l = HashSet<Int>()
+        for (r in baseRows) if (!r.header && isEventsCat(r.title)) for (c in r.chans) if (isRealEvent(epg, c)) l.add(c.id)
+        l
+    }
+    val rows = remember(baseRows, evIds) {
+        baseRows.mapNotNull { r ->
+            if (r.header || !isEventsCat(r.title)) r
+            else r.chans.filter { it.id in evIds }.let { if (it.isEmpty()) null else HomeRow(false, r.title, it) }
+        }
+    }
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = run {
             // Rangée retrouvée par son nom (et non par sa position, qui peut changer quand "Continue watching" se met à jour).
