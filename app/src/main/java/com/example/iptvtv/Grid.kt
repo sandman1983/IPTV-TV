@@ -734,6 +734,8 @@ fun EpgGrid(
         }
     }
     var wrapId by remember { mutableStateOf<Int?>(null) }
+    // Programme à reprendre après l'éditeur / "Find better picture" (heure de début), sinon celui en cours.
+    var wrapProg by remember { mutableStateOf<Long?>(null) }
     val req = remember { FocusRequester() }
     // Après l'éditeur de chaîne : si la chaîne a été masquée, la sélection passe à sa voisine (suivante, sinon précédente).
     val prevRows = remember { arrayOf(rows) }
@@ -755,7 +757,9 @@ fun EpgGrid(
                         ?.let { n -> now.firstOrNull { it.id == n.id } } ?: now.first()
                 }
                 if (tgt != null) {
-                    sel = Pair(tgt, epg.now(tgt.epgId))
+                    val keepP = if (tgt.id == id) sel?.second else null
+                    sel = Pair(tgt, keepP ?: epg.now(tgt.epgId))
+                    wrapProg = keepP?.start
                     val ix = now.indexOfFirst { it.id == tgt.id }
                     try { ls.scrollToItem((ix - 3).coerceIn(0, (now.size - 7).coerceAtLeast(0))) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
                     delay(150)
@@ -869,15 +873,21 @@ fun EpgGrid(
                             val progs = remember(rawProgs, winStart) { (rawProgs ?: emptyList()).filter { it.stop > winStart && it.start < winEnd } }
                             val rowReq = remember { FocusRequester() }
                             val rr = if (isCur) req else rowReq
+                            val tgt = progs.indexOfFirst { it.start <= nowMs && nowMs < it.stop }.coerceAtLeast(0)
+                            val preqs = remember(progs.size) { List(progs.size) { FocusRequester() } }
                             LaunchedEffect(wrapId) {
                                 if (wrapId == ch.id) {
                                     delay(80)
-                                    try { rr.requestFocus() } catch (ex: Exception) { }
+                                    // Retour sur le programme choisi avant (s'il est encore affiché), sinon sur l'actuel.
+                                    val wp = wrapProg
+                                    val pi = if (wp != null) progs.indexOfFirst { it.start == wp } else -1
+                                    try { (if (pi >= 0 && pi != tgt) preqs[pi] else rr).requestFocus() } catch (ex: Exception) {
+                                        try { rr.requestFocus() } catch (e2: Exception) { }
+                                    }
                                     wrapId = null
+                                    wrapProg = null
                                 }
                             }
-                            val tgt = progs.indexOfFirst { it.start <= nowMs && nowMs < it.stop }.coerceAtLeast(0)
-                            val preqs = remember(progs.size) { List(progs.size) { FocusRequester() } }
                             // Seules les tuiles proches de la zone visible sont créées (une ligne = 36 h de programmes) :
                             // l'ouverture d'une catégorie et le défilement rapide deviennent beaucoup plus légers.
                             val vwE = if (vw > 0) vw else 1800

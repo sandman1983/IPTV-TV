@@ -1052,7 +1052,7 @@ fun App() {
                     },
                     { editCh = it.id },
                     { editCat = it },
-                    editCh != null,
+                    editCh != null || PicFind.title != null,
                     countryName = countryLabel(cfg.country), onCountry = onCycleCountry
                 ) {
                     if (fromGuide) { fromGuide = false; full = false } else miniStart = true
