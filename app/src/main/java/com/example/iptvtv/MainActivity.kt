@@ -306,6 +306,16 @@ fun kodiClean(s: String): String {
     return KODI_RX.replace(s.replace("[CR]", "\n", ignoreCase = true), "").replace(Regex("[ \\t]{2,}"), " ").trim()
 }
 
+// "(Entretenimiento,Concurso) Programa…" : enlève le genre entre parenthèses au début de la description
+// quand c'est le même que la ligne du genre (espaces et majuscules ignorés). "(2019)", "(Doblada)"… restent.
+fun dropGenre(d: String, cat: String): String {
+    if (cat.isBlank() || !d.startsWith("(")) return d
+    val end = d.indexOf(')')
+    if (end < 0 || end > 120) return d
+    fun k(x: String) = x.filter { !it.isWhitespace() }.lowercase()
+    return if (k(d.substring(1, end)) == k(cat)) d.substring(end + 1).trimStart() else d
+}
+
 suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dispatchers.IO) {
     val raw = URL(url).openStream().buffered()
     raw.mark(2)
@@ -383,9 +393,9 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
                     var ep = ""
                     val m = EP_RX.find(t)
                     if (m != null && m.range.first > 0) { ep = "T" + m.groupValues[1] + " E" + m.groupValues[2]; t = t.substring(0, m.range.first).trim() }
-                    val d = kodiClean(desc)
-                    val line = listOf(ep, kodiClean(sub).ifBlank { d }).filter { it.isNotBlank() }.joinToString(" · ")
                     val c = kodiClean(cat).replace(COMMA_RX, ", ")
+                    val d = dropGenre(kodiClean(desc), c)
+                    val line = listOf(ep, kodiClean(sub).ifBlank { d }).filter { it.isNotBlank() }.joinToString(" · ")
                     progs.getOrPut(ch) { ArrayList() }.add(Prog(t, line, c, icon, st, sp, d.take(1500)))
                 }
             }
