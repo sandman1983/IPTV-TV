@@ -280,8 +280,19 @@ private val SMALL_WORDS = setOf("SKY", "THE", "AND", "FOR", "ONE", "TWO", "NEW",
 private val WORD_RE = Regex("\\p{L}+")
 
 // Un nom entièrement en capitales devient "Sky Cinema Hd" -> "Sky Cinema HD" ; un nom déjà en minuscules n'est pas touché.
+// Chaque nom n'est converti qu'une fois, puis relu dans cette mémoire (un nom renommé = nouvelle entrée).
+private val NICE_CACHE = java.util.concurrent.ConcurrentHashMap<String, String>()
+
 fun niceName(s: String): String {
     if (!Th.niceNames || s.none { it.isLetter() } || s.any { it.isLowerCase() }) return s
+    NICE_CACHE[s]?.let { return it }
+    if (NICE_CACHE.size > 20000) NICE_CACHE.clear()
+    val r = niceNameRaw(s)
+    NICE_CACHE[s] = r
+    return r
+}
+
+private fun niceNameRaw(s: String): String {
     return WORD_RE.replace(s) { m ->
         val w = m.value
         val full = w.uppercase()
