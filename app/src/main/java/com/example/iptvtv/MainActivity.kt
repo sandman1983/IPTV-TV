@@ -300,9 +300,9 @@ fun mkEpgFilter(chs: List<Channel>, ov: Map<Int, Ov>): EpgFilter {
 // Balises de mise en forme Kodi ([COLOR tomato]…[/COLOR], [B], [I], [CR]…) présentes dans certains guides (dobleM).
 private val KODI_RX = Regex("\\[/?(COLOR|B|I|UPPERCASE|LOWERCASE|CAPITALIZE|LIGHT|TABS)(\\s[^\\]]*)?\\]", RegexOption.IGNORE_CASE)
 private val COMMA_RX = Regex(",(?=\\S)")
-private val SEASON_RX = Regex("\\s+T(\\d{1,3})\\s*$")
+private val SEASON_RX = Regex("\\s+T(\\d{1,4})\\s*$")
 private val SPORT_RX = Regex("deport|sport|cricket|críquet", RegexOption.IGNORE_CASE)
-private val EP_RX = Regex("\\s*\\bT(\\d{1,3})\\s*E(\\d{1,4})\\s*$")
+private val EP_RX = Regex("\\s*\\bT(\\d{1,4})\\s*E(\\d{1,5})\\s*$")
 fun kodiClean(s: String): String {
     if (s.indexOf('[') < 0) return s
     return KODI_RX.replace(s.replace("[CR]", "\n", ignoreCase = true), "").replace(Regex("[ \\t]{2,}"), " ").trim()

@@ -801,11 +801,16 @@ fun ChannelPanel(
                                         )
                                     }
                                 }
-                                if (shownP.sub.isNotBlank() && shownP.sub != shownP.desc) {
-                                    Text(shownP.sub, color = Color(0xFFFFE9A8), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                // Saison/épisode ("T1 E5") placés au début de la ligne du genre : la description garde toute la place.
+                                val epM = EP_LINE_RX.find(shownP.sub)
+                                val epTxt = epM?.value ?: ""
+                                val subRest = if (epM == null) shownP.sub else shownP.sub.substring(epM.range.last + 1).removePrefix(" · ").trim()
+                                if (subRest.isNotBlank() && subRest != shownP.desc) {
+                                    Text(subRest, color = Color(0xFFFFE9A8), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
-                                if (shownP.cat.isNotBlank()) {
-                                    Text(shownP.cat, color = GRAY, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+                                val genreLine = listOf(epTxt, shownP.cat).filter { it.isNotBlank() }.joinToString("  ·  ")
+                                if (genreLine.isNotBlank()) {
+                                    Text(genreLine, color = GRAY, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
                                 }
                             }
                             if (shownP.icon.isNotBlank()) {
@@ -1573,3 +1578,6 @@ fun dayLabel(ms: Long, nowMs: Long): String {
 private val ACCENTS = Regex("\\p{Mn}+")
 fun searchNorm(s: String): String =
     ACCENTS.replace(java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD), "")
+
+// Début de ligne "T1" ou "T3 E73" (épisode ajouté par la lecture du guide).
+private val EP_LINE_RX = Regex("^T\\d{1,4}(?: E\\d{1,5})?(?= · |$)")
