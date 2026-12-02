@@ -1176,33 +1176,41 @@ fun SearchScreen(
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) startListen()
     }
-    val t = q.trim().lowercase()
-    val chRes = remember(t, chans) {
+    // Recherche : textes préparés une seule fois (minuscules, sans accents) ; chaque lettre tapée compare seulement.
+    val t = searchNorm(q.trim())
+    val chNorm = remember(chans) { chans.map { searchNorm(it.name) } }
+    val chRes = remember(t, chNorm) {
         if (t.isEmpty()) emptyList()
-        else chans.withIndex().filter { it.value.name.lowercase().contains(t) }
-            .map { Pair(it.index + 1, it.value) }.take(60)
+        else chans.indices.filter { chNorm[it].contains(t) }
+            .map { Pair(it + 1, chans[it]) }.take(60)
     }
     val byEpg = remember(chans) {
         val m = HashMap<String, Pair<Int, Channel>>()
         chans.forEachIndexed { i, c -> if (c.epgId.isNotBlank() && !m.containsKey(c.epgId)) m[c.epgId] = Pair(i + 1, c) }
         m
     }
-    val prRes = remember(t, byEpg, epg) {
+    // Tous les titres du guide, préparés une fois (refaits seulement quand le guide ou les chaînes changent).
+    val prIndex = remember(byEpg, epg.progs) {
+        val l = ArrayList<Pair<String, Triple<Int, Channel, Prog>>>()
+        for ((id, list) in epg.progs) {
+            val ch = byEpg[id] ?: continue
+            for (p in list) l.add(Pair(searchNorm(p.title), Triple(ch.first, ch.second, p)))
+        }
+        l
+    }
+    val prRes = remember(t, prIndex) {
         if (t.length < 2) emptyList()
         else {
             val now = System.currentTimeMillis()
             val l = ArrayList<Triple<Int, Channel, Prog>>()
-            for ((id, list) in epg.progs) {
-                val ch = byEpg[id] ?: continue
-                for (p in list) if (p.stop > now && p.title.lowercase().contains(t)) l.add(Triple(ch.first, ch.second, p))
-            }
+            for ((n, r) in prIndex) if (r.third.stop > now && n.contains(t)) l.add(r)
             l.sortBy { it.third.start }
             l.take(60)
         }
     }
     val recRes = remember(t, recs) {
         if (t.isEmpty()) emptyList()
-        else recs.filter { it.kind == "rec" && (it.title.lowercase().contains(t) || it.chName.lowercase().contains(t)) }.take(60)
+        else recs.filter { it.kind == "rec" && (searchNorm(it.title).contains(t) || searchNorm(it.chName).contains(t)) }.take(60)
     }
     val now = System.currentTimeMillis()
     val shape = RoundedCornerShape(8.dp)
@@ -1559,3 +1567,9 @@ fun dayLabel(ms: Long, nowMs: Long): String {
         else -> java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH).format(java.util.Date(ms))
     }
 }
+
+
+// Texte de recherche : minuscules et sans accents ("Atlántico" -> "atlantico").
+private val ACCENTS = Regex("\\p{Mn}+")
+fun searchNorm(s: String): String =
+    ACCENTS.replace(java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD), "")
