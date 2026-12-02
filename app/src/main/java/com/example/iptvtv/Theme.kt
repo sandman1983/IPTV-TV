@@ -5,8 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.draw.drawBehind
 
 val LocalThemed = androidx.compose.runtime.compositionLocalOf { true }
@@ -320,17 +318,20 @@ private fun niceNameRaw(s: String): String {
 // les logos clairs restent lisibles sur les vignettes blanches, presque invisible sur les vignettes sombres.
 @androidx.compose.runtime.Composable
 fun androidx.compose.foundation.layout.BoxScope.CornerShade() {
+    // Dessinée sur toute la carte, mais le dégradé s'éteint avant les bords : aucune coupure visible.
     androidx.compose.foundation.layout.Box(
-        androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomStart)
-            .fillMaxWidth(0.6f).fillMaxHeight(0.7f)
+        androidx.compose.ui.Modifier.matchParentSize()
             .drawBehind {
+                val r = minOf(size.width, size.height) * 0.95f
                 drawRect(
                     androidx.compose.ui.graphics.Brush.radialGradient(
-                        0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f),
-                        0.45f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.28f),
+                        0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f),
+                        0.3f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.3f),
+                        0.6f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.12f),
+                        0.85f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.03f),
                         1f to androidx.compose.ui.graphics.Color.Transparent,
                         center = androidx.compose.ui.geometry.Offset(0f, size.height),
-                        radius = size.width
+                        radius = r
                     )
                 )
             }
