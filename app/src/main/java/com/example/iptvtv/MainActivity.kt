@@ -1227,16 +1227,15 @@ class HomeRow(val header: Boolean, val title: String, val chans: List<Channel>)
 // Catégorie des chaînes d'événements (nom "Events", majuscules ignorées).
 fun isEventsCat(cat: String): Boolean = cat.trim().equals("events", true) || niceName(cat).trim().equals("events", true)
 
-// Mots qui annoncent un vrai événement, et textes de remplissage connus.
-private val EVENT_RX = Regex("\\b(directo|en vivo|en direct|live|vs\\.?|jornada)\\b", RegexOption.IGNORE_CASE)
-private val FILLER_RX = Regex("por determinar|sin emisi[oó]n|fin de emisi[oó]n|pr[oó]ximamente|no event|no hay evento", RegexOption.IGNORE_CASE)
+// Textes de remplissage connus (espagnol, français, anglais).
+private val FILLER_RX = Regex("por determinar|sin emisi[oó]n|fin de emisi[oó]n|pr[oó]ximamente|no event|no hay evento|^\\s*termin[ée]\\b|^\\s*finalizado|^\\s*ended\\b|^\\s*full.?time\\b", RegexOption.IGNORE_CASE)
 
 // Vrai événement maintenant ? Un titre répété juste avant ou juste après sur la même chaîne = remplissage.
 fun isRealEvent(epg: Epg, c: Channel): Boolean {
     val p = epg.now(c.epgId) ?: return false
     val t = p.title.trim()
     if (t.isEmpty() || FILLER_RX.containsMatchIn(t)) return false
-    if (EVENT_RX.containsMatchIn(t)) return true
+    // Un titre répété juste avant/après est du remplissage, même avec "en direct" dedans ("Vivez en direct les évènements de CANAL+").
     val l = epg.progs[c.epgId] ?: return true
     val i = l.indexOfFirst { it.start == p.start && it.title == p.title }
     if (i < 0) return true
