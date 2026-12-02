@@ -118,14 +118,48 @@ class Epg(val progs: Map<String, List<Prog>>, val chans: List<GuideCh> = emptyLi
         chans.filter { it.icon.isNotBlank() }.associate { it.id to it.icon }
     }
 
+    // "En cours" calculé une seule fois par chaîne pour ce guide, puis relu instantanément.
+    // Le guide est recréé toutes les 30 s (touch), donc la réponse n'a jamais plus de 30 s de retard.
+    private val nowCache = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private object NoProg
+
+    // Premier programme qui finit après l'instant t (les listes sont triées par heure de début).
+    private fun firstEndingAfter(l: List<Prog>, t: Long): Int {
+        var lo = 0
+        var hi = l.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (l[mid].stop <= t) lo = mid + 1 else hi = mid
+        }
+        return lo
+    }
+
     fun now(id: String): Prog? {
+        val c = nowCache[id]
+        if (c != null) return c as? Prog
         val t = System.currentTimeMillis()
-        return progs[id]?.firstOrNull { it.start <= t && t < it.stop }
+        val l = progs[id]
+        var found: Prog? = null
+        if (l != null && l.isNotEmpty()) {
+            var i = firstEndingAfter(l, t)
+            // Quelques programmes peuvent se chevaucher : on vérifie les suivants proches.
+            while (i < l.size && i < firstEndingAfter(l, t) + 4) {
+                val p = l[i]
+                if (p.start <= t && t < p.stop) { found = p; break }
+                if (p.start > t) break
+                i++
+            }
+        }
+        nowCache[id] = found ?: NoProg
+        return found
     }
 
     fun upcoming(id: String, n: Int): List<Prog> {
         val t = System.currentTimeMillis()
-        return progs[id]?.filter { it.start > t }?.take(n) ?: emptyList()
+        val l = progs[id] ?: return emptyList()
+        var i = firstEndingAfter(l, t)
+        while (i < l.size && l[i].start <= t) i++
+        return if (i >= l.size) emptyList() else l.subList(i, minOf(l.size, i + n)).toList()
     }
 
     fun touch(): Epg = Epg(progs, chans)
