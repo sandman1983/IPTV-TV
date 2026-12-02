@@ -1057,6 +1057,7 @@ private fun SearchRow(
                     modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (pvReady) 1f else 0f }
                 )
             }
+            CornerShade()
             Box(
                 Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 8.dp).size(38.dp, 26.dp),
                 contentAlignment = Alignment.BottomStart

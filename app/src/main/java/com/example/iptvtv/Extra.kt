@@ -139,6 +139,7 @@ private fun RecCard(
         ) {
             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(9.dp))) {
                 Thumb(ch, thumb, r.title, Modifier.fillMaxSize())
+                CornerShade()
                 LogoBadge(ch, r.chName, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 12.dp), r.logo)
                 if (topRight.isNotBlank()) {
                     Text(

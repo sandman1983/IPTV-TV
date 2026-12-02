@@ -1759,6 +1759,7 @@ fun ChannelCard(
                     )
                 }
                 if (c.icon.isNotBlank()) {
+                    CornerShade()
                     AsyncImage(
                         model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert),
                         modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 12.dp)

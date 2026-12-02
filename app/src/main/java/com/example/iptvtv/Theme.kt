@@ -5,6 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.draw.drawBehind
 
 val LocalThemed = androidx.compose.runtime.compositionLocalOf { true }
 
@@ -310,4 +313,26 @@ private fun niceNameRaw(s: String): String {
             else -> full.substring(0, 1) + full.substring(1).lowercase()
         }
     }
+}
+
+
+// Ombre douce dans le coin en bas à gauche, derrière le logo de la chaîne :
+// les logos clairs restent lisibles sur les vignettes blanches, presque invisible sur les vignettes sombres.
+@androidx.compose.runtime.Composable
+fun androidx.compose.foundation.layout.BoxScope.CornerShade() {
+    androidx.compose.foundation.layout.Box(
+        androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomStart)
+            .fillMaxWidth(0.6f).fillMaxHeight(0.7f)
+            .drawBehind {
+                drawRect(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f),
+                        0.45f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.28f),
+                        1f to androidx.compose.ui.graphics.Color.Transparent,
+                        center = androidx.compose.ui.geometry.Offset(0f, size.height),
+                        radius = size.width
+                    )
+                )
+            }
+    )
 }
