@@ -547,10 +547,14 @@ fun App() {
                     androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
             )
         val load = androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            // Démarrage plus rapide : l'image part après ~1 s de données (au lieu de 3 s).
+            // Après un blocage, on attend un peu plus (3 s) pour repartir sans saccades.
+            // La "Playback buffer" (réglage) reste la réserve maximale accumulée pendant la lecture.
             .setBufferDurationsMs(
                 PlayerPrefs.bufferSec(ctx) * 1000, PlayerPrefs.bufferSec(ctx) * 3000,
-                3000.coerceAtMost(PlayerPrefs.bufferSec(ctx) * 1000), 6000.coerceAtMost(PlayerPrefs.bufferSec(ctx) * 1000)
+                1000, 3000.coerceAtMost(PlayerPrefs.bufferSec(ctx) * 1000)
             )
+            .setPrioritizeTimeOverSizeThresholds(true)
             .build()
         val renderers = PlayerPrefs.renderers(ctx)
         ExoPlayer.Builder(ctx, renderers)
