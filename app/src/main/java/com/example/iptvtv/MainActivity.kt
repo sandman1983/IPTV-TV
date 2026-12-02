@@ -300,6 +300,8 @@ fun mkEpgFilter(chs: List<Channel>, ov: Map<Int, Ov>): EpgFilter {
 // Balises de mise en forme Kodi ([COLOR tomato]…[/COLOR], [B], [I], [CR]…) présentes dans certains guides (dobleM).
 private val KODI_RX = Regex("\\[/?(COLOR|B|I|UPPERCASE|LOWERCASE|CAPITALIZE|LIGHT|TABS)(\\s[^\\]]*)?\\]", RegexOption.IGNORE_CASE)
 private val COMMA_RX = Regex(",(?=\\S)")
+private val SEASON_RX = Regex("\\s+T(\\d{1,3})\\s*$")
+private val SPORT_RX = Regex("deport|sport|cricket|críquet", RegexOption.IGNORE_CASE)
 private val EP_RX = Regex("\\s*\\bT(\\d{1,3})\\s*E(\\d{1,4})\\s*$")
 fun kodiClean(s: String): String {
     if (s.indexOf('[') < 0) return s
@@ -308,12 +310,28 @@ fun kodiClean(s: String): String {
 
 // "(Entretenimiento,Concurso) Programa…" : enlève le genre entre parenthèses au début de la description
 // quand c'est le même que la ligne du genre (espaces et majuscules ignorés). "(2019)", "(Doblada)"… restent.
+// Le genre peut être au début de la description ou au début d'une des 3 premières lignes ("2026 | 16" puis "(Información,Política) …").
 fun dropGenre(d: String, cat: String): String {
-    if (cat.isBlank() || !d.startsWith("(")) return d
-    val end = d.indexOf(')')
-    if (end < 0 || end > 120) return d
+    if (cat.isBlank() || d.indexOf('(') < 0) return d
     fun k(x: String) = x.filter { !it.isWhitespace() }.lowercase()
-    return if (k(d.substring(1, end)) == k(cat)) d.substring(end + 1).trimStart() else d
+    val kc = k(cat)
+    var start = 0
+    for (n in 0 until 3) {
+        var i = start
+        while (i < d.length && (d[i] == ' ' || d[i] == '\t')) i++
+        if (i < d.length && d[i] == '(') {
+            val end = d.indexOf(')', i)
+            if (end > i && end - i < 120 && k(d.substring(i + 1, end)) == kc) {
+                var j = end + 1
+                while (j < d.length && (d[j] == ' ' || d[j] == '\t')) j++
+                return d.substring(0, i) + d.substring(j)
+            }
+        }
+        val nl = d.indexOf('\n', start)
+        if (nl < 0) break
+        start = nl + 1
+    }
+    return d
 }
 
 suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dispatchers.IO) {
@@ -389,13 +407,20 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
                 inProg = false
                 if (sp > now - 3 * 3600000L && st < now + 36 * 3600000L && (only == null || ch in keepCh || ch in only.ids)) {
                     // Guides faits pour Kodi : on enlève [COLOR …], [B], [I]… ; "T3 E73" passe du titre à la ligne du dessous.
+                    val c = kodiClean(cat).replace(COMMA_RX, ", ")
                     var t = kodiClean(title)
                     var ep = ""
                     val m = EP_RX.find(t)
                     if (m != null && m.range.first > 0) { ep = "T" + m.groupValues[1] + " E" + m.groupValues[2]; t = t.substring(0, m.range.first).trim() }
-                    val c = kodiClean(cat).replace(COMMA_RX, ", ")
+                    else {
+                        // Saison seule ("Así se hace (MAX) T20") ; pas pour le sport, où "T20" fait partie du nom (cricket).
+                        val m2 = SEASON_RX.find(t)
+                        if (m2 != null && m2.range.first > 0 && !SPORT_RX.containsMatchIn(c)) { ep = "T" + m2.groupValues[1]; t = t.substring(0, m2.range.first).trim() }
+                    }
                     val d = dropGenre(kodiClean(desc), c)
-                    val line = listOf(ep, kodiClean(sub).ifBlank { d }).filter { it.isNotBlank() }.joinToString(" · ")
+                    // Sans sous-titre : la ligne montre seulement l'épisode (la description n'est plus répétée dessous).
+                    val sb = kodiClean(sub)
+                    val line = if (sb.isNotBlank()) listOf(ep, sb).filter { it.isNotBlank() }.joinToString(" · ") else ep.ifBlank { d }
                     progs.getOrPut(ch) { ArrayList() }.add(Prog(t, line, c, icon, st, sp, d.take(1500)))
                 }
             }
