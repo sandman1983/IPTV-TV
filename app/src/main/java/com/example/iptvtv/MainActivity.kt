@@ -346,6 +346,9 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
     val progs = HashMap<String, ArrayList<Prog>>()
     val chans = ArrayList<GuideCh>()
     val keepCh = HashSet<String>()
+    // Textes identiques (rediffusions, genres, images) gardés une seule fois en mémoire.
+    val pool = HashMap<String, String>()
+    fun one(x: String): String = if (x.isEmpty()) x else pool.getOrPut(x) { x }
     val p = Xml.newPullParser()
     p.setInput(input, null)
     var inCh = false
@@ -421,7 +424,7 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
                     // Sans sous-titre : la ligne montre seulement l'épisode (la description n'est plus répétée dessous).
                     val sb = kodiClean(sub)
                     val line = if (sb.isNotBlank()) listOf(ep, sb).filter { it.isNotBlank() }.joinToString(" · ") else ep.ifBlank { d }
-                    progs.getOrPut(ch) { ArrayList() }.add(Prog(t, line, c, icon, st, sp, d.take(1500)))
+                    progs.getOrPut(ch) { ArrayList() }.add(Prog(one(t), one(line), one(c), one(icon), st, sp, one(d.take(1500))))
                 }
             }
         }
