@@ -454,6 +454,8 @@ class MainActivity : ComponentActivity() {
                             .build()
                     }
                     .respectCacheHeaders(false)
+                    // Logos SVG (source picons/picons).
+                    .components { add(coil.decode.SvgDecoder.Factory()) }
                     // Images sans transparence (vignettes) : 2 fois moins de mémoire.
                     .allowRgb565(true)
                     .crossfade(false)

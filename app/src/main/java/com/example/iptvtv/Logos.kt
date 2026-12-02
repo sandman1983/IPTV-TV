@@ -16,13 +16,20 @@ object LogoDb {
     // Deuxième source : picons_dobleM (dossier "icon", chaînes espagnoles surtout).
     private const val RAW2 = "https://raw.githubusercontent.com/davidmuma/picons_dobleM/master/"
     private const val TREE2 = "https://api.github.com/repos/davidmuma/picons_dobleM/git/trees/master?recursive=1"
-    private fun rawOf(p: String): String = (if (p.startsWith("icon/")) RAW2 else RAW) + p.replace(" ", "%20")
+    // Troisième source : picons/picons (nom de chaîne -> logo via build-source/utf8snp.index ; fichiers dans build-source/logos).
+    private const val RAW3 = "https://raw.githubusercontent.com/picons/picons/master/"
+    private const val TREE3 = "https://api.github.com/repos/picons/picons/git/trees/master?recursive=1"
+    // Lignes picons dans la liste : "pc<TAB>nom de chaîne<TAB>adresse du logo".
+    private fun isPc(p: String) = p.startsWith("pc\t")
+    private fun pcName(p: String) = p.split('\t').getOrElse(1) { "" }
+    private fun pcUrl(p: String) = p.split('\t').getOrElse(2) { "" }
+    private fun rawOf(p: String): String = if (isPc(p)) pcUrl(p) else (if (p.startsWith("icon/")) RAW2 else RAW) + p.replace(" ", "%20")
     private val FOLDERS = mapOf("UK" to "united-kingdom", "FR" to "france", "ES" to "spain", "BE" to "belgium", "PT" to "portugal", "DE" to "germany")
     private val SUFFIX = Regex("-(uk|gb|fr|es|ie|be|pt|de)$")
 
     // Liste des fichiers .png des dossiers UK / France / Spain, gardée 7 jours dans le cache de l'application.
     suspend fun paths(ctx: Context, force: Boolean): List<String> = withContext(Dispatchers.IO) {
-        val f = File(ctx.cacheDir, "tvlogos2.txt")
+        val f = File(ctx.cacheDir, "tvlogos3.txt")
         if (!force && f.exists() && System.currentTimeMillis() - f.lastModified() < 7L * 24 * 3600 * 1000) {
             val l = f.readLines().filter { it.isNotBlank() }
             if (l.isNotEmpty()) return@withContext l
@@ -30,8 +37,42 @@ object LogoDb {
         val out = ArrayList<String>()
         try { fetchTree(TREE) { p -> if (p.endsWith(".png") && FOLDERS.values.any { p.startsWith("countries/$it/") }) out.add(p) } } catch (e: Exception) { }
         try { fetchTree(TREE2) { p -> if (p.endsWith(".png", true) && p.startsWith("icon/")) out.add(p) } } catch (e: Exception) { }
+        try { out.addAll(picons()) } catch (e: Exception) { }
         if (out.isNotEmpty()) f.writeText(out.joinToString("\n"))
         out
+    }
+
+    // picons/picons : meilleur fichier par logo (PNG avant SVG ; version "default" d'abord), puis l'index nom -> logo.
+    private fun picons(): List<String> {
+        val best = HashMap<String, Pair<Int, String>>()
+        fetchTree(TREE3) { p ->
+            if (!p.startsWith("build-source/logos/")) return@fetchTree
+            val fn = p.substringAfterLast('/')
+            val ext = fn.substringAfterLast('.', "").lowercase()
+            if (ext != "png" && ext != "svg") return@fetchTree
+            val logo = fn.substringBefore('.')
+            val variant = fn.removeSuffix(".$ext").substringAfter('.', "default")
+            val vr = when (variant) { "default" -> 0; "light" -> 1; "white" -> 2; "dark" -> 3; else -> 4 }
+            val rank = (if (ext == "png") 0 else 10) + vr
+            val old = best[logo]
+            if (old == null || rank < old.first) best[logo] = rank to (RAW3 + p.replace(" ", "%20"))
+        }
+        if (best.isEmpty()) return emptyList()
+        val c = URL(RAW3 + "build-source/utf8snp.index").openConnection() as HttpURLConnection
+        c.connectTimeout = 20000
+        c.readTimeout = 60000
+        c.setRequestProperty("User-Agent", "EliteTV")
+        val out = ArrayList<String>()
+        c.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+            for (line in lines) {
+                val i = line.lastIndexOf('=')
+                if (i <= 0) continue
+                val name = line.substring(0, i).trim()
+                val url = best[line.substring(i + 1).trim()]?.second ?: continue
+                if (name.isNotEmpty() && '\t' !in name) out.add("pc\t$name\t$url")
+            }
+        }
+        return out
     }
 
     private fun fetchTree(url: String, onPath: (String) -> Unit) {
@@ -69,10 +110,10 @@ object LogoDb {
         if (q.isEmpty()) return emptyList()
         val hits = ArrayList<Triple<Int, String, String>>()
         for (p in paths) {
-            val base = p.substringAfterLast('/').replace(Regex("\\.png$", RegexOption.IGNORE_CASE), "")
+            val base = if (isPc(p)) pcName(p) else p.substringAfterLast('/').replace(Regex("\\.png$", RegexOption.IGNORE_CASE), "")
             val k = lk(base.lowercase().replace(SUFFIX, ""))
             if (k.contains(q)) {
-                val folder = if (p.startsWith("icon/")) "dobleM" else (p.split('/').getOrNull(1) ?: "")
+                val folder = if (isPc(p)) "picons" else if (p.startsWith("icon/")) "dobleM" else (p.split('/').getOrNull(1) ?: "")
                 hits.add(Triple(k.length, "$base  ($folder)", rawOf(p)))
             }
         }
@@ -84,7 +125,10 @@ object LogoDb {
     fun match(all: List<Channel>, g: Cfg, paths: List<String>, onlyMissing: Boolean): Map<Int, String> {
         val byC = HashMap<String, HashMap<String, String>>()
         val any = HashMap<String, String>()
+        // Les picons passent après tv-logos et dobleM (seulement si aucun autre logo n'est trouvé).
+        val pcs = ArrayList<Pair<String, String>>()
         for (p in paths) {
+            if (isPc(p)) { val k = lk(pcName(p)); if (k.isNotEmpty()) pcs.add(k to pcUrl(p)); continue }
             val parts = p.split('/')
             val dm = p.startsWith("icon/")
             if (!dm && parts.size < 3) continue
@@ -96,6 +140,7 @@ object LogoDb {
             if (code != null) byC.getOrPut(code) { HashMap() }.putIfAbsent(k, url)
             any.putIfAbsent(k, url)
         }
+        for ((k, url) in pcs) any.putIfAbsent(k, url)
         val prefixes = detectPrefixes(all)
         val out = HashMap<Int, String>()
         for (c in all) {
