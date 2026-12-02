@@ -497,6 +497,7 @@ fun ChannelEditor(
     var page by remember { mutableStateOf("menu") }
     var text by remember { mutableStateOf("") }
     val picked = remember { mutableStateListOf<Int>() }
+    var showDel by remember { mutableStateOf(false) }
     var showHid by remember { mutableStateOf(false) }
     val lctx = LocalContext.current
     var lpaths by remember { mutableStateOf<List<String>?>(null) }
@@ -639,10 +640,13 @@ fun ChannelEditor(
             }
             "vis" -> {
                 val list = all.filter { it.cat == e.cat }
+                val del = if (showDel) DeletedChans.list.filter { it.cat == e.cat } else emptyList()
+                val nDel = DeletedChans.list.count { it.cat == e.cat }
                 PanelShell(
                     "Show / Hide (${e.cat})", { back() }, false,
                     scrollTo = list.indexOfFirst { it.id == e.id }.coerceAtLeast(0),
                     actions = {
+                        if (nDel > 0) PButton(if (showDel) "Hide deleted" else "Show deleted ($nDel)", { showDel = !showDel })
                         PButton("Show all", {
                             onCfg(cfg.copy(ov = setOvMany(cfg.ov, list) { it.copy(hidden = false) }))
                         })
@@ -657,6 +661,16 @@ fun ChannelEditor(
                             niceName(c.name), "", !c.hidden,
                             { onCfg(cfg.copy(ov = cfg.ov + (c.id to (cfg.ov[c.id] ?: Ov()).copy(hidden = !c.hidden)))) },
                             autoFocus = c.id == e.id
+                        )
+                    }
+                    // Chaînes supprimées : les activer les rétablit (visibles, dans cette catégorie).
+                    items(del, key = { "d" + it.id }) { c ->
+                        PSwitch(
+                            niceName(c.name), "Deleted · switch on to bring it back", false,
+                            { onCfg(cfg.copy(
+                                deleted = cfg.deleted.filter { it != c.id },
+                                ov = cfg.ov + (c.id to (cfg.ov[c.id] ?: Ov()).copy(hidden = false))
+                            )) }
                         )
                     }
                 }

@@ -112,6 +112,9 @@ data class Prog(
 
 data class GuideCh(val id: String, val name: String, val icon: String)
 
+// Chaînes supprimées (avec "Delete hidden channels"), pour les afficher dans "Show / Hide".
+object DeletedChans { var list: List<Channel> = emptyList() }
+
 // Guide : liste de programmes par chaîne ; "en cours" et "à suivre" sont calculés à l'heure actuelle.
 class Epg(val progs: Map<String, List<Prog>>, val chans: List<GuideCh> = emptyList()) {
     val icons: Map<String, String> by lazy {
@@ -659,6 +662,11 @@ fun App() {
     }
 
     val all = remember(channels, cfg, epg.chans) { applyCfg(channels, cfg, epg.icons) }
+    // Chaînes supprimées, gardées à part pour pouvoir les rétablir depuis "Show / Hide".
+    DeletedChans.list = remember(channels, cfg, epg.chans) {
+        if (cfg.deleted.isEmpty()) emptyList()
+        else { val d = cfg.deleted.toHashSet(); applyCfg(channels.filter { it.id in d }, cfg.copy(deleted = emptyList()), epg.icons) }
+    }
     // Rapprochement automatique des chaînes sans ID EPG valide, à chaque chargement du guide.
     LaunchedEffect(epg.chans, channels) {
         if (epg.chans.isNotEmpty() && channels.isNotEmpty()) {
