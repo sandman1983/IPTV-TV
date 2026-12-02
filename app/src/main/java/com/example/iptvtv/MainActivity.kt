@@ -665,9 +665,11 @@ fun App() {
         }
     }
 
-    val all = remember(channels, cfg, epg.chans) { applyCfg(channels, cfg, epg.icons) }
+    // Liste toute prête : refaite seulement quand ce qui touche les chaînes change
+    // (modifs, ordre, suppression, priorité des logos, playlist, logos du guide) ; pas pour le thème, le tampon, etc.
+    val all = remember(channels, cfg.ov, cfg.order, cfg.deleted, cfg.logoPrio, epg.chans) { applyCfg(channels, cfg, epg.icons) }
     // Chaînes supprimées, gardées à part pour pouvoir les rétablir depuis "Show / Hide".
-    DeletedChans.list = remember(channels, cfg, epg.chans) {
+    DeletedChans.list = remember(channels, cfg.ov, cfg.deleted, cfg.logoPrio, epg.chans) {
         if (cfg.deleted.isEmpty()) emptyList()
         else { val d = cfg.deleted.toHashSet(); applyCfg(channels.filter { it.id in d }, cfg.copy(deleted = emptyList()), epg.icons) }
     }
