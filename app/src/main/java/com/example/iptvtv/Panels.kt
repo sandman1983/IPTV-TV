@@ -498,6 +498,8 @@ fun ChannelEditor(
     var text by remember { mutableStateOf("") }
     val picked = remember { mutableStateListOf<Int>() }
     var showDel by remember { mutableStateOf(false) }
+    // Chaîne qu'on vient de rétablir : la sélection la suit dans la liste.
+    var restoredId by remember { mutableStateOf(Int.MIN_VALUE) }
     var showHid by remember { mutableStateOf(false) }
     val lctx = LocalContext.current
     var lpaths by remember { mutableStateOf<List<String>?>(null) }
@@ -660,14 +662,14 @@ fun ChannelEditor(
                         PSwitch(
                             niceName(c.name), "", !c.hidden,
                             { onCfg(cfg.copy(ov = cfg.ov + (c.id to (cfg.ov[c.id] ?: Ov()).copy(hidden = !c.hidden)))) },
-                            autoFocus = c.id == e.id
+                            autoFocus = c.id == e.id || c.id == restoredId
                         )
                     }
                     // Chaînes supprimées : les activer les rétablit (visibles, dans cette catégorie).
                     items(del, key = { "d" + it.id }) { c ->
                         PSwitch(
                             niceName(c.name), "Deleted · switch on to bring it back", false,
-                            { onCfg(cfg.copy(
+                            { restoredId = c.id; onCfg(cfg.copy(
                                 deleted = cfg.deleted.filter { it != c.id },
                                 ov = cfg.ov + (c.id to (cfg.ov[c.id] ?: Ov()).copy(hidden = false))
                             )) }
@@ -705,12 +707,15 @@ fun ChannelEditor(
                 }
             }
             "epg" -> {
-                val res = remember(text, guide) {
-                    val t = text.trim().lowercase()
+                // Noms et ID du guide préparés une fois, sans accents ni majuscules ("atlantico" trouve "Atlántico").
+                val gNorm = remember(guide) { guide.map { Triple(searchNorm(it.name), searchNorm(it.id), mkey(searchNorm(it.name))) } }
+                val res = remember(text, gNorm) {
+                    val t = searchNorm(text.trim())
                     if (t.isEmpty()) guide.take(40)
                     else {
                         val k = mkey(t)
-                        guide.filter { it.name.lowercase().contains(t) || it.id.lowercase().contains(t) || (k.isNotEmpty() && mkey(it.name).contains(k)) }.take(40)
+                        guide.indices.filter { val g = gNorm[it]; g.first.contains(t) || g.second.contains(t) || (k.isNotEmpty() && g.third.contains(k)) }
+                            .take(40).map { guide[it] }
                     }
                 }
                 PanelShell(
