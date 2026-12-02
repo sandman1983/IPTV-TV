@@ -563,13 +563,7 @@ private fun GBlock(
     Box(
         Modifier.offset(x = x).width(w).fillMaxHeight().padding(horizontal = 3.dp, vertical = 4.dp)
             .zIndex(if (f) 1f else 0f)
-            .graphicsLayer {
-                if (f && !Th.perf && size.width > 0f && size.height > 0f) {
-                    val grow = 10.dp.toPx()
-                    scaleX = (size.width + grow) / size.width
-                    scaleY = (size.height + grow) / size.height
-                }
-            }
+            // Pas d'effet d'agrandissement dans la grille : défilement rapide plus fluide.
             .clip(RoundedCornerShape(9.dp))
             .background(Th.cell)
             .then(if (live) Modifier.background(G_GOLD.copy(alpha = 0.13f)) else Modifier)
