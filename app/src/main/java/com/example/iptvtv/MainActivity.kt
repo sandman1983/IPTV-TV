@@ -1480,7 +1480,7 @@ fun CardRow(
     var restoreDone by remember { mutableStateOf(false) }
     // Recalculé si la liste de la rangée change (ex. "Continue watching" mis à jour au retour).
     val restoreK = if (restoreId != HomeNav.NONE && !restoreDone) list.indexOfFirst { it.id == restoreId } else -1
-    val st = rememberLazyListState(initialFirstVisibleItemIndex = (restoreK - 1).coerceAtLeast(0))
+    val st = rememberLazyListState(initialFirstVisibleItemIndex = restoreK.coerceAtLeast(0))
     val peekPx = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
     val sc = rememberCoroutineScope()
     val ownReq = remember { FocusRequester() }
@@ -1501,7 +1501,7 @@ fun CardRow(
                     if (!kFocused) {
                         okAt = -1
                         try {
-                            st.scrollToItem((restoreK - 1).coerceAtLeast(0))
+                            st.scrollToItem(restoreK.coerceAtLeast(0))
                             delay(80)
                             (if (restoreK == 0) firstReq else restoreReq).requestFocus()
                         } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
@@ -1559,7 +1559,8 @@ fun CardRow(
                 sc.launch {
                     try {
                         val it0 = st.layoutInfo.visibleItemsInfo.firstOrNull { v -> v.index == i }
-                        val target = if (i == 0) 0f else peekPx - st.layoutInfo.beforeContentPadding
+                        // Comme YouTube : la carte choisie se cale à gauche, l'aperçu des suivantes reste à droite.
+                        val target = 0f
                         if (it0 != null) {
                             val d = it0.offset - target
                             if (kotlin.math.abs(d) > 1f) st.animateScrollBy(d, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing))
@@ -1649,7 +1650,7 @@ fun ChannelCard(
                 Text(niceName(c.name), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 val left = ((p.stop - System.currentTimeMillis()) / 60000L).coerceAtLeast(0)
                 Text(
-                    (if (left >= 60) "${left / 60} h ${"%02d".format(left % 60)}" else "$left min") + " left",
+                    "+" + (if (left >= 60) "${left / 60} h ${"%02d".format(left % 60)}" else "$left min"),
                     color = Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 6.dp)
                 )
             }
