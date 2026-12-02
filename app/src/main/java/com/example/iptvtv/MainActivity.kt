@@ -297,6 +297,15 @@ fun mkEpgFilter(chs: List<Channel>, ov: Map<Int, Ov>): EpgFilter {
     return EpgFilter(ids, keys)
 }
 
+// Balises de mise en forme Kodi ([COLOR tomato]…[/COLOR], [B], [I], [CR]…) présentes dans certains guides (dobleM).
+private val KODI_RX = Regex("\\[/?(COLOR|B|I|UPPERCASE|LOWERCASE|CAPITALIZE|LIGHT|TABS)(\\s[^\\]]*)?\\]", RegexOption.IGNORE_CASE)
+private val COMMA_RX = Regex(",(?=\\S)")
+private val EP_RX = Regex("\\s*\\bT(\\d{1,3})\\s*E(\\d{1,4})\\s*$")
+fun kodiClean(s: String): String {
+    if (s.indexOf('[') < 0) return s
+    return KODI_RX.replace(s.replace("[CR]", "\n", ignoreCase = true), "").replace(Regex("[ \\t]{2,}"), " ").trim()
+}
+
 suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dispatchers.IO) {
     val raw = URL(url).openStream().buffered()
     raw.mark(2)
@@ -369,7 +378,15 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
             } else if (n == "programme") {
                 inProg = false
                 if (sp > now - 3 * 3600000L && st < now + 36 * 3600000L && (only == null || ch in keepCh || ch in only.ids)) {
-                    progs.getOrPut(ch) { ArrayList() }.add(Prog(title, sub.ifBlank { desc }, cat, icon, st, sp, desc.take(1500)))
+                    // Guides faits pour Kodi : on enlève [COLOR …], [B], [I]… ; "T3 E73" passe du titre à la ligne du dessous.
+                    var t = kodiClean(title)
+                    var ep = ""
+                    val m = EP_RX.find(t)
+                    if (m != null && m.range.first > 0) { ep = "T" + m.groupValues[1] + " E" + m.groupValues[2]; t = t.substring(0, m.range.first).trim() }
+                    val d = kodiClean(desc)
+                    val line = listOf(ep, kodiClean(sub).ifBlank { d }).filter { it.isNotBlank() }.joinToString(" · ")
+                    val c = kodiClean(cat).replace(COMMA_RX, ", ")
+                    progs.getOrPut(ch) { ArrayList() }.add(Prog(t, line, c, icon, st, sp, d.take(1500)))
                 }
             }
         }
