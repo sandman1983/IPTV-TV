@@ -117,7 +117,15 @@ fun cfgToJson(g: Cfg): JSONObject {
     val j = JSONObject()
     val o = JSONObject()
     for ((id, v) in g.ov) {
-        o.put(id.toString(), JSONObject().put("n", v.name).put("l", v.logo).put("e", v.epg).put("h", v.hidden).put("c", v.cat).put("iv", v.inv))
+        // Seuls les champs remplis sont écrits (config bien plus petite avec des milliers de chaînes).
+        val x = JSONObject()
+        if (v.name.isNotEmpty()) x.put("n", v.name)
+        if (v.logo.isNotEmpty()) x.put("l", v.logo)
+        if (v.epg.isNotEmpty()) x.put("e", v.epg)
+        if (v.hidden) x.put("h", true)
+        if (v.cat.isNotEmpty()) x.put("c", v.cat)
+        if (v.inv) x.put("iv", true)
+        if (x.length() > 0) o.put(id.toString(), x)
     }
     j.put("ov", o)
     j.put("order", JSONArray(g.order))
@@ -127,7 +135,7 @@ fun cfgToJson(g: Cfg): JSONObject {
     j.put("lp", g.logoPrio)
     j.put("bs", g.bgSound)
     j.put("ct", g.city)
-    j.put("sh", g.syncHours)
+    j.put("sy", g.syncHours)
     j.put("sn", g.showNums)
     j.put("du", g.dvrUri)
     j.put("rb", g.recStart)
@@ -162,7 +170,7 @@ fun cfgFromJson(j: JSONObject): Cfg {
     val es = if (ea == null) emptyList() else (0 until ea.length()).map { ea.getString(it) }
     return Cfg(
         m, ord, cs, es, j.optString("lp", "playlist").ifBlank { "playlist" },
-        true /* son de l'arrière-plan toujours actif (réglage retiré) */, j.optString("ct", ""), j.optInt("sh", 24), j.optBoolean("sn", true),
+        true /* son de l'arrière-plan toujours actif (réglage retiré) */, j.optString("ct", ""), j.optInt("sy", 24), j.optBoolean("sn", true),
         j.optString("du", ""), j.optInt("rb", 0), j.optInt("ra", 0), true /* rappels toujours actifs (réglage retiré) */, j.optBoolean("mg", false),
         j.optBoolean("us", false), j.optBoolean("em", false),
         j.optJSONObject("en")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
@@ -196,7 +204,7 @@ fun saveCfg(c: Context, g: Cfg) {
         val x = cfgPending.getAndSet(null) ?: return@execute
         try {
             app.getSharedPreferences("cfg", 0).edit().putString("j", cfgToJson(x).toString()).apply()
-        } catch (e: Exception) { }
+        } catch (e: Throwable) { }  // manque de mémoire compris : on n'arrête pas l'app, la prochaine sauvegarde réessaiera
     }
 }
 
@@ -452,4 +460,24 @@ fun setOvMany(ov: Map<Int, Ov>, chs: Iterable<Channel>, f: (Ov) -> Ov): Map<Int,
     val m = HashMap(ov)
     for (c in chs) m[c.id] = f(m[c.id] ?: Ov())
     return m
+}
+
+
+// Chaînes changées de catégorie : elles passent à la fin de leur nouvelle catégorie,
+// pour que les numéros restent à la suite (pas de trou dans l'ancienne catégorie, pas de numéro isolé dans la nouvelle).
+fun orderToCat(all: List<Channel>, ids: Set<Int>, cat: String): List<Int> {
+    val rest = all.filter { it.id !in ids }
+    val moved = all.filter { it.id in ids }
+    val last = rest.indexOfLast { it.cat == cat }
+    val out = ArrayList<Int>(all.size)
+    if (last < 0) {
+        rest.forEach { out.add(it.id) }
+        moved.forEach { out.add(it.id) }
+    } else {
+        rest.forEachIndexed { i, c ->
+            out.add(c.id)
+            if (i == last) moved.forEach { out.add(it.id) }
+        }
+    }
+    return out
 }

@@ -695,7 +695,7 @@ fun ChannelEditor(
                                 "epgtxt" -> upd { o -> o.copy(epg = v) }
                                 else -> if (v.isNotBlank()) {
                                     val g = withCountry(cfg.copy(cats = (cfg.cats + v).distinct()), v)
-                                    onCfg(g.copy(ov = g.ov + (id to (g.ov[id] ?: Ov()).copy(cat = v))))
+                                    onCfg(g.copy(ov = g.ov + (id to (g.ov[id] ?: Ov()).copy(cat = v)), order = orderToCat(all, setOf(id), v)))
                                 }
                             }
                             page = if (page == "newcat") "menu" else "edit"
@@ -741,7 +741,10 @@ fun ChannelEditor(
             "cat" -> PanelShell("Add to category", { back() }, false, actions = { PButton("Back", { page = "menu" }) }, scrollTo = 1 + cats.indexOf(e.cat).coerceAtLeast(0)) {
                 item { PItem("New category", "", { open("newcat", "") }) }
                 items(cats) { cat ->
-                    PItem(cat, if (cat == e.cat) "Current category" else "", { upd { o -> o.copy(cat = cat) }; page = "menu" }, autoFocus = cat == e.cat)
+                    PItem(cat, if (cat == e.cat) "Current category" else "", {
+                        if (cat != e.cat) onCfg(cfg.copy(ov = cfg.ov + (id to (cfg.ov[id] ?: Ov()).copy(cat = cat)), order = orderToCat(all, setOf(id), cat)))
+                        page = "menu"
+                    }, autoFocus = cat == e.cat)
                 }
             }
             "shift" -> PickList(
@@ -762,7 +765,7 @@ fun ChannelEditor(
                 items(cats) { cat ->
                     PItem(cat, "", {
                         val ids = picked.toSet()
-                        onCfg(cfg.copy(ov = setOvMany(cfg.ov, all.filter { it.id in ids }) { it.copy(cat = cat) }))
+                        onCfg(cfg.copy(ov = setOvMany(cfg.ov, all.filter { it.id in ids }) { it.copy(cat = cat) }, order = orderToCat(all, ids, cat)))
                         picked.clear()
                         onClose()
                     })
@@ -774,7 +777,7 @@ fun ChannelEditor(
                     if (v.isNotBlank()) {
                         val ids = picked.toSet()
                         val g = withCountry(cfg.copy(cats = (cfg.cats + v).distinct()), v)
-                        onCfg(g.copy(ov = setOvMany(g.ov, all.filter { it.id in ids }) { it.copy(cat = v) }))
+                        onCfg(g.copy(ov = setOvMany(g.ov, all.filter { it.id in ids }) { it.copy(cat = v) }, order = orderToCat(all, ids, v)))
                         picked.clear()
                         onClose()
                     }
