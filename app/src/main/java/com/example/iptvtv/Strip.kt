@@ -1,7 +1,6 @@
 package com.example.iptvtv
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
@@ -26,7 +25,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -98,15 +96,6 @@ fun ChannelStrip(
     val ls = rememberLazyListState(initialFirstVisibleItemIndex = (selIdx - 2).coerceAtLeast(0))
     val cs = rememberLazyListState()
     // La carte choisie reste en 3e position ; la rangée défile.
-    // Carte restée sélectionnée 2 s : elle s'élargit avec les détails ; tout mouvement la referme.
-    var expandedId by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(selId, inCats, editing) {
-        expandedId = null
-        if (!inCats && !editing) {
-            delay(2000)
-            expandedId = selId
-        }
-    }
     LaunchedEffect(selIdx) {
         if (selIdx >= 0) try { ls.animateScrollToItem((selIdx - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
     }
@@ -194,13 +183,15 @@ fun ChannelStrip(
                 verticalAlignment = Alignment.Bottom
             ) {
                 itemsIndexed(list, key = { _, ch -> ch.id }) { i, ch ->
-                    StripTile(ch, epg.now(ch.epgId), numOf[ch.id] ?: 0, showNums, i == selIdx && !inCats, i == selIdx, ch.id == current.id, nowMs, ch.id == expandedId)
+                    StripTile(ch, epg.now(ch.epgId), numOf[ch.id] ?: 0, showNums, i == selIdx && !inCats, i == selIdx, ch.id == current.id, nowMs)
                 }
             }
+            // Fine séparation au-dessus des catégories (comme dans les panneaux)
+            Box(Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp).fillMaxWidth().height(1.dp).background(Th.divider))
             // Barre des catégories (comme le guide)
             LazyRow(
                 state = cs,
-                modifier = Modifier.padding(top = 12.dp),
+                modifier = Modifier.padding(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 contentPadding = PaddingValues(start = 24.dp, end = 24.dp)
             ) {
@@ -213,27 +204,19 @@ fun ChannelStrip(
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focused: Boolean, chosen: Boolean, playing: Boolean, nowMs: Long, expanded: Boolean = false) {
+private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focused: Boolean, chosen: Boolean, playing: Boolean, nowMs: Long) {
     val ctx = LocalContext.current
     val shape = RoundedCornerShape(10.dp)
     // Carte choisie : grandit légèrement, le cadre et le fond clair apparaissent en fondu.
     val g by androidx.compose.animation.core.animateFloatAsState(
         if (focused) 1f else 0f, androidx.compose.animation.core.tween(180), label = "stripGrow"
     )
-    // Carte élargie : plus d'agrandissement (sinon elle déborde sur ses voisines).
-    val e by androidx.compose.animation.core.animateFloatAsState(
-        if (expanded) 1f else 0f, androidx.compose.animation.core.tween(200), label = "stripWide"
-    )
-    // Hauteur de la carte normale : le volet de détails prend exactement la même hauteur.
-    var leftH by remember { mutableStateOf(0) }
-    val dens = androidx.compose.ui.platform.LocalDensity.current
-    Row(
-        Modifier
+    Column(
+        Modifier.width(160.dp)
             .zIndex(if (focused) 1f else 0f)
             .graphicsLayer {
-                val s = 1f + 0.06f * g * (1f - e)
+                val s = 1f + 0.06f * g
                 scaleX = s
                 scaleY = s
             }
@@ -242,12 +225,15 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             .clip(shape)
             .background(androidx.compose.ui.graphics.lerp(Color(0xB0101010), Color(0x40FFFFFF), g))
             .then(if (g > 0.01f) Modifier.border(2.dp, Th.sel.copy(alpha = g), shape) else Modifier)
+            .padding(bottom = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-    Column(Modifier.width(160.dp).onSizeChanged { leftH = it.height }.padding(bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (showNums) Text("$num", color = if (focused) Th.sel else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            if (playing) Text("  PLAYING", color = Th.sel, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, softWrap = false)
             Spacer(Modifier.weight(1f))
-            if (playing) Text("PLAYING", color = Th.sel, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            // Heure de début et de fin du programme, sur la ligne du numéro
+            if (p != null) Text("${hm(p.start)} - ${hm(p.stop)}", color = Th.sub, fontSize = 11.sp, maxLines = 1, softWrap = false)
         }
         // Vignette du programme (sinon le logo)
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Th.cardBg)) {
@@ -281,42 +267,11 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             niceName(ch.name), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 5.dp, start = 6.dp, end = 6.dp)
         )
-        // Carte élargie : le titre passe à droite, ici on montre l'heure de début et de fin.
         Text(
-            if (expanded && p != null) "${hm(p.start)} - ${hm(p.stop)}" else (p?.title ?: "No guide information"),
-            color = if (p != null) Th.sel else Th.sub, fontSize = 13.sp, maxLines = 2,
+            p?.title ?: "No guide information", color = if (p != null) Th.sel else Th.sub, fontSize = 13.sp, maxLines = 2,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, lineHeight = 15.sp,
             modifier = Modifier.fillMaxWidth().height(32.dp).padding(top = 2.dp, start = 6.dp, end = 6.dp)
         )
-    }
-    // Après 2,5 s sur la même carte : volet de détails (heures + courte description), qui s'ouvre vers la droite.
-    androidx.compose.animation.AnimatedVisibility(
-        visible = expanded,
-        enter = androidx.compose.animation.expandHorizontally(androidx.compose.animation.core.tween(260)) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)),
-        exit = androidx.compose.animation.shrinkHorizontally(androidx.compose.animation.core.tween(160)) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
-    ) {
-        val hDp = with(dens) { leftH.toDp() }
-        // Nombre de lignes de description qui tiennent sous le titre.
-        val lines = ((hDp.value - 10f - 8f - 24f) / 15f).toInt().coerceAtLeast(1)
-        Column(Modifier.width(270.dp).height(hDp).padding(start = 6.dp, end = 12.dp, top = 10.dp, bottom = 8.dp)) {
-            // Titre sur une ligne, qui défile s'il est trop long ; la description remplit le reste.
-            Text(
-                p?.title ?: niceName(ch.name), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee()
-            )
-            if (p != null) {
-                val ds = p.desc.ifBlank { p.sub }
-                if (ds.isNotBlank()) {
-                    Text(
-                        ds, color = Th.sub, fontSize = 12.sp, lineHeight = 15.sp, maxLines = lines, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-            } else {
-                Text("No guide information", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            }
-        }
-    }
     }
 }
 
