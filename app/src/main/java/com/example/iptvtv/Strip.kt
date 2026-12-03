@@ -205,8 +205,8 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
     val ctx = LocalContext.current
     val shape = RoundedCornerShape(10.dp)
     Column(
-        Modifier.width(132.dp)
-            // La carte choisie est un peu plus haute (comme sur la capture) ; 6 cartes et demie à l'écran.
+        Modifier.width(160.dp)
+            // La carte choisie est un peu plus haute (comme sur la capture) ; 5 cartes et demie à l'écran.
             .padding(top = if (chosen) 0.dp else 8.dp)
             .clip(shape)
             .background(if (focused) Color(0x40FFFFFF) else Color(0xB0101010))
@@ -215,7 +215,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (showNums) Text("$num", color = if (focused) Th.sel else Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            if (showNums) Text("$num", color = if (focused) Th.sel else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             if (playing) Text("PLAYING", color = Th.sel, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         }
@@ -224,7 +224,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             val pic = p?.icon.orEmpty()
             if (pic.isNotBlank()) {
                 val req = remember(pic) {
-                    coil.request.ImageRequest.Builder(ctx).data(pic).size(280, 158)
+                    coil.request.ImageRequest.Builder(ctx).data(pic).size(320, 180)
                         .precision(coil.size.Precision.INEXACT).build()
                 }
                 AsyncImage(model = req, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -232,7 +232,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
                     CornerShade()
                     AsyncImage(
                         model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                        modifier = Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = 5.dp).size(32.dp, 18.dp),
+                        modifier = Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = 5.dp).size(36.dp, 20.dp),
                         contentScale = ContentScale.Fit, alignment = Alignment.BottomStart
                     )
                 }
@@ -246,15 +246,15 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
                     modifier = Modifier.align(Alignment.Center).padding(8.dp))
             }
         }
-        if (p != null) Bar(fracOf(p, nowMs), Modifier.fillMaxWidth(), 3.dp) else Spacer(Modifier.height(3.dp))
+        if (p != null) Bar(fracOf(p, nowMs), Modifier.fillMaxWidth(), 4.dp) else Spacer(Modifier.height(4.dp))
         Text(
-            niceName(ch.name), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            niceName(ch.name), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 5.dp, start = 6.dp, end = 6.dp)
         )
         Text(
-            p?.title ?: "No guide information", color = if (p != null) Th.sel else Th.sub, fontSize = 12.sp, maxLines = 2,
-            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, lineHeight = 14.sp,
-            modifier = Modifier.fillMaxWidth().height(30.dp).padding(top = 2.dp, start = 6.dp, end = 6.dp)
+            p?.title ?: "No guide information", color = if (p != null) Th.sel else Th.sub, fontSize = 13.sp, maxLines = 2,
+            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, lineHeight = 15.sp,
+            modifier = Modifier.fillMaxWidth().height(32.dp).padding(top = 2.dp, start = 6.dp, end = 6.dp)
         )
     }
 }
