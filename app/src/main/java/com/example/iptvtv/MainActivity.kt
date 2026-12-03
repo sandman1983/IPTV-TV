@@ -236,21 +236,22 @@ object HoldGuard {
 
 // Renvoie true si l'événement doit être ignoré (suite d'un appui long déjà traité).
 // - Les répétitions (touche maintenue) sont toujours ignorées tant que la garde est active.
-// - Quand une nouvelle fenêtre s'ouvre, l'ancienne reçoit un faux "relâchement" : on l'ignore pendant 0,8 s.
-// - Un vrai nouvel appui (repeatCount 0) n'est accepté qu'après 1,2 s.
+// - Quand une nouvelle fenêtre s'ouvre, l'ancienne reçoit un faux "relâchement" : on l'ignore pendant 0,3 s.
+// - Un vrai nouvel appui (repeatCount 0) est accepté après 0,45 s.
 fun holdGuard(ev: KeyEvent): Boolean {
     val k = ev.key
     if (k != Key.DirectionCenter && k != Key.Enter && k != Key.NumPadEnter) return false
     if (!HoldGuard.block) return false
     val age = System.currentTimeMillis() - HoldGuard.since
     if (ev.type == KeyEventType.KeyDown) {
-        if (ev.nativeKeyEvent.repeatCount == 0 && age > 1200) {
+        // Nouvel appui accepté dès 0,45 s (avant : 1,2 s, il fallait attendre avant que OK réponde).
+        if (ev.nativeKeyEvent.repeatCount == 0 && age > 450) {
             HoldGuard.block = false
             return false
         }
         return true
     }
-    if (ev.type == KeyEventType.KeyUp && age > 800) HoldGuard.block = false
+    if (ev.type == KeyEventType.KeyUp && age > 300) HoldGuard.block = false
     return true
 }
 
@@ -1096,27 +1097,6 @@ fun App() {
                                 "unseries" -> { cfg = toggleSeries(cfg, ch, p.title, false); saveCfg(ctx, cfg) }
                             }
                         }) { screen = "" }
-                }
-                screen == "guide" && Th.lens -> LensGuide(
-                    shownC, epg, cur, cfg.showNums, recs, cfg.remOn,
-                    { play(it); full = true; quietStart = false; miniStart = false; fromGuide = true; screen = "" },
-                    { ch, p, act ->
-                        when (act) {
-                            "rec" -> Dvr.schedule(ctx, ch, p, "rec")
-                            "rem" -> Dvr.schedule(ctx, ch, p, "rem")
-                            "unrec" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rec")
-                            "unrem" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rem")
-                            "series" -> { cfg = toggleSeries(cfg, ch, p.title, true); saveCfg(ctx, cfg) }
-                            "unseries" -> { cfg = toggleSeries(cfg, ch, p.title, false); saveCfg(ctx, cfg) }
-                        }
-                    },
-                    { editCh = it.id },
-                    { editCat = it },
-                    editCh != null || PicFind.title != null,
-                    countryName = countryLabel(cfg.country), onCountry = onCycleCountry
-                ) {
-                    if (fromGuide) { fromGuide = false; full = false } else miniStart = true
-                    screen = ""
                 }
                 screen == "guide" -> EpgGrid(
                     shownC, epg, cur, cfg.showNums, recs, cfg.remOn, cfg.dvrUri.isNotBlank(),

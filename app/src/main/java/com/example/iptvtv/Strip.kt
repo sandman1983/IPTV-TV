@@ -1,6 +1,7 @@
 package com.example.iptvtv
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
@@ -200,6 +201,7 @@ fun ChannelStrip(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focused: Boolean, chosen: Boolean, playing: Boolean, nowMs: Long) {
     val ctx = LocalContext.current
@@ -248,14 +250,20 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
         }
         if (p != null) Bar(fracOf(p, nowMs), Modifier.fillMaxWidth(), 4.dp) else Spacer(Modifier.height(4.dp))
         Text(
-            niceName(ch.name), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            niceName(ch.name), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+            overflow = if (focused) TextOverflow.Clip else TextOverflow.Ellipsis,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 5.dp, start = 6.dp, end = 6.dp)
+                .then(if (focused) Modifier.basicMarquee() else Modifier)
         )
-        Text(
-            p?.title ?: "No guide information", color = if (p != null) Th.sel else Th.sub, fontSize = 13.sp, maxLines = 2,
-            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, lineHeight = 15.sp,
-            modifier = Modifier.fillMaxWidth().height(32.dp).padding(top = 2.dp, start = 6.dp, end = 6.dp)
-        )
+        // Carte choisie : le titre tient sur une ligne et défile s'il est trop long ; sinon 2 lignes.
+        Box(Modifier.fillMaxWidth().height(32.dp).padding(top = 2.dp, start = 6.dp, end = 6.dp), contentAlignment = Alignment.TopCenter) {
+            Text(
+                p?.title ?: "No guide information", color = if (p != null) Th.sel else Th.sub, fontSize = 13.sp,
+                maxLines = if (focused) 1 else 2, overflow = if (focused) TextOverflow.Clip else TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center, lineHeight = 15.sp,
+                modifier = if (focused) Modifier.fillMaxWidth().basicMarquee() else Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
