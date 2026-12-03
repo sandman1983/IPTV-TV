@@ -1063,7 +1063,7 @@ fun SettingsHub(
             "logos" -> page = "channels"
             "pick_recstart", "pick_recstop" -> page = "dvr"
             "sync", "setup" -> page = "sources"
-            "theme", "pick_chsel" -> page = "display"
+            "theme", "pick_chsel", "pick_guide" -> page = "display"
             "src_menu" -> page = "setup"
             "src_cats", "src_acc" -> page = "src_menu"
             "src_type" -> if (canExit) page = "setup"
@@ -1619,6 +1619,9 @@ fun SettingsHub(
                 PItem("Channel selection", CHSEL_NAMES[chSelMode()], { page = "pick_chsel" })
             }
             item {
+                PItem("Guide style", if (Th.lens) "Lens" else "Grid", { page = "pick_guide" })
+            }
+            item {
                 PrefSwitch(
                     "Card preview",
                     "Rest 1.5 s on a Home card to preview it (muted). Each preview uses an extra connection: check how many your subscription allows",
@@ -1632,6 +1635,12 @@ fun SettingsHub(
                 )
             }
         }
+        "pick_guide" -> PickList(
+            "Guide style", listOf(false to "Grid", true to "Lens"), Th.lens,
+            { v -> Th.setLens(ctx, v); page = "display" },
+            { page = "display" },
+            sub = { v -> if (v) "Magnifying glass over the schedule, NOW line" else "Classic time grid" }
+        )
         "pick_chsel" -> PickList(
             "Channel selection", listOf(0 to CHSEL_NAMES[0], 1 to CHSEL_NAMES[1], 2 to CHSEL_NAMES[2]), chSelMode(),
             { m ->

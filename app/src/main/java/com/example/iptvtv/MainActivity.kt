@@ -1097,6 +1097,27 @@ fun App() {
                             }
                         }) { screen = "" }
                 }
+                screen == "guide" && Th.lens -> LensGuide(
+                    shownC, epg, cur, cfg.showNums, recs, cfg.remOn,
+                    { play(it); full = true; quietStart = false; miniStart = false; fromGuide = true; screen = "" },
+                    { ch, p, act ->
+                        when (act) {
+                            "rec" -> Dvr.schedule(ctx, ch, p, "rec")
+                            "rem" -> Dvr.schedule(ctx, ch, p, "rem")
+                            "unrec" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rec")
+                            "unrem" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rem")
+                            "series" -> { cfg = toggleSeries(cfg, ch, p.title, true); saveCfg(ctx, cfg) }
+                            "unseries" -> { cfg = toggleSeries(cfg, ch, p.title, false); saveCfg(ctx, cfg) }
+                        }
+                    },
+                    { editCh = it.id },
+                    { editCat = it },
+                    editCh != null || PicFind.title != null,
+                    countryName = countryLabel(cfg.country), onCountry = onCycleCountry
+                ) {
+                    if (fromGuide) { fromGuide = false; full = false } else miniStart = true
+                    screen = ""
+                }
                 screen == "guide" -> EpgGrid(
                     shownC, epg, cur, cfg.showNums, recs, cfg.remOn, cfg.dvrUri.isNotBlank(),
                     { play(it); full = true; quietStart = false; miniStart = false; fromGuide = true; screen = "" },

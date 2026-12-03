@@ -28,6 +28,13 @@ object Th {
         ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("uplist", on).apply()
     }
 
+    // Guide "Lens" (loupe) au lieu de la grille classique.
+    var lens by mutableStateOf(false)
+    fun setLens(ctx: Context, on: Boolean) {
+        lens = on
+        ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("lens", on).apply()
+    }
+
     // Liste des chaînes horizontale (cartes en bas de l'écran, catégories dessous) : 3e présentation.
     var strip by mutableStateOf(false)
     fun setStrip(ctx: Context, on: Boolean) {
@@ -63,6 +70,7 @@ object Th {
         perf = false
         upList = ctx.getSharedPreferences("iptv_player", 0).getBoolean("uplist", true)
         strip = ctx.getSharedPreferences("iptv_player", 0).getBoolean("strip", false)
+        lens = ctx.getSharedPreferences("iptv_player", 0).getBoolean("lens", false)
         niceNames = true
         listGrow = false
         mode = when (ctx.getSharedPreferences("iptv_player", 0).getString("theme", "dark")) {
