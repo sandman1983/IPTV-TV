@@ -1063,7 +1063,7 @@ fun SettingsHub(
             "logos" -> page = "channels"
             "pick_recstart", "pick_recstop" -> page = "dvr"
             "sync", "setup" -> page = "sources"
-            "theme" -> page = "display"
+            "theme", "pick_chsel" -> page = "display"
             "src_menu" -> page = "setup"
             "src_cats", "src_acc" -> page = "src_menu"
             "src_type" -> if (canExit) page = "setup"
@@ -1615,11 +1615,8 @@ fun SettingsHub(
                     { epgIn = Tmdb.key(ctx); page = "tmdb_key" })
             }
             item {
-                // Activé = ancienne présentation "Up next" avec vignettes ; désactivé = liste verticale.
-                PSwitch(
-                    "Channel selection V2", "Up next with thumbnails", !Th.upList,
-                    { Th.setUpList(ctx, !Th.upList) }
-                )
+                // 3 présentations : liste (Up next en lignes), liste (Up next en vignettes), cartes horizontales.
+                PItem("Channel selection", CHSEL_NAMES[chSelMode()], { page = "pick_chsel" })
             }
             item {
                 PrefSwitch(
@@ -1635,6 +1632,16 @@ fun SettingsHub(
                 )
             }
         }
+        "pick_chsel" -> PickList(
+            "Channel selection", listOf(0 to CHSEL_NAMES[0], 1 to CHSEL_NAMES[1], 2 to CHSEL_NAMES[2]), chSelMode(),
+            { m ->
+                Th.setStrip(ctx, m == 2)
+                if (m != 2) Th.setUpList(ctx, m == 0)
+                page = "display"
+            },
+            { page = "display" },
+            sub = { m -> when (m) { 0 -> "Up next as a list"; 1 -> "Up next with thumbnails"; else -> "Programme pictures at the bottom, categories below" } }
+        )
         "theme" -> PanelShell("Theme", { back() }, actions = { PButton("Back", { back() }) }) {
             item { PRadio("Midnight Teal", "Deep navy-black, slate panels, aqua accent", Th.mode == 5, { Th.set(ctx, 5); page = "display" }, autoFocus = Th.mode == 5) }
             item { PRadio("Dark", "Dark charcoal panels, white text, mint-green accent", Th.mode == 0, { Th.set(ctx, 0); page = "display" }, autoFocus = Th.mode == 0) }
@@ -1660,3 +1667,7 @@ fun SettingsHub(
     val ecat = editCatName
     if (ecat != null) CategoryEditor(ecat, all, cfg, onCfg) { editCatName = null }
 }
+
+// Présentation de la liste des chaînes : 0 liste, 1 liste avec vignettes, 2 cartes horizontales.
+private val CHSEL_NAMES = listOf("List", "List with thumbnails", "Horizontal cards")
+private fun chSelMode(): Int = if (Th.strip) 2 else if (Th.upList) 0 else 1

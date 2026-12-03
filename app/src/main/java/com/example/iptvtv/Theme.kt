@@ -28,6 +28,13 @@ object Th {
         ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("uplist", on).apply()
     }
 
+    // Liste des chaînes horizontale (cartes en bas de l'écran, catégories dessous) : 3e présentation.
+    var strip by mutableStateOf(false)
+    fun setStrip(ctx: Context, on: Boolean) {
+        strip = on
+        ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("strip", on).apply()
+    }
+
     // Effet d'agrandissement des tuiles de la liste des chaînes (désactivé par défaut : plus fluide).
     var listGrow by mutableStateOf(false)
     fun setListGrow(ctx: Context, on: Boolean) {
@@ -55,6 +62,7 @@ object Th {
         // Mode performance, effet d'agrandissement de la liste et noms lisibles : réglages fixes (retirés de l'écran Display).
         perf = false
         upList = ctx.getSharedPreferences("iptv_player", 0).getBoolean("uplist", true)
+        strip = ctx.getSharedPreferences("iptv_player", 0).getBoolean("strip", false)
         niceNames = true
         listGrow = false
         mode = when (ctx.getSharedPreferences("iptv_player", 0).getString("theme", "dark")) {
