@@ -331,9 +331,10 @@ fun MiniPlayer(
                 }
             }
             if (p != null) {
-                Bar(fracOf(p, nowMs), Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 22.dp), 8.dp)
+                // Mêmes marges qu'avant : le bloc d'info reste exactement à la même hauteur que la barre de zapping.
+                Bar(fracOf(p, nowMs), Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 19.dp), 8.dp)
             } else {
-                Spacer(Modifier.height(30.dp))
+                Spacer(Modifier.height(32.dp))
             }
         }
     }
