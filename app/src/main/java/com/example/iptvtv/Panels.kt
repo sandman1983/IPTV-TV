@@ -1619,7 +1619,7 @@ fun SettingsHub(
                 PItem("Channel selection", CHSEL_NAMES[chSelMode()], { page = "pick_chsel" })
             }
             item {
-                PItem("Guide details", if (Th.gridInline) "Under the selected channel" else "Side panel", { page = "pick_gdet" })
+                PItem("Guide style", GUIDE_NAMES[guideMode()], { page = "pick_gdet" })
             }
             item {
                 PrefSwitch(
@@ -1636,10 +1636,14 @@ fun SettingsHub(
             }
         }
         "pick_gdet" -> PickList(
-            "Guide details", listOf(false to "Side panel", true to "Under the selected channel"), Th.gridInline,
-            { v -> Th.setGridInline(ctx, v); page = "display" },
+            "Guide style", listOf(0 to GUIDE_NAMES[0], 1 to GUIDE_NAMES[1], 2 to GUIDE_NAMES[2]), guideMode(),
+            { m ->
+                Th.setHeroGuide(ctx, m == 2)
+                if (m != 2) Th.setGridInline(ctx, m == 1)
+                page = "display"
+            },
             { page = "display" },
-            sub = { v -> if (v) "Picture and description open below the channel" else "Picture and description on the right" }
+            sub = { m -> when (m) { 0 -> "Picture and description on the right"; 1 -> "Picture and description open below the channel"; else -> "Small grid over the live picture, details on the left" } }
         )
         "pick_chsel" -> PickList(
             "Channel selection", listOf(0 to CHSEL_NAMES[0], 1 to CHSEL_NAMES[1], 2 to CHSEL_NAMES[2]), chSelMode(),
@@ -1680,3 +1684,7 @@ fun SettingsHub(
 // Présentation de la liste des chaînes : 0 liste, 1 liste avec vignettes, 2 cartes horizontales.
 private val CHSEL_NAMES = listOf("List", "List with thumbnails", "Horizontal cards")
 private fun chSelMode(): Int = if (Th.strip) 2 else if (Th.upList) 0 else 1
+
+// Style du guide : 0 grille + panneau à droite, 1 grille + détails sous la chaîne, 2 compact sur la vidéo.
+private val GUIDE_NAMES = listOf("Grid · side panel", "Grid · details under channel", "Compact over video")
+private fun guideMode(): Int = if (Th.heroGuide) 2 else if (Th.gridInline) 1 else 0
