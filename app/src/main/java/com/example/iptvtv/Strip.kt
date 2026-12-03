@@ -96,6 +96,15 @@ fun ChannelStrip(
     val ls = rememberLazyListState(initialFirstVisibleItemIndex = (selIdx - 2).coerceAtLeast(0))
     val cs = rememberLazyListState()
     // La carte choisie reste en 3e position ; la rangée défile.
+    // Carte restée sélectionnée 2,5 s : elle s'élargit avec les détails ; tout mouvement la referme.
+    var expandedId by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(selId, inCats, editing) {
+        expandedId = null
+        if (!inCats && !editing) {
+            delay(2500)
+            expandedId = selId
+        }
+    }
     LaunchedEffect(selIdx) {
         if (selIdx >= 0) try { ls.animateScrollToItem((selIdx - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
     }
@@ -183,7 +192,7 @@ fun ChannelStrip(
                 verticalAlignment = Alignment.Bottom
             ) {
                 itemsIndexed(list, key = { _, ch -> ch.id }) { i, ch ->
-                    StripTile(ch, epg.now(ch.epgId), numOf[ch.id] ?: 0, showNums, i == selIdx && !inCats, i == selIdx, ch.id == current.id, nowMs)
+                    StripTile(ch, epg.now(ch.epgId), numOf[ch.id] ?: 0, showNums, i == selIdx && !inCats, i == selIdx, ch.id == current.id, nowMs, ch.id == expandedId)
                 }
             }
             // Barre des catégories (comme le guide)
@@ -203,15 +212,15 @@ fun ChannelStrip(
 }
 
 @Composable
-private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focused: Boolean, chosen: Boolean, playing: Boolean, nowMs: Long) {
+private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focused: Boolean, chosen: Boolean, playing: Boolean, nowMs: Long, expanded: Boolean = false) {
     val ctx = LocalContext.current
     val shape = RoundedCornerShape(10.dp)
     // Carte choisie : grandit légèrement, le cadre et le fond clair apparaissent en fondu.
     val g by androidx.compose.animation.core.animateFloatAsState(
         if (focused) 1f else 0f, androidx.compose.animation.core.tween(180), label = "stripGrow"
     )
-    Column(
-        Modifier.width(160.dp)
+    Row(
+        Modifier.height(IntrinsicSize.Min)
             .zIndex(if (focused) 1f else 0f)
             .graphicsLayer {
                 val s = 1f + 0.06f * g
@@ -223,9 +232,8 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             .clip(shape)
             .background(androidx.compose.ui.graphics.lerp(Color(0xB0101010), Color(0x40FFFFFF), g))
             .then(if (g > 0.01f) Modifier.border(2.dp, Th.sel.copy(alpha = g), shape) else Modifier)
-            .padding(bottom = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+    Column(Modifier.width(160.dp).padding(bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (showNums) Text("$num", color = if (focused) Th.sel else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
@@ -268,6 +276,36 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, lineHeight = 15.sp,
             modifier = Modifier.fillMaxWidth().height(32.dp).padding(top = 2.dp, start = 6.dp, end = 6.dp)
         )
+    }
+    // Après 2,5 s sur la même carte : volet de détails (heures + courte description), qui s'ouvre vers la droite.
+    androidx.compose.animation.AnimatedVisibility(
+        visible = expanded,
+        enter = androidx.compose.animation.expandHorizontally(androidx.compose.animation.core.tween(260)) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)),
+        exit = androidx.compose.animation.shrinkHorizontally(androidx.compose.animation.core.tween(160)) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+    ) {
+        Column(Modifier.width(250.dp).fillMaxHeight().padding(start = 4.dp, end = 12.dp, top = 22.dp, bottom = 10.dp)) {
+            Text(
+                p?.title ?: niceName(ch.name), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp
+            )
+            if (p != null) {
+                Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${hm(p.start)} - ${hm(p.stop)}", color = Th.sel, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    val left = ((p.stop - nowMs) / 60000L).coerceAtLeast(0)
+                    Text("   +$left min", color = Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                }
+                val ds = p.desc.ifBlank { p.sub }
+                if (ds.isNotBlank()) {
+                    Text(
+                        ds, color = Th.sub, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 5, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            } else {
+                Text("No guide information", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+    }
     }
 }
 
