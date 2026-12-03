@@ -472,8 +472,9 @@ private fun DetailPane(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
     }
     val sp = shown
         Column(
-            Modifier.width(260.dp).fillMaxHeight().padding(start = 10.dp, top = 5.dp, end = 8.dp, bottom = 5.dp)
-                .padding(16.dp)
+            // Sans cadre : la vignette commence à la hauteur de la première tuile.
+            Modifier.width(260.dp).fillMaxHeight().padding(start = 10.dp, top = 4.dp, end = 8.dp, bottom = 5.dp)
+                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
         ) {
             if (sp != null) {
                 val sch = sp.first
