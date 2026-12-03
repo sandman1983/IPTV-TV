@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -173,7 +174,8 @@ fun ChannelStrip(
     ) {
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Th.ovMid, Th.ovEnd)))
+                // Les cartes ont déjà leur fond : l'ombre reste légère derrière elles et ne fonce que sous les catégories.
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color.Transparent, 0.8f to Th.ovMid, 1f to Th.ovEnd))
                 .padding(top = 60.dp, bottom = 14.dp)
         ) {
             LazyRow(
@@ -230,7 +232,6 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
     ) {
         Row(Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (showNums) Text("$num", color = if (focused) Th.sel else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            if (playing) Text("  PLAYING", color = Th.sel, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, softWrap = false)
             Spacer(Modifier.weight(1f))
             // Heure de début et de fin du programme, sur la ligne du numéro
             if (p != null) Text("${hm(p.start)} - ${hm(p.stop)}", color = Th.sub, fontSize = 11.sp, maxLines = 1, softWrap = false)
@@ -263,10 +264,20 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             }
         }
         if (p != null) Bar(fracOf(p, nowMs), Modifier.fillMaxWidth(), 4.dp) else Spacer(Modifier.height(4.dp))
-        Text(
-            niceName(ch.name), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 5.dp, start = 6.dp, end = 6.dp)
-        )
+        // Nom de la chaîne ; la chaîne en cours a les 3 petites barres animées (comme dans la liste des chaînes).
+        Row(
+            Modifier.fillMaxWidth().padding(top = 5.dp, start = 6.dp, end = 6.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                niceName(ch.name), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false)
+            )
+            if (playing) {
+                Spacer(Modifier.width(6.dp))
+                EqBars()
+            }
+        }
         Text(
             p?.title ?: "No guide information", color = if (p != null) Th.sel else Th.sub, fontSize = 13.sp, maxLines = 2,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, lineHeight = 15.sp,
@@ -290,5 +301,22 @@ private fun StripChip(label: String, selected: Boolean, focused: Boolean, countr
             fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Normal
         )
         Box(Modifier.padding(top = 3.dp).width(22.dp).height(2.dp).background(if (selected && !focused) Th.sel else Color.Transparent))
+    }
+}
+
+// Les 3 petites barres animées de la chaîne en cours.
+@Composable
+private fun EqBars() {
+    val eq = androidx.compose.animation.core.rememberInfiniteTransition(label = "eq")
+    val e1 by eq.animateFloat(3f, 10f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(420), androidx.compose.animation.core.RepeatMode.Reverse), label = "e1")
+    val e2 by eq.animateFloat(10f, 4f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(540), androidx.compose.animation.core.RepeatMode.Reverse), label = "e2")
+    val e3 by eq.animateFloat(5f, 10f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(340), androidx.compose.animation.core.RepeatMode.Reverse), label = "e3")
+    val ec = Th.sel
+    Row(Modifier.height(10.dp), verticalAlignment = Alignment.Bottom) {
+        Box(Modifier.width(2.dp).height(e1.dp).background(ec))
+        Spacer(Modifier.width(1.dp))
+        Box(Modifier.width(2.dp).height(e2.dp).background(ec))
+        Spacer(Modifier.width(1.dp))
+        Box(Modifier.width(2.dp).height(e3.dp).background(ec))
     }
 }
