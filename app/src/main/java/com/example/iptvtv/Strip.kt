@@ -1,7 +1,6 @@
 package com.example.iptvtv
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
@@ -18,6 +17,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -178,7 +179,7 @@ fun ChannelStrip(
             LazyRow(
                 state = ls,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp),
+                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
                 itemsIndexed(list, key = { _, ch -> ch.id }) { i, ch ->
@@ -201,18 +202,27 @@ fun ChannelStrip(
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focused: Boolean, chosen: Boolean, playing: Boolean, nowMs: Long) {
     val ctx = LocalContext.current
     val shape = RoundedCornerShape(10.dp)
+    // Carte choisie : grandit légèrement, le cadre et le fond clair apparaissent en fondu.
+    val g by androidx.compose.animation.core.animateFloatAsState(
+        if (focused) 1f else 0f, androidx.compose.animation.core.tween(180), label = "stripGrow"
+    )
     Column(
         Modifier.width(160.dp)
+            .zIndex(if (focused) 1f else 0f)
+            .graphicsLayer {
+                val s = 1f + 0.06f * g
+                scaleX = s
+                scaleY = s
+            }
             // La carte choisie est un peu plus haute (comme sur la capture) ; 5 cartes et demie à l'écran.
             .padding(top = if (chosen) 0.dp else 8.dp)
             .clip(shape)
-            .background(if (focused) Color(0x40FFFFFF) else Color(0xB0101010))
-            .then(if (focused) Modifier.border(2.dp, Th.sel, shape) else Modifier)
+            .background(androidx.compose.ui.graphics.lerp(Color(0xB0101010), Color(0x40FFFFFF), g))
+            .then(if (g > 0.01f) Modifier.border(2.dp, Th.sel.copy(alpha = g), shape) else Modifier)
             .padding(bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -250,20 +260,14 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
         }
         if (p != null) Bar(fracOf(p, nowMs), Modifier.fillMaxWidth(), 4.dp) else Spacer(Modifier.height(4.dp))
         Text(
-            niceName(ch.name), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-            overflow = if (focused) TextOverflow.Clip else TextOverflow.Ellipsis,
+            niceName(ch.name), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 5.dp, start = 6.dp, end = 6.dp)
-                .then(if (focused) Modifier.basicMarquee() else Modifier)
         )
-        // Carte choisie : le titre tient sur une ligne et défile s'il est trop long ; sinon 2 lignes.
-        Box(Modifier.fillMaxWidth().height(32.dp).padding(top = 2.dp, start = 6.dp, end = 6.dp), contentAlignment = Alignment.TopCenter) {
-            Text(
-                p?.title ?: "No guide information", color = if (p != null) Th.sel else Th.sub, fontSize = 13.sp,
-                maxLines = if (focused) 1 else 2, overflow = if (focused) TextOverflow.Clip else TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center, lineHeight = 15.sp,
-                modifier = if (focused) Modifier.fillMaxWidth().basicMarquee() else Modifier.fillMaxWidth()
-            )
-        }
+        Text(
+            p?.title ?: "No guide information", color = if (p != null) Th.sel else Th.sub, fontSize = 13.sp, maxLines = 2,
+            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, lineHeight = 15.sp,
+            modifier = Modifier.fillMaxWidth().height(32.dp).padding(top = 2.dp, start = 6.dp, end = 6.dp)
+        )
     }
 }
 
