@@ -35,13 +35,6 @@ object Th {
         ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("heroguide", on).apply()
     }
 
-    // Guide en grille : détails sous la chaîne sélectionnée (au lieu du panneau à droite).
-    var gridInline by mutableStateOf(false)
-    fun setGridInline(ctx: Context, on: Boolean) {
-        gridInline = on
-        ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("gridinline", on).apply()
-    }
-
     // Liste des chaînes horizontale (cartes en bas de l'écran, catégories dessous) : 3e présentation.
     var strip by mutableStateOf(false)
     fun setStrip(ctx: Context, on: Boolean) {
@@ -77,7 +70,6 @@ object Th {
         perf = false
         upList = ctx.getSharedPreferences("iptv_player", 0).getBoolean("uplist", true)
         strip = ctx.getSharedPreferences("iptv_player", 0).getBoolean("strip", false)
-        gridInline = ctx.getSharedPreferences("iptv_player", 0).getBoolean("gridinline", false)
         heroGuide = ctx.getSharedPreferences("iptv_player", 0).getBoolean("heroguide", false)
         niceNames = true
         listGrow = false

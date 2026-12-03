@@ -545,8 +545,6 @@ fun EpgGrid(
     var sel by remember {
         mutableStateOf<Pair<Channel, Prog?>?>(if (current != null) Pair(current, epg.now(current.epgId)) else null)
     }
-    // Chaîne dont les détails sont ouverts dessous (2e présentation) : ne change qu'en changeant de chaîne.
-    val detailId by remember { derivedStateOf { sel?.first?.id } }
     // Garde toujours 7 chaînes entières : la liste s'aligne sur la chaîne sélectionnée.
     val rowsNow by rememberUpdatedState(rows)
     // Changement de catégorie : la liste repart toujours de la première chaîne
@@ -577,7 +575,7 @@ fun EpgGrid(
                     val first = ls.firstVisibleItemIndex
                     // La barre reste vers le milieu (3e ligne) et c'est la liste qui défile ; la barre ne descend
                     // jusqu'en bas que pour les dernières chaînes.
-                    val target = (idx - 3).coerceIn(0, (rowsNow.size - gridVis()).coerceAtLeast(0))
+                    val target = (idx - 3).coerceIn(0, (rowsNow.size - 7).coerceAtLeast(0))
                     if (target != first || ls.firstVisibleItemScrollOffset != 0) {
                         try { ls.scrollToItem(target) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
                     }
@@ -613,7 +611,7 @@ fun EpgGrid(
                     sel = Pair(tgt, keepP ?: epg.now(tgt.epgId))
                     wrapProg = keepP?.start
                     val ix = now.indexOfFirst { it.id == tgt.id }
-                    try { ls.scrollToItem((ix - 3).coerceIn(0, (now.size - gridVis()).coerceAtLeast(0))) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
+                    try { ls.scrollToItem((ix - 3).coerceIn(0, (now.size - 7).coerceAtLeast(0))) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
                     delay(150)
                     wrapId = tgt.id
                 }
@@ -627,11 +625,17 @@ fun EpgGrid(
     val nowX = ((nowMs - winStart) / 60000f * DPM).dp
 
     // Fond translucide comme avant : le direct reste visible derrière le guide
-    Box(Modifier.fillMaxSize().background(Th.guideBgP)) {
+    // Fond : la vidéo en cours reste visible, avec un voile sombre qui s'épaissit vers le bas et vers la gauche
+    // (comme le guide compact) au lieu d'un fond gris uniforme.
+    Box(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(0f to Color(0xB3000000), 0.25f to Color(0x80000000), 0.6f to Color(0xA6000000), 1f to Color(0xE0000000)))
+            .background(Brush.horizontalGradient(0f to Color(0x66000000), 0.35f to Color(0x1A000000), 0.7f to Color.Transparent))
+    ) {
     Column(Modifier.fillMaxSize()) {
         // En-tête identique aux autres écrans : logo, onglet, catégories, heure
         Row(
-            Modifier.fillMaxWidth().background(Th.headerP).padding(horizontal = 24.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             EliteLogo(Modifier.padding(end = 28.dp).size(44.dp))
@@ -747,7 +751,6 @@ fun EpgGrid(
                             val chunk by remember(half) { derivedStateOf { hs.value / half } }
                             val loPx = (chunk - 2) * half
                             val hiPx = (chunk + 6) * half
-                            Column(Modifier.fillMaxWidth()) {
                             Row(Modifier.fillMaxWidth().height(rowH)) {
                                 Box(
                                     Modifier.width(LW).fillMaxHeight().padding(horizontal = 3.dp, vertical = 4.dp)
@@ -848,14 +851,11 @@ fun EpgGrid(
                                     }
                                 }
                             }
-                            // 2e présentation : les détails s'ouvrent sous la chaîne sélectionnée.
-                            if (Th.gridInline && detailId == ch.id) DetailBand({ sel }, nowMs, rowH * 2)
-                            }
                         }
                     }
                 }
             }
-            if (!Th.gridInline) DetailPane({ sel }, nowMs)
+            DetailPane({ sel }, nowMs)
         }
     }
     }
@@ -912,54 +912,6 @@ fun EpgGrid(
                 }
             }
             if (!live) item { PItem("Watch channel", "", { dvrFor = null; play(dch) }) }
-        }
-    }
-}
-
-
-// Rangées entières à l'écran : 7, ou 5 quand les détails s'ouvrent sous la chaîne (ils prennent 2 rangées).
-private fun gridVis(): Int = if (Th.gridInline) 5 else 7
-
-// Détails sous la chaîne sélectionnée : vignette à gauche, titre, heure + barre, sous-titre, description.
-@Composable
-private fun DetailBand(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long, h: Dp) {
-    val live = selProvider()
-    var shown by remember { mutableStateOf(live) }
-    LaunchedEffect(live) {
-        if (shown != live) { delay(150); shown = live }
-    }
-    val sp = shown
-    Row(
-        Modifier.fillMaxWidth().height(h).padding(start = 3.dp, end = 10.dp, top = 2.dp, bottom = 6.dp)
-            .clip(RoundedCornerShape(12.dp)).background(Th.cell).padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        val pr = sp?.second
-        Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(9.dp))) {
-            if (pr == null || pr.icon.isBlank()) ArtBg()
-            if (pr != null && pr.icon.isNotBlank()) {
-                AsyncImage(model = pr.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            }
-        }
-        Column(Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    pr?.title ?: "No information", color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
-                )
-                if (pr != null) {
-                    Text("   ${dayHm(pr.start)} - ${hm(pr.stop)}", color = G_GOLD, fontSize = 13.sp, maxLines = 1, softWrap = false)
-                    if (pr.start <= nowMs && nowMs < pr.stop) {
-                        Bar(fracOf(pr, nowMs), Modifier.padding(start = 10.dp).width(90.dp), 6.dp)
-                    }
-                }
-            }
-            if (pr != null) {
-                if (pr.sub.isNotBlank() && pr.sub != pr.desc) {
-                    Text(pr.sub, color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-                }
-                AutoScrollText(pr.desc, Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp), 13.sp, 17.sp, 4.5f)
-            }
         }
     }
 }
