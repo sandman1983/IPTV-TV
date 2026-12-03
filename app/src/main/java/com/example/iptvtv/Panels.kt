@@ -1063,7 +1063,7 @@ fun SettingsHub(
             "logos" -> page = "channels"
             "pick_recstart", "pick_recstop" -> page = "dvr"
             "sync", "setup" -> page = "sources"
-            "theme", "pick_chsel", "pick_gdet" -> page = "display"
+            "theme", "pick_chsel" -> page = "display"
             "src_menu" -> page = "setup"
             "src_cats", "src_acc" -> page = "src_menu"
             "src_type" -> if (canExit) page = "setup"
@@ -1619,9 +1619,6 @@ fun SettingsHub(
                 PItem("Channel selection", CHSEL_NAMES[chSelMode()], { page = "pick_chsel" })
             }
             item {
-                PItem("Guide style", GUIDE_NAMES[guideMode()], { page = "pick_gdet" })
-            }
-            item {
                 PrefSwitch(
                     "Card preview",
                     "Rest 1.5 s on a Home card to preview it (muted). Each preview uses an extra connection: check how many your subscription allows",
@@ -1635,12 +1632,6 @@ fun SettingsHub(
                 )
             }
         }
-        "pick_gdet" -> PickList(
-            "Guide style", listOf(0 to GUIDE_NAMES[0], 1 to GUIDE_NAMES[1]), guideMode(),
-            { m -> Th.setHeroGuide(ctx, m == 1); page = "display" },
-            { page = "display" },
-            sub = { m -> if (m == 0) "Full grid, details on the right" else "Small grid over the live picture, details on the left" }
-        )
         "pick_chsel" -> PickList(
             "Channel selection", listOf(0 to CHSEL_NAMES[0], 1 to CHSEL_NAMES[1], 2 to CHSEL_NAMES[2]), chSelMode(),
             { m ->
@@ -1681,6 +1672,3 @@ fun SettingsHub(
 private val CHSEL_NAMES = listOf("List", "List with thumbnails", "Horizontal cards")
 private fun chSelMode(): Int = if (Th.strip) 2 else if (Th.upList) 0 else 1
 
-// Style du guide : 0 grille, 1 compact sur la vidéo.
-private val GUIDE_NAMES = listOf("Grid", "Compact over video")
-private fun guideMode(): Int = if (Th.heroGuide) 1 else 0

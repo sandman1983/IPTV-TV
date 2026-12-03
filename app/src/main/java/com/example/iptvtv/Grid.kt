@@ -415,7 +415,8 @@ private fun GBlock(
             .zIndex(if (f) 1f else 0f)
             // Pas d'effet d'agrandissement dans la grille : défilement rapide plus fluide.
             .clip(RoundedCornerShape(9.dp))
-            .background(Th.cell)
+            // Tuiles translucides : la vidéo se devine derrière, le texte reste net.
+            .background(if (live) Color(0x40FFFFFF) else Color(0x29FFFFFF))
             .then(if (live) Modifier.background(G_GOLD.copy(alpha = 0.13f)) else Modifier)
             .then(if (f) Modifier.background(Color(0x22FFFFFF)) else Modifier)
             .then(if (f) Modifier.border(2.dp, Th.sel, RoundedCornerShape(9.dp)) else Modifier)
@@ -471,7 +472,7 @@ private fun DetailPane(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
     val sp = shown
         Column(
             Modifier.width(260.dp).fillMaxHeight().padding(start = 10.dp, top = 5.dp, end = 8.dp, bottom = 5.dp)
-                .clip(RoundedCornerShape(14.dp)).background(Th.cell).padding(16.dp)
+                .padding(16.dp)
         ) {
             if (sp != null) {
                 val sch = sp.first
@@ -629,13 +630,14 @@ fun EpgGrid(
     // (comme le guide compact) au lieu d'un fond gris uniforme.
     Box(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(0f to Color(0xB3000000), 0.25f to Color(0x80000000), 0.6f to Color(0xA6000000), 1f to Color(0xE0000000)))
-            .background(Brush.horizontalGradient(0f to Color(0x66000000), 0.35f to Color(0x1A000000), 0.7f to Color.Transparent))
+            .background(Brush.verticalGradient(0f to Color(0x8C000000), 0.4f to Color(0x80000000), 1f to Color(0xD9000000)))
+            // Plus sombre à gauche (logos) et à droite (description sans cadre) : tout reste lisible sur la vidéo.
+            .background(Brush.horizontalGradient(0f to Color(0x66000000), 0.25f to Color(0x14000000), 0.62f to Color(0x14000000), 0.78f to Color(0x99000000), 1f to Color(0xB3000000)))
     ) {
     Column(Modifier.fillMaxSize()) {
         // En-tête identique aux autres écrans : logo, onglet, catégories, heure
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().background(Th.headerP).padding(horizontal = 24.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             EliteLogo(Modifier.padding(end = 28.dp).size(44.dp))
@@ -756,10 +758,7 @@ fun EpgGrid(
                                     Modifier.width(LW).fillMaxHeight().padding(horizontal = 3.dp, vertical = 4.dp)
                                         .clip(RoundedCornerShape(9.dp))
                                         // Boîte du logo : sombre et neutre, au ton du thème
-                                        .background(
-                                            if (Th.light) Brush.verticalGradient(listOf(Th.logoA, Th.logoB))
-                                            else Brush.verticalGradient(listOf(Color(0xFF25282E), Color(0xFF16181C)))
-                                        )
+                                        // Logo sans boîte, posé sur le fondu (comme le guide compact)
                                         // Chaîne sélectionnée : léger voile doré (lu au dessin, sans recomposer la ligne)
                                         .drawBehind { if (sel?.first?.id == ch.id) drawRect(G_GOLD.copy(alpha = 0.13f)) },
                                     contentAlignment = Alignment.Center
