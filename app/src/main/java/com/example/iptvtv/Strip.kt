@@ -226,7 +226,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             .padding(top = if (chosen) 0.dp else 8.dp)
             .clip(shape)
             // Fond plus opaque : le texte reste net même sur une image claire ; la carte choisie est plus claire, teintée de la couleur du thème.
-            .background(androidx.compose.ui.graphics.lerp(Color(0xD9101010), Color(0xF22C3038), g))
+            .background(androidx.compose.ui.graphics.lerp(Th.cell.copy(alpha = 0.9f), Th.cellLive.copy(alpha = 0.96f), g))
             .background(Th.selTint.copy(alpha = Th.selTint.alpha * g))
             .then(if (g > 0.01f) Modifier.border(2.dp, Th.sel.copy(alpha = g), shape) else Modifier)
             .padding(bottom = 6.dp),

@@ -415,8 +415,9 @@ private fun GBlock(
             .zIndex(if (f) 1f else 0f)
             // Pas d'effet d'agrandissement dans la grille : défilement rapide plus fluide.
             .clip(RoundedCornerShape(9.dp))
-            // Tuiles translucides : la vidéo se devine derrière, le texte reste net.
-            .background(if (live) Color(0x40FFFFFF) else Color(0x29FFFFFF))
+            // Tuiles sombres légèrement translucides (couleur du thème) : la vidéo se devine à peine, le texte reste net.
+            // Couleurs du thème (gris, noir ou bleu nuit) assez opaques pour que le thème se voie malgré la vidéo.
+            .background(if (live) Th.cellLive.copy(alpha = 0.93f) else Th.cell.copy(alpha = 0.9f))
             .then(if (live) Modifier.background(G_GOLD.copy(alpha = 0.13f)) else Modifier)
             .then(if (f) Modifier.background(Color(0x22FFFFFF)) else Modifier)
             .then(if (f) Modifier.border(2.dp, Th.sel, RoundedCornerShape(9.dp)) else Modifier)
@@ -630,7 +631,7 @@ fun EpgGrid(
     // (comme le guide compact) au lieu d'un fond gris uniforme.
     Box(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(0f to Color(0x8C000000), 0.4f to Color(0x80000000), 1f to Color(0xD9000000)))
+            .background(Brush.verticalGradient(0f to Color(0xA6000000), 0.4f to Color(0x99000000), 1f to Color(0xE0000000)))
             // Plus sombre à gauche (logos) et à droite (description sans cadre) : tout reste lisible sur la vidéo.
             .background(Brush.horizontalGradient(0f to Color(0x66000000), 0.25f to Color(0x14000000), 0.62f to Color(0x14000000), 0.78f to Color(0x99000000), 1f to Color(0xB3000000)))
     ) {
