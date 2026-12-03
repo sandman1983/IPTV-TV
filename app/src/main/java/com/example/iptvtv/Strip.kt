@@ -172,20 +172,12 @@ fun ChannelStrip(
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Th.ovMid, Th.ovEnd)))
-                .padding(top = 70.dp, bottom = 14.dp)
+                .padding(top = 60.dp, bottom = 14.dp)
         ) {
-            // Titre : catégorie en cours et position
-            Row(Modifier.padding(start = 28.dp, end = 28.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    (if (cat.isEmpty()) (if (selCo.isEmpty()) "All channels" else countryLabel(selCo) + " · all") else cat).uppercase(),
-                    color = Th.sel, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1
-                )
-                if (list.isNotEmpty()) Text("   ${selIdx + 1} / ${list.size}", color = Th.sub, fontSize = 13.sp)
-            }
             LazyRow(
                 state = ls,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
                 itemsIndexed(list, key = { _, ch -> ch.id }) { i, ch ->
@@ -213,26 +205,26 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
     val ctx = LocalContext.current
     val shape = RoundedCornerShape(10.dp)
     Column(
-        Modifier.width(190.dp)
-            // La carte choisie est un peu plus haute (comme sur la capture)
-            .padding(top = if (chosen) 0.dp else 10.dp)
+        Modifier.width(132.dp)
+            // La carte choisie est un peu plus haute (comme sur la capture) ; 6 cartes et demie à l'écran.
+            .padding(top = if (chosen) 0.dp else 8.dp)
             .clip(shape)
             .background(if (focused) Color(0x40FFFFFF) else Color(0xB0101010))
             .then(if (focused) Modifier.border(2.dp, Th.sel, shape) else Modifier)
-            .padding(bottom = 8.dp),
+            .padding(bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(Modifier.fillMaxWidth().height(24.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (showNums) Text("$num", color = if (focused) Th.sel else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (showNums) Text("$num", color = if (focused) Th.sel else Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            if (playing) Text("PLAYING", color = Th.sel, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            if (playing) Text("PLAYING", color = Th.sel, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         }
         // Vignette du programme (sinon le logo)
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Th.cardBg)) {
             val pic = p?.icon.orEmpty()
             if (pic.isNotBlank()) {
                 val req = remember(pic) {
-                    coil.request.ImageRequest.Builder(ctx).data(pic).size(380, 214)
+                    coil.request.ImageRequest.Builder(ctx).data(pic).size(280, 158)
                         .precision(coil.size.Precision.INEXACT).build()
                 }
                 AsyncImage(model = req, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -240,29 +232,29 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
                     CornerShade()
                     AsyncImage(
                         model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                        modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 6.dp).size(40.dp, 22.dp),
+                        modifier = Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = 5.dp).size(32.dp, 18.dp),
                         contentScale = ContentScale.Fit, alignment = Alignment.BottomStart
                     )
                 }
             } else if (ch.icon.isNotBlank()) {
                 AsyncImage(
                     model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 18.dp), contentScale = ContentScale.Fit
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), contentScale = ContentScale.Fit
                 )
             } else {
-                Text(niceName(ch.name), color = Th.sub, fontSize = 14.sp, maxLines = 2, textAlign = TextAlign.Center,
+                Text(niceName(ch.name), color = Th.sub, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.Center).padding(8.dp))
             }
         }
-        if (p != null) Bar(fracOf(p, nowMs), Modifier.fillMaxWidth(), 4.dp) else Spacer(Modifier.height(4.dp))
+        if (p != null) Bar(fracOf(p, nowMs), Modifier.fillMaxWidth(), 3.dp) else Spacer(Modifier.height(3.dp))
         Text(
-            niceName(ch.name), color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 8.dp, end = 8.dp)
+            niceName(ch.name), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 5.dp, start = 6.dp, end = 6.dp)
         )
         Text(
-            p?.title ?: "No guide information", color = if (p != null) Th.sel else Th.sub, fontSize = 13.sp, maxLines = 2,
-            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, lineHeight = 16.sp,
-            modifier = Modifier.fillMaxWidth().height(34.dp).padding(top = 2.dp, start = 8.dp, end = 8.dp)
+            p?.title ?: "No guide information", color = if (p != null) Th.sel else Th.sub, fontSize = 12.sp, maxLines = 2,
+            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, lineHeight = 14.sp,
+            modifier = Modifier.fillMaxWidth().height(30.dp).padding(top = 2.dp, start = 6.dp, end = 6.dp)
         )
     }
 }
