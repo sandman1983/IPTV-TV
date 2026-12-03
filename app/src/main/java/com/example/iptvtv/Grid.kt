@@ -145,7 +145,7 @@ private fun Modifier.upChevron(col: Color): Modifier = this.drawBehind {
     drawLine(col, androidx.compose.ui.geometry.Offset(size.width / 2f, 0f), androidx.compose.ui.geometry.Offset(size.width, size.height), st, androidx.compose.ui.graphics.StrokeCap.Round)
 }
 
-// Icônes dessinées : 0 pause, 1 lecture, 2 audio (haut-parleur), 3 sous-titres (CC)
+// Icônes dessinées : 0 pause, 1 lecture, 2 audio (haut-parleur), 3 sous-titres (CC), 4 liste, 5 guide, 6 langue (globe)
 @Composable
 private fun CtrlIcon(kind: Int, col: Color, modifier: Modifier = Modifier) {
     androidx.compose.foundation.Canvas(modifier.size(16.dp)) {
@@ -172,6 +172,29 @@ private fun CtrlIcon(kind: Int, col: Color, modifier: Modifier = Modifier) {
                 val st = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                 drawArc(col, -45f, 90f, false, O(w * 0.34f, h * 0.28f), S(w * 0.4f, h * 0.44f), style = st)
                 drawArc(col, -50f, 100f, false, O(w * 0.26f, h * 0.1f), S(w * 0.68f, h * 0.8f), style = st)
+            }
+            4 -> {
+                // Liste des chaînes : 3 points + 3 lignes
+                for (i in 0 until 3) {
+                    val y = h * (0.2f + 0.3f * i)
+                    drawCircle(col, sw * 0.75f, O(w * 0.1f, y))
+                    drawLine(col, O(w * 0.3f, y), O(w * 0.95f, y), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+            }
+            5 -> {
+                // Guide : grille (petit carré + barre longue, 3 rangées)
+                for (i in 0 until 3) {
+                    val y = h * (0.08f + 0.31f * i)
+                    drawRect(col, O(0f, y), S(w * 0.24f, h * 0.22f))
+                    drawRect(col, O(w * 0.34f, y), S(w * 0.66f, h * 0.22f))
+                }
+            }
+            6 -> {
+                // Langue : globe
+                val st = androidx.compose.ui.graphics.drawscope.Stroke(sw * 0.85f)
+                drawCircle(col, w * 0.45f, O(w / 2, h / 2), style = st)
+                drawOval(col, O(w * 0.3f, h * 0.05f), S(w * 0.4f, h * 0.9f), style = st)
+                drawLine(col, O(w * 0.06f, h / 2), O(w * 0.94f, h / 2), sw * 0.85f)
             }
             else -> {
                 val st = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
@@ -200,138 +223,55 @@ private fun CtrlCircle(kind: Int, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 fun MiniPlayer(
-    channels: List<Channel>, c: Channel, epg: Epg, nowMs: Long, hist: List<Int>,
+    channels: List<Channel>, c: Channel, epg: Epg, nowMs: Long,
     isPlaying: () -> Boolean, onToggle: () -> Unit,
-    onPick: (Channel) -> Unit, onGuide: () -> Unit, onKey: () -> Unit,
-    onClearHist: (Int?) -> Unit = {},
+    onGuide: () -> Unit, onKey: () -> Unit,
+    onList: () -> Unit, onZapDir: (Int) -> Unit,
     onTracks: () -> Unit = {},
     onClose: () -> Unit = {}
 ) {
     DarkZone()
-    val prev = rememberCardPreview(channels, c.id)
-    var clearFor by remember { mutableStateOf<Channel?>(null) }
-    val clr = remember { FocusRequester() }
     val p = epg.now(c.epgId)
-    // Always the last 10 channels played (the current one first).
-    // L'ordre est figé tant que le mini lecteur reste ouvert : choisir une chaîne ne la fait pas sauter en tête de rangée.
-    // À la prochaine ouverture, la chaîne en cours repasse en premier.
-    val recent = remember(channels) {
-        // La chaîne en cours n'apparaît plus dans la rangée : elle est déjà affichée dans le bloc d'info.
-        val l = ArrayList<Channel>()
-        for (id in hist) {
-            val ch = channels.firstOrNull { it.id == id }
-            if (ch != null && ch.id != c.id && l.none { it.id == ch.id }) l.add(ch)
-        }
-        l.take(10)
-    }
-    var removed by remember { mutableStateOf(setOf<Int>()) }
-    var removedAll by remember { mutableStateOf(false) }
-    val shownRecent = if (removedAll) emptyList() else recent.filter { it.id !in removed && it.id != c.id }
-    val gr = remember { FocusRequester() }
-    val itemReqs = remember { HashMap<Int, FocusRequester>() }
-    var pendId by remember { mutableStateOf<Int?>(null) }
-    // ctrl = true : bloc d'info + commandes seulement ; ctrl = false : la rangée de chaînes est dépliée (touche Bas).
-    var ctrl by remember { mutableStateOf(true) }
     val rootFr = remember { FocusRequester() }
+    // Boutons : 0 liste des chaînes, 1 guide (grille), 2 lecture/pause, 3 langue (audio + sous-titres).
+    // À l'ouverture la sélection est sur la liste des chaînes : OK une 2e fois l'ouvre.
     var sel by remember { mutableStateOf(0) }
-    val st = rememberLazyListState()
-    val sc = rememberCoroutineScope()
-    var lastIdx by remember { mutableStateOf(0) }
-    fun focusItem(idx: Int) {
-        lastIdx = idx
-        sc.launch { try { st.animateScrollToItem((idx - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
-    }
     var playing by remember { mutableStateOf(isPlaying()) }
-    LaunchedEffect(ctrl) {
-        if (!ctrl && clearFor == null) {
-            // Rangée dépliée : la sélection va sur le carré "Program guide"
-            // On revient sur la dernière carte sélectionnée (la rangée garde son défilement, la carte doit être affichée avant le focus)
-            val target = lastIdx.coerceIn(0, shownRecent.size)
-            try { st.scrollToItem((target - 1).coerceAtLeast(0)) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
-            delay(160)
-            val rq = if (target == 0) gr else shownRecent.getOrNull(target - 1)?.let { itemReqs[it.id] }
-            try { (rq ?: gr).requestFocus() } catch (ex: Exception) { try { gr.requestFocus() } catch (e2: Exception) { } }
-        } else if (ctrl) {
-            delay(60)
-            try { rootFr.requestFocus() } catch (ex: Exception) { }
-        }
+    LaunchedEffect(Unit) {
+        delay(60)
+        try { rootFr.requestFocus() } catch (ex: Exception) { }
     }
-    // Une carte choisie quitte la rangée (elle est maintenant dans le bloc d'info) : la sélection passe à la carte voisine.
-    var lastC by remember { mutableStateOf(c.id) }
-    LaunchedEffect(c.id) {
-        if (c.id != lastC) {
-            lastC = c.id
-            if (!ctrl && clearFor == null) {
-                if (shownRecent.isEmpty()) {
-                    lastIdx = 0
-                    delay(120)
-                    try { gr.requestFocus() } catch (ex: Exception) { }
-                } else {
-                    val t = lastIdx.coerceIn(1, shownRecent.size)
-                    lastIdx = t
-                    try { st.scrollToItem((t - 1).coerceAtLeast(0)) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
-                    delay(120)
-                    val rq = shownRecent.getOrNull(t - 1)?.let { itemReqs[it.id] }
-                    try { (rq ?: gr).requestFocus() } catch (ex: Exception) { try { gr.requestFocus() } catch (e2: Exception) { } }
-                }
-            }
-        }
-    }
-    LaunchedEffect(clearFor) {
-        if (clearFor != null) {
-            delay(100)
-            try { clr.requestFocus() } catch (ex: Exception) { }
-        } else if (clearFor == null) {
-            val t = pendId
-            if (t != null) {
-                pendId = null
-                delay(90)
-                val r = itemReqs[t]
-                try { if (r != null) r.requestFocus() else gr.requestFocus() } catch (ex: Exception) { try { gr.requestFocus() } catch (e2: Exception) { } }
-            } else {
-                try { gr.requestFocus() } catch (ex: Exception) { }
-            }
+    fun press(i: Int) {
+        when (i) {
+            0 -> onList()
+            1 -> onGuide()
+            2 -> { onToggle(); playing = isPlaying() }
+            else -> onTracks()
         }
     }
     Box(
         Modifier.fillMaxSize().onPreviewKeyEvent {
             onKey()
-            if (clearFor != null) {
-                if (it.key == Key.Back || it.key == Key.Escape) {
-                    if (it.type == KeyEventType.KeyUp) clearFor = null
-                    true
-                } else {
-                    false
-                }
-            } else if (it.key == Key.Back || it.key == Key.Escape) {
-                // Un seul Retour ferme tout le lecteur (commandes affichées ou rangée de chaînes)
+            val down = it.type == KeyEventType.KeyDown
+            val k = it.key
+            if (k == Key.Back || k == Key.Escape) {
                 if (it.type == KeyEventType.KeyUp) onClose()
                 true
-            } else if (ctrl) {
-                val down = it.type == KeyEventType.KeyDown
-                val k = it.key
-                if (k == Key.DirectionLeft) {
-                    if (down) sel = (sel - 1).coerceAtLeast(0)
-                    true
-                } else if (k == Key.DirectionRight) {
-                    if (down) sel = (sel + 1).coerceAtMost(2)
-                    true
-                } else if (k == Key.DirectionDown) {
-                    if (down) ctrl = false
-                    true
-                } else if (k == Key.DirectionUp) {
-                    true
-                } else if (k == Key.DirectionCenter || k == Key.Enter || k == Key.NumPadEnter) {
-                    if (it.type == KeyEventType.KeyUp) {
-                        if (sel == 0) { onToggle(); playing = isPlaying() } else onTracks()
-                    }
-                    true
-                } else {
-                    false
-                }
-            } else if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionUp) {
-                sel = 0
-                ctrl = true
+            } else if (k == Key.DirectionLeft) {
+                if (down) sel = (sel - 1).coerceAtLeast(0)
+                true
+            } else if (k == Key.DirectionRight) {
+                if (down) sel = (sel + 1).coerceAtMost(3)
+                true
+            } else if (k == Key.DirectionUp || k == Key.ChannelUp) {
+                // Haut / Bas : zapping normal (le mini lecteur se ferme, la barre de zapping s'affiche).
+                if (down) onZapDir(1)
+                true
+            } else if (k == Key.DirectionDown || k == Key.ChannelDown) {
+                if (down) onZapDir(-1)
+                true
+            } else if (k == Key.DirectionCenter || k == Key.Enter || k == Key.NumPadEnter) {
+                if (it.type == KeyEventType.KeyUp) press(sel)
                 true
             } else {
                 false
@@ -380,111 +320,20 @@ fun MiniPlayer(
                         }
                     }
                 }
-                if (ctrl) {
-                    Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CtrlCircle(if (playing) 0 else 1, sel == 0) { onToggle(); playing = isPlaying() }
-                        Spacer(Modifier.width(10.dp))
-                        CtrlCircle(2, sel == 1, onTracks)
-                        Spacer(Modifier.width(10.dp))
-                        CtrlCircle(3, sel == 2, onTracks)
-                        // Flèche vers le bas : la rangée de chaînes se déplie avec la touche Bas
-                        Spacer(Modifier.width(18.dp))
-                        Box(Modifier.size(24.dp, 12.dp).downChevron(Th.sel))
-                    }
-                } else {
-                    // Petite flèche : "Haut" affiche les commandes
-                    Box(Modifier.padding(start = 16.dp).size(24.dp, 12.dp).upChevron(M_GRAY))
+                Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CtrlCircle(4, sel == 0) { sel = 0; press(0) }
+                    Spacer(Modifier.width(10.dp))
+                    CtrlCircle(5, sel == 1) { sel = 1; press(1) }
+                    Spacer(Modifier.width(10.dp))
+                    CtrlCircle(if (playing) 0 else 1, sel == 2) { sel = 2; press(2) }
+                    Spacer(Modifier.width(10.dp))
+                    CtrlCircle(6, sel == 3) { sel = 3; press(3) }
                 }
             }
             if (p != null) {
-                // Barre de progression juste sous le bloc d'info (à la place de la ligne du bas du bandeau)
-                Bar(fracOf(p, nowMs), Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 19.dp), 8.dp)
+                Bar(fracOf(p, nowMs), Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 22.dp), 8.dp)
             } else {
-                Spacer(Modifier.height(32.dp))
-            }
-            androidx.compose.animation.AnimatedVisibility(
-                visible = !ctrl,
-                enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
-                exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()
-            ) {
-            Column {
-            Text(
-                "CHANNELS", color = Th.sel, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp,
-                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
-            )
-            LazyRow(
-                state = st,
-                // Décalé de 14 dp vers la gauche (compensé par le contentPadding) : le 1er carré s'aligne sous l'heure
-                // de début, et l'effet "grow" garde de la place.
-                modifier = Modifier.layout { m, cs ->
-                    val sh = 14.dp.roundToPx()
-                    val pl = m.measure(cs.copy(maxWidth = cs.maxWidth + sh))
-                    layout(cs.maxWidth, pl.height) { pl.place(-sh, 0) }
-                },
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = PaddingValues(start = 14.dp, end = 60.dp, top = 12.dp, bottom = 14.dp)
-            ) {
-                item {
-                    MiniItem(onGuide, gr, "Program guide", "", null, null, { focusItem(0) }) {
-                        Column(
-                            Modifier.align(Alignment.Center), verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            repeat(4) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Box(Modifier.size(7.dp, 7.dp).background(Th.sel))
-                                    Box(Modifier.size(38.dp, 7.dp).background(Th.sel))
-                                }
-                            }
-                        }
-                    }
-                }
-                itemsIndexed(shownRecent, key = { _, ch -> ch.id }) { ri, ch ->
-                    val pr = epg.now(ch.epgId)
-                    val num = channels.indexOfFirst { it.id == ch.id } + 1
-                    MiniItem(
-                        { onPick(ch) }, itemReqs.getOrPut(ch.id) { FocusRequester() },
-                        pr?.title ?: niceName(ch.name), "$num - ${ch.name.uppercase()}",
-                        if (pr != null) fracOf(pr, nowMs) else null,
-                        if (pr?.icon.isNullOrBlank()) null else ch.icon,
-                        { focusItem(ri + 1) },
-                        { clearFor = ch },
-                        if (prev.pvId == ch.id) prev.player else null, prev.ready, { prev.focus(ch.id, it) }
-                    ) {
-                        val img = pr?.icon?.ifBlank { null } ?: ch.icon
-                        if (img.isNotBlank()) {
-                            AsyncImage(
-                                model = img, contentDescription = null, modifier = Modifier.fillMaxSize(),
-                                contentScale = if (pr?.icon.isNullOrBlank()) ContentScale.Fit else ContentScale.Crop
-                            )
-                        }
-                    }
-                }
-            }
-            }
-            }
-        }
-        val cf = clearFor
-        if (cf != null) {
-            Column(
-                Modifier.align(Alignment.TopEnd).padding(24.dp).width(280.dp)
-                    .clip(RoundedCornerShape(14.dp)).background(Th.guideBg)
-                    .border(1.dp, Th.divider, RoundedCornerShape(14.dp)).padding(14.dp)
-            ) {
-                Text("CLEAR RECENT", color = Th.sel, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                Text(niceName(cf.name), color = M_GRAY, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
-                FocusRow({
-                    val ix = shownRecent.indexOfFirst { it.id == cf.id }
-                    pendId = (shownRecent.getOrNull(ix + 1) ?: shownRecent.getOrNull(ix - 1))?.takeIf { it.id != cf.id }?.id
-                    onClearHist(cf.id); removed = removed + cf.id; clearFor = null
-                }, Modifier.focusRequester(clr), tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, pad = 12.dp) {
-                    Text("This channel", color = fcolor(Color.White), fontSize = 15.sp)
-                }
-                FocusRow({ onClearHist(null); removedAll = true; clearFor = null }, tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, pad = 12.dp) {
-                    Text("Remove all", color = fcolor(Color.White), fontSize = 15.sp)
-                }
-                FocusRow({ clearFor = null }, tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, pad = 12.dp) {
-                    Text("Cancel", color = fcolor(Color.White), fontSize = 15.sp)
-                }
+                Spacer(Modifier.height(30.dp))
             }
         }
     }

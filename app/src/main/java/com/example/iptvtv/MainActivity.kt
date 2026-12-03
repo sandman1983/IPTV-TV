@@ -1954,10 +1954,22 @@ fun PlayerScreen(
         }
         if (mini && !panel) {
             MiniPlayer(
-                channels, c, epg, nowMs, hist,
+                channels, c, epg, nowMs,
                 { exo.playWhenReady }, { exo.playWhenReady = !exo.playWhenReady },
-                { if (it.id != c.id) keepMini = true; onZap(it); miniTick++ }, { onGuide() }, { miniTick++ },
-                { id -> onHist(if (id == null) emptyList() else hist.filter { it != id }) },
+                { onGuide() }, { miniTick++ },
+                onList = { mini = false; focusId = c.id; panel = true },
+                onZapDir = { d ->
+                    // Zapping normal : le mini lecteur se ferme, la barre de zapping s'affiche.
+                    val i = channels.indexOf(c)
+                    val n = channels.size
+                    if (n > 0) {
+                        mini = false
+                        keepMini = false
+                        show = true
+                        tick++
+                        onZap(channels[if (d > 0) (i + 1) % n else (i - 1 + n) % n])
+                    }
+                },
                 onTracks = { tracksOpen = true; miniTick++ },
                 onClose = { mini = false }
             )
