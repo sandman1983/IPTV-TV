@@ -1374,11 +1374,11 @@ fun TabGlyph(kind: Int, col: Color) {
 }
 
 @Composable
-fun TopTab(label: String, selected: Boolean, req: FocusRequester? = null, icon: Int = -1, hPad: androidx.compose.ui.unit.Dp = 16.dp, onClick: () -> Unit) {
+fun TopTab(label: String, selected: Boolean, req: FocusRequester? = null, icon: Int = -1, hPad: androidx.compose.ui.unit.Dp = 12.dp, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val sc by animateFloatAsState(if (f) 1.12f else 1f, label = "tab")
     Box(
-        Modifier.padding(horizontal = 4.dp).zIndex(if (f) 1f else 0f)
+        Modifier.padding(horizontal = 3.dp).zIndex(if (f) 1f else 0f)
             .graphicsLayer { scaleX = sc; scaleY = sc }
             .clip(RoundedCornerShape(9.dp))
             .background(if (f) Th.selTint else Color.Transparent)
@@ -1569,15 +1569,18 @@ fun Home(
                 Modifier.fillMaxWidth().background(Th.header).padding(horizontal = 24.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                EliteLogo(Modifier.padding(end = 28.dp).size(44.dp))
-                TopTab("Home", true, icon = 0) { }
-                TopTab("Guide", false, hdr[0], 1) { HomeNav.last = 0; onGuide() }
-                // Replay : seulement si au moins une chaîne a une archive
-                if (hasReplay) TopTab("Replay", false, hdr[6], 4) { HomeNav.last = 6; onReplay() }
-                TopTab("Recordings", false, hdr[1], 2) { HomeNav.last = 1; onRecs() }
-                TopTab("Multiview", false, hdr[2], 3) { HomeNav.last = 2; onMulti() }
-                TopTab(countryName, false, hdr[5], -1) { onCountry() }
-                Spacer(Modifier.weight(1f))
+                EliteLogo(Modifier.padding(end = 20.dp).size(44.dp))
+                // Onglets dans une zone qui se partage la place restante : la recherche, les réglages
+                // et l'heure gardent toujours leur taille (l'heure n'est plus coupée).
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    TopTab("Home", true, icon = 0) { }
+                    TopTab("Guide", false, hdr[0], 1) { HomeNav.last = 0; onGuide() }
+                    // Replay : seulement si au moins une chaîne a une archive
+                    if (hasReplay) TopTab("Replay", false, hdr[6], 4) { HomeNav.last = 6; onReplay() }
+                    TopTab("Recordings", false, hdr[1], 2) { HomeNav.last = 1; onRecs() }
+                    TopTab("Multiview", false, hdr[2], 3) { HomeNav.last = 2; onMulti() }
+                    TopTab(countryName, false, hdr[5], -1) { onCountry() }
+                }
                 HeaderIcon(0, hdr[3]) { HomeNav.last = 3; onSearch() }
                 Spacer(Modifier.width(10.dp))
                 HeaderIcon(1, hdr[4]) { HomeNav.last = 4; onSettings() }

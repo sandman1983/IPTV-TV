@@ -686,7 +686,7 @@ fun EpgGrid(
             Modifier.fillMaxWidth().background(Th.headerP).padding(horizontal = 24.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            EliteLogo(Modifier.padding(end = 28.dp).size(44.dp))
+            EliteLogo(Modifier.padding(end = 20.dp).size(44.dp))
             TopTab("Guide", true, icon = 1) { }
             Spacer(Modifier.width(14.dp))
             Box(Modifier.width(1.dp).height(22.dp).background(Th.divider))

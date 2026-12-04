@@ -397,7 +397,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
             Modifier.fillMaxWidth().background(Th.header).padding(horizontal = 24.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            EliteLogo(Modifier.padding(end = 28.dp).size(44.dp))
+            EliteLogo(Modifier.padding(end = 20.dp).size(44.dp))
             TopTab("Recordings", true, icon = 2) { }
             Spacer(Modifier.width(14.dp))
             Box(Modifier.width(1.dp).height(22.dp).background(Th.divider))

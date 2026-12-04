@@ -222,7 +222,7 @@ fun ReplayScreen(
     LaunchedEffect(selId) {
         api = null
         val c = sel ?: return@LaunchedEffect
-        delay(300)
+        delay(150)
         api = ReplayData.load(c)
     }
     val items = remember(api, selId, epg) {
@@ -233,28 +233,32 @@ fun ReplayScreen(
         }
     }
     // Le ruban : ce qui se rejoue, puis le direct (il se termine au direct).
-    val shown = remember(items, nowMs) { items.filter { it.replay || (it.p.start <= nowMs && nowMs < it.p.stop) } }
+    // Le ruban n'apparaît qu'une fois la liste complète (sinon il change sous les yeux et "saute").
+    val shown = remember(items, nowMs, api) { if (api == null) emptyList() else items.filter { it.replay || (it.p.start <= nowMs && nowMs < it.p.stop) } }
     val cardReqs = remember(shown) { List(shown.size) { FocusRequester() } }
+    var restore by remember { mutableStateOf(ReplayState.progStart) }
+    // Carte d'arrivée : celle relancée (retour du lecteur), sinon le direct (la dernière).
+    val targetIdx = remember(shown) {
+        val ri = if (restore != 0L) shown.indexOfFirst { it.p.start == restore } else -1
+        if (ri >= 0) ri else shown.lastIndex
+    }
     var focIdx by remember { mutableStateOf(-1) }
-    val foc = shown.getOrNull(focIdx) ?: shown.lastOrNull()
-    val rowState = rememberLazyListState()
+    val foc = shown.getOrNull(focIdx) ?: shown.getOrNull(targetIdx)
     val chipReqs = remember(list) { List(list.size) { FocusRequester() } }
     var ribbonFocus by remember { mutableStateOf(false) }
+    var firstOpen by remember { mutableStateOf(true) }
 
-    // Placement une fois par chaîne : sur le programme relancé (retour du lecteur), sinon sur le direct.
-    var placedFor by remember { mutableStateOf(-1) }
-    var restore by remember { mutableStateOf(ReplayState.progStart) }
-    LaunchedEffect(shown) {
-        if (shown.isEmpty()) return@LaunchedEffect
-        if (restore == 0L && placedFor == selId) return@LaunchedEffect
-        placedFor = selId
-        val ri = if (restore != 0L) shown.indexOfFirst { it.p.start == restore } else -1
-        val t = if (ri >= 0) ri else shown.lastIndex
-        if (ri >= 0 || api != null) restore = 0L
-        focIdx = t
-        try { rowState.scrollToItem((t - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
-        delay(120)
-        try { cardReqs[t].requestFocus() } catch (e: Exception) { }
+    // Ouverture (ou retour du lecteur) : la sélection va sur le ruban. Changement de chaîne : elle reste sur l'onglet.
+    LaunchedEffect(selId, api != null) {
+        if (api == null || shown.isEmpty()) return@LaunchedEffect
+        val t = targetIdx
+        if (firstOpen || restore != 0L) {
+            firstOpen = false
+            restore = 0L
+            focIdx = t
+            delay(120)
+            try { cardReqs[t].requestFocus() } catch (e: Exception) { }
+        } else focIdx = t
     }
     fun focusRibbon() {
         val i = focIdx.coerceIn(0, (shown.size - 1).coerceAtLeast(0))
@@ -285,7 +289,7 @@ fun ReplayScreen(
                     },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                EliteLogo(Modifier.padding(end = 28.dp).size(44.dp))
+                EliteLogo(Modifier.padding(end = 20.dp).size(44.dp))
                 TopTab("Replay", true, icon = 4) { }
                 if (countryName.isNotBlank()) {
                     Spacer(Modifier.width(14.dp))
@@ -298,7 +302,7 @@ fun ReplayScreen(
                 Spacer(Modifier.width(6.dp))
                 androidx.compose.foundation.lazy.LazyRow(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(start = 4.dp, end = 30.dp)
+                    contentPadding = PaddingValues(start = 4.dp, end = 48.dp)
                 ) {
                     itemsIndexed(list, key = { _, c -> c.id }) { i, c ->
                         TopTab(niceName(c.name), c.id == selId, chipReqs[i], hPad = 12.dp) {
@@ -389,6 +393,9 @@ fun ReplayScreen(
                         Box(Modifier.align(Alignment.CenterStart).offset(x = (maxWidth - 13.dp) * frac).size(13.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Th.sel))
                     }
                 }
+                // Nouvelle liste à chaque chaîne, déjà placée sur la bonne carte : pas d'aller-retour.
+                key(selId) {
+                val rowState = rememberLazyListState(initialFirstVisibleItemIndex = (targetIdx - 1).coerceAtLeast(0))
                 androidx.compose.foundation.lazy.LazyRow(
                     state = rowState,
                     modifier = Modifier.fillMaxWidth().height(170.dp)
@@ -414,6 +421,7 @@ fun ReplayScreen(
                             else { ReplayState.chId = c.id; ReplayState.progStart = p.start; onPlay(c, p) }
                         }
                     }
+                }
                 }
             }
         }
