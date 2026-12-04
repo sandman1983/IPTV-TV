@@ -303,7 +303,9 @@ private val KODI_RX = Regex("\\[/?(COLOR|B|I|UPPERCASE|LOWERCASE|CAPITALIZE|LIGH
 private val COMMA_RX = Regex(",(?=\\S)")
 private val SEASON_RX = Regex("\\s+T(\\d{1,4})\\s*$")
 private val SPORT_RX = Regex("deport|sport|cricket|críquet", RegexOption.IGNORE_CASE)
-private val EP_RX = Regex("\\s*\\bT(\\d{1,4})\\s*E(\\d{1,5})\\s*$")
+private // Titre qui n'est qu'un identifiant ("paris-premiere", "rmc-story") : minuscules reliées par des tirets.
+val SLUG_RX = Regex("^[a-z0-9]+(?:-[a-z0-9]+)+$")
+val EP_RX = Regex("\\s*\\bT(\\d{1,4})\\s*E(\\d{1,5})\\s*$")
 fun kodiClean(s: String): String {
     if (s.indexOf('[') < 0) return s
     return KODI_RX.replace(s.replace("[CR]", "\n", ignoreCase = true), "").replace(Regex("[ \\t]{2,}"), " ").trim()
@@ -390,7 +392,9 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
                 cat = ""
                 icon = ""
             } else if (n == "title" && inProg) {
-                title = p.nextText()
+                // Plusieurs <title> : on garde le premier vrai titre ; un titre "nom-de-chaine" ne remplace jamais un vrai.
+                val t = p.nextText()
+                if (t.isNotBlank() && (title.isBlank() || (SLUG_RX.matches(title.trim()) && !SLUG_RX.matches(t.trim())))) title = t
             } else if (n == "sub-title" && inProg) {
                 sub = p.nextText()
             } else if (n == "desc" && inProg) {
@@ -413,6 +417,9 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
                     // Guides faits pour Kodi : on enlève [COLOR …], [B], [I]… ; "T3 E73" passe du titre à la ligne du dessous.
                     val c = kodiClean(cat).replace(COMMA_RX, ", ")
                     var t = kodiClean(title)
+                    // Seul titre = identifiant de chaîne ("paris-premiere") : on prend le nom de l'épisode à la place.
+                    var subUsed = false
+                    if (SLUG_RX.matches(t) && kodiClean(sub).isNotBlank()) { t = kodiClean(sub); subUsed = true }
                     var ep = ""
                     val m = EP_RX.find(t)
                     if (m != null && m.range.first > 0) { ep = "T" + m.groupValues[1] + " E" + m.groupValues[2]; t = t.substring(0, m.range.first).trim() }
@@ -423,7 +430,7 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
                     }
                     val d = dropGenre(kodiClean(desc), c)
                     // Sans sous-titre : la ligne montre seulement l'épisode (la description n'est plus répétée dessous).
-                    val sb = kodiClean(sub)
+                    val sb = if (subUsed) "" else kodiClean(sub)
                     val line = if (sb.isNotBlank()) listOf(ep, sb).filter { it.isNotBlank() }.joinToString(" · ") else ep.ifBlank { d }
                     progs.getOrPut(ch) { ArrayList() }.add(Prog(one(t), one(line), one(c), one(icon), st, sp, one(d.take(1500))))
                 }
