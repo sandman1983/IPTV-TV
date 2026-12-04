@@ -767,6 +767,19 @@ fun App() {
         }
     }
     val onCycleCountry = { cfg = cycleCountry(cfg, shown); saveCfg(ctx, cfg) }
+    // Écran Replay : seulement les pays qui ont des chaînes avec replay (les autres sont sautés).
+    // Son choix de pays lui est propre ; à l'ouverture il part du pays de l'accueil s'il a du replay.
+    val replayCountries = remember(shown, cfg.catCountry) { countriesPresent(shown.filter { Catchup.liveOk(it) }, cfg) }
+    var replayCountry by remember { mutableStateOf<String?>(null) }
+    val rc = replayCountry ?: when {
+        replayCountries.size <= 1 -> ""
+        cfg.country.isEmpty() || cfg.country in replayCountries -> cfg.country
+        else -> replayCountries.first()
+    }
+    val onCycleReplayCountry = {
+        val l = listOf("") + replayCountries
+        replayCountry = l[(l.indexOf(rc).coerceAtLeast(0) + 1) % l.size]
+    }
     SeriesState.keys = remember(cfg.series) { cfg.series.map { seriesKey(it.chId, it.title) }.toSet() }
     // Règles de série : programme automatiquement les futurs épisodes trouvés dans le guide.
     LaunchedEffect(epg, cfg.series, all) {
@@ -1117,14 +1130,14 @@ fun App() {
                 screen == "recs" -> CompositionLocalProvider(LocalThemed provides true) { RecordingsScreen(recs, all, epg, cfg.dvrUri, { a, i -> recAct(a, i) }) { screen = "" } }
                 screen == "catchplay" -> key(catchRec?.id) { RecPlayerScreen(exo, catchRec, emptyList(), { }) { screen = catchBack } }
                 screen == "replay" -> CompositionLocalProvider(LocalThemed provides true) {
-                    ReplayScreen(shownC, epg, { ch -> play(ch); full = true; quietStart = false; miniStart = false; fromGuide = false; fromReplay = true; screen = "" }, { ch, p ->
+                    ReplayScreen(if (rc.isEmpty()) shown else filterCountry(shown, rc, cfg), epg, { ch -> play(ch); full = true; quietStart = false; miniStart = false; fromGuide = false; fromReplay = true; screen = "" }, { ch, p ->
                         val u = Catchup.url(ch, p)
                         if (u != null) {
                             catchRec = Rec("cu_${ch.id}_${p.start}", ch.id, ch.name, u, p.title, p.start, p.stop, "catchup", "done", path = u, thumb = p.icon, logo = ch.icon)
                             catchBack = "replay"
                             screen = "catchplay"
                         }
-                    }, countryName = countryLabel(cfg.country), onCountry = onCycleCountry) { screen = "" }
+                    }, countryName = if (replayCountries.size <= 1) "" else countryLabel(rc), onCountry = onCycleReplayCountry) { screen = "" }
                 }
                 screen == "recplay" -> key(recPlayId) { RecPlayerScreen(exo, recs.firstOrNull { it.id == recPlayId }, recs, { recPlayId = it }) { screen = "recs" } }
                 screen == "multi" -> MultiviewScreen(exo, shown, epg, cur) { screen = "" }
@@ -1198,7 +1211,7 @@ fun App() {
                     { screen = "recs" }, { screen = "multi" },
                     cfg.merge,
                     countryName = countryLabel(cfg.country), onCountry = onCycleCountry,
-                    onReplay = { screen = "replay" }
+                    onReplay = { replayCountry = null; screen = "replay" }
                 ) }
             }
             val ec = editCh
