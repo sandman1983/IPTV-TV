@@ -342,8 +342,8 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RpBtn(7, "", audioReq) { tracksOpen = true; poke() }
-                    RpBtn(8, "CC") { tracksOpen = true; poke() }
+                    // Audio et sous-titres : un seul bouton (comme le mini lecteur)
+                    RpBtn(10, "", audioReq) { tracksOpen = true; poke() }
                     RpBtn(9, "") { trimOpen = true; poke() }
                 }
                 val frac = if (vdur > 0) (vpos.toFloat() / vdur).coerceIn(0f, 1f) else 0f
@@ -422,9 +422,10 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             }
         }
         if (confirm) {
-            Box(Modifier.fillMaxSize().background(Color(0xB3000000)), contentAlignment = Alignment.Center) {
+            // Même transparence que la boîte "Exit the app?" : pas de voile sur l'image.
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(
-                    Modifier.clip(RoundedCornerShape(12.dp)).background(Th.cardBg).padding(horizontal = 24.dp, vertical = 16.dp),
+                    Modifier.clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(horizontal = 24.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text("Stop playing?", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -482,7 +483,7 @@ private fun RpBtn(kind: Int, label: String, req: FocusRequester? = null, big: Bo
             8 -> Box(Modifier.size(24.dp, 17.dp).border(1.5.dp, ink, RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) {
                 Text(label, color = ink, fontSize = 9.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
             }
-            else -> Canvas(Modifier.size(sz * (if (kind == 7 || kind == 9) 0.5f else 0.42f))) { rpGlyph(kind, ink) }
+            else -> Canvas(Modifier.size(sz * (if (kind == 7 || kind == 9 || kind == 10) 0.5f else 0.42f))) { rpGlyph(kind, ink) }
         }
     }
 }
@@ -536,6 +537,13 @@ private fun DrawScope.rpGlyph(kind: Int, col: Color) {
             drawPath(cone, col)
             drawArc(col, -40f, 80f, false, topLeft = Offset(0.40f * s, 0.30f * s), size = Size(0.40f * s, 0.40f * s), style = Stroke(s * 0.07f))
             drawArc(col, -50f, 100f, false, topLeft = Offset(0.38f * s, 0.14f * s), size = Size(0.62f * s, 0.72f * s), style = Stroke(s * 0.07f))
+        }
+        10 -> {
+            // Langue : globe
+            val st = Stroke(s * 0.08f)
+            drawCircle(col, 0.45f * s, Offset(0.5f * s, 0.5f * s), style = st)
+            drawOval(col, Offset(0.3f * s, 0.05f * s), Size(0.4f * s, 0.9f * s), style = st)
+            drawLine(col, Offset(0.06f * s, 0.5f * s), Offset(0.94f * s, 0.5f * s), s * 0.08f)
         }
         5 -> {
             drawLine(col, Offset(0.1f * s, 0.1f * s), Offset(0.9f * s, 0.9f * s), s * 0.14f, StrokeCap.Round)

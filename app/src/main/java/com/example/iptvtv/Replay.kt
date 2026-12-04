@@ -150,8 +150,8 @@ private object ReplayData {
 }
 
 // Taille des lignes : 5 lignes entières, avec un bout de ligne en haut et en bas.
-private val R_ROW = 80.dp
-private val R_GAP = 4.dp
+private val R_ROW = 96.dp
+private val R_GAP = 6.dp
 private val R_PEEK = 26.dp
 
 // Un programme de la liste : rejouable ou non.
@@ -211,14 +211,10 @@ fun ReplayScreen(
     // Autre pays : la chaîne choisie n'est plus dans la liste, on prend la première.
     if (list.isNotEmpty() && list.none { it.id == selId }) selId = list.first().id
     val sel = list.firstOrNull { it.id == selId }
-    val maxDays = (sel?.arch ?: 1).coerceIn(1, 7)
-    var day by remember { mutableStateOf(ReplayState.day) }
-    if (day > maxDays) day = maxDays
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30000); nowMs = System.currentTimeMillis() } }
     val today = remember { dayStart(System.currentTimeMillis()) }
     val chReqs = remember(list) { List(list.size) { FocusRequester() } }
-    val dayReqs = remember { List(8) { FocusRequester() } }
     var progFocus by remember { mutableStateOf(false) }
     val chState = rememberLazyListState(initialFirstVisibleItemIndex = (list.indexOfFirst { it.id == selId } - 2).coerceAtLeast(0))
     val progState = rememberLazyListState()
@@ -241,12 +237,12 @@ fun ReplayScreen(
         }
     }
     // Jour 0 = aujourd'hui, 1 = hier…
-    val dayStartMs = today - day * 86400000L
-    val shown = remember(items, day) { items.filter { it.p.start >= dayStartMs && it.p.start < dayStartMs + 86400000L } }
+    // Une seule liste (hier + aujourd'hui…) : seulement ce qui se regarde — rejouable, en direct, ou plus tard aujourd'hui.
+    val shown = remember(items, nowMs) { items.filter { it.replay || it.p.stop > nowMs } }
     val rowReqs = remember(shown) { List(shown.size) { FocusRequester() } }
     // Programme sur lequel on arrive depuis les jours : le direct (aujourd'hui) ou le premier du jour.
-    fun entryIdx(): Int = if (day == 0) shown.indexOfFirst { it.p.start <= nowMs && nowMs < it.p.stop }
-        .let { i -> if (i < 0) shown.indexOfLast { it.p.stop <= nowMs }.coerceAtLeast(0) else i } else 0
+    fun entryIdx(): Int = shown.indexOfFirst { it.p.start <= nowMs && nowMs < it.p.stop }
+        .let { i -> if (i < 0) shown.indexOfLast { it.p.stop <= nowMs }.coerceAtLeast(0) else i }
     val scope = rememberCoroutineScope()
     val dens = androidx.compose.ui.platform.LocalDensity.current
     // Ligne sélectionnée vers le haut de la liste, avec un bout de la ligne précédente visible (fondu).
@@ -260,7 +256,12 @@ fun ReplayScreen(
             else progState.scrollToItem(idx - 1, (step - peek).toInt())
         } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
     }
-    fun focusDay() { try { dayReqs[day].requestFocus() } catch (e: Exception) { } }
+    fun focusList() {
+        if (shown.isEmpty()) return
+        try { rowReqs[entryIdx()].requestFocus() } catch (e: Exception) {
+            try { rowReqs[(progState.firstVisibleItemIndex + 1).coerceAtMost(shown.size - 1)].requestFocus() } catch (e2: Exception) { }
+        }
+    }
     fun focusCh() { try { chReqs.getOrNull(list.indexOfFirst { it.id == selId })?.requestFocus() } catch (e: Exception) { } }
     fun keyNav(ev: androidx.compose.ui.input.key.KeyEvent, right: (() -> Unit)?, left: (() -> Unit)?): Boolean {
         if (ev.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return false
@@ -271,9 +272,13 @@ fun ReplayScreen(
 
     // Ouverture de la liste : aujourd'hui sur le direct, sinon au début du jour ; retour du lecteur : sur le programme lancé.
     var restore by remember { mutableStateOf(ReplayState.progStart) }
+    // Placement fait une fois par chaîne (la liste se recalcule toutes les 30 s, sans faire sauter la sélection).
+    var placedFor by remember { mutableStateOf(-1) }
     LaunchedEffect(shown) {
         if (shown.isEmpty()) return@LaunchedEffect
         val r = restore
+        if (r == 0L && placedFor == selId) return@LaunchedEffect
+        placedFor = selId
         val ri = if (r != 0L) shown.indexOfFirst { it.p.start == r } else -1
         val target = when {
             ri >= 0 -> ri
@@ -293,7 +298,7 @@ fun ReplayScreen(
         }
     }
     BackHandler {
-        if (progFocus) focusDay() else onBack()
+        if (progFocus) focusCh() else onBack()
     }
 
     // Fond transparent comme le guide : le direct se devine derrière un voile dégradé.
@@ -336,7 +341,7 @@ fun ReplayScreen(
                 LazyColumn(
                     state = chState,
                     modifier = Modifier.width(112.dp).fillMaxHeight().background(Color(0x33000000))
-                        .onPreviewKeyEvent { keyNav(it, { focusDay() }, null) },
+                        .onPreviewKeyEvent { keyNav(it, { focusList() }, null) },
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
                 ) {
                     itemsIndexed(list, key = { _, c -> c.id }) { i, c ->
@@ -345,38 +350,11 @@ fun ReplayScreen(
                         }
                     }
                 }
-                // 2. Jours, du plus ancien à aujourd'hui (comme Arte)
-                LazyColumn(
-                    modifier = Modifier.width(270.dp).fillMaxHeight().background(Th.cell.copy(alpha = 0.45f))
-                        .onPreviewKeyEvent {
-                            keyNav(it, {
-                                val i = entryIdx()
-                                if (shown.isNotEmpty()) try { rowReqs[i].requestFocus() } catch (e: Exception) {
-                                    try { rowReqs[(progState.firstVisibleItemIndex + 1).coerceAtMost(shown.size - 1)].requestFocus() } catch (e2: Exception) { }
-                                }
-                            }, { focusCh() })
-                        },
-                    contentPadding = PaddingValues(vertical = 14.dp),
-                    reverseLayout = false
-                ) {
-                    val days = (maxDays downTo 0).toList()
-                    itemsIndexed(days, key = { _, d -> d }) { _, d ->
-                        val t = today - d * 86400000L
-                        val label = when (d) {
-                            0 -> "Today"
-                            1 -> "Yesterday"
-                            else -> SimpleDateFormat("EEEE", Locale.ENGLISH).format(Date(t))
-                        }
-                        RDay(label, SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(t)), day == d, dayReqs[d]) {
-                            if (day != d) { day = d; ReplayState.day = d; ReplayState.progStart = 0L; restore = 0L }
-                        }
-                    }
-                }
-                // 3. Programmes du jour
-                Box(Modifier.weight(1f).fillMaxHeight().onFocusChanged { progFocus = it.hasFocus }.onPreviewKeyEvent { keyNav(it, null, { focusDay() }) }) {
+                // 2. Programmes (hier et aujourd'hui dans une seule liste)
+                Box(Modifier.weight(1f).fillMaxHeight().onFocusChanged { progFocus = it.hasFocus }.onPreviewKeyEvent { keyNav(it, null, { focusCh() }) }) {
                     if (shown.isEmpty()) {
                         Text(
-                            if (loading || api == null) "Loading…" else "No programme saved for this day.",
+                            if (loading || api == null) "Loading…" else "Nothing to replay yet on this channel.",
                             color = Th.sub, fontSize = 16.sp, modifier = Modifier.align(Alignment.Center)
                         )
                     } else {
@@ -399,9 +377,14 @@ fun ReplayScreen(
                                 val p = ri.p
                                 val live = p.start <= nowMs && nowMs < p.stop
                                 val w = remember(p.start) { Watch.get(ctx, "cu_${c.id}_${p.start}") }
-                                RRow(c, p, ri.replay, live, p.start > nowMs, w, rowReqs[i], { scope.launch { placeRow(i, true) } }) {
+                                val dLabel = when (dayStart(p.start)) {
+                                    today -> ""
+                                    today - 86400000L -> "Yesterday"
+                                    else -> SimpleDateFormat("EEE d", Locale.ENGLISH).format(Date(p.start))
+                                }
+                                RRow(c, p, dLabel, ri.replay, live, p.start > nowMs, w, rowReqs[i], { scope.launch { placeRow(i, true) } }) {
                                     if (ri.replay) {
-                                        ReplayState.chId = c.id; ReplayState.day = day; ReplayState.progStart = p.start
+                                        ReplayState.chId = c.id; ReplayState.progStart = p.start
                                         onPlay(c, p)
                                     } else if (live) onLive(c)
                                 }
@@ -439,26 +422,7 @@ private fun RLogo(c: Channel, selected: Boolean, req: FocusRequester, onFocus: (
 }
 
 @Composable
-private fun RDay(label: String, date: String, selected: Boolean, req: FocusRequester, onFocus: () -> Unit) {
-    var f by remember { mutableStateOf(false) }
-    val solid = f && Th.solidFocus
-    Row(
-        Modifier.fillMaxWidth().height(52.dp)
-            .background(if (solid) Th.focusBg else if (selected) Color(0x26FFFFFF) else Color.Transparent)
-            .then(if (f) Modifier.border(2.dp, Th.sel) else Modifier)
-            .focusRequester(req)
-            .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
-            .clickable { onFocus() }
-            .padding(horizontal = 26.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, color = if (solid) Th.focusText else if (selected || f) Th.text else Th.sub, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        Text("  $date", color = if (solid) Th.focusSub else Th.sub, fontSize = 15.sp)
-    }
-}
-
-@Composable
-private fun RRow(c: Channel, p: Prog, replay: Boolean, live: Boolean, future: Boolean, w: Triple<Long, Long, Long>?, req: FocusRequester, onFocused: () -> Unit, onClick: () -> Unit) {
+private fun RRow(c: Channel, p: Prog, dayLabel: String, replay: Boolean, live: Boolean, future: Boolean, w: Triple<Long, Long, Long>?, req: FocusRequester, onFocused: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val solid = f && Th.solidFocus
     val dim = !replay && !live
@@ -511,6 +475,7 @@ private fun RRow(c: Channel, p: Prog, replay: Boolean, live: Boolean, future: Bo
             val tc = if (solid) Th.focusText else if (dim) Th.sub else Th.text
             val sc = if (solid) Th.focusSub else Th.sub
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (dayLabel.isNotEmpty()) Text("$dayLabel  ", color = sc, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 Text(hm(p.start), color = tc, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 if (replay) {
                     Spacer(Modifier.width(8.dp))
