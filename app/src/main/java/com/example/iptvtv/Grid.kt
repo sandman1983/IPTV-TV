@@ -563,8 +563,8 @@ fun EpgGrid(
     }
     val slot = 30 * 60000L
     val nowSlot = remember { (System.currentTimeMillis() / slot) * slot }
-    // Chaînes avec replay : la grille commence 24 h plus tôt (on fait défiler vers la gauche pour revoir).
-    val pastMin = remember(chans) { if (chans.any { it.arch > 0 }) 24 * 60 else 0 }
+    // Le passé (replay) a son propre écran : la grille commence toujours à maintenant.
+    val pastMin = 0
     val winStart = nowSlot - pastMin * 60000L
     val span = TOTAL_MIN + pastMin
     val winEnd = winStart + span * 60000L

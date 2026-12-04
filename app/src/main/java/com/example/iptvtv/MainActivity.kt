@@ -418,7 +418,8 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
                 inCh = false
             } else if (n == "programme") {
                 inProg = false
-                val pastH = if (ch in pastCh || ch in Catchup.pastIds) 25 else 3
+                // Chaînes avec replay : 7 jours de passé gardés (vignettes et textes de l'écran Replay).
+                val pastH = if (ch in pastCh || ch in Catchup.pastIds) 7 * 24 + 1 else 3
                 if (sp > now - pastH * 3600000L && st < now + 36 * 3600000L && (only == null || ch in keepCh || ch in only.ids)) {
                     // Guides faits pour Kodi : on enlève [COLOR …], [B], [I]… ; "T3 E73" passe du titre à la ligne du dessous.
                     val c = kodiClean(cat).replace(COMMA_RX, ", ")
@@ -791,6 +792,7 @@ fun App() {
     var recPlayId by remember { mutableStateOf("") }
     // Replay d'un programme passé (lu dans le lecteur des enregistrements).
     var catchRec by remember { mutableStateOf<Rec?>(null) }
+    var catchBack by remember { mutableStateOf("guide") }
     fun play(c: Channel) {
         bg = c
         hist = pushHist(hist, c.id)
@@ -1103,7 +1105,17 @@ fun App() {
                     { screen = "" }
                 ) }
                 screen == "recs" -> CompositionLocalProvider(LocalThemed provides true) { RecordingsScreen(recs, all, epg, cfg.dvrUri, { a, i -> recAct(a, i) }) { screen = "" } }
-                screen == "catchplay" -> key(catchRec?.id) { RecPlayerScreen(exo, catchRec, emptyList(), { }) { screen = "guide" } }
+                screen == "catchplay" -> key(catchRec?.id) { RecPlayerScreen(exo, catchRec, emptyList(), { }) { screen = catchBack } }
+                screen == "replay" -> CompositionLocalProvider(LocalThemed provides true) {
+                    ReplayScreen(shownC, epg, { ch, p ->
+                        val u = Catchup.url(ch, p)
+                        if (u != null) {
+                            catchRec = Rec("cu_${ch.id}_${p.start}", ch.id, ch.name, u, p.title, p.start, p.stop, "catchup", "done", path = u, thumb = p.icon, logo = ch.icon)
+                            catchBack = "replay"
+                            screen = "catchplay"
+                        }
+                    }) { screen = "" }
+                }
                 screen == "recplay" -> key(recPlayId) { RecPlayerScreen(exo, recs.firstOrNull { it.id == recPlayId }, recs, { recPlayId = it }) { screen = "recs" } }
                 screen == "multi" -> MultiviewScreen(exo, shown, epg, cur) { screen = "" }
                 screen == "search" -> run {
@@ -1140,6 +1152,7 @@ fun App() {
                         val u = Catchup.url(ch, p)
                         if (u != null) {
                             catchRec = Rec("cu_${ch.id}_${p.start}", ch.id, ch.name, u, p.title, p.start, p.stop, "catchup", "done", path = u, thumb = p.icon, logo = ch.icon)
+                            catchBack = "guide"
                             screen = "catchplay"
                         }
                     }
@@ -1173,7 +1186,8 @@ fun App() {
                     { screen = "guide" },
                     { screen = "recs" }, { screen = "multi" },
                     cfg.merge,
-                    countryName = countryLabel(cfg.country), onCountry = onCycleCountry
+                    countryName = countryLabel(cfg.country), onCountry = onCycleCountry,
+                    onReplay = { screen = "replay" }
                 ) }
             }
             val ec = editCh
@@ -1324,6 +1338,25 @@ fun TabGlyph(kind: Int, col: Color) {
                 drawCircle(col, w * 0.44f, center, style = androidx.compose.ui.graphics.drawscope.Stroke(w * 0.11f))
                 drawCircle(col, w * 0.21f, center)
             }
+            4 -> {
+                // Replay : flèche circulaire
+                val sw = w * 0.13f
+                val r = w / 2f - sw
+                drawArc(
+                    col, startAngle = 270f, sweepAngle = 290f, useCenter = false,
+                    topLeft = androidx.compose.ui.geometry.Offset(center.x - r, center.y - r),
+                    size = androidx.compose.ui.geometry.Size(r * 2f, r * 2f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                )
+                val top = center.y - r
+                drawPath(androidx.compose.ui.graphics.Path().apply {
+                    moveTo(center.x - r * 0.55f, top); lineTo(center.x + r * 0.1f, top - r * 0.45f); lineTo(center.x + r * 0.1f, top + r * 0.45f); close()
+                }, col)
+                // Petit triangle "lecture" au centre
+                drawPath(androidx.compose.ui.graphics.Path().apply {
+                    moveTo(center.x - r * 0.25f, center.y - r * 0.35f); lineTo(center.x + r * 0.4f, center.y); lineTo(center.x - r * 0.25f, center.y + r * 0.35f); close()
+                }, col)
+            }
             else -> {
                 box(0.05f, 0.05f, 0.46f, 0.46f); box(0.54f, 0.05f, 0.95f, 0.46f)
                 box(0.05f, 0.54f, 0.46f, 0.95f); box(0.54f, 0.54f, 0.95f, 0.95f)
@@ -1421,7 +1454,8 @@ fun Home(
     ch: List<Channel>, sources: List<Source>, epg: Epg, status: String, hist: List<Int>, cur: Channel?,
     onPlay: (Channel) -> Unit, onSearch: () -> Unit, onSettings: () -> Unit, onSources: () -> Unit,
     onEdit: (Channel) -> Unit, onGuide: () -> Unit, onRecs: () -> Unit, onMulti: () -> Unit, merge: Boolean = false,
-    onSwitch: (Channel) -> Unit = {}, countryName: String = "", onCountry: () -> Unit = {}
+    onSwitch: (Channel) -> Unit = {}, countryName: String = "", onCountry: () -> Unit = {},
+    onReplay: () -> Unit = {}
 ) {
     DarkZone()
     val cp = cur?.let { epg.now(it.epgId) }
@@ -1457,10 +1491,11 @@ fun Home(
     )
     val homeScope = rememberCoroutineScope()
     // Au retour d'un écran ouvert depuis l'en-tête (recherche, réglages, guide...), la sélection revient sur cet élément.
-    val hdr = remember { List(6) { FocusRequester() } }
+    val hdr = remember { List(7) { FocusRequester() } }
+    val hasReplay = remember(ch) { ch.any { Catchup.liveOk(it) } }
     LaunchedEffect(Unit) {
         val k = HomeNav.last
-        if (k in 0..5) {
+        if (k in 0..6) {
             HomeNav.last = -1
             delay(350)
             try { hdr[k].requestFocus() } catch (e: Exception) { }
@@ -1529,6 +1564,8 @@ fun Home(
                 EliteLogo(Modifier.padding(end = 28.dp).size(44.dp))
                 TopTab("Home", true, icon = 0) { }
                 TopTab("Guide", false, hdr[0], 1) { HomeNav.last = 0; onGuide() }
+                // Replay : seulement si au moins une chaîne a une archive
+                if (hasReplay) TopTab("Replay", false, hdr[6], 4) { HomeNav.last = 6; onReplay() }
                 TopTab("Recordings", false, hdr[1], 2) { HomeNav.last = 1; onRecs() }
                 TopTab("Multiview", false, hdr[2], 3) { HomeNav.last = 2; onMulti() }
                 TopTab(countryName, false, hdr[5], -1) { onCountry() }
