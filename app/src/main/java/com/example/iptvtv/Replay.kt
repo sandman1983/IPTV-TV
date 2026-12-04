@@ -121,7 +121,9 @@ fun ReplayScreen(chans: List<Channel>, epg: Epg, onPlay: (Channel, Prog) -> Unit
                 val x = xml.minByOrNull { Math.abs(it.start - a.start) }?.takeIf { Math.abs(it.start - a.start) <= 10 * 60000L }
                 if (x != null) x.copy(start = a.start, stop = a.stop) else a
             } else xml
+            // Le fournisseur peut donner deux fois le même programme : un seul par heure de début.
             merged.filter { it.stop <= now && it.start >= now - c.arch * 86400000L }
+                .groupBy { it.start }.values.map { g -> g.maxWithOrNull(compareBy<Prog>({ it.icon.isNotBlank() }, { it.desc.length })) ?: g[0] }
         }
     }
     val dayStartMs = today - day * 86400000L
@@ -214,7 +216,7 @@ fun ReplayScreen(chans: List<Channel>, epg: Epg, onPlay: (Channel, Prog) -> Unit
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                             verticalArrangement = Arrangement.spacedBy(18.dp)
                         ) {
-                            itemsIndexed(shown, key = { _, p -> p.start }) { i, p ->
+                            itemsIndexed(shown, key = { i, p -> "${p.start}_$i" }) { i, p ->
                                 val c = sel!!
                                 val w = remember(p.start) { Watch.get(ctx, "cu_${c.id}_${p.start}") }
                                 ReplayCard(c, p, w, cardReqs[i]) {
