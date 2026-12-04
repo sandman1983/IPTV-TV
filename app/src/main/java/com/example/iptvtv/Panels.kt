@@ -214,7 +214,9 @@ fun PItem(
     Row(
         Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(9.dp))
             .then(if (autoFocus) Modifier.focusRequester(fr) else Modifier)
-            .glass(RoundedCornerShape(9.dp), if (f) 1f else 0f)
+            // Fond uni du thème + fin liseré clair (sans dégradé)
+            .background(Th.cell)
+            .glassEdge(RoundedCornerShape(9.dp), if (f) 1f else 0f)
             .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
             .then(if (f) Modifier.border(2.dp, Th.sel, RoundedCornerShape(9.dp)) else Modifier)
             .onGloballyPositioned { co[0] = it }
@@ -277,10 +279,14 @@ fun PItem(
 fun PSwitch(title: String, sub: String, on: Boolean, onToggle: () -> Unit, autoFocus: Boolean = false) {
     PItem(
         title, sub, onToggle, autoFocus = autoFocus,
-        trailing = { _ ->
+        trailing = { f ->
+            // Sur la sélection blanche (High Contrast) : piste sombre pour rester visible.
+            val dark = f && Th.solidFocus
+            val track = if (dark) (if (on) Color(0xFF111111) else Color(0xFF9E9E9E)) else (if (on) Th.sel else Color(0xFF8A94A8))
             Box(
                 Modifier.size(38.dp, 20.dp).clip(RoundedCornerShape(10.dp))
-                    .background(if (on) Th.sel else Color(0xFF8A94A8))
+                    .background(track)
+                    .then(if (dark) Modifier.border(1.dp, Color(0xFF111111), RoundedCornerShape(10.dp)) else Modifier)
             ) {
                 Box(
                     Modifier.align(if (on) Alignment.CenterEnd else Alignment.CenterStart)
@@ -296,7 +302,7 @@ fun PRadio(title: String, sub: String, selected: Boolean, onClick: () -> Unit, a
     PItem(
         title, sub, onClick, autoFocus = autoFocus,
         leading = { f ->
-            val c = if (selected) Th.sel else Th.text
+            val c = if (f && Th.solidFocus) Th.focusText else if (selected) Th.sel else Th.text
             Box(Modifier.size(18.dp).border(2.dp, c, CircleShape).padding(4.dp)) {
                 if (selected) Box(Modifier.fillMaxSize().clip(CircleShape).background(c))
             }
