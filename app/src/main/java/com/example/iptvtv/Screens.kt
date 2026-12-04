@@ -876,24 +876,24 @@ fun ChannelPanel(
                             val hasM = recs.any { it.id == "${fc.id}_${u.start}_rem" && it.state == "scheduled" }
                             Row(
                                 Modifier.fillMaxWidth().height(23.dp).clip(RoundedCornerShape(7.dp))
-                                    .background(if (sel) (if (ltUp) Color(0x14000000) else Color(0x22FFFFFF)) else Color.Transparent)
+                                    .background(if (sel) (if (Th.solidFocus) Th.focusBg else if (ltUp) Color(0x14000000) else Color(0x22FFFFFF)) else Color.Transparent)
                                     .then(if (sel) Modifier.border(1.5.dp, GOLD, RoundedCornerShape(7.dp)) else Modifier)
                                     .padding(horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "${hm(u.start)} - ${hm(u.stop)}", color = upGold, fontSize = 14.sp,
+                                    "${hm(u.start)} - ${hm(u.stop)}", color = if (sel && Th.solidFocus) Th.focusSub else upGold, fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false
                                 )
                                 Spacer(Modifier.width(12.dp))
                                 Text(
-                                    u.title, color = if (sel) upTxt else upSub, fontSize = 14.sp,
+                                    u.title, color = if (sel) (if (Th.solidFocus) Th.focusText else upTxt) else upSub, fontSize = 14.sp,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                                 )
                                 if (hasR) UpMark("REC", Color(0xFFE5484D))
                                 if (hasM) UpMark("REMIND", GOLD)
                                 Spacer(Modifier.width(10.dp))
-                                Text(durTxt, color = upSub, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                                Text(durTxt, color = if (sel && Th.solidFocus) Th.focusSub else upSub, fontSize = 12.sp, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -905,7 +905,8 @@ fun ChannelPanel(
                             Column(
                                 Modifier.weight(1f).graphicsLayer { scaleX = chipScale; scaleY = chipScale }
                                     .clip(RoundedCornerShape(9.dp))
-                                    .background(if (sel) (if (ltUp) Color(0x14000000) else Color(0x22FFFFFF)) else Color.Transparent)
+                                    // High Contrast : la vignette choisie a un fond blanc plein (comme les tuiles du guide)
+                                    .background(if (sel) (if (Th.solidFocus) Th.focusBg else if (ltUp) Color(0x14000000) else Color(0x22FFFFFF)) else Color.Transparent)
                                     .then(if (sel) Modifier.border(2.dp, GOLD, RoundedCornerShape(9.dp)) else Modifier).padding(4.dp)
                             ) {
                                 Box(
@@ -921,11 +922,11 @@ fun ChannelPanel(
                                     }
                                 }
                                 Text(
-                                    hm(u.start), color = upGold,
+                                    hm(u.start), color = if (sel && Th.solidFocus) Th.focusSub else upGold,
                                     fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1
                                 )
                                 Text(
-                                    u.title, color = if (sel) upTxt else upSub, fontSize = 13.sp, lineHeight = 17.sp,
+                                    u.title, color = if (sel) (if (Th.solidFocus) Th.focusText else upTxt) else upSub, fontSize = 13.sp, lineHeight = 17.sp,
                                     minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis
                                 )
                             }

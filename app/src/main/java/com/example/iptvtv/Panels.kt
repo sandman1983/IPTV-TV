@@ -1609,7 +1609,7 @@ fun SettingsHub(
         "display" -> PanelShell("Display", { back() }, actions = { PButton("Done", { back() }) }) {
             item {
                 PItem(
-                    "Theme", when (Th.mode) { 2 -> "Black"; 5 -> "Midnight Teal"; else -> "Dark" },
+                    "Theme", when (Th.mode) { 2 -> "Black"; 5 -> "Midnight Teal"; 7 -> "High Contrast"; else -> "Dark" },
                     { page = "theme" }, autoFocus = true
                 )
             }

@@ -708,7 +708,7 @@ fun EpgGrid(
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
-                        val fw = 14.dp.toPx()
+                        val fw = 8.dp.toPx()
                         drawRect(
                             Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fw, endX = size.width),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn

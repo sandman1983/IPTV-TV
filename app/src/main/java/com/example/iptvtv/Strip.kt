@@ -238,6 +238,8 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
                 )
             )
             .background(Th.selTint.copy(alpha = Th.selTint.alpha * g))
+            // High Contrast : la carte choisie devient blanche (comme les tuiles du guide), en fondu
+            .then(if (Th.solidFocus) Modifier.background(Th.focusBg.copy(alpha = g)) else Modifier)
             .background(Color.White.copy(alpha = 0.06f * g))
             .border(
                 1.dp,
@@ -252,10 +254,10 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (showNums) Text("$num", color = if (focused) Th.sel else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            if (showNums) Text("$num", color = if (focused) (if (Th.solidFocus) Th.focusText else Th.sel) else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             // Heure de début et de fin du programme, sur la ligne du numéro
-            if (p != null) Text("${hm(p.start)} - ${hm(p.stop)}", color = Th.sub, fontSize = 11.sp, maxLines = 1, softWrap = false)
+            if (p != null) Text("${hm(p.start)} - ${hm(p.stop)}", color = if (focused && Th.solidFocus) Th.focusSub else Th.sub, fontSize = 11.sp, maxLines = 1, softWrap = false)
         }
         // Vignette du programme (sinon le logo)
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Th.cardBg)) {
@@ -291,7 +293,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                niceName(ch.name), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                niceName(ch.name), color = if (focused && Th.solidFocus) Th.focusText else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false)
             )
             if (playing) {
@@ -300,7 +302,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             }
         }
         Text(
-            p?.title ?: "No guide information", color = if (p != null) Th.sel else Th.sub, fontSize = 13.sp, maxLines = 2,
+            p?.title ?: "No guide information", color = if (focused && Th.solidFocus) Th.focusSub else if (p != null) Th.sel else Th.sub, fontSize = 13.sp, maxLines = 2,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, lineHeight = 15.sp,
             modifier = Modifier.fillMaxWidth().height(32.dp).padding(top = 2.dp, start = 6.dp, end = 6.dp)
         )
