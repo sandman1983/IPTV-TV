@@ -302,11 +302,14 @@ fun ReplayScreen(
                 Spacer(Modifier.width(6.dp))
                 androidx.compose.foundation.lazy.LazyRow(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(start = 4.dp, end = 48.dp)
+                    contentPadding = PaddingValues(start = 0.dp, end = 24.dp)
                 ) {
                     itemsIndexed(list, key = { _, c -> c.id }) { i, c ->
-                        TopTab(niceName(c.name), c.id == selId, chipReqs[i], hPad = 12.dp) {
-                            if (selId != c.id) { selId = c.id; ReplayState.chId = c.id; ReplayState.progStart = 0L; restore = 0L; focIdx = -1 }
+                        // Marge autour de l'onglet : agrandi quand il est sélectionné, il reste dans la zone (plus de bord coupé).
+                        Box(Modifier.padding(horizontal = 6.dp, vertical = 3.dp)) {
+                            TopTab(niceName(c.name), c.id == selId, chipReqs[i], hPad = 12.dp) {
+                                if (selId != c.id) { selId = c.id; ReplayState.chId = c.id; ReplayState.progStart = 0L; restore = 0L; focIdx = -1 }
+                            }
                         }
                     }
                 }
