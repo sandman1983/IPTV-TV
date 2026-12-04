@@ -418,9 +418,9 @@ private fun GBlock(
             .clip(RoundedCornerShape(9.dp))
             // Tuiles sombres légèrement translucides (couleur du thème) : la vidéo se devine à peine, le texte reste net.
             // Couleurs du thème (gris, noir ou bleu nuit) assez opaques pour que le thème se voie malgré la vidéo.
-            // Tuiles "verre" aux couleurs du thème ; en cours : un peu plus claires + teinte d'accent.
-            .glass(RoundedCornerShape(9.dp), if (f) 1f else 0f)
-            .then(if (live) Modifier.background(Th.cellLive.copy(alpha = 0.45f)) else Modifier)
+            // Fond uni aux couleurs du thème + fin liseré clair du style "verre".
+            .background(if (live) Th.cellLive.copy(alpha = 0.93f) else Th.cell.copy(alpha = 0.9f))
+            .glassEdge(RoundedCornerShape(9.dp), if (f) 1f else 0f)
             .then(if (live) Modifier.background(G_GOLD.copy(alpha = 0.13f)) else Modifier)
             .then(if (f) Modifier.background(Color(0x22FFFFFF)) else Modifier)
             .then(if (f) Modifier.border(2.dp, Th.sel, RoundedCornerShape(9.dp)) else Modifier)
@@ -708,7 +708,7 @@ fun EpgGrid(
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
-                        val fw = 56.dp.toPx()
+                        val fw = 14.dp.toPx()
                         drawRect(
                             Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fw, endX = size.width),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn

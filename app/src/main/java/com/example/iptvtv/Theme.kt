@@ -374,3 +374,19 @@ fun androidx.compose.ui.Modifier.glass(shape: androidx.compose.ui.graphics.Shape
         ),
         shape
     )
+
+
+// Seulement le fin liseré clair du style "verre" (sans le dégradé du fond).
+fun androidx.compose.ui.Modifier.glassEdge(shape: androidx.compose.ui.graphics.Shape, f: Float = 0f): androidx.compose.ui.Modifier =
+    this.border(
+        1.dp,
+        androidx.compose.ui.graphics.Brush.linearGradient(
+            listOf(
+                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.30f * (1f - f)),
+                Th.sel.copy(alpha = 0.16f * (1f - f)),
+                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.04f * (1f - f))
+            ),
+            start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
+        ),
+        shape
+    )
