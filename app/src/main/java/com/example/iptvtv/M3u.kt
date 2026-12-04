@@ -213,13 +213,19 @@ object Catchup {
     fun can(ch: Channel, p: Prog, now: Long): Boolean =
         ch.arch > 0 && p.stop <= now && p.start >= now - ch.arch * 86400000L && RX.matches(ch.url)
 
-    fun url(ch: Channel, p: Prog): String? {
+    // Retour en arrière possible sur cette chaîne pendant le direct.
+    fun liveOk(ch: Channel): Boolean = ch.arch > 0 && RX.matches(ch.url)
+
+    fun url(ch: Channel, p: Prog): String? =
+        at(ch, p.start, ((p.stop - p.start + 59999L) / 60000L).coerceAtLeast(1L))
+
+    // Flux d'archive à partir d'une heure donnée (à la minute), pour une durée en minutes.
+    fun at(ch: Channel, startMs: Long, durMin: Long): String? {
         val m = RX.find(ch.url) ?: return null
         val host = m.groupValues[1]; val u = m.groupValues[2]; val pw = m.groupValues[3]; val id = m.groupValues[4]
         val f = java.text.SimpleDateFormat("yyyy-MM-dd:HH-mm", java.util.Locale.US)
         val z = tz[ch.src]
         if (z != null) f.timeZone = java.util.TimeZone.getTimeZone(z)
-        val dur = ((p.stop - p.start + 59999L) / 60000L).coerceAtLeast(1L)
-        return "$host/timeshift/$u/$pw/$dur/${f.format(java.util.Date(p.start))}/$id.ts"
+        return "$host/timeshift/$u/$pw/${durMin.coerceAtLeast(1L)}/${f.format(java.util.Date(startMs))}/$id.ts"
     }
 }

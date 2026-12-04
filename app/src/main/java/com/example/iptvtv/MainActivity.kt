@@ -1862,8 +1862,66 @@ fun PlayerScreen(
     var quality by remember { mutableStateOf("") }
     val fr = remember { FocusRequester() }
 
+    // Replay pendant le direct (chaînes avec archive) : retour en arrière par minutes, début du programme, retour au direct.
+    // Chaque saut redemande le flux au serveur à la bonne heure (1 à 2 s de chargement).
+    val canTs = Catchup.liveOk(c)
+    var tsT0 by remember { mutableStateOf(0L) }            // heure de début du flux en replay (0 = direct)
+    var tsPend by remember { mutableStateOf<Long?>(null) } // heure demandée, chargée après une courte pause
+    var tsUi by remember { mutableStateOf(0) }
+    var tsShow by remember { mutableStateOf(false) }
+    var tsPaused by remember { mutableStateOf(false) }
+    val tsOn = tsT0 != 0L || tsPend != null
+    val cNow by rememberUpdatedState(c)
+    fun tsCur(): Long = tsPend ?: if (tsT0 == 0L) System.currentTimeMillis() else tsT0 + exo.currentPosition.coerceAtLeast(0L)
+    fun progAt(t: Long): Prog? = epg.progs[c.epgId]?.lastOrNull { it.start <= t && t < it.stop }
+    fun goLive() {
+        val was = tsT0 != 0L
+        tsPend = null; tsT0 = 0L; tsPaused = false; tsShow = false
+        if (was) try {
+            exo.setMediaItem(MediaItem.fromUri(StreamHdr.split(cNow.url).first))
+            exo.prepare()
+            exo.playWhenReady = true
+        } catch (e: Exception) { }
+    }
+    fun tsJump(t: Long) {
+        val now = System.currentTimeMillis()
+        if (t >= now - 30000L) { goLive(); return }
+        tsPend = t.coerceAtLeast(now - c.arch * 86400000L + 60000L)
+        show = false
+        tsShow = true
+        tsUi++
+    }
+    LaunchedEffect(tsPend) {
+        val t = tsPend ?: return@LaunchedEffect
+        delay(700)
+        val t0 = (t / 60000L) * 60000L
+        val behind = (System.currentTimeMillis() - t0) / 60000L
+        val u = Catchup.at(c, t0, behind + 120L) ?: return@LaunchedEffect
+        try {
+            exo.setMediaItem(MediaItem.fromUri(u))
+            exo.prepare()
+            exo.playWhenReady = true
+        } catch (e: Exception) { }
+        tsT0 = t0
+        tsPaused = false
+        tsPend = null
+    }
+    LaunchedEffect(tsUi) { delay(6000); if (!tsPaused) tsShow = false }
+    // Fin du flux d'archive (rattrapé le direct) : retour au direct.
+    DisposableEffect(exo) {
+        val l = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED && tsT0 != 0L) goLive() }
+        }
+        exo.addListener(l)
+        onDispose { exo.removeListener(l) }
+    }
+    // En quittant le lecteur pendant un replay : la chaîne repart en direct.
+    DisposableEffect(Unit) { onDispose { if (tsT0 != 0L) goLive() } }
+
     LaunchedEffect(c.id) {
         evIdx = -1
+        // Autre chaîne : le replay s'arrête (la nouvelle chaîne démarre en direct).
+        tsT0 = 0L; tsPend = null; tsPaused = false; tsShow = false
         if (firstC[0]) {
             firstC[0] = false
             show = !startMini && !quiet
@@ -1924,6 +1982,7 @@ fun PlayerScreen(
         if (panel) panel = false
         else if (mini) mini = false
         else if (evIdx >= 0) evIdx = -1
+        else if (tsOn) goLive()
         else if (fromPanel) { fromPanel = false; focusId = c.id; panel = true }
         else onBack()
     }
@@ -1933,12 +1992,33 @@ fun PlayerScreen(
             val isOk = it.key == Key.DirectionCenter || it.key == Key.Enter || it.key == Key.NumPadEnter
             if (panel || tracksOpen || editId != null || editCatP != null || mini) {
                 false
+            } else if (isOk && tsOn) {
+                // Replay : OK = pause / lecture
+                okLong(it, okFired, { tsPaused = !tsPaused; exo.playWhenReady = !tsPaused; tsShow = true; tsUi++ }, { panel = true; focusId = c.id })
             } else if (isOk) {
                 okLong(it, okFired, { mini = true; miniTick++ }, { panel = true; focusId = c.id })
             } else if (it.type != KeyEventType.KeyDown) {
                 false
             } else if (it.key == Key.Back || it.key == Key.Escape) {
                 false
+            } else if (tsOn && (it.key == Key.DirectionLeft || it.key == Key.DirectionRight || it.key == Key.DirectionUp || it.key == Key.DirectionDown)) {
+                // Gauche / Droite : 1 min (maintenu : 5 min) ; Haut : début du programme (encore : programme précédent) ; Bas : direct.
+                val step = (if (it.nativeKeyEvent.repeatCount >= 3) 5 else 1) * 60000L
+                val cur = tsCur()
+                when (it.key) {
+                    Key.DirectionLeft -> tsJump(cur - step)
+                    Key.DirectionRight -> tsJump(cur + step)
+                    Key.DirectionUp -> {
+                        val l = epg.progs[c.epgId]
+                        val pp = progAt(cur)
+                        if (pp != null && l != null) {
+                            val tgt = if (cur - pp.start < 60000L) l.getOrNull(l.indexOf(pp) - 1)?.start ?: pp.start else pp.start
+                            tsJump(tgt)
+                        } else { tsShow = true; tsUi++ }
+                    }
+                    else -> goLive()
+                }
+                true
             } else if (it.key == Key.DirectionRight) {
                 if (evIdx < ups.size - 1) {
                     dir = 1
@@ -1954,6 +2034,8 @@ fun PlayerScreen(
                 tick++
                 true
             } else if (it.key == Key.DirectionLeft) {
+                // Chaîne avec replay : Gauche revient 1 minute en arrière.
+                if (canTs) tsJump(System.currentTimeMillis() - 60000L)
                 true
             } else if (it.key == Key.Menu) {
                 tracksOpen = true
@@ -1975,6 +2057,44 @@ fun PlayerScreen(
             }
         }
     ) {
+        if (tsOn) {
+            val cur = tsPend ?: (tsT0 + exo.currentPosition.coerceAtLeast(0L))
+            val bm = ((nowMs - cur) / 60000L).coerceAtLeast(0L)
+            val bTxt = if (bm >= 60) "−${bm / 60} h ${bm % 60} min" else "−$bm min"
+            // Repère permanent : on n'est pas en direct.
+            Row(
+                Modifier.align(Alignment.TopEnd).padding(top = 28.dp, end = 40.dp).clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xCC000000)).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ReplayIcon(Th.sel, 14.dp, Modifier.padding(end = 8.dp))
+                Text((if (tsPaused) "Paused · " else "") + bTxt, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+            if (tsShow && !panel && !mini) {
+                val pp = progAt(cur)
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
+                        .padding(start = 60.dp, end = 60.dp, top = 40.dp, bottom = 28.dp)
+                ) {
+                    Text(pp?.title ?: niceName(c.name), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (pp != null) {
+                        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(hm(pp.start), color = Color(0xFFB0B8C8), fontSize = 14.sp)
+                            Box(Modifier.weight(1f).padding(horizontal = 12.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x55FFFFFF))) {
+                                val fr2 = ((cur - pp.start).toFloat() / (pp.stop - pp.start).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+                                Box(Modifier.fillMaxHeight().fillMaxWidth(fr2).background(Th.sel))
+                            }
+                            Text(hm(pp.stop), color = Color(0xFFB0B8C8), fontSize = 14.sp)
+                        }
+                    }
+                    Text(
+                        "◀ ▶  1 min (hold: 5 min)     ▲  Start of programme     OK  Pause     ▼ / Back  Live",
+                        color = Color(0xFFB0B8C8), fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)
+                    )
+                }
+            }
+        }
         SlideIn(show && !panel && !mini, false, Modifier.align(Alignment.BottomCenter)) {
             BottomInfo(
                 c, num, p, ups, evIdx, dir, nowMs, res, weather, codec, quality,
