@@ -398,7 +398,7 @@ fun ReplayScreen(
                 val rowState = rememberLazyListState(initialFirstVisibleItemIndex = (targetIdx - 1).coerceAtLeast(0))
                 androidx.compose.foundation.lazy.LazyRow(
                     state = rowState,
-                    modifier = Modifier.fillMaxWidth().height(170.dp)
+                    modifier = Modifier.fillMaxWidth().height(184.dp)
                         .onFocusChanged { ribbonFocus = it.hasFocus }
                         .onPreviewKeyEvent {
                             if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && it.key == androidx.compose.ui.input.key.Key.DirectionUp) {
@@ -406,7 +406,8 @@ fun ReplayScreen(
                                 true
                             } else false
                         },
-                    contentPadding = PaddingValues(start = 48.dp, end = 120.dp, top = 14.dp),
+                    // Marge en haut : la carte sélectionnée grandit vers le haut sans couvrir la ligne du temps.
+                    contentPadding = PaddingValues(start = 48.dp, end = 120.dp, top = 28.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     itemsIndexed(shown, key = { i, ri -> "${ri.p.start}_$i" }) { i, ri ->
