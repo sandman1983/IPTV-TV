@@ -380,14 +380,15 @@ private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null
                     }
                 }
                 .clip(RoundedCornerShape(9.dp))
-                .background(if (f) (if (Th.solidFocus) Th.focusBg else Th.selTint) else Color.Transparent)
+                // Même sélection que les onglets de l'accueil : fond teinté + cadre, texte de la couleur d'accent.
+                .background(if (f) Th.selTint else Color.Transparent)
                 .then(if (f) Modifier.border(2.dp, Th.sel, RoundedCornerShape(9.dp)) else Modifier)
                 .padding(horizontal = 12.dp, vertical = 4.dp)
         ) {
             // Onglet texte comme l'en-tête : la catégorie choisie est en doré, soulignée
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    label, color = if (f) (if (Th.solidFocus) Th.focusText else P_DARK_TXT) else if (selected) G_GOLD else Th.sub, fontSize = 14.sp, maxLines = 1,
+                    label, color = if (f) P_DARK_TXT else if (selected) G_GOLD else Th.sub, fontSize = 14.sp, maxLines = 1,
                     fontWeight = if (selected || f) FontWeight.Bold else FontWeight.Normal
                 )
                 Box(Modifier.padding(top = 3.dp).width(22.dp).height(2.dp).background(if (selected && !f) G_GOLD else Color.Transparent))
@@ -708,7 +709,7 @@ fun EpgGrid(
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
-                        val fw = 8.dp.toPx()
+                        val fw = 4.dp.toPx()
                         drawRect(
                             Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fw, endX = size.width),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn

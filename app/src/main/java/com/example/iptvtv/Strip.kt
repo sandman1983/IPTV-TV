@@ -314,13 +314,14 @@ private fun StripChip(label: String, selected: Boolean, focused: Boolean, countr
     val shape = RoundedCornerShape(9.dp)
     Column(
         Modifier.clip(shape)
-            .background(if (focused) (if (Th.solidFocus) Th.focusBg else Th.selTint) else Color.Transparent)
+            // Même sélection que les onglets de l'accueil
+            .background(if (focused) Th.selTint else Color.Transparent)
             .then(if (focused) Modifier.border(2.dp, Th.sel, shape) else Modifier)
             .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            label, color = if (focused && Th.solidFocus) Th.focusText else if (focused || selected || country) Th.sel else Th.sub, fontSize = 14.sp, maxLines = 1,
+            label, color = if (focused || selected || country) Th.sel else Th.sub, fontSize = 14.sp, maxLines = 1,
             fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Normal
         )
         Box(Modifier.padding(top = 3.dp).width(22.dp).height(2.dp).background(if (selected && !focused) Th.sel else Color.Transparent))
