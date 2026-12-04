@@ -1735,7 +1735,8 @@ fun ChannelCard(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                 .border(3.dp, if (f) Th.sel else Color.Transparent, outer).padding(3.dp)
         ) {
-            Box(Modifier.fillMaxSize().clip(inner).background(Th.cardBg)) {
+            // Carte "verre" aux couleurs du thème (le liseré clair passe par-dessus la vignette)
+            Box(Modifier.fillMaxSize().clip(inner).glass(inner, if (f) 1f else 0f)) {
                 if (p != null && p.icon.isNotBlank()) {
                     // Vignette décodée à 480 x 270 : nette sur la carte (même agrandie), mais légère en mémoire.
                     val cardCtx = androidx.compose.ui.platform.LocalContext.current

@@ -6,6 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.unit.dp
 
 val LocalThemed = androidx.compose.runtime.compositionLocalOf { true }
 
@@ -345,3 +348,29 @@ fun androidx.compose.foundation.layout.BoxScope.CornerShade() {
             }
     )
 }
+
+
+// Effet "verre" aux couleurs du thème (cartes, puces de catégories) : fond en dégradé diagonal teinté de l'accent,
+// fin liseré clair en dégradé. f = 0..1 (sélection) : le liseré clair s'efface quand le cadre d'accent apparaît.
+fun androidx.compose.ui.Modifier.glass(shape: androidx.compose.ui.graphics.Shape, f: Float = 0f): androidx.compose.ui.Modifier =
+    this.background(
+        androidx.compose.ui.graphics.Brush.linearGradient(
+            listOf(
+                androidx.compose.ui.graphics.lerp(Th.cellLive, Th.sel, 0.10f).copy(alpha = 0.88f),
+                Th.cell.copy(alpha = 0.92f)
+            ),
+            start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
+        ),
+        shape
+    ).border(
+        1.dp,
+        androidx.compose.ui.graphics.Brush.linearGradient(
+            listOf(
+                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.30f * (1f - f)),
+                Th.sel.copy(alpha = 0.16f * (1f - f)),
+                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.04f * (1f - f))
+            ),
+            start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
+        ),
+        shape
+    )

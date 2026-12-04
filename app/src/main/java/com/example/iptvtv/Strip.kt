@@ -226,8 +226,27 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             .padding(top = if (chosen) 0.dp else 8.dp)
             .clip(shape)
             // Fond plus opaque : le texte reste net même sur une image claire ; la carte choisie est plus claire, teintée de la couleur du thème.
-            .background(androidx.compose.ui.graphics.lerp(Th.cell.copy(alpha = 0.9f), Th.cellLive.copy(alpha = 0.96f), g))
+            // Effet "verre" aux couleurs du thème : fond en dégradé diagonal (plus clair en haut à gauche, légère teinte
+            // de la couleur d'accent), fin liseré clair en dégradé. La carte choisie : fond plus clair + cadre d'accent en fondu.
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        androidx.compose.ui.graphics.lerp(Th.cellLive, Th.sel, 0.10f).copy(alpha = 0.88f),
+                        Th.cell.copy(alpha = 0.92f)
+                    ),
+                    start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
+                )
+            )
             .background(Th.selTint.copy(alpha = Th.selTint.alpha * g))
+            .background(Color.White.copy(alpha = 0.06f * g))
+            .border(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(Color.White.copy(alpha = 0.30f * (1f - g)), Th.sel.copy(alpha = 0.16f * (1f - g)), Color.White.copy(alpha = 0.04f * (1f - g))),
+                    start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
+                ),
+                shape
+            )
             .then(if (g > 0.01f) Modifier.border(2.dp, Th.sel.copy(alpha = g), shape) else Modifier)
             .padding(bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -293,7 +312,7 @@ private fun StripChip(label: String, selected: Boolean, focused: Boolean, countr
     val shape = RoundedCornerShape(9.dp)
     Column(
         Modifier.clip(shape)
-            .background(if (focused) Th.selTint else Color.Transparent)
+            .then(if (focused) Modifier.background(Th.selTint) else Modifier.glass(shape))
             .then(if (focused) Modifier.border(2.dp, Th.sel, shape) else Modifier)
             .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
