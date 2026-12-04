@@ -61,6 +61,8 @@ object Th {
     val light: Boolean get() = eff == 1
     // Thème "High Contrast" : la sélection est un bloc blanc plein, texte noir.
     val solidFocus: Boolean get() = eff == 7
+    // Couleur des noms de chaînes : l'accent du thème ; en High Contrast un bleu clair, pour les distinguer des programmes (blancs).
+    val chanName: Color get() = if (eff == 7) Color(0xFF8CC8FF) else sel
     val black: Boolean get() = mode == 2
 
     fun load(ctx: Context) {

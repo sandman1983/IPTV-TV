@@ -293,7 +293,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                niceName(ch.name), color = if (focused && Th.solidFocus) Th.focusText else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                niceName(ch.name), color = if (focused && Th.solidFocus) Th.focusText else if (Th.solidFocus) Th.chanName else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false)
             )
             if (playing) {

@@ -696,7 +696,7 @@ fun ChannelPanel(
                                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
                                     Row(Modifier.height(19.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            niceName(c.name), color = fcolor(Color.White), fontSize = 17.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold,
+                                            niceName(c.name), color = fcolor(if (Th.solidFocus) Th.chanName else Color.White), fontSize = 17.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold,
                                             maxLines = 1, softWrap = false,
                                             overflow = if (rf) TextOverflow.Clip else TextOverflow.Ellipsis,
                                             modifier = (if (rf) Modifier.basicMarquee() else Modifier).weight(1f, fill = false)

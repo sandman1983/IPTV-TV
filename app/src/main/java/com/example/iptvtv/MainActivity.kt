@@ -1787,7 +1787,7 @@ fun ChannelCard(
         Row(Modifier.fillMaxWidth().padding(start = 3.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (p != null) {
                 // Nom de la chaîne à gauche, temps restant calé tout à droite.
-                Text(niceName(c.name), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(niceName(c.name), color = Th.chanName, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 val left = ((p.stop - System.currentTimeMillis()) / 60000L).coerceAtLeast(0)
                 Text(
                     "+" + (if (left >= 60) "${left / 60} h ${"%02d".format(left % 60)}" else "$left min"),
