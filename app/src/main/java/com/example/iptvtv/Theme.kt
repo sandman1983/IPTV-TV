@@ -59,6 +59,8 @@ object Th {
     private val eff: Int get() = if (mode == 1 && zones > 0) 0 else mode
 
     val light: Boolean get() = eff == 1
+    // Thème "High Contrast" : la sélection est un bloc blanc plein, texte noir.
+    val solidFocus: Boolean get() = eff == 7
     val black: Boolean get() = mode == 2
 
     fun load(ctx: Context) {
@@ -72,6 +74,7 @@ object Th {
             // Thèmes proposés : Dark, Black, Midnight Teal (les autres reviennent à Dark).
             "black" -> 2
             "teal" -> 5
+            "contrast" -> 7
             else -> 0
         }
     }
@@ -162,10 +165,15 @@ object Th {
         "nowLine" to 0xFFF5B544L
     )
     private val CONTRAST: Map<String, Long> = mapOf(
-        "text" to 0xFFFFFFFFL,
-        "sub" to 0xFFB3B3B3L,
+        // Très sombre (presque noir), texte blanc, sélections blanches pleines
+        "text" to 0xFFF5F5F5L,
+        "sub" to 0xFFA6A6A6L,
         "accent" to 0xFFFFFFFFL,
         "accentSoft" to 0xFFE0E0E0L,
+        "lime" to 0xFFE6E6E6L,
+        "gradTop" to 0xB3000000L,
+        "gradMid" to 0x80000000L,
+        "scrim" to 0xB3000000L,
         "focusBg" to 0xFFFFFFFFL,
         "focusText" to 0xFF000000L,
         "focusSub" to 0xFF4D4D4DL,
@@ -183,20 +191,20 @@ object Th {
         "selTint" to 0x33FFFFFFL,
         "selLine" to 0x66FFFFFFL,
         "sel" to 0xFFFFFFFFL,
-        "cardBg" to 0xFF161616L,
-        "iconBg" to 0xFF1E1E1EL,
+        "cardBg" to 0xFF0F0F0FL,
+        "iconBg" to 0xFF1A1A1AL,
         "desc" to 0xFFE6E6E6L,
         "time" to 0xFFFFFFFFL,
         "gold" to 0xFFFFFFFFL,
         "goldSoft" to 0xFFD9D9D9L,
         "popup" to 0xF20A0A0AL,
-        "cell" to 0xFF161616L,
-        "cellLive" to 0xFF333333L,
-        "chip" to 0xFF1E1E1EL,
-        "guideBg" to 0xE6000000L,
-        "logoA" to 0xFF3A3A3AL,
-        "logoB" to 0xFF242424L,
-        "divider" to 0xFF333333L,
+        "cell" to 0xFF121212L,
+        "cellLive" to 0xFF262626L,
+        "chip" to 0xFF161616L,
+        "guideBg" to 0xF0000000L,
+        "logoA" to 0xFF2A2A2AL,
+        "logoB" to 0xFF1A1A1AL,
+        "divider" to 0xFF2E2E2EL,
         "mvCell" to 0xFF000000L,
         "nowLine" to 0xFFFFFFFFL
     )

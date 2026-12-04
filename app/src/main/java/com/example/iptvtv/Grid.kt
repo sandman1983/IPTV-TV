@@ -380,14 +380,14 @@ private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null
                     }
                 }
                 .clip(RoundedCornerShape(9.dp))
-                .background(if (f) Th.selTint else Color.Transparent)
+                .background(if (f) (if (Th.solidFocus) Th.focusBg else Th.selTint) else Color.Transparent)
                 .then(if (f) Modifier.border(2.dp, Th.sel, RoundedCornerShape(9.dp)) else Modifier)
                 .padding(horizontal = 12.dp, vertical = 4.dp)
         ) {
             // Onglet texte comme l'en-tête : la catégorie choisie est en doré, soulignée
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    label, color = if (f) P_DARK_TXT else if (selected) G_GOLD else Th.sub, fontSize = 14.sp, maxLines = 1,
+                    label, color = if (f) (if (Th.solidFocus) Th.focusText else P_DARK_TXT) else if (selected) G_GOLD else Th.sub, fontSize = 14.sp, maxLines = 1,
                     fontWeight = if (selected || f) FontWeight.Bold else FontWeight.Normal
                 )
                 Box(Modifier.padding(top = 3.dp).width(22.dp).height(2.dp).background(if (selected && !f) G_GOLD else Color.Transparent))
@@ -422,7 +422,7 @@ private fun GBlock(
             .background(if (live) Th.cellLive.copy(alpha = 0.93f) else Th.cell.copy(alpha = 0.9f))
             .glassEdge(RoundedCornerShape(9.dp), if (f) 1f else 0f)
             .then(if (live) Modifier.background(G_GOLD.copy(alpha = 0.13f)) else Modifier)
-            .then(if (f) Modifier.background(Color(0x22FFFFFF)) else Modifier)
+            .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else Color(0x22FFFFFF)) else Modifier)
             .then(if (f) Modifier.border(2.dp, Th.sel, RoundedCornerShape(9.dp)) else Modifier)
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onSel() }
@@ -448,7 +448,7 @@ private fun GBlock(
                 }
                 Text(
                     (if (mark.isNotEmpty() && mark != "●") "$mark " else "") + (p?.title ?: "No information"),
-                    color = if (past && !f) M_GRAY else Th.text,
+                    color = if (f && Th.solidFocus) Th.focusText else if (past && !f) M_GRAY else Th.text,
                     fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                     overflow = if (marq && w >= 160.dp) TextOverflow.Clip else TextOverflow.Ellipsis,
                     modifier = (if (marq && w >= 160.dp) Modifier.basicMarquee() else Modifier).weight(1f, fill = false)
@@ -457,7 +457,7 @@ private fun GBlock(
             if (p != null && w >= 110.dp) {
                 Text(
                     hm(p.start) + " - " + hm(p.stop),
-                    color = if (live) G_GOLD else M_GRAY,
+                    color = if (f && Th.solidFocus) Th.focusSub else if (live) G_GOLD else M_GRAY,
                     fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip
                 )
             }

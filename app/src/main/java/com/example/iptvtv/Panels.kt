@@ -215,7 +215,7 @@ fun PItem(
         Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(9.dp))
             .then(if (autoFocus) Modifier.focusRequester(fr) else Modifier)
             .glass(RoundedCornerShape(9.dp), if (f) 1f else 0f)
-            .then(if (f) Modifier.background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
+            .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
             .then(if (f) Modifier.border(2.dp, Th.sel, RoundedCornerShape(9.dp)) else Modifier)
             .onGloballyPositioned { co[0] = it }
             .onFocusChanged {
@@ -254,13 +254,13 @@ fun PItem(
         }
         Column(Modifier.weight(1f)) {
             Text(
-                title, color = if (f) P_DARK else Th.text, fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                title, color = if (f) (if (Th.solidFocus) Th.focusText else P_DARK) else Th.text, fontSize = 16.sp, fontWeight = FontWeight.Medium,
                 maxLines = 1, softWrap = false, overflow = if (f) TextOverflow.Clip else TextOverflow.Ellipsis,
                 modifier = if (f) Modifier.basicMarquee() else Modifier
             )
             if (sub.isNotBlank()) {
                 Text(
-                    sub, color = if (f) P_SUB_DARK else P_SUB, fontSize = 12.sp,
+                    sub, color = if (f) (if (Th.solidFocus) Th.focusSub else P_SUB_DARK) else P_SUB, fontSize = 12.sp,
                     maxLines = 1, softWrap = false, overflow = if (f) TextOverflow.Clip else TextOverflow.Ellipsis,
                     modifier = if (f) Modifier.basicMarquee() else Modifier
                 )
@@ -1649,6 +1649,7 @@ fun SettingsHub(
             item { PRadio("Midnight Teal", "Deep navy-black, slate panels, aqua accent", Th.mode == 5, { Th.set(ctx, 5); page = "display" }, autoFocus = Th.mode == 5) }
             item { PRadio("Dark", "Dark charcoal panels, white text, mint-green accent", Th.mode == 0, { Th.set(ctx, 0); page = "display" }, autoFocus = Th.mode == 0) }
             item { PRadio("Black", "Pure black background (OLED)", Th.mode == 2, { Th.set(ctx, 2); page = "display" }, autoFocus = Th.mode == 2) }
+            item { PRadio("High Contrast", "Near-black, solid white selections", Th.mode == 7, { Th.set(ctx, 7); page = "display" }, autoFocus = Th.mode == 7) }
         }
         "city" -> PanelShell(
             "Weather", { back() },
