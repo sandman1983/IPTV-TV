@@ -756,6 +756,14 @@ fun App() {
     }
     val shown = remember(all) { all.filter { !it.hidden } }
     val shownC = remember(shown, cfg.country, cfg.catCountry) { filterCountry(shown, cfg.country, cfg).ifEmpty { shown } }
+    // Replay : à chaque mise à jour du guide, les programmes des chaînes avec archive sont mémorisés
+    // (le guide XML ne garde pas les jours passés ; l'écran Replay les retrouve ainsi avec leurs vignettes).
+    LaunchedEffect(epg.progs, all) {
+        if (epg.progs.isNotEmpty()) {
+            val arc = all.filter { it.arch > 0 }
+            if (arc.isNotEmpty()) withContext(Dispatchers.IO) { ReplayStore.update(ctx, epg, arc) }
+        }
+    }
     val onCycleCountry = { cfg = cycleCountry(cfg, shown); saveCfg(ctx, cfg) }
     SeriesState.keys = remember(cfg.series) { cfg.series.map { seriesKey(it.chId, it.title) }.toSet() }
     // Règles de série : programme automatiquement les futurs épisodes trouvés dans le guide.
@@ -1107,7 +1115,7 @@ fun App() {
                 screen == "recs" -> CompositionLocalProvider(LocalThemed provides true) { RecordingsScreen(recs, all, epg, cfg.dvrUri, { a, i -> recAct(a, i) }) { screen = "" } }
                 screen == "catchplay" -> key(catchRec?.id) { RecPlayerScreen(exo, catchRec, emptyList(), { }) { screen = catchBack } }
                 screen == "replay" -> CompositionLocalProvider(LocalThemed provides true) {
-                    ReplayScreen(shownC, epg, { ch, p ->
+                    ReplayScreen(shownC, epg, { ch -> play(ch); full = true; quietStart = false; miniStart = false; fromGuide = false; screen = "" }, { ch, p ->
                         val u = Catchup.url(ch, p)
                         if (u != null) {
                             catchRec = Rec("cu_${ch.id}_${p.start}", ch.id, ch.name, u, p.title, p.start, p.stop, "catchup", "done", path = u, thumb = p.icon, logo = ch.icon)
