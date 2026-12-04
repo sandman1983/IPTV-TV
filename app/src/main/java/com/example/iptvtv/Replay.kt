@@ -306,7 +306,7 @@ fun ReplayScreen(
                 ) {
                     itemsIndexed(list, key = { _, c -> c.id }) { i, c ->
                         TopTab(niceName(c.name), c.id == selId, chipReqs[i], hPad = 12.dp) {
-                            if (selId != c.id) { selId = c.id; ReplayState.chId = c.id; ReplayState.progStart = 0L; restore = 0L; placedFor = -1; focIdx = -1 }
+                            if (selId != c.id) { selId = c.id; ReplayState.chId = c.id; ReplayState.progStart = 0L; restore = 0L; focIdx = -1 }
                         }
                     }
                 }
