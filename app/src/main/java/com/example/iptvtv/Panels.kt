@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -290,7 +291,9 @@ fun PSwitch(title: String, sub: String, on: Boolean, onToggle: () -> Unit, autoF
             ) {
                 Box(
                     Modifier.align(if (on) Alignment.CenterEnd else Alignment.CenterStart)
-                        .padding(2.dp).size(16.dp).clip(CircleShape).background(Color.White)
+                        .padding(2.dp).size(16.dp).clip(CircleShape)
+                        // Bouton sombre si la piste est claire (sinon le tout devient un bloc blanc).
+                        .background(if (track.luminance() > 0.5f) Color(0xFF111111) else Color.White)
                 )
             }
         }
