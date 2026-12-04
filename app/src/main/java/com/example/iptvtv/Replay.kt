@@ -155,7 +155,7 @@ private val R_GAP = 4.dp
 private val R_PEEK = 26.dp
 
 // Un programme de la liste : rejouable ou non.
-private class RItem(val p: Prog, val replay: Boolean)
+private class RItem(val p: Prog, val replay: Boolean, val raw: Boolean = false)
 
 private fun dayStart(t: Long): Long {
     val c = Calendar.getInstance()
@@ -164,7 +164,9 @@ private fun dayStart(t: Long): Long {
     return c.timeInMillis
 }
 
-// Programmes d'une chaîne : guide mémorisé + guide actuel (vignettes, textes) et liste d'archive du fournisseur (ce qui est rejouable).
+// Programmes d'une chaîne : uniquement VOTRE guide (mémorisé + actuel), avec ses vignettes et épisodes.
+// La liste du fournisseur ne sert qu'à savoir jusqu'où remonte l'archive (certaines chaînes : quelques heures)
+// et à remplir un jour que votre guide ne couvre pas du tout.
 private fun buildItems(c: Channel, xml: List<Prog>, api: List<Prog>?, now: Long): List<RItem> {
     val lo = dayStart(now) - c.arch.coerceIn(1, 7) * 86400000L
     val hi = dayStart(now) + 86400000L
@@ -176,26 +178,25 @@ private fun buildItems(c: Channel, xml: List<Prog>, api: List<Prog>?, now: Long)
         if (ex == null || (ex.icon.isBlank() && p.icon.isNotBlank()) || (ex.icon.isNotBlank() == p.icon.isNotBlank() && p.desc.length > ex.desc.length)) byStart[p.start] = p
     }
     val guide = byStart.values.sortedBy { it.start }
+    val arc = api.orEmpty().filter { it.start >= lo && it.stop <= now }
+    // Début réel de l'archive selon le fournisseur (sinon : la durée annoncée pour la chaîne).
+    val archFrom = arc.minOfOrNull { it.start }
+    fun playable(p: Prog): Boolean =
+        if (archFrom != null) p.stop <= now && p.start >= archFrom - 5 * 60000L && Catchup.liveOk(c)
+        else Catchup.can(c, p, now)
     val out = ArrayList<RItem>()
-    if (api.isNullOrEmpty()) {
-        for (p in guide) out.add(RItem(p, Catchup.can(c, p, now)))
-    } else {
-        val used = HashSet<Long>()
-        for (a in api) {
-            if (a.start < lo || a.stop > now) continue
-            // Même programme dans le guide (début à 10 min près) : ses textes et sa vignette, avec l'heure de l'archive.
-            val free = guide.filter { it.start !in used }
-            val x = free.minByOrNull { Math.abs(it.start - a.start) }?.takeIf { Math.abs(it.start - a.start) <= 10 * 60000L }
-                // Heures différentes entre le fournisseur et le guide : même titre à moins d'1 h près.
-                ?: mkey(a.title).takeIf { it.isNotEmpty() }?.let { k ->
-                    free.filter { mkey(it.title) == k && Math.abs(it.start - a.start) <= 60 * 60000L }.minByOrNull { Math.abs(it.start - a.start) }
-                }
-            if (x != null) { used.add(x.start); out.add(RItem(x.copy(start = a.start, stop = a.stop), true)) }
-            else out.add(RItem(a, true))
-        }
-        // Reste du guide : programmes non archivés (gris, sans lecture), direct et suite de la journée.
-        for (p in guide) if (p.start !in used && out.none { Math.abs(it.p.start - p.start) < 60000L }) out.add(RItem(p, false))
+    for (p in guide) out.add(RItem(p, playable(p)))
+    // Jour sans aucun programme dans votre guide : la liste du fournisseur (titres seulement) le remplit.
+    val covered = guide.map { dayStart(it.start) }.toHashSet()
+    val fill = ArrayList<Prog>()
+    for (a in arc.sortedBy { it.start }) {
+        if (dayStart(a.start) in covered) continue
+        // Doublons du fournisseur (même heure, ou même titre à 15 min près) : un seul.
+        val ka = mkey(a.title)
+        if (fill.any { b -> b.start == a.start || (Math.abs(b.start - a.start) <= 15 * 60000L && ka.isNotEmpty() && mkey(b.title).let { kb -> kb == ka || kb.startsWith(ka) || ka.startsWith(kb) }) }) continue
+        fill.add(a)
     }
+    for (a in fill) out.add(RItem(a, true, raw = true))
     return out.sortedBy { it.p.start }
 }
 
