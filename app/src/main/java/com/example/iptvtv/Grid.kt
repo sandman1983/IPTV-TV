@@ -379,7 +379,7 @@ private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null
                     }
                 }
                 .clip(RoundedCornerShape(9.dp))
-                .then(if (f) Modifier.background(Th.selTint) else Modifier.glass(RoundedCornerShape(9.dp)))
+                .background(if (f) Th.selTint else Color.Transparent)
                 .then(if (f) Modifier.border(2.dp, Th.sel, RoundedCornerShape(9.dp)) else Modifier)
                 .padding(horizontal = 12.dp, vertical = 4.dp)
         ) {

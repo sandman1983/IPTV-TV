@@ -312,7 +312,7 @@ private fun StripChip(label: String, selected: Boolean, focused: Boolean, countr
     val shape = RoundedCornerShape(9.dp)
     Column(
         Modifier.clip(shape)
-            .then(if (focused) Modifier.background(Th.selTint) else Modifier.glass(shape))
+            .background(if (focused) Th.selTint else Color.Transparent)
             .then(if (focused) Modifier.border(2.dp, Th.sel, shape) else Modifier)
             .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
