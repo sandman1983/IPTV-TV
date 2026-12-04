@@ -427,6 +427,8 @@ fun ReplayScreen(
                     }
                 }
                 }
+                // Marge sous le ruban : les titres restent loin du bord de l'écran.
+                Spacer(Modifier.height(24.dp))
             }
         }
     }
