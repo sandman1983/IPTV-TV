@@ -1227,8 +1227,8 @@ fun SearchScreen(
         Column(Modifier.weight(0.50f).fillMaxHeight().background(Th.guideBg).padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
-                    Modifier.weight(1f).height(42.dp).clip(shape).background(Th.cell)
-                        .border(if (ff) 2.dp else 1.dp, if (ff) GOLD else Th.divider, shape)
+                    Modifier.weight(1f).height(42.dp).clip(shape).glass(shape, if (ff) 1f else 0f)
+                        .border(if (ff) 2.dp else 0.dp, if (ff) GOLD else Color.Transparent, shape)
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1249,7 +1249,7 @@ fun SearchScreen(
                 Spacer(Modifier.width(12.dp))
                 var mf by remember { mutableStateOf(false) }
                 Box(
-                    Modifier.size(42.dp).clip(shape).background(if (listening) GOLD else Th.cell)
+                    Modifier.size(42.dp).clip(shape).then(if (listening) Modifier.background(GOLD) else Modifier.glass(shape, if (mf) 1f else 0f))
                         .border(if (mf) 2.dp else 0.dp, if (mf) GOLD else Color.Transparent, shape)
                         .onFocusChanged { mf = it.isFocused }
                         .clickable {

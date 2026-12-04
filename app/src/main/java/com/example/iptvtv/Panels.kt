@@ -214,7 +214,7 @@ fun PItem(
     Row(
         Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(9.dp))
             .then(if (autoFocus) Modifier.focusRequester(fr) else Modifier)
-            .background(Th.cell)
+            .glass(RoundedCornerShape(9.dp), if (f) 1f else 0f)
             .then(if (f) Modifier.background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
             .then(if (f) Modifier.border(2.dp, Th.sel, RoundedCornerShape(9.dp)) else Modifier)
             .onGloballyPositioned { co[0] = it }

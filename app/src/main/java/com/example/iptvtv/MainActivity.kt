@@ -1344,7 +1344,7 @@ fun HeaderIcon(kind: Int, req: FocusRequester? = null, onClick: () -> Unit) {
         Modifier.size(38.dp).zIndex(if (f) 1f else 0f)
             .graphicsLayer { scaleX = sc; scaleY = sc }
             .clip(androidx.compose.foundation.shape.CircleShape)
-            .background(if (f) Th.selTint else Th.iconBg)
+            .then(if (f) Modifier.background(Th.selTint) else Modifier.glass(androidx.compose.foundation.shape.CircleShape))
             .then(if (f) Modifier.border(2.dp, Th.sel, androidx.compose.foundation.shape.CircleShape) else Modifier)
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }

@@ -37,6 +37,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -211,7 +212,7 @@ private fun CtrlIcon(kind: Int, col: Color, modifier: Modifier = Modifier) {
 private fun CtrlCircle(kind: Int, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.size(34.dp).clip(CircleShape)
-            .background(Th.ovCtl)
+            .glass(CircleShape, if (selected) 1f else 0f)
             .then(if (selected) Modifier.background(if (Th.light) Color(0x14000000) else Color(0x33FFFFFF)) else Modifier)
             .then(if (selected) Modifier.border(2.dp, Th.sel, CircleShape) else Modifier)
             .clickable { onClick() },
@@ -417,7 +418,9 @@ private fun GBlock(
             .clip(RoundedCornerShape(9.dp))
             // Tuiles sombres légèrement translucides (couleur du thème) : la vidéo se devine à peine, le texte reste net.
             // Couleurs du thème (gris, noir ou bleu nuit) assez opaques pour que le thème se voie malgré la vidéo.
-            .background(if (live) Th.cellLive.copy(alpha = 0.93f) else Th.cell.copy(alpha = 0.9f))
+            // Tuiles "verre" aux couleurs du thème ; en cours : un peu plus claires + teinte d'accent.
+            .glass(RoundedCornerShape(9.dp), if (f) 1f else 0f)
+            .then(if (live) Modifier.background(Th.cellLive.copy(alpha = 0.45f)) else Modifier)
             .then(if (live) Modifier.background(G_GOLD.copy(alpha = 0.13f)) else Modifier)
             .then(if (f) Modifier.background(Color(0x22FFFFFF)) else Modifier)
             .then(if (f) Modifier.border(2.dp, Th.sel, RoundedCornerShape(9.dp)) else Modifier)
@@ -699,7 +702,19 @@ fun EpgGrid(
             }
         }
         Row(Modifier.weight(1f).fillMaxWidth()) {
-            Column(Modifier.weight(1f).fillMaxHeight()) {
+            // Bord droit de la grille : les tuiles s'effacent en fondu au lieu d'être coupées net.
+            Column(
+                Modifier.weight(1f).fillMaxHeight()
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        val fw = 56.dp.toPx()
+                        drawRect(
+                            Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fw, endX = size.width),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                    }
+            ) {
                 BoxWithConstraints(
                     Modifier.weight(1f).fillMaxWidth().onFocusChanged { gridFocus = it.hasFocus }.onPreviewKeyEvent { ev ->
                         // Boucle : Bas sur la dernière chaîne -> première. (Haut sur la première mène aux catégories.)

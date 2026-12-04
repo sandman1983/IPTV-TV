@@ -469,7 +469,7 @@ private fun RpBtn(kind: Int, label: String, req: FocusRequester? = null, big: Bo
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }
             .clip(CircleShape)
-            .background(if (f) RP_GOLD else Color.Transparent)
+            .then(if (f) Modifier.background(RP_GOLD) else Modifier.glass(CircleShape))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
