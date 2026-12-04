@@ -589,6 +589,8 @@ fun App() {
     var resumeTick by remember { mutableStateOf(0) }
     var miniStart by remember { mutableStateOf(true) }
     var fromGuide by remember { mutableStateOf(false) }
+    // Direct lancé depuis l'écran Replay : Retour y ramène.
+    var fromReplay by remember { mutableStateOf(false) }
     var quietStart by remember { mutableStateOf(false) }
     var playErr by remember { mutableStateOf("") }
     var errShow by remember { mutableStateOf(false) }
@@ -1115,7 +1117,7 @@ fun App() {
                 screen == "recs" -> CompositionLocalProvider(LocalThemed provides true) { RecordingsScreen(recs, all, epg, cfg.dvrUri, { a, i -> recAct(a, i) }) { screen = "" } }
                 screen == "catchplay" -> key(catchRec?.id) { RecPlayerScreen(exo, catchRec, emptyList(), { }) { screen = catchBack } }
                 screen == "replay" -> CompositionLocalProvider(LocalThemed provides true) {
-                    ReplayScreen(shownC, epg, { ch -> play(ch); full = true; quietStart = false; miniStart = false; fromGuide = false; screen = "" }, { ch, p ->
+                    ReplayScreen(shownC, epg, { ch -> play(ch); full = true; quietStart = false; miniStart = false; fromGuide = false; fromReplay = true; screen = "" }, { ch, p ->
                         val u = Catchup.url(ch, p)
                         if (u != null) {
                             catchRec = Rec("cu_${ch.id}_${p.start}", ch.id, ch.name, u, p.title, p.start, p.stop, "catchup", "done", path = u, thumb = p.icon, logo = ch.icon)
@@ -1127,7 +1129,7 @@ fun App() {
                 screen == "recplay" -> key(recPlayId) { RecPlayerScreen(exo, recs.firstOrNull { it.id == recPlayId }, recs, { recPlayId = it }) { screen = "recs" } }
                 screen == "multi" -> MultiviewScreen(exo, shown, epg, cur) { screen = "" }
                 screen == "search" -> run {
-                    SearchScreen(shown, epg, recs, cfg.remOn, cur?.id, { play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; screen = "" }, { screen = "recs" },
+                    SearchScreen(shown, epg, recs, cfg.remOn, cur?.id, { play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; screen = "" }, { screen = "recs" },
                         { ch, p, act ->
                             when (act) {
                                 "rec" -> Dvr.schedule(ctx, ch, p, "rec")
@@ -1141,7 +1143,7 @@ fun App() {
                 }
                 screen == "guide" -> EpgGrid(
                     shownC, epg, cur, cfg.showNums, recs, cfg.remOn, cfg.dvrUri.isNotBlank(),
-                    { play(it); full = true; quietStart = false; miniStart = false; fromGuide = true; screen = "" },
+                    { play(it); full = true; quietStart = false; miniStart = false; fromGuide = true; fromReplay = false; screen = "" },
                     { ch, p, act ->
                         when (act) {
                             "rec" -> Dvr.schedule(ctx, ch, p, "rec")
@@ -1184,11 +1186,12 @@ fun App() {
                     { hist = it; saveHist(ctx, it) },
                     panelAll = shown
                 ) {
-                    if (fromGuide) screen = "guide" else onRootBack { full = false }
+                    if (fromReplay) { fromReplay = false; full = false; screen = "replay" }
+                    else if (fromGuide) screen = "guide" else onRootBack { full = false }
                 }
                 else -> CompositionLocalProvider(LocalThemed provides true) { Home(
                     shownC, sources, epg, status, hist, cur,
-                    { play(it); full = true; quietStart = false; miniStart = true; fromGuide = false },
+                    { play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false },
                     { screen = "search" }, { settingsPage = ""; screen = "settings" }, { settingsPage = "sources"; screen = "settings" },
                     { editCh = it.id },
                     { screen = "guide" },
