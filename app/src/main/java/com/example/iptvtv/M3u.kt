@@ -123,7 +123,7 @@ fun loadXtream(s: Source): Pair<List<Channel>, String> {
         }
         r.beginArray()
         while (r.hasNext()) {
-            var id = ""; var name = ""; var icon = ""; var epg = ""; var cat = ""
+            var id = ""; var name = ""; var icon = ""; var epg = ""; var cat = ""; var arc = ""; var arcD = ""
             r.beginObject()
             while (r.hasNext()) {
                 when (r.nextName()) {
@@ -132,6 +132,8 @@ fun loadXtream(s: Source): Pair<List<Channel>, String> {
                     "stream_icon" -> icon = scalar()
                     "epg_channel_id" -> epg = scalar()
                     "category_id" -> cat = scalar()
+                    "tv_archive" -> arc = scalar()
+                    "tv_archive_duration" -> arcD = scalar()
                     else -> r.skipValue()
                 }
             }
@@ -140,7 +142,8 @@ fun loadXtream(s: Source): Pair<List<Channel>, String> {
             list.add(
                 Channel(
                     "${s.id}:$n".hashCode(), name, icon, epg,
-                    cats[cat] ?: "Autres", false, "${s.host}/live/${s.user}/${s.pass}/$n." + (if (s.output == "ts") "ts" else "m3u8"), s.id
+                    cats[cat] ?: "Autres", false, "${s.host}/live/${s.user}/${s.pass}/$n." + (if (s.output == "ts") "ts" else "m3u8"), s.id,
+                    arch = if (arc == "1" || arc == "true") (arcD.toIntOrNull() ?: 1).coerceAtLeast(1) else 0
                 )
             )
         }
@@ -152,7 +155,13 @@ fun loadXtream(s: Source): Pair<List<Channel>, String> {
 suspend fun loadSource(ctx: Context, s: Source): Pair<List<Channel>, String> = withContext(Dispatchers.IO) {
     val r = if (s.type == "m3u") {
         loadM3u(ctx, s.url, s.id, s.userAgent, if (s.useAuth) s.user else "", s.pass)
-    } else loadXtream(s)
+    } else loadXtream(s).also { r ->
+        // Replay : l'heure demandée au serveur est dans SON fuseau horaire ; on le lit une fois.
+        if (r.first.any { it.arch > 0 }) try {
+            val j = org.json.JSONObject(openUrl("${s.host}/player_api.php?username=${s.user}&password=${s.pass}", s.userAgent).bufferedReader().use { it.readText() })
+            Catchup.setTz(ctx, s.id, j.optJSONObject("server_info")?.optString("timezone") ?: "")
+        } catch (e: Exception) { }
+    }
     Pair(r.first.map { it.copy(src = s.id) }, r.second)
 }
 
@@ -177,5 +186,40 @@ suspend fun fetchAccount(s: Source): String = withContext(Dispatchers.IO) {
             (if (u.optString("is_trial") == "1") "\nTrial account" else "")
     } catch (ex: Exception) {
         "Cannot reach the server: " + (ex.message ?: ex.javaClass.simpleName)
+    }
+}
+
+
+// Replay (catchup) Xtream : adresse d'un programme passé, d'après l'adresse en direct de la chaîne.
+object Catchup {
+    private val tz = HashMap<String, String>()
+    @Volatile var pastIds: Set<String> = emptySet()
+    @Volatile var pastKeys: Set<String> = emptySet()
+    private val RX = Regex("^(.*)/live/([^/]+)/([^/]+)/(\\d+)\\.[A-Za-z0-9]+$")
+
+    fun load(ctx: Context) {
+        try {
+            for ((k, v) in ctx.getSharedPreferences("catchup", 0).all) if (v is String) tz[k] = v
+        } catch (e: Exception) { }
+    }
+
+    fun setTz(ctx: Context, src: String, z: String) {
+        if (z.isBlank()) return
+        tz[src] = z
+        try { ctx.getSharedPreferences("catchup", 0).edit().putString(src, z).apply() } catch (e: Exception) { }
+    }
+
+    // Programme terminé, encore dans la durée gardée par le fournisseur.
+    fun can(ch: Channel, p: Prog, now: Long): Boolean =
+        ch.arch > 0 && p.stop <= now && p.start >= now - ch.arch * 86400000L && RX.matches(ch.url)
+
+    fun url(ch: Channel, p: Prog): String? {
+        val m = RX.find(ch.url) ?: return null
+        val host = m.groupValues[1]; val u = m.groupValues[2]; val pw = m.groupValues[3]; val id = m.groupValues[4]
+        val f = java.text.SimpleDateFormat("yyyy-MM-dd:HH-mm", java.util.Locale.US)
+        val z = tz[ch.src]
+        if (z != null) f.timeZone = java.util.TimeZone.getTimeZone(z)
+        val dur = ((p.stop - p.start + 59999L) / 60000L).coerceAtLeast(1L)
+        return "$host/timeshift/$u/$pw/$dur/${f.format(java.util.Date(p.start))}/$id.ts"
     }
 }

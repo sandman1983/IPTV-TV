@@ -10,17 +10,20 @@ import java.util.zip.GZIPOutputStream
 // Disk cache for channels and the guide, so the app opens instantly with the last data.
 object GuideCache {
     private const val VER = 2
+    // Liste des chaînes : version 3 (ajout du replay).
+    private const val CH_VER = 3
 
     private fun f(ctx: Context, name: String) = File(ctx.filesDir, name)
 
     fun saveChannels(ctx: Context, key: String, list: List<Channel>) {
         try {
             DataOutputStream(GZIPOutputStream(f(ctx, "ch_cache.gz").outputStream().buffered())).use { o ->
-                o.writeInt(VER); o.writeUTF(key); o.writeLong(System.currentTimeMillis())
+                o.writeInt(CH_VER); o.writeUTF(key); o.writeLong(System.currentTimeMillis())
                 o.writeInt(list.size)
                 for (c in list) {
                     o.writeInt(c.id); o.writeUTF(c.name); o.writeUTF(c.icon); o.writeUTF(c.epgId)
                     o.writeUTF(c.cat); o.writeBoolean(c.hidden); o.writeUTF(c.url); o.writeUTF(c.src)
+                    o.writeInt(c.arch)
                 }
             }
         } catch (ex: Exception) {
@@ -34,7 +37,7 @@ object GuideCache {
         if (!file.exists()) return null
         return try {
             DataInputStream(GZIPInputStream(file.inputStream().buffered())).use { i ->
-                if (i.readInt() != VER || i.readUTF() != key) return null
+                if (i.readInt() != CH_VER || i.readUTF() != key) return null
                 val at = i.readLong()
                 val n = i.readInt()
                 val out = ArrayList<Channel>(n)
@@ -42,7 +45,7 @@ object GuideCache {
                     out.add(
                         Channel(
                             i.readInt(), i.readUTF(), i.readUTF(), i.readUTF(), i.readUTF(),
-                            i.readBoolean(), i.readUTF(), i.readUTF()
+                            i.readBoolean(), i.readUTF(), i.readUTF(), arch = i.readInt()
                         )
                     )
                 }

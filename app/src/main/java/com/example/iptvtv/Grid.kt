@@ -397,6 +397,30 @@ private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null
     }
 }
 
+// Petite flèche circulaire "replay".
+@Composable
+fun ReplayIcon(col: Color, s: Dp, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier.size(s)) {
+        val sw = size.minDimension * 0.15f
+        val r = size.minDimension / 2f - sw
+        val c = center
+        drawArc(
+            col, startAngle = 270f, sweepAngle = 290f, useCenter = false,
+            topLeft = androidx.compose.ui.geometry.Offset(c.x - r, c.y - r),
+            size = androidx.compose.ui.geometry.Size(r * 2f, r * 2f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        )
+        val top = c.y - r
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(c.x - r * 0.55f, top)
+            lineTo(c.x + r * 0.1f, top - r * 0.45f)
+            lineTo(c.x + r * 0.1f, top + r * 0.45f)
+            close()
+        }
+        drawPath(path, col)
+    }
+}
+
 @Composable
 private fun GBlock(
     p: Prog?, x: Dp, w: Dp, nowMs: Long, req: FocusRequester?, mark: String,
@@ -434,7 +458,10 @@ private fun GBlock(
     ) {
         Column(verticalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (mark == "●") {
+                if (mark == "R") {
+                    // Replay disponible
+                    ReplayIcon(if (f && Th.solidFocus) Th.focusText else Th.sel, 12.dp, Modifier.padding(end = 6.dp))
+                } else if (mark == "●") {
                     // Enregistrement programmé : point rouge qui clignote.
                     val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "recdot")
                     val a by tr.animateFloat(
@@ -448,7 +475,7 @@ private fun GBlock(
                         .clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFE5242B)))
                 }
                 Text(
-                    (if (mark.isNotEmpty() && mark != "●") "$mark " else "") + (p?.title ?: "No information"),
+                    (if (mark.isNotEmpty() && mark != "●" && mark != "R") "$mark " else "") + (p?.title ?: "No information"),
                     color = if (f && Th.solidFocus) Th.focusText else if (past && !f) M_GRAY else Th.text,
                     fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                     overflow = if (marq && w >= 160.dp) TextOverflow.Clip else TextOverflow.Ellipsis,
@@ -519,7 +546,8 @@ private fun DetailPane(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
 fun EpgGrid(
     chans: List<Channel>, epg: Epg, current: Channel?, showNums: Boolean,
     recs: List<Rec>, remOn: Boolean, dvrSet: Boolean,
-    onPlay: (Channel) -> Unit, onDvr: (Channel, Prog, String) -> Unit, onEdit: (Channel) -> Unit, onEditCat: (String) -> Unit, editing: Boolean = false, countryName: String = "", onCountry: () -> Unit = {}, onBack: () -> Unit
+    onPlay: (Channel) -> Unit, onDvr: (Channel, Prog, String) -> Unit, onEdit: (Channel) -> Unit, onEditCat: (String) -> Unit, editing: Boolean = false, countryName: String = "", onCountry: () -> Unit = {},
+    onCatchup: (Channel, Prog) -> Unit = { _, _ -> }, onBack: () -> Unit
 ) {
     var dvrFor by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
     var toast by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -534,8 +562,12 @@ fun EpgGrid(
         }
     }
     val slot = 30 * 60000L
-    val winStart = remember { (System.currentTimeMillis() / slot) * slot }
-    val winEnd = winStart + TOTAL_MIN * 60000L
+    val nowSlot = remember { (System.currentTimeMillis() / slot) * slot }
+    // Chaînes avec replay : la grille commence 24 h plus tôt (on fait défiler vers la gauche pour revoir).
+    val pastMin = remember(chans) { if (chans.any { it.arch > 0 }) 24 * 60 else 0 }
+    val winStart = nowSlot - pastMin * 60000L
+    val span = TOTAL_MIN + pastMin
+    val winEnd = winStart + span * 60000L
     // La catégorie n'est mémorisée que si on lance une chaîne depuis le guide ; sinon on revient sur la chaîne en cours.
     var cat by remember {
         mutableStateOf(GuideState.cat.takeIf { c -> c.isEmpty() || chans.any { it.cat == c && it.id == current?.id } } ?: "")
@@ -625,6 +657,14 @@ fun EpgGrid(
             }
         }
     }
+    // Ouverture : la grille se place sur "maintenant", le passé reste à gauche.
+    LaunchedEffect(pastMin) {
+        if (pastMin > 0) {
+            var n = 0
+            while (hs.maxValue <= 0 && n < 60) { delay(16); n++ }
+            try { hs.scrollTo(with(density) { (pastMin * DPM).dp.toPx().toInt() }) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+        }
+    }
     LaunchedEffect(Unit) {
         delay(350)
         try { req.requestFocus() } catch (ex: Exception) { }
@@ -672,21 +712,21 @@ fun EpgGrid(
         Row(Modifier.fillMaxWidth().height(26.dp)) {
             Spacer(Modifier.width(LW))
             Box(Modifier.weight(1f).fillMaxHeight().onSizeChanged { vw = it.width - with(density) { 260.dp.toPx().toInt() } }.horizontalScroll(hs, enabled = false)) {
-                Box(Modifier.padding(start = 8.dp).width((TOTAL_MIN * DPM).dp).fillMaxHeight()) {
+                Box(Modifier.padding(start = 8.dp).width((span * DPM).dp).fillMaxHeight()) {
                     Text(
                         "ON NOW", color = ACCENT, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
                         modifier = Modifier.align(Alignment.CenterStart).offset(x = nowX + 4.dp)
                     )
                     val first = ((winStart + slot - 1) / slot) * slot
                     val ymd = SimpleDateFormat("yyyyMMdd", Locale.US)
-                    val todayKey = ymd.format(Date(winStart))
+                    val todayKey = ymd.format(Date(nowSlot))
                     var skipK = -1
-                    for (k in 0 until TOTAL_MIN / 30) {
+                    for (k in 0 until span / 30) {
                         val t = first + k * slot
                         if (k == skipK) continue
                         if (t < winEnd && Math.abs(t - nowMs) >= 22 * 60000L) {
                             // Premier créneau d'un nouveau jour : on affiche aussi la date.
-                            val newDay = ymd.format(Date(t)) != todayKey && ymd.format(Date(t)) != ymd.format(Date(t - slot))
+                            val newDay = k > 0 && ymd.format(Date(t)) != ymd.format(Date(t - slot))
                             if (newDay) skipK = k + 1
                             Text(
                                 if (newDay) SimpleDateFormat("EEE d MMM, HH:mm", Locale.ENGLISH).format(Date(t)).uppercase()
@@ -746,7 +786,8 @@ fun EpgGrid(
                         items(rows, key = { it.id }) { ch ->
                             val isCur = ch.id == current?.id
                             val rawProgs = epg.progs[ch.epgId]
-                            val progs = remember(rawProgs, winStart) { (rawProgs ?: emptyList()).filter { it.stop > winStart && it.start < winEnd } }
+                            // Sans replay, le passé n'est pas affiché (la ligne commence à maintenant, comme avant).
+                            val progs = remember(rawProgs, winStart) { (rawProgs ?: emptyList()).filter { it.stop > (if (ch.arch > 0) winStart else nowSlot) && it.start < winEnd } }
                             val rowReq = remember { FocusRequester() }
                             val rr = if (isCur) req else rowReq
                             val tgt = progs.indexOfFirst { it.start <= nowMs && nowMs < it.stop }.coerceAtLeast(0)
@@ -781,6 +822,9 @@ fun EpgGrid(
                                         .drawBehind { if (sel?.first?.id == ch.id) drawRect(G_GOLD.copy(alpha = 0.13f)) },
                                     contentAlignment = Alignment.Center
                                 ) {
+                                    if (ch.arch > 0) {
+                                        Box(Modifier.align(Alignment.BottomEnd).padding(3.dp)) { ReplayIcon(Th.sel, 11.dp) }
+                                    }
                                     if (ch.icon.isNotBlank()) {
                                         AsyncImage(
                                             model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
@@ -820,10 +864,10 @@ fun EpgGrid(
                                         .focusGroup()
                                         .horizontalScroll(hs)
                                 ) {
-                                    Box(Modifier.padding(start = 8.dp).width((TOTAL_MIN * DPM).dp).fillMaxHeight()) {
+                                    Box(Modifier.padding(start = 8.dp).width((span * DPM).dp).fillMaxHeight()) {
                                         if (progs.isEmpty()) {
                                             GBlock(
-                                                null, 0.dp, (TOTAL_MIN * DPM).dp, nowMs, rr, "",
+                                                null, ((nowSlot - winStart) / 60000f * DPM).dp, (TOTAL_MIN * DPM).dp, nowMs, rr, "",
                                                 { sel = Pair(ch, null); mids[0] = -1f; mids[1] = -1f; mids[2] = 0f }, { play(ch) }, { onEdit(ch) }
                                             )
                                         }
@@ -840,7 +884,7 @@ fun EpgGrid(
                                             val mk = recs.firstOrNull {
                                                 it.chId == ch.id && it.start == p.start &&
                                                     (it.state == "scheduled" || it.state == "recording")
-                                            }?.let { if (it.kind == "rec") "●" else "⏰" } ?: ""
+                                            }?.let { if (it.kind == "rec") "●" else "⏰" } ?: (if (Catchup.can(ch, p, nowMs)) "R" else "")
                                             GBlock(
                                                 p, x, w, nowMs, if (useReq) rr else preqs[pi], mk,
                                                 {
@@ -856,6 +900,10 @@ fun EpgGrid(
                                                 {
                                                     if (p.start > nowMs) {
                                                         dvrFor = Pair(ch, p)
+                                                    } else if (Catchup.can(ch, p, nowMs)) {
+                                                        // Programme passé avec replay : lecture depuis l'archive du fournisseur.
+                                                        GuideState.cat = cat
+                                                        onCatchup(ch, p)
                                                     } else play(ch)
                                                 },
                                                 // Appui long : le menu proposera "Find better picture" pour CE programme.

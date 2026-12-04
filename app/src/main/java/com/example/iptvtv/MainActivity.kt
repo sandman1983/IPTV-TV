@@ -91,7 +91,9 @@ private val ACCENT = Color(0xFF1EB6E8)
 data class Channel(
     val id: Int, val name: String, val icon: String, val epgId: String, val cat: String,
     val hidden: Boolean = false, val url: String = "", val src: String = "",
-    val invert: Boolean = false
+    val invert: Boolean = false,
+    // Replay (catchup) : nombre de jours gardés par le fournisseur, 0 = pas de replay.
+    val arch: Int = 0
 )
 
 // Inverse les couleurs du logo (RVB), en gardant la transparence.
@@ -349,6 +351,8 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
     val progs = HashMap<String, ArrayList<Prog>>()
     val chans = ArrayList<GuideCh>()
     val keepCh = HashSet<String>()
+    // Chaînes avec replay : on garde aussi les programmes des dernières 24 h (les autres : 3 h).
+    val pastCh = HashSet<String>()
     // Textes identiques (rediffusions, genres, images) gardés une seule fois en mémoire.
     val pool = HashMap<String, String>()
     fun one(x: String): String = if (x.isEmpty()) x else pool.getOrPut(x) { x }
@@ -409,11 +413,13 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
             val n = p.name
             if (n == "channel" && inCh) {
                 chans.add(GuideCh(chId, chName, chIcon))
+                if (chId in Catchup.pastIds || mkey(chName) in Catchup.pastKeys) pastCh.add(chId)
                 if (only == null || chId in only.ids || mkey(chName) in only.keys || mkey(chId) in only.keys) keepCh.add(chId)
                 inCh = false
             } else if (n == "programme") {
                 inProg = false
-                if (sp > now - 3 * 3600000L && st < now + 36 * 3600000L && (only == null || ch in keepCh || ch in only.ids)) {
+                val pastH = if (ch in pastCh || ch in Catchup.pastIds) 25 else 3
+                if (sp > now - pastH * 3600000L && st < now + 36 * 3600000L && (only == null || ch in keepCh || ch in only.ids)) {
                     // Guides faits pour Kodi : on enlève [COLOR …], [B], [I]… ; "T3 E73" passe du titre à la ligne du dessous.
                     val c = kodiClean(cat).replace(COMMA_RX, ", ")
                     var t = kodiClean(title)
@@ -471,6 +477,7 @@ class MainActivity : ComponentActivity() {
             )
         } catch (e: Exception) { }
         Th.load(this)
+        Catchup.load(this)
         if (!SplashState.done) SplashState.ready = false
         setContent {
             var splash by remember { mutableStateOf(!SplashState.done) }
@@ -721,7 +728,7 @@ fun App() {
     // Pendant les enregistrements, la chaîne en direct est arrêtée ; elle redémarre à la sortie (sauf si une lecture d'enregistrement l'a arrêtée)
     val wasRecs = remember { booleanArrayOf(false) }
     LaunchedEffect(screen) {
-        if (screen == "recs" || screen == "recplay") {
+        if (screen == "recs" || screen == "recplay" || screen == "catchplay") {
             wasRecs[0] = true
             try { exo.stop() } catch (e: Exception) { }
         } else if (wasRecs[0]) {
@@ -782,6 +789,8 @@ fun App() {
     val cur = bg?.let { b -> all.firstOrNull { it.id == b.id } ?: b }
 
     var recPlayId by remember { mutableStateOf("") }
+    // Replay d'un programme passé (lu dans le lecteur des enregistrements).
+    var catchRec by remember { mutableStateOf<Rec?>(null) }
     fun play(c: Channel) {
         bg = c
         hist = pushHist(hist, c.id)
@@ -890,7 +899,7 @@ fun App() {
     }
     LaunchedEffect(bg?.id, resumeTick) {
         // Pas de chaîne en direct pendant les enregistrements (ex. retour de l'écran d'accueil Android)
-        val c = if (screen == "recs" || screen == "recplay") null else bg
+        val c = if (screen == "recs" || screen == "recplay" || screen == "catchplay") null else bg
         if (c != null) {
             resetTracks(exo)
             retries[0] = 0
@@ -969,6 +978,10 @@ fun App() {
         }
         suspend fun fetchGuides(urls: List<String>, into: MutableList<String>, show: Boolean, list: List<Channel>): Epg {
             val only = if (cfg.epgMine && list.isNotEmpty()) mkEpgFilter(list, cfg.ov) else null
+            // Chaînes avec replay : leur guide garde le passé récent (pour revoir les programmes).
+            val arc = list.filter { it.arch > 0 }
+            Catchup.pastIds = (arc.map { it.epgId } + arc.mapNotNull { cfg.ov[it.id]?.epg }).filter { it.isNotBlank() }.toHashSet()
+            Catchup.pastKeys = arc.map { mkey(it.name) }.filter { it.isNotEmpty() }.toHashSet()
             var g = Epg(emptyMap())
             var n = 0
             for (u in urls) {
@@ -1090,6 +1103,7 @@ fun App() {
                     { screen = "" }
                 ) }
                 screen == "recs" -> CompositionLocalProvider(LocalThemed provides true) { RecordingsScreen(recs, all, epg, cfg.dvrUri, { a, i -> recAct(a, i) }) { screen = "" } }
+                screen == "catchplay" -> key(catchRec?.id) { RecPlayerScreen(exo, catchRec, emptyList(), { }) { screen = "guide" } }
                 screen == "recplay" -> key(recPlayId) { RecPlayerScreen(exo, recs.firstOrNull { it.id == recPlayId }, recs, { recPlayId = it }) { screen = "recs" } }
                 screen == "multi" -> MultiviewScreen(exo, shown, epg, cur) { screen = "" }
                 screen == "search" -> run {
@@ -1121,7 +1135,14 @@ fun App() {
                     { editCh = it.id },
                     { editCat = it },
                     editCh != null || PicFind.title != null,
-                    countryName = countryLabel(cfg.country), onCountry = onCycleCountry
+                    countryName = countryLabel(cfg.country), onCountry = onCycleCountry,
+                    onCatchup = { ch, p ->
+                        val u = Catchup.url(ch, p)
+                        if (u != null) {
+                            catchRec = Rec("cu_${ch.id}_${p.start}", ch.id, ch.name, u, p.title, p.start, p.stop, "catchup", "done", path = u, thumb = p.icon, logo = ch.icon)
+                            screen = "catchplay"
+                        }
+                    }
                 ) {
                     if (fromGuide) { fromGuide = false; full = false } else miniStart = true
                     screen = ""
