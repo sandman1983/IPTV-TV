@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -200,6 +201,8 @@ private fun buildItems(c: Channel, xml: List<Prog>, api: List<Prog>?, now: Long)
     return out.sortedBy { it.p.start }
 }
 
+// Écran Replay "Rewind" : l'image du programme sélectionné en plein écran, ses infos à gauche,
+// et en bas un ruban des dernières 24 h de la chaîne, jusqu'au direct. En-tête comme l'accueil.
 @Composable
 fun ReplayScreen(
     chans: List<Channel>, epg: Epg, onLive: (Channel) -> Unit, onPlay: (Channel, Prog) -> Unit,
@@ -208,26 +211,19 @@ fun ReplayScreen(
     val ctx = LocalContext.current
     val list = remember(chans) { chans.filter { Catchup.liveOk(it) } }
     var selId by remember { mutableStateOf(list.firstOrNull { it.id == ReplayState.chId }?.id ?: list.firstOrNull()?.id ?: 0) }
-    // Autre pays : la chaîne choisie n'est plus dans la liste, on prend la première.
     if (list.isNotEmpty() && list.none { it.id == selId }) selId = list.first().id
     val sel = list.firstOrNull { it.id == selId }
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30000); nowMs = System.currentTimeMillis() } }
     val today = remember { dayStart(System.currentTimeMillis()) }
-    val chReqs = remember(list) { List(list.size) { FocusRequester() } }
-    var progFocus by remember { mutableStateOf(false) }
-    val chState = rememberLazyListState(initialFirstVisibleItemIndex = (list.indexOfFirst { it.id == selId } - 2).coerceAtLeast(0))
-    val progState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
     var api by remember { mutableStateOf<List<Prog>?>(null) }
-    var loading by remember { mutableStateOf(false) }
     LaunchedEffect(selId) {
         api = null
         val c = sel ?: return@LaunchedEffect
-        delay(350) // on attend que la sélection se pose (défilement rapide des logos)
-        loading = true
+        delay(300)
         api = ReplayData.load(c)
-        loading = false
     }
     val items = remember(api, selId, epg) {
         val c = sel
@@ -236,80 +232,57 @@ fun ReplayScreen(
             buildItems(c, xml, api, System.currentTimeMillis())
         }
     }
-    // Jour 0 = aujourd'hui, 1 = hier…
-    // Une seule liste (hier + aujourd'hui…) : seulement ce qui se regarde — rejouable, en direct, ou plus tard aujourd'hui.
-    val shown = remember(items, nowMs) { items.filter { it.replay || it.p.stop > nowMs } }
-    val rowReqs = remember(shown) { List(shown.size) { FocusRequester() } }
-    // Programme sur lequel on arrive depuis les jours : le direct (aujourd'hui) ou le premier du jour.
-    fun entryIdx(): Int = shown.indexOfFirst { it.p.start <= nowMs && nowMs < it.p.stop }
-        .let { i -> if (i < 0) shown.indexOfLast { it.p.stop <= nowMs }.coerceAtLeast(0) else i }
-    val scope = rememberCoroutineScope()
-    val dens = androidx.compose.ui.platform.LocalDensity.current
-    // Ligne sélectionnée vers le haut de la liste, avec un bout de la ligne précédente visible (fondu).
-    suspend fun placeRow(i: Int, anim: Boolean) {
-        val step = with(dens) { (R_ROW + R_GAP).toPx() }
-        val peek = with(dens) { R_PEEK.toPx() }
-        val idx = (i - 2).coerceAtLeast(0)
-        try {
-            if (idx == 0) { if (anim) progState.animateScrollToItem(0) else progState.scrollToItem(0) }
-            else if (anim) progState.animateScrollToItem(idx - 1, (step - peek).toInt())
-            else progState.scrollToItem(idx - 1, (step - peek).toInt())
-        } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
-    }
-    fun focusList() {
-        if (shown.isEmpty()) return
-        try { rowReqs[entryIdx()].requestFocus() } catch (e: Exception) {
-            try { rowReqs[(progState.firstVisibleItemIndex + 1).coerceAtMost(shown.size - 1)].requestFocus() } catch (e2: Exception) { }
-        }
-    }
-    fun focusCh() { try { chReqs.getOrNull(list.indexOfFirst { it.id == selId })?.requestFocus() } catch (e: Exception) { } }
-    fun keyNav(ev: androidx.compose.ui.input.key.KeyEvent, right: (() -> Unit)?, left: (() -> Unit)?): Boolean {
-        if (ev.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return false
-        if (ev.key == androidx.compose.ui.input.key.Key.DirectionRight && right != null) { right(); return true }
-        if (ev.key == androidx.compose.ui.input.key.Key.DirectionLeft && left != null) { left(); return true }
-        return false
-    }
+    // Le ruban : ce qui se rejoue, puis le direct (il se termine au direct).
+    val shown = remember(items, nowMs) { items.filter { it.replay || (it.p.start <= nowMs && nowMs < it.p.stop) } }
+    val cardReqs = remember(shown) { List(shown.size) { FocusRequester() } }
+    var focIdx by remember { mutableStateOf(-1) }
+    val foc = shown.getOrNull(focIdx) ?: shown.lastOrNull()
+    val rowState = rememberLazyListState()
+    val chipReqs = remember(list) { List(list.size) { FocusRequester() } }
+    var ribbonFocus by remember { mutableStateOf(false) }
 
-    // Ouverture de la liste : aujourd'hui sur le direct, sinon au début du jour ; retour du lecteur : sur le programme lancé.
-    var restore by remember { mutableStateOf(ReplayState.progStart) }
-    // Placement fait une fois par chaîne (la liste se recalcule toutes les 30 s, sans faire sauter la sélection).
+    // Placement une fois par chaîne : sur le programme relancé (retour du lecteur), sinon sur le direct.
     var placedFor by remember { mutableStateOf(-1) }
+    var restore by remember { mutableStateOf(ReplayState.progStart) }
     LaunchedEffect(shown) {
         if (shown.isEmpty()) return@LaunchedEffect
-        val r = restore
-        if (r == 0L && placedFor == selId) return@LaunchedEffect
+        if (restore == 0L && placedFor == selId) return@LaunchedEffect
         placedFor = selId
-        val ri = if (r != 0L) shown.indexOfFirst { it.p.start == r } else -1
-        val target = when {
-            ri >= 0 -> ri
-            else -> entryIdx()
-        }
-        placeRow(target, false)
-        if (ri >= 0) {
+        val ri = if (restore != 0L) shown.indexOfFirst { it.p.start == restore } else -1
+        val t = if (ri >= 0) ri else shown.lastIndex
+        if (ri >= 0 || api != null) restore = 0L
+        focIdx = t
+        try { rowState.scrollToItem((t - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+        delay(120)
+        try { cardReqs[t].requestFocus() } catch (e: Exception) { }
+    }
+    fun focusRibbon() {
+        val i = focIdx.coerceIn(0, (shown.size - 1).coerceAtLeast(0))
+        try { cardReqs.getOrNull(i)?.requestFocus() } catch (e: Exception) { }
+    }
+    // Chaîne sans rien à revoir : la sélection reste sur les chaînes de l'en-tête.
+    LaunchedEffect(api, selId) {
+        if (api != null && shown.isEmpty()) {
             delay(150)
-            try { rowReqs[ri].requestFocus() } catch (e: Exception) { }
-            restore = 0L
-        } else if (r != 0L && api != null) restore = 0L
-    }
-    LaunchedEffect(Unit) {
-        if (ReplayState.progStart == 0L) {
-            delay(300)
-            try { chReqs.getOrNull(list.indexOfFirst { it.id == selId })?.requestFocus() } catch (e: Exception) { }
+            try { chipReqs.getOrNull(list.indexOfFirst { it.id == selId })?.requestFocus() } catch (e: Exception) { }
         }
     }
-    BackHandler {
-        if (progFocus) focusCh() else onBack()
-    }
+    BackHandler { if (!ribbonFocus && shown.isNotEmpty()) focusRibbon() else onBack() }
 
-    // Fond transparent comme le guide : le direct se devine derrière un voile dégradé.
-    Box(
-        Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(0f to Color(0xB3000000), 0.4f to Color(0x99000000), 1f to Color(0xE0000000)))
-            .background(Brush.horizontalGradient(0f to Color(0x99000000), 0.3f to Color(0x55000000), 0.7f to Color(0x66000000), 1f to Color(0xB3000000)))
-    ) {
+    val base = Th.bgBottom
+    Box(Modifier.fillMaxSize()) {
+        // 1. Fond : la vidéo en cours (derrière l'écran), sous des voiles en dégradé.
+        // Voiles aux couleurs du thème : texte lisible à gauche et en bas, image visible à droite
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.96f), 0.42f to base.copy(alpha = 0.78f), 0.72f to base.copy(alpha = 0.15f), 1f to base.copy(alpha = 0.05f))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.35f), 0.18f to Color.Transparent, 0.5f to base.copy(alpha = 0.2f), 0.72f to base.copy(alpha = 0.92f), 1f to base)))
+
         Column(Modifier.fillMaxSize()) {
+            // 2. En-tête comme l'accueil : logo, onglet Replay, pays, chaînes, heure
             Row(
-                Modifier.fillMaxWidth().background(Th.headerP).padding(horizontal = 24.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().background(Th.headerP).padding(horizontal = 24.dp, vertical = 6.dp)
+                    .onPreviewKeyEvent {
+                        if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && it.key == androidx.compose.ui.input.key.Key.DirectionDown && shown.isNotEmpty()) { focusRibbon(); true } else false
+                    },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 EliteLogo(Modifier.padding(end = 28.dp).size(44.dp))
@@ -320,14 +293,20 @@ fun ReplayScreen(
                     Spacer(Modifier.width(6.dp))
                     TopTab(countryName, false) { onCountry() }
                 }
-                if (sel != null) {
-                    Spacer(Modifier.width(14.dp))
-                    Box(Modifier.width(1.dp).height(22.dp).background(Th.divider))
-                    Spacer(Modifier.width(16.dp))
-                    Text(niceName(sel.name), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text("   ·   ${sel.arch} day" + (if (sel.arch > 1) "s" else "") + " of replay", color = Th.sub, fontSize = 13.sp, maxLines = 1)
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.width(1.dp).height(22.dp).background(Th.divider))
+                Spacer(Modifier.width(6.dp))
+                androidx.compose.foundation.lazy.LazyRow(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(start = 4.dp, end = 30.dp)
+                ) {
+                    itemsIndexed(list, key = { _, c -> c.id }) { i, c ->
+                        TopTab(niceName(c.name), c.id == selId, chipReqs[i], hPad = 12.dp) {
+                            if (selId != c.id) { selId = c.id; ReplayState.chId = c.id; ReplayState.progStart = 0L; restore = 0L; placedFor = -1; focIdx = -1 }
+                        }
+                    }
                 }
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(16.dp))
                 HeaderClock()
             }
             if (list.isEmpty()) {
@@ -336,59 +315,103 @@ fun ReplayScreen(
                 }
                 return@Column
             }
-            Row(Modifier.fillMaxSize()) {
-                // 1. Logos des chaînes avec replay
-                LazyColumn(
-                    state = chState,
-                    modifier = Modifier.width(112.dp).fillMaxHeight().background(Color(0x33000000))
-                        .onPreviewKeyEvent { keyNav(it, { focusList() }, null) },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
-                ) {
-                    itemsIndexed(list, key = { _, c -> c.id }) { i, c ->
-                        RLogo(c, c.id == selId, chReqs[i]) {
-                            if (selId != c.id) { selId = c.id; ReplayState.chId = c.id; ReplayState.progStart = 0L; restore = 0L }
+
+            // 3. Le programme sélectionné
+            val c = sel!!
+            Column(Modifier.padding(start = 48.dp, top = 26.dp).width(470.dp).weight(1f)) {
+                if (foc != null) {
+                    val p = foc.p
+                    val live = p.start <= nowMs && nowMs < p.stop
+                    val ago = ((nowMs - p.stop) / 60000L).coerceAtLeast(0L)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val badge = if (live) "LIVE" else if (ago < 60) "AIRED ${ago} MIN AGO" else "AIRED ${ago / 60} H AGO"
+                        val bc = if (live) Color(0xFFE5484D) else Th.sel
+                        Text(
+                            badge, color = bc, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(bc.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        val dl = if (dayStart(p.start) == today) "" else "Yesterday · "
+                        Text(dl + hm(p.start) + " – " + hm(p.stop) + (if (p.cat.isNotBlank()) " · " + p.cat else ""), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(
+                        p.title.ifBlank { niceName(c.name) }, color = Th.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold,
+                        lineHeight = 33.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp)
+                    )
+                    if (p.sub.isNotBlank() && p.sub != p.desc) {
+                        Text(p.sub, color = Th.text.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    if (p.desc.isNotBlank()) {
+                        Text(p.desc, color = Th.sub, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                    }
+                    // Ce que fait OK
+                    val w = remember(c.id, p.start, foc) { Watch.get(ctx, "cu_${c.id}_${p.start}") }
+                    val label = when {
+                        live -> "Watch live"
+                        w != null && w.first > 5000L && w.second > 0L && w.first < w.second * 0.95 -> "Resume " + mmss(w.first)
+                        else -> "Play from start"
+                    }
+                    Row(
+                        Modifier.padding(top = 14.dp).clip(RoundedCornerShape(22.dp))
+                            .background(if (Th.solidFocus) Th.focusBg else Th.text).padding(horizontal = 18.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val ink = if (Th.solidFocus) Th.focusText else base.copy(alpha = 1f)
+                        androidx.compose.foundation.Canvas(Modifier.size(11.dp)) {
+                            drawPath(androidx.compose.ui.graphics.Path().apply {
+                                moveTo(size.width * 0.12f, 0f); lineTo(size.width, size.height / 2f); lineTo(size.width * 0.12f, size.height); close()
+                            }, ink)
                         }
+                        Spacer(Modifier.width(9.dp))
+                        Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text("   OK", color = ink.copy(alpha = 0.55f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Text(if (api == null) "Loading…" else "Nothing to replay yet on this channel.", color = Th.sub, fontSize = 16.sp)
+                }
+            }
+
+            // 4. Le ruban des dernières 24 h
+            if (shown.isNotEmpty()) {
+                val ws = shown.first().p.start
+                val span = (nowMs - ws).coerceAtLeast(1L)
+                val fp = foc?.p
+                val frac = if (fp == null) 1f else ((fp.start - ws).toFloat() / span).coerceIn(0f, 1f)
+                Column(Modifier.fillMaxWidth().padding(start = 48.dp, end = 48.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text((if (dayStart(ws) == today) "Today " else "Yesterday ") + hm(ws), color = Th.sub, fontSize = 12.sp)
+                        Spacer(Modifier.weight(1f))
+                        Text("● LIVE NOW", color = Color(0xFFE5484D), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp).height(13.dp)) {
+                        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Th.text.copy(alpha = 0.15f)))
+                        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Th.sel))
+                        Box(Modifier.align(Alignment.CenterStart).offset(x = (maxWidth - 13.dp) * frac).size(13.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Th.sel))
                     }
                 }
-                // 2. Programmes (hier et aujourd'hui dans une seule liste)
-                Box(Modifier.weight(1f).fillMaxHeight().onFocusChanged { progFocus = it.hasFocus }.onPreviewKeyEvent { keyNav(it, null, { focusCh() }) }) {
-                    if (shown.isEmpty()) {
-                        Text(
-                            if (loading || api == null) "Loading…" else "Nothing to replay yet on this channel.",
-                            color = Th.sub, fontSize = 16.sp, modifier = Modifier.align(Alignment.Center)
-                        )
-                    } else {
-                        LazyColumn(
-                            state = progState,
-                            // Haut et bas de la liste en fondu (les lignes coupées s'effacent)
-                            modifier = Modifier.fillMaxSize()
-                                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                                .drawWithContent {
-                                    drawContent()
-                                    val fh = R_PEEK.toPx() + 10.dp.toPx()
-                                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = fh), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
-                                    drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - fh, endY = size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
-                                },
-                            contentPadding = PaddingValues(start = 24.dp, end = 36.dp, top = R_PEEK, bottom = 200.dp),
-                            verticalArrangement = Arrangement.spacedBy(R_GAP)
-                        ) {
-                            itemsIndexed(shown, key = { i, ri -> "${ri.p.start}_$i" }) { i, ri ->
-                                val c = sel!!
-                                val p = ri.p
-                                val live = p.start <= nowMs && nowMs < p.stop
-                                val w = remember(p.start) { Watch.get(ctx, "cu_${c.id}_${p.start}") }
-                                val dLabel = when (dayStart(p.start)) {
-                                    today -> ""
-                                    today - 86400000L -> "Yesterday"
-                                    else -> SimpleDateFormat("EEE d", Locale.ENGLISH).format(Date(p.start))
-                                }
-                                RRow(c, p, dLabel, ri.replay, live, p.start > nowMs, w, rowReqs[i], { scope.launch { placeRow(i, true) } }) {
-                                    if (ri.replay) {
-                                        ReplayState.chId = c.id; ReplayState.progStart = p.start
-                                        onPlay(c, p)
-                                    } else if (live) onLive(c)
-                                }
-                            }
+                androidx.compose.foundation.lazy.LazyRow(
+                    state = rowState,
+                    modifier = Modifier.fillMaxWidth().height(170.dp)
+                        .onFocusChanged { ribbonFocus = it.hasFocus }
+                        .onPreviewKeyEvent {
+                            if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && it.key == androidx.compose.ui.input.key.Key.DirectionUp) {
+                                try { chipReqs.getOrNull(list.indexOfFirst { x -> x.id == selId })?.requestFocus() } catch (e: Exception) { }
+                                true
+                            } else false
+                        },
+                    contentPadding = PaddingValues(start = 48.dp, end = 120.dp, top = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    itemsIndexed(shown, key = { i, ri -> "${ri.p.start}_$i" }) { i, ri ->
+                        val p = ri.p
+                        val live = p.start <= nowMs && nowMs < p.stop
+                        val w = remember(c.id, p.start) { Watch.get(ctx, "cu_${c.id}_${p.start}") }
+                        RCard(c, p, live, if (dayStart(p.start) == today) "" else "Yesterday", w, cardReqs[i], {
+                            focIdx = i
+                            scope.launch { try { rowState.animateScrollToItem((i - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                        }) {
+                            if (live) onLive(c)
+                            else { ReplayState.chId = c.id; ReplayState.progStart = p.start; onPlay(c, p) }
                         }
                     }
                 }
@@ -397,49 +420,29 @@ fun ReplayScreen(
     }
 }
 
-@Composable
-private fun RLogo(c: Channel, selected: Boolean, req: FocusRequester, onFocus: () -> Unit) {
-    var f by remember { mutableStateOf(false) }
-    Box(
-        Modifier.fillMaxWidth().padding(vertical = 5.dp).height(54.dp).clip(RoundedCornerShape(10.dp))
-            .background(if (f && Th.solidFocus) Th.focusBg else if (selected) Th.selTint else Color.Transparent)
-            .then(if (f) Modifier.border(2.dp, Th.sel, RoundedCornerShape(10.dp)) else if (selected) Modifier.border(1.dp, Th.sel.copy(alpha = 0.5f), RoundedCornerShape(10.dp)) else Modifier)
-            .focusRequester(req)
-            .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
-            .clickable { onFocus() }
-            .padding(8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        if (c.icon.isNotBlank()) {
-            AsyncImage(
-                model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert),
-                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit
-            )
-        } else {
-            Text(niceName(c.name), color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-    }
+private fun mmss(ms: Long): String {
+    val s = ms / 1000
+    val h = s / 3600; val m = (s % 3600) / 60; val sec = s % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
 }
 
 @Composable
-private fun RRow(c: Channel, p: Prog, dayLabel: String, replay: Boolean, live: Boolean, future: Boolean, w: Triple<Long, Long, Long>?, req: FocusRequester, onFocused: () -> Unit, onClick: () -> Unit) {
+private fun RCard(c: Channel, p: Prog, live: Boolean, dayLabel: String, w: Triple<Long, Long, Long>?, req: FocusRequester, onFocused: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val solid = f && Th.solidFocus
-    val dim = !replay && !live
-    Row(
-        Modifier.fillMaxWidth().height(R_ROW).clip(RoundedCornerShape(10.dp))
-            .background(if (solid) Th.focusBg else if (f) Color(0x2EFFFFFF) else Color.Transparent)
-            .then(if (f && !solid) Modifier.glassEdge(RoundedCornerShape(10.dp)) else Modifier)
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.12f else 1f, label = "rcard")
+    Column(
+        Modifier.width(176.dp).graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
             .focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
             .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        // Vignette 16:9 (guide), sinon fond du thème avec le logo
         Box(
-            Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp))
-                .then(if (live) Modifier.border(2.dp, Color(0xFFE5484D), RoundedCornerShape(6.dp)) else Modifier)
+            Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))
+                .then(
+                    if (f) Modifier.border(3.dp, Th.sel, RoundedCornerShape(10.dp))
+                    else if (live) Modifier.border(2.dp, Color(0xFFE5484D), RoundedCornerShape(10.dp))
+                    else Modifier.glassEdge(RoundedCornerShape(10.dp))
+                )
         ) {
             if (p.icon.isNotBlank()) {
                 AsyncImage(model = p.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -452,50 +455,21 @@ private fun RRow(c: Channel, p: Prog, dayLabel: String, replay: Boolean, live: B
                     )
                 }
             }
-            if (dim) Box(Modifier.fillMaxSize().background(Color(0x80000000)))
-            if (live) {
-                Row(
-                    Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(4.dp))
-                        .background(Color(0xE6FFFFFF)).padding(horizontal = 6.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFE5484D)))
-                    Text(" LIVE", color = Color(0xFF111111), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            // Déjà commencé : barre de progression
-            if (replay && w != null && w.second > 0L && w.first > 0L) {
+            if (!f) Box(Modifier.fillMaxSize().background(Color(0x33000000)))
+            if (w != null && w.second > 0L && w.first > 0L) {
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66000000))) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth((w.first.toFloat() / w.second).coerceIn(0f, 1f)).background(Th.sel))
                 }
             }
         }
-        Spacer(Modifier.width(18.dp))
-        Column(Modifier.weight(1f)) {
-            val tc = if (solid) Th.focusText else if (dim) Th.sub else Th.text
-            val sc = if (solid) Th.focusSub else Th.sub
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (dayLabel.isNotEmpty()) Text("$dayLabel  ", color = sc, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                Text(hm(p.start), color = tc, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                if (replay) {
-                    Spacer(Modifier.width(8.dp))
-                    // Petit triangle "lecture"
-                    androidx.compose.foundation.Canvas(Modifier.size(9.dp)) {
-                        drawPath(androidx.compose.ui.graphics.Path().apply {
-                            moveTo(size.width * 0.15f, 0f); lineTo(size.width, size.height / 2f); lineTo(size.width * 0.15f, size.height); close()
-                        }, tc)
-                    }
-                }
-                if (future) Text("   later today", color = sc, fontSize = 12.sp)
-            }
-            Text(
-                p.title.ifBlank { niceName(c.name) }, color = tc, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp)
-            )
-            val line = p.sub.ifBlank { p.cat }
-            if (line.isNotBlank()) {
-                Text(line, color = sc, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
-            }
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (live) Text("● LIVE  ", color = Color(0xFFE5484D), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            else if (dayLabel.isNotEmpty()) Text("$dayLabel  ", color = Th.sub, fontSize = 12.sp)
+            Text(hm(p.start), color = if (f) Th.sel else Th.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
+        Text(
+            p.title.ifBlank { niceName(c.name) }, color = if (f) Th.text else Th.text.copy(alpha = 0.8f), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp)
+        )
     }
 }
