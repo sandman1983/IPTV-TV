@@ -1122,7 +1122,7 @@ fun App() {
                             catchBack = "replay"
                             screen = "catchplay"
                         }
-                    }) { screen = "" }
+                    }, countryName = countryLabel(cfg.country), onCountry = onCycleCountry) { screen = "" }
                 }
                 screen == "recplay" -> key(recPlayId) { RecPlayerScreen(exo, recs.firstOrNull { it.id == recPlayId }, recs, { recPlayId = it }) { screen = "recs" } }
                 screen == "multi" -> MultiviewScreen(exo, shown, epg, cur) { screen = "" }

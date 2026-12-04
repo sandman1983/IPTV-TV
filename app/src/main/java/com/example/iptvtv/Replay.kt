@@ -22,6 +22,9 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -146,6 +149,11 @@ private object ReplayData {
     }
 }
 
+// Taille des lignes : 5 lignes entières, avec un bout de ligne en haut et en bas.
+private val R_ROW = 80.dp
+private val R_GAP = 4.dp
+private val R_PEEK = 26.dp
+
 // Un programme de la liste : rejouable ou non.
 private class RItem(val p: Prog, val replay: Boolean)
 
@@ -176,7 +184,12 @@ private fun buildItems(c: Channel, xml: List<Prog>, api: List<Prog>?, now: Long)
         for (a in api) {
             if (a.start < lo || a.stop > now) continue
             // Même programme dans le guide (début à 10 min près) : ses textes et sa vignette, avec l'heure de l'archive.
-            val x = guide.filter { it.start !in used }.minByOrNull { Math.abs(it.start - a.start) }?.takeIf { Math.abs(it.start - a.start) <= 10 * 60000L }
+            val free = guide.filter { it.start !in used }
+            val x = free.minByOrNull { Math.abs(it.start - a.start) }?.takeIf { Math.abs(it.start - a.start) <= 10 * 60000L }
+                // Heures différentes entre le fournisseur et le guide : même titre à moins d'1 h près.
+                ?: mkey(a.title).takeIf { it.isNotEmpty() }?.let { k ->
+                    free.filter { mkey(it.title) == k && Math.abs(it.start - a.start) <= 60 * 60000L }.minByOrNull { Math.abs(it.start - a.start) }
+                }
             if (x != null) { used.add(x.start); out.add(RItem(x.copy(start = a.start, stop = a.stop), true)) }
             else out.add(RItem(a, true))
         }
@@ -187,10 +200,15 @@ private fun buildItems(c: Channel, xml: List<Prog>, api: List<Prog>?, now: Long)
 }
 
 @Composable
-fun ReplayScreen(chans: List<Channel>, epg: Epg, onLive: (Channel) -> Unit, onPlay: (Channel, Prog) -> Unit, onBack: () -> Unit) {
+fun ReplayScreen(
+    chans: List<Channel>, epg: Epg, onLive: (Channel) -> Unit, onPlay: (Channel, Prog) -> Unit,
+    countryName: String = "", onCountry: () -> Unit = {}, onBack: () -> Unit
+) {
     val ctx = LocalContext.current
     val list = remember(chans) { chans.filter { Catchup.liveOk(it) } }
     var selId by remember { mutableStateOf(list.firstOrNull { it.id == ReplayState.chId }?.id ?: list.firstOrNull()?.id ?: 0) }
+    // Autre pays : la chaîne choisie n'est plus dans la liste, on prend la première.
+    if (list.isNotEmpty() && list.none { it.id == selId }) selId = list.first().id
     val sel = list.firstOrNull { it.id == selId }
     val maxDays = (sel?.arch ?: 1).coerceIn(1, 7)
     var day by remember { mutableStateOf(ReplayState.day) }
@@ -228,6 +246,19 @@ fun ReplayScreen(chans: List<Channel>, epg: Epg, onLive: (Channel) -> Unit, onPl
     // Programme sur lequel on arrive depuis les jours : le direct (aujourd'hui) ou le premier du jour.
     fun entryIdx(): Int = if (day == 0) shown.indexOfFirst { it.p.start <= nowMs && nowMs < it.p.stop }
         .let { i -> if (i < 0) shown.indexOfLast { it.p.stop <= nowMs }.coerceAtLeast(0) else i } else 0
+    val scope = rememberCoroutineScope()
+    val dens = androidx.compose.ui.platform.LocalDensity.current
+    // Ligne sélectionnée vers le haut de la liste, avec un bout de la ligne précédente visible (fondu).
+    suspend fun placeRow(i: Int, anim: Boolean) {
+        val step = with(dens) { (R_ROW + R_GAP).toPx() }
+        val peek = with(dens) { R_PEEK.toPx() }
+        val idx = (i - 2).coerceAtLeast(0)
+        try {
+            if (idx == 0) { if (anim) progState.animateScrollToItem(0) else progState.scrollToItem(0) }
+            else if (anim) progState.animateScrollToItem(idx - 1, (step - peek).toInt())
+            else progState.scrollToItem(idx - 1, (step - peek).toInt())
+        } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+    }
     fun focusDay() { try { dayReqs[day].requestFocus() } catch (e: Exception) { } }
     fun focusCh() { try { chReqs.getOrNull(list.indexOfFirst { it.id == selId })?.requestFocus() } catch (e: Exception) { } }
     fun keyNav(ev: androidx.compose.ui.input.key.KeyEvent, right: (() -> Unit)?, left: (() -> Unit)?): Boolean {
@@ -247,7 +278,7 @@ fun ReplayScreen(chans: List<Channel>, epg: Epg, onLive: (Channel) -> Unit, onPl
             ri >= 0 -> ri
             else -> entryIdx()
         }
-        try { progState.scrollToItem((target - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+        placeRow(target, false)
         if (ri >= 0) {
             delay(150)
             try { rowReqs[ri].requestFocus() } catch (e: Exception) { }
@@ -264,14 +295,25 @@ fun ReplayScreen(chans: List<Channel>, epg: Epg, onLive: (Channel) -> Unit, onPl
         if (progFocus) focusDay() else onBack()
     }
 
-    Box(Modifier.fillMaxSize().background(if (Th.light) Color(0xFFF2F2F2) else Color.Black).background(Brush.verticalGradient(0f to Th.header, 0.25f to Th.bgMid, 1f to Th.bgMid))) {
+    // Fond transparent comme le guide : le direct se devine derrière un voile dégradé.
+    Box(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(0f to Color(0xB3000000), 0.4f to Color(0x99000000), 1f to Color(0xE0000000)))
+            .background(Brush.horizontalGradient(0f to Color(0x99000000), 0.3f to Color(0x55000000), 0.7f to Color(0x66000000), 1f to Color(0xB3000000)))
+    ) {
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().background(Th.header).padding(horizontal = 24.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().background(Th.headerP).padding(horizontal = 24.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 EliteLogo(Modifier.padding(end = 28.dp).size(44.dp))
                 TopTab("Replay", true, icon = 4) { }
+                if (countryName.isNotBlank()) {
+                    Spacer(Modifier.width(14.dp))
+                    Box(Modifier.width(1.dp).height(22.dp).background(Th.divider))
+                    Spacer(Modifier.width(6.dp))
+                    TopTab(countryName, false) { onCountry() }
+                }
                 if (sel != null) {
                     Spacer(Modifier.width(14.dp))
                     Box(Modifier.width(1.dp).height(22.dp).background(Th.divider))
@@ -304,7 +346,7 @@ fun ReplayScreen(chans: List<Channel>, epg: Epg, onLive: (Channel) -> Unit, onPl
                 }
                 // 2. Jours, du plus ancien à aujourd'hui (comme Arte)
                 LazyColumn(
-                    modifier = Modifier.width(270.dp).fillMaxHeight().background(Th.cell.copy(alpha = 0.55f))
+                    modifier = Modifier.width(270.dp).fillMaxHeight().background(Th.cell.copy(alpha = 0.45f))
                         .onPreviewKeyEvent {
                             keyNav(it, {
                                 val i = entryIdx()
@@ -339,16 +381,24 @@ fun ReplayScreen(chans: List<Channel>, epg: Epg, onLive: (Channel) -> Unit, onPl
                     } else {
                         LazyColumn(
                             state = progState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 24.dp, end = 36.dp, top = 12.dp, bottom = 60.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            // Haut et bas de la liste en fondu (les lignes coupées s'effacent)
+                            modifier = Modifier.fillMaxSize()
+                                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                                .drawWithContent {
+                                    drawContent()
+                                    val fh = R_PEEK.toPx() + 10.dp.toPx()
+                                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = fh), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                                    drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - fh, endY = size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                                },
+                            contentPadding = PaddingValues(start = 24.dp, end = 36.dp, top = R_PEEK, bottom = 200.dp),
+                            verticalArrangement = Arrangement.spacedBy(R_GAP)
                         ) {
                             itemsIndexed(shown, key = { i, ri -> "${ri.p.start}_$i" }) { i, ri ->
                                 val c = sel!!
                                 val p = ri.p
                                 val live = p.start <= nowMs && nowMs < p.stop
                                 val w = remember(p.start) { Watch.get(ctx, "cu_${c.id}_${p.start}") }
-                                RRow(c, p, ri.replay, live, p.start > nowMs, w, rowReqs[i]) {
+                                RRow(c, p, ri.replay, live, p.start > nowMs, w, rowReqs[i], { scope.launch { placeRow(i, true) } }) {
                                     if (ri.replay) {
                                         ReplayState.chId = c.id; ReplayState.day = day; ReplayState.progStart = p.start
                                         onPlay(c, p)
@@ -407,23 +457,23 @@ private fun RDay(label: String, date: String, selected: Boolean, req: FocusReque
 }
 
 @Composable
-private fun RRow(c: Channel, p: Prog, replay: Boolean, live: Boolean, future: Boolean, w: Triple<Long, Long, Long>?, req: FocusRequester, onClick: () -> Unit) {
+private fun RRow(c: Channel, p: Prog, replay: Boolean, live: Boolean, future: Boolean, w: Triple<Long, Long, Long>?, req: FocusRequester, onFocused: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val solid = f && Th.solidFocus
     val dim = !replay && !live
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+        Modifier.fillMaxWidth().height(R_ROW).clip(RoundedCornerShape(10.dp))
             .background(if (solid) Th.focusBg else if (f) Color(0x2EFFFFFF) else Color.Transparent)
             .then(if (f && !solid) Modifier.glassEdge(RoundedCornerShape(10.dp)) else Modifier)
             .focusRequester(req)
-            .onFocusChanged { f = it.isFocused }
+            .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
             .clickable { onClick() }
-            .padding(10.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Vignette 16:9 (guide), sinon fond du thème avec le logo
         Box(
-            Modifier.width(220.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp))
+            Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp))
                 .then(if (live) Modifier.border(2.dp, Color(0xFFE5484D), RoundedCornerShape(6.dp)) else Modifier)
         ) {
             if (p.icon.isNotBlank()) {
@@ -455,16 +505,16 @@ private fun RRow(c: Channel, p: Prog, replay: Boolean, live: Boolean, future: Bo
                 }
             }
         }
-        Spacer(Modifier.width(22.dp))
+        Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
             val tc = if (solid) Th.focusText else if (dim) Th.sub else Th.text
             val sc = if (solid) Th.focusSub else Th.sub
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(hm(p.start), color = tc, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(hm(p.start), color = tc, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 if (replay) {
                     Spacer(Modifier.width(8.dp))
                     // Petit triangle "lecture"
-                    androidx.compose.foundation.Canvas(Modifier.size(11.dp)) {
+                    androidx.compose.foundation.Canvas(Modifier.size(9.dp)) {
                         drawPath(androidx.compose.ui.graphics.Path().apply {
                             moveTo(size.width * 0.15f, 0f); lineTo(size.width, size.height / 2f); lineTo(size.width * 0.15f, size.height); close()
                         }, tc)
@@ -473,12 +523,12 @@ private fun RRow(c: Channel, p: Prog, replay: Boolean, live: Boolean, future: Bo
                 if (future) Text("   later today", color = sc, fontSize = 12.sp)
             }
             Text(
-                p.title.ifBlank { niceName(c.name) }, color = tc, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp)
+                p.title.ifBlank { niceName(c.name) }, color = tc, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp)
             )
             val line = p.sub.ifBlank { p.cat }
             if (line.isNotBlank()) {
-                Text(line, color = sc, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                Text(line, color = sc, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
             }
         }
     }
