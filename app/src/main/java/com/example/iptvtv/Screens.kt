@@ -589,7 +589,7 @@ fun ChannelPanel(
                     }
                 }
             }
-            Column(Modifier.width(280.dp).fillMaxHeight().background(Th.guideBgP)) {
+            Column(Modifier.width(220.dp).fillMaxHeight().background(Th.guideBgP)) {
                 ColTitle(if (selCo.isEmpty()) "Categories" else countryLabel(selCo))
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val rowH2 = maxHeight / 8
