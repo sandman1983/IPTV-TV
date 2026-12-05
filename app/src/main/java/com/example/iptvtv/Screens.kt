@@ -100,6 +100,8 @@ fun FocusRow(
     tileVPad: androidx.compose.ui.unit.Dp = 4.dp,
     soft: Boolean = false,
     grow: Boolean = true,
+    // glass = cadre "verre" fin (comme les cartes) au lieu du cadre doré.
+    glass: Boolean = false,
     content: @Composable RowScope.() -> Unit
 ) {
     var f by remember { mutableStateOf(false) }
@@ -126,7 +128,10 @@ fun FocusRow(
             .clip(RoundedCornerShape(tileCorner))
             .background(if (f && !soft) fbg else tcol)
             .then(if (f && soft) Modifier.background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
-            .then(if (f && tileBorder != Color.Unspecified) Modifier.border(2.dp, tileBorder, RoundedCornerShape(tileCorner)) else Modifier)
+            .then(
+                if (f && glass) Modifier.glassFrame(RoundedCornerShape(tileCorner))
+                else if (f && tileBorder != Color.Unspecified) Modifier.border(2.dp, tileBorder, RoundedCornerShape(tileCorner)) else Modifier
+            )
     }
     Row(
         modifier = base
@@ -169,7 +174,7 @@ fun Section(t: String) {
 fun GoldBar(frac: Float, modifier: Modifier = Modifier, h: androidx.compose.ui.unit.Dp = 4.dp, onDark: Boolean = false) {
     val foc = LocalRowFocused.current && !onDark
     Box(modifier.height(h).clip(RoundedCornerShape(2.dp)).background(if (foc) Color(0x33000000) else Color(0x33FFFFFF))) {
-        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(GOLD))
+        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(if (foc && Th.solidFocus) Th.focusText else GOLD))
     }
 }
 
@@ -612,7 +617,10 @@ fun ChannelPanel(
                                 { inSrc = false; catFoc = 0 },
                                 tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = Th.listGrow && !Th.perf
                             ) {
-                                Text("Country: ${countryLabel(selCo)}  \u25B8", color = Th.sel, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                // Pays : globe + nom (même style que les barres de catégories).
+                                GlobeIcon(Th.text, Modifier.size(16.dp))
+                                Spacer(Modifier.width(9.dp))
+                                Text(countryLabel(selCo), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         item {
@@ -672,9 +680,12 @@ fun ChannelPanel(
                             { focused = c; upIdx = -1 },
                             { if (selCo != country) onCountryNow(selCo); onEdit(c) },
                             0.dp, 0.dp, tile = true,
-                            tileColor = Th.cell, tileCorner = 9.dp, tileBorder = GOLD, tileVPad = 3.dp, soft = true, grow = Th.listGrow && !Th.perf
+                            // Contraste élevé : ligne choisie blanche, texte sombre et fin cadre verre (comme les cartes et le guide).
+                            tileColor = Th.cell, tileCorner = 9.dp, tileBorder = GOLD, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf,
+                            glass = true
                         ) {
                             val rf = LocalRowSel.current
+                            val rfHc = rf && Th.solidFocus
                             Row(
                                 Modifier.fillMaxSize().padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -686,7 +697,11 @@ fun ChannelPanel(
                                         modifier = Modifier.width(40.dp)
                                     )
                                 }
-                                Box(Modifier.size(56.dp, 34.dp)) {
+                                // Logo dans son propre bloc sombre : les logos blancs restent visibles même sur la ligne choisie blanche.
+                                Box(
+                                    Modifier.size(66.dp, 44.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF161C27))
+                                        .padding(horizontal = 6.dp, vertical = 5.dp)
+                                ) {
                                     if (c.icon.isNotBlank()) {
                                         AsyncImage(
                                             model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert),
@@ -697,7 +712,7 @@ fun ChannelPanel(
                                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
                                     Row(Modifier.height(19.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            niceName(c.name), color = fcolor(if (Th.solidFocus) Th.chanName else Color.White), fontSize = 17.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold,
+                                            niceName(c.name), color = fcolor(Color.White), fontSize = 17.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold,
                                             maxLines = 1, softWrap = false,
                                             overflow = if (rf) TextOverflow.Clip else TextOverflow.Ellipsis,
                                             modifier = (if (rf) Modifier.basicMarquee() else Modifier).weight(1f, fill = false)
@@ -705,7 +720,7 @@ fun ChannelPanel(
                                         if (c.id == current.id) {
                                             Spacer(Modifier.width(8.dp))
                                             Row(
-                                                Modifier.height(15.dp).clip(RoundedCornerShape(8.dp)).background(Th.selTint)
+                                                Modifier.height(15.dp).clip(RoundedCornerShape(8.dp)).background(if (rfHc) Color(0x1F000000) else Th.selTint)
                                                     .padding(horizontal = 6.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
@@ -713,7 +728,7 @@ fun ChannelPanel(
                                                 val e1 by eq.animateFloat(3f, 10f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(420), androidx.compose.animation.core.RepeatMode.Reverse), label = "e1")
                                                 val e2 by eq.animateFloat(10f, 4f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(540), androidx.compose.animation.core.RepeatMode.Reverse), label = "e2")
                                                 val e3 by eq.animateFloat(5f, 10f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(340), androidx.compose.animation.core.RepeatMode.Reverse), label = "e3")
-                                                val ec = GOLD
+                                                val ec = if (rfHc) Color(0xFF14213D) else GOLD
                                                 Row(Modifier.height(10.dp), verticalAlignment = Alignment.Bottom) {
                                                     Box(Modifier.width(2.dp).height(e1.dp).background(ec))
                                                     Spacer(Modifier.width(1.dp))
@@ -722,7 +737,7 @@ fun ChannelPanel(
                                                     Box(Modifier.width(2.dp).height(e3.dp).background(ec))
                                                 }
                                                 Text(
-                                                    " PLAYING", color = GOLD, fontSize = 10.sp, lineHeight = 12.sp,
+                                                    " PLAYING", color = ec, fontSize = 10.sp, lineHeight = 12.sp,
                                                     fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, softWrap = false
                                                 )
                                             }
@@ -781,7 +796,7 @@ fun ChannelPanel(
                                         Spacer(Modifier.width(6.dp))
                                     }
                                     Text(
-                                        if (upIdx < 0) "ON NOW" else "UP NEXT", color = if (upIdx < 0) Color.White else GOLD,
+                                        if (upIdx < 0) "LIVE" else "UP NEXT", color = if (upIdx < 0) Color.White else GOLD,
                                         fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1
                                     )
                                 }
