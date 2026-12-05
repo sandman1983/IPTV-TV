@@ -106,7 +106,8 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
                         true
                     } else false
                 }
-                .padding(horizontal = 14.dp, vertical = 18.dp)
+                // Marge du bas un peu plus grande : l'heure n'est jamais coupée par le bord de l'écran.
+                .padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 26.dp)
         ) {
             Row(Modifier.padding(start = 6.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 EliteLogo(Modifier.size(40.dp))
@@ -114,8 +115,8 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
             }
             for (ri in top) RailRow(ri, ri.key == active, open, req(ri.key)) { pick(ri.key) }
             Spacer(Modifier.weight(1f))
+            // Plus d'heure en bas : les réglages occupent la dernière place du menu.
             for (ri in bottom) RailRow(ri, false, open, req(ri.key)) { pick(ri.key) }
-            RailClock(open)
         }
     }
 }
@@ -196,12 +197,12 @@ private fun RailClock(open: Boolean) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Th.divider))
         Spacer(Modifier.height(10.dp))
         Text(
-            hm(t), color = Th.text, fontSize = if (open) 22.sp else 15.sp, fontWeight = FontWeight.Bold,
+            hm(t), color = Th.text, fontSize = if (open) 19.sp else 15.sp, lineHeight = if (open) 22.sp else 18.sp, fontWeight = FontWeight.Bold,
             maxLines = 1, softWrap = false, modifier = if (open) Modifier.padding(start = 10.dp) else Modifier
         )
         Text(
             SimpleDateFormat(if (open) "EEE dd MMM" else "EEE dd", Locale.ENGLISH).format(Date(t)), color = Th.sub,
-            fontSize = if (open) 12.sp else 10.sp, maxLines = 1, softWrap = false,
+            fontSize = if (open) 12.sp else 10.sp, lineHeight = if (open) 15.sp else 13.sp, maxLines = 1, softWrap = false,
             modifier = if (open) Modifier.padding(start = 10.dp) else Modifier
         )
     }
