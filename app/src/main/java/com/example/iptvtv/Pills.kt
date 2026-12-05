@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,9 +45,12 @@ fun PillTitle(title: String, nowMs: Long) {
     }
 }
 
-// La barre : fond translucide, fin liseré, et fondu à droite quand il reste des onglets à voir.
+// La barre : fond translucide, fin liseré. Fondu à gauche / à droite SEULEMENT s'il reste des onglets cachés de ce côté
+// (au bout de la liste, le dernier onglet est net).
 @Composable
-fun PillBar(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun PillBar(modifier: Modifier = Modifier, fadeStart: Boolean = false, fadeEnd: Boolean = false, content: @Composable () -> Unit) {
+    val fs by androidx.compose.animation.core.animateFloatAsState(if (fadeStart) 1f else 0f, label = "pillFadeS")
+    val fe by androidx.compose.animation.core.animateFloatAsState(if (fadeEnd) 1f else 0f, label = "pillFadeE")
     Box(
         modifier.clip(RoundedCornerShape(24.dp))
             .background(Th.text.copy(alpha = 0.07f))
@@ -54,10 +58,16 @@ fun PillBar(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
-                drawRect(
-                    Brush.horizontalGradient(0.90f to Color.Black, 1f to Color.Transparent, startX = 0f, endX = size.width),
-                    blendMode = BlendMode.DstIn
-                )
+                if (fs > 0.01f || fe > 0.01f) {
+                    val e = (48.dp.toPx() / size.width).coerceIn(0.01f, 0.3f)
+                    drawRect(
+                        Brush.horizontalGradient(
+                            0f to Color.Black.copy(alpha = 1f - fs), e to Color.Black,
+                            1f - e to Color.Black, 1f to Color.Black.copy(alpha = 1f - fe)
+                        ),
+                        blendMode = BlendMode.DstIn
+                    )
+                }
             }
             .padding(4.dp),
         contentAlignment = Alignment.CenterStart

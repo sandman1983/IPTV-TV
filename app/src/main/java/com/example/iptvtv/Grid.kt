@@ -360,12 +360,12 @@ private val G_GOLD: Color get() = Th.sel
 private val P_DARK_TXT: Color get() = Th.sel
 
 @Composable
-private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null, req: FocusRequester? = null, onClick: () -> Unit) {
+private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null, req: FocusRequester? = null, onFocused: () -> Unit = {}, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
     Box(
         Modifier.zIndex(if (f) 1f else 0f)
-            .onFocusChanged { f = it.isFocused }
+            .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onPreviewKeyEvent { if (onLong == null) false else okLong(it, fired, onClick, onLong) }
             .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onClick() }
@@ -753,7 +753,7 @@ fun EpgGrid(
         ) {
             PillTitle("Guide", nowMs)
             Spacer(Modifier.width(18.dp))
-            PillBar(Modifier.weight(1f)) {
+            PillBar(Modifier.weight(1f), fadeStart = chipState.canScrollBackward, fadeEnd = chipState.canScrollForward) {
             LazyRow(
                 // Bas depuis les catégories : toujours vers la grille (jamais vers le menu de gauche).
                 modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { ev ->
@@ -772,8 +772,9 @@ fun EpgGrid(
                 horizontalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(start = 4.dp, end = 30.dp)
             ) {
-                item { GChip("All", cat.isEmpty(), null, if (cat.isEmpty()) chipReq else null) { cat = "" } }
-                items(cats) { c2 -> GChip(c2, cat == c2, { onEditCat(c2) }, if (cat == c2) chipReq else null) { cat = c2 } }
+                // La catégorie qui a le focus reste en 3e position : jamais collée au bord (ni dans le fondu).
+                item { GChip("All", cat.isEmpty(), null, if (cat.isEmpty()) chipReq else null, { scope.launch { try { chipState.animateScrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }) { cat = "" } }
+                itemsIndexed(cats) { ci, c2 -> GChip(c2, cat == c2, { onEditCat(c2) }, if (cat == c2) chipReq else null, { scope.launch { try { chipState.animateScrollToItem((ci + 1 - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }) { cat = c2 } }
             }
             }
         }

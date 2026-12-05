@@ -294,7 +294,7 @@ fun ReplayScreen(
             ) {
                 PillTitle("Replay", nowMs)
                 Spacer(Modifier.width(18.dp))
-                PillBar(Modifier.weight(1f)) {
+                PillBar(Modifier.weight(1f), fadeStart = chipState.canScrollBackward, fadeEnd = chipState.canScrollForward) {
                 androidx.compose.foundation.lazy.LazyRow(
                     state = chipState,
                     modifier = Modifier.fillMaxWidth(),

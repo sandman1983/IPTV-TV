@@ -220,7 +220,7 @@ fun ChannelStrip(
                 }
             }
             // Barre des catégories : barre de verre comme le guide et le replay.
-            PillBar(Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp).fillMaxWidth()) {
+            PillBar(Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp).fillMaxWidth(), fadeStart = cs.canScrollBackward, fadeEnd = cs.canScrollForward) {
                 LazyRow(
                     state = cs,
                     modifier = Modifier.fillMaxWidth(),
