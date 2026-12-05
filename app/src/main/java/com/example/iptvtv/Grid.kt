@@ -503,20 +503,18 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
     // Voile sombre derrière les détails : le texte reste lisible quelle que soit l'image de la vidéo.
     Row(
         // Détails sur 2 lignes de description : bande plus basse, vignette plus petite, une chaîne de plus dans la grille.
-        Modifier.fillMaxWidth().height(126.dp)
+        Modifier.fillMaxWidth().height(132.dp)
             .background(Brush.horizontalGradient(0f to Color(0xCC000000), 0.7f to Color(0x99000000), 1f to Color(0x33000000)))
             .padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 10.dp)
     ) {
         if (sp == null) return@Row
         val sch = sp.first
         val pr = sp.second
-        // Vignette avec le même fin liseré que les tuiles
         Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
             if (pr == null || pr.icon.isBlank()) ArtBg()
             if (pr != null && pr.icon.isNotBlank()) {
                 AsyncImage(model = pr.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
-            Box(Modifier.fillMaxSize().glassEdge(RoundedCornerShape(10.dp)))
         }
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -573,8 +571,9 @@ private fun SlowDesc(text: String, modifier: Modifier) {
         }
     }
     BoxWithConstraints(modifier) {
-        val n = (maxHeight.value / lineDp).toInt().coerceAtLeast(1)
-        Box(Modifier.fillMaxWidth().height((n * lineDp).dp).clipToBounds()) {
+        // Petite tolérance : une ligne qui manque de quelques points tient quand même (plus d'espace vide sous la description).
+        val n = ((maxHeight.value + 6f) / lineDp).toInt().coerceAtLeast(1)
+        Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).requiredHeight((n * lineDp).dp).clipToBounds()) {
             Text(
                 text, color = Th.text.copy(alpha = 0.88f), fontSize = 14.sp, lineHeight = lineDp.sp,
                 modifier = Modifier.fillMaxWidth().verticalScroll(st, enabled = false)
