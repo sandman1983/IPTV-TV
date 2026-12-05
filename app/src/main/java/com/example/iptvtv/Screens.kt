@@ -582,7 +582,7 @@ fun ChannelPanel(
                                 inSrc = true
                                 selSrc = sid
                                 if (selCat.isNotEmpty() && !all.any { it.src == sid && it.cat == selCat }) selCat = all.first { it.src == sid }.cat
-                            }, tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = Th.listGrow && !Th.perf) {
+                            }, tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf, glass = true) {
                                 Text(nm, color = fcolor(if (sid == selSrc) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -615,12 +615,12 @@ fun ChannelPanel(
                                 { if (coList.size > 1) { val ci = coList.indexOf(selCo).coerceAtLeast(0); selCo = coList[(ci + 1) % coList.size] } },
                                 Modifier.focusRequester(catTopReq).height(rowH2),
                                 { inSrc = false; catFoc = 0 },
-                                tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = Th.listGrow && !Th.perf
+                                tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf, glass = true
                             ) {
                                 // Pays : globe + nom (même style que les barres de catégories).
-                                GlobeIcon(Th.text, Modifier.size(16.dp))
+                                GlobeIcon(fcolor(Color.White), Modifier.size(16.dp))
                                 Spacer(Modifier.width(9.dp))
-                                Text(countryLabel(selCo), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(countryLabel(selCo), color = fcolor(Color.White), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         item {
@@ -628,7 +628,7 @@ fun ChannelPanel(
                                 { cols = false; goList++ },
                                 (if (selCat.isEmpty()) Modifier.focusRequester(catFr) else Modifier).height(rowH2),
                                 { inSrc = false; selCat = ""; catFoc = 1 },
-                                tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = Th.listGrow && !Th.perf
+                                tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf, glass = true
                             ) {
                                 Text("All channels", color = fcolor(if (selCat.isEmpty()) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -643,7 +643,7 @@ fun ChannelPanel(
                                     .then(if (k == srcCats.size - 1) Modifier.focusRequester(catLastReq) else Modifier).height(rowH2),
                                 { inSrc = false; selCat = cat; catFoc = k + 2 },
                                 { if (selCo != country) onCountryNow(selCo); onEditCat(cat) },
-                                tile = true, tileCorner = 9.dp, tileVPad = 3.dp, soft = true, grow = Th.listGrow && !Th.perf
+                                tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf, glass = true
                             ) {
                                 Text(cat, color = fcolor(if (cat == selCat) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -857,7 +857,7 @@ fun ChannelPanel(
                     Modifier.fillMaxWidth().graphicsLayer { scaleX = boxScale; scaleY = boxScale }
                         .clip(RoundedCornerShape(14.dp))
                         .background(Th.cell)
-                        .then(if (browsing) Modifier.border(1.5.dp, GOLD, RoundedCornerShape(14.dp)) else Modifier)
+                        .then(if (browsing) Modifier.glassFrame(RoundedCornerShape(14.dp), width = 2.dp) else Modifier)
                         .padding(horizontal = 12.dp, vertical = if (Th.upList) 6.dp else 12.dp)
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -893,7 +893,7 @@ fun ChannelPanel(
                             Row(
                                 Modifier.fillMaxWidth().height(23.dp).clip(RoundedCornerShape(7.dp))
                                     .background(if (sel) (if (Th.solidFocus) Th.focusBg else if (ltUp) Color(0x14000000) else Color(0x22FFFFFF)) else Color.Transparent)
-                                    .then(if (sel) Modifier.border(1.5.dp, GOLD, RoundedCornerShape(7.dp)) else Modifier)
+                                    .then(if (sel) Modifier.glassFrame(RoundedCornerShape(7.dp), width = 2.dp) else Modifier)
                                     .padding(horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -923,7 +923,7 @@ fun ChannelPanel(
                                     .clip(RoundedCornerShape(9.dp))
                                     // High Contrast : la vignette choisie a un fond blanc plein (comme les tuiles du guide)
                                     .background(if (sel) (if (Th.solidFocus) Th.focusBg else if (ltUp) Color(0x14000000) else Color(0x22FFFFFF)) else Color.Transparent)
-                                    .then(if (sel) Modifier.border(2.dp, GOLD, RoundedCornerShape(9.dp)) else Modifier).padding(4.dp)
+                                    .then(if (sel) Modifier.glassFrame(RoundedCornerShape(9.dp), width = 2.dp) else Modifier).padding(4.dp)
                             ) {
                                 Box(
                                     Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(7.dp))

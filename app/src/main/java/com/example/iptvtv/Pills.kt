@@ -141,14 +141,14 @@ fun PillDivider() {
 
 // Cadre "verre" de l'élément choisi (cartes, tuiles) : reflet clair en haut + cadre fin en dégradé.
 // Contraste élevé : dégradé acier ; autres thèmes : couleur du thème avec deux reflets clairs. g = 0..1 (fondu).
-fun Modifier.glassFrame(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f): Modifier =
+fun Modifier.glassFrame(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f, width: androidx.compose.ui.unit.Dp = 3.dp): Modifier =
     if (g <= 0.01f) this else this
         .drawWithContent {
             drawContent()
             drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.12f * g), 0.4f to Color.Transparent))
         }
         .border(
-            3.dp,
+            width,
             Brush.linearGradient(
                 if (Th.solidFocus) listOf(Color(0xFF6E7C92), Color(0xFFDCE3EE), Color(0xFF55627A), Color(0xFFAEB9C9)).map { it.copy(alpha = g) }
                 else listOf(

@@ -219,7 +219,8 @@ fun PItem(
             .background(Th.cell)
             .glassEdge(RoundedCornerShape(9.dp), if (f) 1f else 0f)
             .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
-            .then(if (f) Modifier.border(2.dp, Th.sel, RoundedCornerShape(9.dp)) else Modifier)
+            // Sélection : même cadre verre que les listes et les cartes, en plus fin.
+            .then(if (f) Modifier.glassFrame(RoundedCornerShape(9.dp), width = 2.dp) else Modifier)
             .onGloballyPositioned { co[0] = it }
             .onFocusChanged {
                 f = it.isFocused
