@@ -270,7 +270,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
                 translationY = -14.dp.toPx() * g
                 shadowElevation = 18.dp.toPx() * g
-                shape = RoundedCornerShape(10.dp)
+                this.shape = shape
                 clip = false
             }
             // La carte choisie est un peu plus haute (comme sur la capture) ; 5 cartes et demie à l'écran.
