@@ -643,7 +643,7 @@ fun EpgGrid(
     LaunchedEffect(toast) { if (toast != null) { delay(2200); toast = null } }
     val scope = rememberCoroutineScope()
     // Colonne des chaînes : plus étroite quand on n'affiche que les logos.
-    val lw = if (Th.guideCh == 2) 112.dp else LW
+    val lw = if (Th.guideCh == 2) 126.dp else LW
     val density = LocalDensity.current
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -926,7 +926,7 @@ fun EpgGrid(
                                     if (showLogo) {
                                         // Même boîte pour tous les logos (presque carrée) : ils ont tous la même taille.
                                         Box(
-                                            Modifier.size(if (gm == 2) 50.dp else 52.dp, if (gm == 2) 34.dp else 32.dp),
+                                            Modifier.size(if (gm == 2) 58.dp else 54.dp, if (gm == 2) 44.dp else 38.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             AsyncImage(
@@ -934,8 +934,8 @@ fun EpgGrid(
                                                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alignment = Alignment.Center
                                             )
                                         }
-                                        // Replay : petite icône à côté du logo (plus posée dessus)
-                                        if (gm == 2 && ch.arch > 0) ReplayIcon(Th.sel, 10.dp, Modifier.padding(start = 4.dp))
+                                        // Replay : petite icône à part, à côté du logo (pas dessus)
+                                        if (gm == 2 && ch.arch > 0) ReplayIcon(Th.sel, 11.dp, Modifier.padding(start = 5.dp))
                                     }
                                     if (showName) {
                                         if (showLogo) Spacer(Modifier.width(8.dp))
