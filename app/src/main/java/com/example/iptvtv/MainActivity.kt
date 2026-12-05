@@ -1883,7 +1883,9 @@ fun ChannelCard(
                 if (p != null) {
                     Bar(
                         fracOf(p, System.currentTimeMillis()),
-                        Modifier.align(Alignment.BottomStart).fillMaxWidth(),
+                        // Carte choisie : la barre remonte à l'intérieur du cadre verre (il ne la cache plus).
+                        Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                            .then(if (f) Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp) else Modifier),
                         6.dp
                     )
                 }

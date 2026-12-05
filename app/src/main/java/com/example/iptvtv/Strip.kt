@@ -185,7 +185,7 @@ fun ChannelStrip(
                 center = androidx.compose.ui.geometry.Offset.Zero, radius = size.width * 0.67f
             ))
         })
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.30f), 0.20f to Color.Transparent, 0.50f to base.copy(alpha = 0.20f), 1f to base.copy(alpha = 0.85f))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.30f), 0.20f to Color.Transparent, 0.46f to base.copy(alpha = 0.22f), 0.60f to base.copy(alpha = 0.68f), 0.75f to base.copy(alpha = 0.88f), 1f to base.copy(alpha = 0.96f))))
         // Infos de la chaîne choisie en haut à gauche (même place que dans le Replay).
         list.getOrNull(selIdx)?.let { sc ->
             Column(Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 42.dp).width(400.dp)) {
