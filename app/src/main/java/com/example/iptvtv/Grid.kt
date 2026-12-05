@@ -426,7 +426,19 @@ private fun GBlock(
             .glassEdge(RoundedCornerShape(9.dp), if (f) 1f else 0f)
             .then(if (live) Modifier.background(G_GOLD.copy(alpha = 0.13f)) else Modifier)
             .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else Color(0x22FFFFFF)) else Modifier)
-            .then(if (f) Modifier.border(2.dp, Th.sel, RoundedCornerShape(9.dp)) else Modifier)
+            // Tuile choisie : même cadre "verre" que la carte choisie de la liste horizontale (reflet en haut + cadre fin en dégradé).
+            .then(if (f) Modifier.background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f), 0.45f to Color.Transparent)) else Modifier)
+            .then(
+                if (f) Modifier.border(
+                    3.dp,
+                    Brush.linearGradient(
+                        if (Th.solidFocus) listOf(Color(0xFF6E7C92), Color(0xFFDCE3EE), Color(0xFF55627A), Color(0xFFAEB9C9))
+                        else listOf(Th.sel, androidx.compose.ui.graphics.lerp(Th.sel, Color.White, 0.65f), Th.sel, androidx.compose.ui.graphics.lerp(Th.sel, Color.White, 0.35f)),
+                        start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
+                    ),
+                    RoundedCornerShape(9.dp)
+                ) else Modifier
+            )
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onSel() }
             .onPreviewKeyEvent { okLong(it, fired, onPlay, onLong) }
@@ -454,10 +466,11 @@ private fun GBlock(
                 }
                 Text(
                     (if (mark.isNotEmpty() && mark != "●" && mark != "R") "$mark " else "") + (p?.title ?: "No information"),
-                    color = if (f && Th.solidFocus) Th.focusText else if (past && !f) M_GRAY else Th.text,
-                    fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                    overflow = if (marq && w >= 160.dp) TextOverflow.Clip else TextOverflow.Ellipsis,
-                    modifier = (if (marq && w >= 160.dp) Modifier.basicMarquee() else Modifier).weight(1f, fill = false)
+                    // Tuile choisie en Contraste élevé : texte presque noir et gras (comme la carte choisie). Pas de défilement.
+                    color = if (f && Th.solidFocus) Color(0xFF0E1116) else if (past && !f) M_GRAY else Th.text,
+                    fontSize = 14.sp, fontWeight = if (f) FontWeight.ExtraBold else FontWeight.Bold, maxLines = 1, softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
             }
             // Heures retirées des tuiles (elles sont dans les détails en haut) : le titre est centré verticalement.
@@ -498,9 +511,14 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
                 Text(niceName(sch.name), color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
                 if (pr != null) {
                     Text("  ·  ", color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp)
-                    Text("${dayHm(pr.start)} - ${hm(pr.stop)}", color = G_GOLD, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                    // Barre juste après les heures (comme avant)
-                    if (pr.start <= nowMs && nowMs < pr.stop) Bar(fracOf(pr, nowMs), Modifier.padding(start = 12.dp).width(130.dp), 6.dp)
+                    // En cours : début, barre, temps restant (comme la liste horizontale). Sinon : début - fin.
+                    if (pr.start <= nowMs && nowMs < pr.stop) {
+                        Text(dayHm(pr.start), color = G_GOLD, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        Bar(fracOf(pr, nowMs), Modifier.padding(horizontal = 10.dp).width(130.dp), 6.dp)
+                        Text("+${((pr.stop - nowMs) / 60000L).coerceAtLeast(0L)} min", color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1, softWrap = false)
+                    } else {
+                        Text("${dayHm(pr.start)} - ${hm(pr.stop)}", color = G_GOLD, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
                 }
                 Spacer(Modifier.weight(1f))
                 if (pr != null && pr.cat.isNotBlank()) {
@@ -746,6 +764,8 @@ fun EpgGrid(
             .background(Brush.verticalGradient(0f to Color(0xC8000000), 0.4f to Color(0xBF000000), 1f to Color(0xF0000000)))
             // Plus sombre à gauche (logos) et à droite (description sans cadre) : tout reste lisible sur la vidéo.
             .background(Brush.horizontalGradient(0f to Color(0x66000000), 0.25f to Color(0x26000000), 0.62f to Color(0x26000000), 0.78f to Color(0x99000000), 1f to Color(0xB3000000)))
+            // Un peu plus sombre tout en haut (titre "Guide" et catégories), qui s'estompe vers le bas.
+            .background(Brush.verticalGradient(0f to Color(0x99000000), 0.10f to Color(0x55000000), 0.18f to Color.Transparent))
     ) {
     // Menu vertical à gauche : le guide commence après lui ; en haut, le titre et les catégories.
     Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
@@ -953,6 +973,10 @@ fun EpgGrid(
                                         .horizontalScroll(hs)
                                 ) {
                                     Box(Modifier.padding(start = 8.dp).width((span * DPM).dp).fillMaxHeight()) {
+                                        // Ligne "maintenant" dessinée DERRIÈRE les tuiles : elle ne traverse plus les titres.
+                                        if (nowX > 0.dp) {
+                                            Box(Modifier.offset(x = nowX).width(2.dp).fillMaxHeight().background(G_GOLD))
+                                        }
                                         if (progs.isEmpty()) {
                                             GBlock(
                                                 null, ((nowSlot - winStart) / 60000f * DPM).dp, (TOTAL_MIN * DPM).dp, nowMs, rr, "",
@@ -997,9 +1021,6 @@ fun EpgGrid(
                                                 // Appui long : le menu proposera "Find better picture" pour CE programme.
                                                 { PicFind.forMenu = p.title; onEdit(ch) }
                                             )
-                                        }
-                                        if (nowX > 0.dp) {
-                                            Box(Modifier.offset(x = nowX).width(2.dp).fillMaxHeight().background(G_GOLD))
                                         }
                                     }
                                 }
