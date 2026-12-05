@@ -1499,6 +1499,7 @@ fun HeaderClock() {
     }
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun Home(
     ch: List<Channel>, sources: List<Source>, epg: Epg, status: String, hist: List<Int>, cur: Channel?,
@@ -1652,6 +1653,8 @@ fun Home(
             LazyColumn(
                 Modifier.fillMaxSize()
                     .onFocusChanged { homeFocus = it.hasFocus }
+                    // Haut sur la première rangée : ne fait rien (n'ouvre plus le menu de gauche).
+                    .focusProperties { exit = { if (it == androidx.compose.ui.focus.FocusDirection.Up) FocusRequester.Cancel else FocusRequester.Default } }
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
