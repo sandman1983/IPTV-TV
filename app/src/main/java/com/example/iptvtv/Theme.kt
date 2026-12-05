@@ -38,6 +38,12 @@ object Th {
         guideCh = m
         ctx.getSharedPreferences("iptv_player", 0).edit().putInt("guidech", m).apply()
     }
+    // Liste "Maintenant & ensuite" (accordéon) à la place des autres listes de chaînes.
+    var accordion by mutableStateOf(false)
+    fun setAccordion(ctx: Context, on: Boolean) {
+        accordion = on
+        ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("accordion", on).apply()
+    }
     var strip by mutableStateOf(false)
     fun setStrip(ctx: Context, on: Boolean) {
         strip = on
@@ -76,6 +82,7 @@ object Th {
         perf = false
         upList = ctx.getSharedPreferences("iptv_player", 0).getBoolean("uplist", true)
         strip = ctx.getSharedPreferences("iptv_player", 0).getBoolean("strip", false)
+        accordion = ctx.getSharedPreferences("iptv_player", 0).getBoolean("accordion", false)
         guideCh = ctx.getSharedPreferences("iptv_player", 0).getInt("guidech", 0)
         niceNames = true
         listGrow = false
