@@ -228,8 +228,15 @@ fun ChannelStrip(
                     contentPadding = PaddingValues(end = 30.dp)
                 ) {
                     itemsIndexed(chips) { i, c ->
-                        val label = when (c) { "#co" -> "Country: " + countryLabel(selCo); "" -> "All"; else -> c }
-                        PillTab(label, c != "#co" && c == cat, inCats && i == chipIdx)
+                        if (c == "#co") {
+                            // Pays : un filtre, pas une catégorie → globe + séparateur.
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                PillTab(countryLabel(selCo), false, inCats && i == chipIdx, globe = true)
+                                PillDivider()
+                            }
+                        } else {
+                            PillTab(if (c.isEmpty()) "All" else c, c == cat, inCats && i == chipIdx, active = inCats)
+                        }
                     }
                 }
             }
@@ -324,10 +331,11 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             .then(if (g > 0.01f) Modifier.background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f * g), 0.35f to Color.Transparent)) else Modifier)
             .then(
                 if (g > 0.01f) Modifier.border(
-                    4.dp,
+                    5.dp,
                     Brush.linearGradient(
-                        if (Th.solidFocus) listOf(Color(0xFFB8C0CC).copy(alpha = g), Color.White.copy(alpha = g), Color(0xFF8E97A6).copy(alpha = g))
-                        else listOf(Th.sel.copy(alpha = g), androidx.compose.ui.graphics.lerp(Th.sel, Color.White, 0.55f).copy(alpha = g), Th.sel.copy(alpha = 0.7f * g)),
+                        // Contraste élevé : cadre acier (gris bleuté foncé → reflet clair → foncé), visible sur la carte blanche.
+                        if (Th.solidFocus) listOf(Color(0xFF6E7C92).copy(alpha = g), Color(0xFFDCE3EE).copy(alpha = g), Color(0xFF55627A).copy(alpha = g), Color(0xFFAEB9C9).copy(alpha = g))
+                        else listOf(Th.sel.copy(alpha = g), androidx.compose.ui.graphics.lerp(Th.sel, Color.White, 0.65f).copy(alpha = g), Th.sel.copy(alpha = g), androidx.compose.ui.graphics.lerp(Th.sel, Color.White, 0.35f).copy(alpha = g)),
                         start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
                     ),
                     shape
@@ -336,10 +344,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             .padding(bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (showNums) Text("$num", color = if (focused) (if (Th.solidFocus) Th.focusText else Th.sel) else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            // Plus d'horaires sur les cartes : ils sont dans le bloc d'infos en haut.
-        }
+        // Plus de numéro de chaîne sur les cartes (pas de pavé numérique sur la Shield).
         // Vignette du programme (sinon le logo)
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Th.cardBg)) {
             val pic = p?.icon.orEmpty()
@@ -380,7 +385,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                niceName(ch.name), color = if (focused && Th.solidFocus) Th.focusText else if (Th.solidFocus) Th.chanName else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                niceName(ch.name), color = if (focused && Th.solidFocus) Th.focusText else Th.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false)
             )
             if (playing) {
@@ -390,7 +395,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
         }
         Text(
             // Titre sur une seule ligne, discret ; en Contraste élevé, sur la carte blanche : texte sombre.
-            p?.title ?: "No guide information", color = if (focused && Th.solidFocus) Th.focusText.copy(alpha = 0.72f) else Th.sub, fontSize = 13.sp, maxLines = 1,
+            p?.title ?: "No guide information", color = if (focused && Th.solidFocus) Th.focusText.copy(alpha = 0.92f) else Th.sub, fontSize = 13.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 1.dp, start = 8.dp, end = 8.dp)
         )

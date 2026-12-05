@@ -275,6 +275,8 @@ fun ReplayScreen(
     }
     BackHandler { if (!ribbonFocus && shown.isNotEmpty()) focusRibbon() else onBack() }
 
+    // La barre des chaînes a-t-elle le focus ? (sinon la chaîne choisie n'est qu'un contour)
+    var chipsFocus by remember { mutableStateOf(false) }
     val base = Th.bgBottom
     Box(Modifier.fillMaxSize()) {
         // 1. Fond : la vidéo en cours (derrière l'écran), sous des voiles en dégradé.
@@ -297,7 +299,7 @@ fun ReplayScreen(
                 PillBar(Modifier.weight(1f), fadeStart = chipState.canScrollBackward, fadeEnd = chipState.canScrollForward) {
                 androidx.compose.foundation.lazy.LazyRow(
                     state = chipState,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { chipsFocus = it.hasFocus },
                     contentPadding = PaddingValues(start = 0.dp, end = 60.dp)
                 ) {
                     itemsIndexed(list, key = { _, c -> c.id }) { i, c ->
@@ -316,7 +318,7 @@ fun ReplayScreen(
                                     if (selId != c.id) { selId = c.id; ReplayState.chId = c.id; ReplayState.progStart = 0L; restore = 0L; focIdx = -1 }
                                 }
                         ) {
-                            PillTab(niceName(c.name), c.id == selId, cf)
+                            PillTab(niceName(c.name), c.id == selId, cf, active = chipsFocus)
                         }
                     }
                 }

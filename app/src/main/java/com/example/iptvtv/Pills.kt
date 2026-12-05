@@ -74,15 +74,21 @@ fun PillBar(modifier: Modifier = Modifier, fadeStart: Boolean = false, fadeEnd: 
     ) { content() }
 }
 
-// Un onglet. choisi = pastille pleine ; focus = cadre de la couleur du thème (sur la pastille pleine : cadre clair).
+// Un onglet.
+// - choisi + la barre a le focus : pastille pleine de la couleur du thème ;
+// - choisi, focus ailleurs (sur la grille, les cartes…) : simple contour fin et clair, pour ne pas concurrencer la sélection ;
+// - focus sur un autre onglet : cadre de la couleur du thème ;
+// globe = petite icône de globe devant le texte (onglet pays).
 @Composable
-fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifier = Modifier) {
+fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifier = Modifier, active: Boolean = true, globe: Boolean = false) {
     val fill = pillFill()
+    val solid = selected && (active || focused)
+    val ring = selected && !solid
     Box(
         modifier
             .graphicsLayer {
-                // Légère lueur de la couleur du thème sous l'onglet choisi.
-                if (selected) {
+                // Légère lueur de la couleur du thème sous l'onglet plein.
+                if (solid) {
                     shadowElevation = 8.dp.toPx()
                     shape = PILL
                     clip = false
@@ -91,18 +97,44 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
                 }
             }
             .clip(PILL)
-            .background(if (selected) fill else if (focused) Th.selTint else Color.Transparent)
+            .background(if (solid) fill else if (focused) Th.selTint else Color.Transparent)
             .then(
-                if (focused) Modifier.border(2.dp, if (!selected) Th.sel else if (Th.solidFocus) Th.focusText else Th.text, PILL) else Modifier
+                if (focused) Modifier.border(2.dp, if (!selected) Th.sel else if (Th.solidFocus) Th.focusText else Th.text, PILL)
+                else if (ring) Modifier.border(1.5.dp, Th.text.copy(alpha = 0.85f), PILL)
+                else Modifier
             )
             .padding(horizontal = 16.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            label,
-            color = if (selected) pillInk() else if (focused) Th.sel else Th.text.copy(alpha = 0.82f),
-            fontSize = 15.sp, maxLines = 1, softWrap = false,
-            fontWeight = if (selected) FontWeight.ExtraBold else if (focused) FontWeight.Bold else FontWeight.Medium
-        )
+        val ink = if (solid) pillInk() else if (focused) Th.sel else if (ring) Th.text else Th.text.copy(alpha = 0.82f)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (globe) {
+                GlobeIcon(ink, Modifier.size(15.dp))
+                Spacer(Modifier.width(7.dp))
+            }
+            Text(
+                label, color = ink, fontSize = 15.sp, maxLines = 1, softWrap = false,
+                fontWeight = if (solid) FontWeight.ExtraBold else if (focused || ring) FontWeight.Bold else FontWeight.Medium
+            )
+        }
     }
+}
+
+// Petit globe au trait (cercle, équateur, méridien).
+@Composable
+fun GlobeIcon(col: Color, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val sw = size.minDimension * 0.10f
+        val st = androidx.compose.ui.graphics.drawscope.Stroke(width = sw)
+        val r = size.minDimension / 2f - sw / 2f
+        drawCircle(col, r, style = st)
+        drawLine(col, androidx.compose.ui.geometry.Offset(center.x - r, center.y), androidx.compose.ui.geometry.Offset(center.x + r, center.y), sw)
+        drawOval(col, androidx.compose.ui.geometry.Offset(center.x - r * 0.45f, center.y - r), androidx.compose.ui.geometry.Size(r * 0.9f, r * 2f), style = st)
+    }
+}
+
+// Fin séparateur vertical dans la barre (après l'onglet pays).
+@Composable
+fun PillDivider() {
+    Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(22.dp).background(Th.text.copy(alpha = 0.22f)))
 }

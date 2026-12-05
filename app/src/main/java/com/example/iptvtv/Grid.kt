@@ -360,7 +360,7 @@ private val G_GOLD: Color get() = Th.sel
 private val P_DARK_TXT: Color get() = Th.sel
 
 @Composable
-private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null, req: FocusRequester? = null, onFocused: () -> Unit = {}, onClick: () -> Unit) {
+private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null, req: FocusRequester? = null, onFocused: () -> Unit = {}, active: Boolean = true, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
     Box(
@@ -372,7 +372,7 @@ private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null
             .padding(horizontal = 2.dp)
     ) {
         // Barre de verre : la catégorie choisie est une pastille pleine de la couleur du thème.
-        PillTab(label, selected, f)
+        PillTab(label, selected, f, active = active)
     }
 }
 
@@ -659,6 +659,8 @@ fun EpgGrid(
     // [0] = centre (px) of the selected tile, [1] = centre kept while moving Up/Down (-1 = none)
     val mids = remember { floatArrayOf(-1f, -1f, 0f) }
     val chipState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // La barre des catégories a-t-elle le focus ? (sinon la catégorie choisie n'est qu'un contour)
+    var chipsFocus by remember { mutableStateOf(false) }
     val chipReq = remember { FocusRequester() }
     var gridFocus by remember { mutableStateOf(false) }
     fun focusChips() {
@@ -756,7 +758,7 @@ fun EpgGrid(
             PillBar(Modifier.weight(1f), fadeStart = chipState.canScrollBackward, fadeEnd = chipState.canScrollForward) {
             LazyRow(
                 // Bas depuis les catégories : toujours vers la grille (jamais vers le menu de gauche).
-                modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { ev ->
+                modifier = Modifier.fillMaxWidth().onFocusChanged { chipsFocus = it.hasFocus }.onPreviewKeyEvent { ev ->
                     if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && rows.isNotEmpty()) {
                         val tid = sel?.first?.id?.takeIf { id -> rows.any { it.id == id } } ?: rows.first().id
                         wrapProg = sel?.second?.start
@@ -773,8 +775,8 @@ fun EpgGrid(
                 contentPadding = PaddingValues(start = 4.dp, end = 30.dp)
             ) {
                 // La catégorie qui a le focus reste en 3e position : jamais collée au bord (ni dans le fondu).
-                item { GChip("All", cat.isEmpty(), null, if (cat.isEmpty()) chipReq else null, { scope.launch { try { chipState.animateScrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }) { cat = "" } }
-                itemsIndexed(cats) { ci, c2 -> GChip(c2, cat == c2, { onEditCat(c2) }, if (cat == c2) chipReq else null, { scope.launch { try { chipState.animateScrollToItem((ci + 1 - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }) { cat = c2 } }
+                item { GChip("All", cat.isEmpty(), null, if (cat.isEmpty()) chipReq else null, { scope.launch { try { chipState.animateScrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }, chipsFocus) { cat = "" } }
+                itemsIndexed(cats) { ci, c2 -> GChip(c2, cat == c2, { onEditCat(c2) }, if (cat == c2) chipReq else null, { scope.launch { try { chipState.animateScrollToItem((ci + 1 - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }, chipsFocus) { cat = c2 } }
             }
             }
         }
