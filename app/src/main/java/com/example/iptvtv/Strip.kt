@@ -197,6 +197,8 @@ fun ChannelStrip(
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color.Transparent, 0.8f to Th.ovMid, 1f to Th.ovEnd))
                 .padding(top = 34.dp, bottom = 14.dp)
         ) {
+            val rowFs by androidx.compose.animation.core.animateFloatAsState(if (ls.canScrollBackward) 1f else 0f, label = "rowFs")
+            val rowFe by androidx.compose.animation.core.animateFloatAsState(if (ls.canScrollForward) 1f else 0f, label = "rowFe")
             LazyRow(
                 state = ls,
                 // Bords gauche et droit en fondu : la carte coupée au bord s'efface au lieu d'être tranchée net.
@@ -204,11 +206,17 @@ fun ChannelStrip(
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
-                        val e = 56.dp.toPx() / size.width
-                        drawRect(
-                            Brush.horizontalGradient(0f to Color.Transparent, e to Color.Black, 1f - e to Color.Black, 1f to Color.Transparent),
-                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
-                        )
+                        // Fondu seulement du côté où il reste des cartes : au bout de la liste, la carte est nette.
+                        if (rowFs > 0.01f || rowFe > 0.01f) {
+                            val e = 56.dp.toPx() / size.width
+                            drawRect(
+                                Brush.horizontalGradient(
+                                    0f to Color.Black.copy(alpha = 1f - rowFs), e to Color.Black,
+                                    1f - e to Color.Black, 1f to Color.Black.copy(alpha = 1f - rowFe)
+                                ),
+                                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                            )
+                        }
                     },
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 // Marge en haut : la carte choisie grandit vers le haut sans être coupée.
@@ -331,7 +339,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             .then(if (g > 0.01f) Modifier.background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f * g), 0.35f to Color.Transparent)) else Modifier)
             .then(
                 if (g > 0.01f) Modifier.border(
-                    5.dp,
+                    3.dp,
                     Brush.linearGradient(
                         // Contraste élevé : cadre acier (gris bleuté foncé → reflet clair → foncé), visible sur la carte blanche.
                         if (Th.solidFocus) listOf(Color(0xFF6E7C92).copy(alpha = g), Color(0xFFDCE3EE).copy(alpha = g), Color(0xFF55627A).copy(alpha = g), Color(0xFFAEB9C9).copy(alpha = g))
@@ -381,11 +389,11 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
         } else Spacer(Modifier.height(4.dp))
         // Nom de la chaîne ; la chaîne en cours a les 3 petites barres animées (comme dans la liste des chaînes).
         Row(
-            Modifier.fillMaxWidth().padding(top = 5.dp, start = 6.dp, end = 6.dp),
+            Modifier.fillMaxWidth().padding(top = 5.dp, start = 12.dp, end = 12.dp),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                niceName(ch.name), color = if (focused && Th.solidFocus) Th.focusText else Th.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                niceName(ch.name), color = if (focused && Th.solidFocus) Th.focusText else Th.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false)
             )
             if (playing) {
@@ -395,9 +403,10 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
         }
         Text(
             // Titre sur une seule ligne, discret ; en Contraste élevé, sur la carte blanche : texte sombre.
-            p?.title ?: "No guide information", color = if (focused && Th.solidFocus) Th.focusText.copy(alpha = 0.92f) else Th.sub, fontSize = 13.sp, maxLines = 1,
+            p?.title ?: "No guide information", color = if (focused && Th.solidFocus) Th.focusText.copy(alpha = 0.92f) else Th.sub, fontSize = 13.sp, maxLines = 1, softWrap = false,
+            // Titre long : coupé avec "…" et toujours centré, à l'intérieur du cadre.
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(top = 1.dp, start = 8.dp, end = 8.dp)
+            modifier = Modifier.fillMaxWidth().padding(top = 1.dp, start = 12.dp, end = 12.dp)
         )
     }
 }

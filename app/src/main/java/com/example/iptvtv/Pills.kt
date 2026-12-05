@@ -75,20 +75,18 @@ fun PillBar(modifier: Modifier = Modifier, fadeStart: Boolean = false, fadeEnd: 
 }
 
 // Un onglet.
-// - choisi + la barre a le focus : pastille pleine de la couleur du thème ;
-// - choisi, focus ailleurs (sur la grille, les cartes…) : simple contour fin et clair, pour ne pas concurrencer la sélection ;
-// - focus sur un autre onglet : cadre de la couleur du thème ;
-// globe = petite icône de globe devant le texte (onglet pays).
+// - focus (on se déplace dessus) : pastille pleine de la couleur du thème ;
+// - choisi : texte clair en gras + soulignement lumineux, sans boîte autour ;
+// - les deux : pastille pleine, soulignée de la couleur du texte posé dessus.
+// globe = petite icône de globe devant le texte (onglet pays). "active" n'est plus utilisé (gardé pour les appels existants).
 @Composable
 fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifier = Modifier, active: Boolean = true, globe: Boolean = false) {
     val fill = pillFill()
-    val solid = selected && (active || focused)
-    val ring = selected && !solid
     Box(
         modifier
             .graphicsLayer {
-                // Légère lueur de la couleur du thème sous l'onglet plein.
-                if (solid) {
+                // Légère lueur de la couleur du thème sous la pastille du focus.
+                if (focused) {
                     shadowElevation = 8.dp.toPx()
                     shape = PILL
                     clip = false
@@ -97,24 +95,26 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
                 }
             }
             .clip(PILL)
-            .background(if (solid) fill else if (focused) Th.selTint else Color.Transparent)
-            .then(
-                if (focused) Modifier.border(2.dp, if (!selected) Th.sel else if (Th.solidFocus) Th.focusText else Th.text, PILL)
-                else if (ring) Modifier.border(1.5.dp, Th.text.copy(alpha = 0.85f), PILL)
-                else Modifier
-            )
-            .padding(horizontal = 16.dp, vertical = 7.dp),
+            .background(if (focused) fill else Color.Transparent)
+            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
         contentAlignment = Alignment.Center
     ) {
-        val ink = if (solid) pillInk() else if (focused) Th.sel else if (ring) Th.text else Th.text.copy(alpha = 0.82f)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (globe) {
-                GlobeIcon(ink, Modifier.size(15.dp))
-                Spacer(Modifier.width(7.dp))
+        val ink = if (focused) pillInk() else if (selected) Th.text else Th.text.copy(alpha = 0.72f)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (globe) {
+                    GlobeIcon(ink, Modifier.size(15.dp))
+                    Spacer(Modifier.width(7.dp))
+                }
+                Text(
+                    label, color = ink, fontSize = 15.sp, maxLines = 1, softWrap = false,
+                    fontWeight = if (focused || selected) FontWeight.ExtraBold else FontWeight.Medium
+                )
             }
-            Text(
-                label, color = ink, fontSize = 15.sp, maxLines = 1, softWrap = false,
-                fontWeight = if (solid) FontWeight.ExtraBold else if (focused || ring) FontWeight.Bold else FontWeight.Medium
+            // Soulignement lumineux de la catégorie choisie (place toujours réservée : rien ne bouge).
+            Box(
+                Modifier.padding(top = 3.dp).width(24.dp).height(3.dp).clip(RoundedCornerShape(2.dp))
+                    .background(if (selected) ink else Color.Transparent)
             )
         }
     }
