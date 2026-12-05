@@ -127,15 +127,16 @@ private fun RailRow(item: RailItem, active: Boolean, open: Boolean, req: FocusRe
     val solid = f && Th.solidFocus
     val col = when {
         solid -> Th.focusText
-        f || active -> Th.sel
+        f -> Th.sel
         else -> Th.sub
     }
     Box(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         // Page en cours : petit trait à gauche
+        // Page en cours : seulement ce petit trait (pas de fond).
         if (active && !f) Box(Modifier.align(Alignment.CenterStart).offset(x = (-14).dp).width(4.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(Th.sel))
         Row(
             Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(11.dp))
-                .background(if (solid) Th.focusBg else if (f || active) Th.selTint else Color.Transparent)
+                .background(if (solid) Th.focusBg else if (f) Th.selTint else Color.Transparent)
                 .then(if (f && !solid) Modifier.border(2.dp, Th.sel, RoundedCornerShape(11.dp)) else Modifier)
                 .focusRequester(req)
                 .onFocusChanged { f = it.isFocused }
@@ -145,8 +146,8 @@ private fun RailRow(item: RailItem, active: Boolean, open: Boolean, req: FocusRe
         ) {
             Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { RailGlyph(item.glyph, col) }
             if (open) Text(
-                item.label, color = if (solid) Th.focusText else if (f || active) Th.text else Th.sub,
-                fontSize = 15.sp, fontWeight = if (f || active) FontWeight.Bold else FontWeight.Normal,
+                item.label, color = if (solid) Th.focusText else if (f) Th.text else Th.sub,
+                fontSize = 15.sp, fontWeight = if (f) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 14.dp)
             )
         }
