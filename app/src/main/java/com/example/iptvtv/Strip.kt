@@ -178,7 +178,7 @@ fun ChannelStrip(
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.30f), 0.20f to Color.Transparent, 0.50f to base.copy(alpha = 0.20f), 1f to base.copy(alpha = 0.85f))))
         // Infos de la chaîne choisie en haut à gauche (même place que dans le Replay).
         list.getOrNull(selIdx)?.let { sc ->
-            Column(Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 56.dp).width(420.dp)) {
+            Column(Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 46.dp).width(420.dp)) {
                 StripHero(sc, epg.now(sc.epgId), numOf[sc.id] ?: 0, showNums, sc.id == current.id, nowMs)
             }
         }
