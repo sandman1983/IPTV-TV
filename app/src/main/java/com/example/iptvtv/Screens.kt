@@ -147,7 +147,8 @@ fun Bar(frac: Float, modifier: Modifier = Modifier, h: androidx.compose.ui.unit.
         modifier.height(h.coerceAtMost(5.dp)).clip(shape)
             .background(if (foc || Th.light) Color(0x33000000) else Color(0x33FFFFFF))
     ) {
-        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Th.sel))
+        // Contraste élevé : sur une ligne sélectionnée (blanche), la barre passe en sombre.
+        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(if (foc && Th.solidFocus) Th.focusText else Th.sel))
     }
 }
 

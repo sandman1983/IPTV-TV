@@ -172,16 +172,27 @@ fun ChannelStrip(
             }
         }.focusRequester(rootFr).focusable()
     ) {
+        // Fondu comme le Replay : l'écran s'assombrit à gauche et en bas pour lire les infos ; la vidéo reste visible en haut à droite.
+        val base = Th.bgBottom
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.90f), 0.40f to base.copy(alpha = 0.65f), 0.70f to base.copy(alpha = 0.10f), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.30f), 0.20f to Color.Transparent, 0.50f to base.copy(alpha = 0.20f), 1f to base.copy(alpha = 0.85f))))
+        // Infos de la chaîne choisie en haut à gauche (même place que dans le Replay).
+        list.getOrNull(selIdx)?.let { sc ->
+            Column(Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 40.dp).width(600.dp)) {
+                StripHero(sc, epg.now(sc.epgId), numOf[sc.id] ?: 0, showNums, sc.id == current.id, nowMs)
+            }
+        }
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 // Les cartes ont déjà leur fond : l'ombre reste légère derrière elles et ne fonce que sous les catégories.
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color.Transparent, 0.8f to Th.ovMid, 1f to Th.ovEnd))
-                .padding(top = 60.dp, bottom = 14.dp)
+                .padding(top = 48.dp, bottom = 14.dp)
         ) {
             LazyRow(
                 state = ls,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp),
+                // Marge en haut : la carte choisie grandit vers le haut sans être coupée.
+                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
                 itemsIndexed(list, key = { _, ch -> ch.id }) { i, ch ->
@@ -206,6 +217,44 @@ fun ChannelStrip(
     }
 }
 
+// Haut de l'écran : chaîne, horaires, titre, sous-titre et description (comme le Replay).
+@Composable
+private fun StripHero(ch: Channel, p: Prog?, num: Int, showNums: Boolean, playing: Boolean, nowMs: Long) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            (if (showNums) "$num  " else "") + niceName(ch.name).uppercase(), color = Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp, maxLines = 1,
+            modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Th.sel.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 3.dp)
+        )
+        if (p != null) {
+            Spacer(Modifier.width(10.dp))
+            val left = ((p.stop - nowMs) / 60000L).coerceAtLeast(0L)
+            Text(
+                hm(p.start) + " – " + hm(p.stop) + (if (p.cat.isNotBlank()) " · " + p.cat else "") + " · $left min left",
+                color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+            )
+        }
+        if (playing) {
+            Spacer(Modifier.width(10.dp))
+            EqBars()
+        }
+    }
+    Text(
+        p?.title?.ifBlank { null } ?: niceName(ch.name), color = Th.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold,
+        lineHeight = 29.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)
+    )
+    if (p == null) {
+        Text("No guide information", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+        return
+    }
+    if (p.sub.isNotBlank() && p.sub != p.desc) {
+        Text(p.sub, color = Th.text.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+    }
+    if (p.desc.isNotBlank()) {
+        Text(p.desc, color = Th.sub, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
 @Composable
 private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focused: Boolean, chosen: Boolean, playing: Boolean, nowMs: Long) {
     val ctx = LocalContext.current
@@ -214,14 +263,12 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
     val g by androidx.compose.animation.core.animateFloatAsState(
         if (focused) 1f else 0f, androidx.compose.animation.core.tween(180), label = "stripGrow"
     )
+    // Élévation comme les cartes du Replay : la carte grandit de 12 % vers le haut (pied fixe).
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.12f else 1f, label = "stripElev")
     Column(
         Modifier.width(160.dp)
             .zIndex(if (focused) 1f else 0f)
-            .graphicsLayer {
-                val s = 1f + 0.06f * g
-                scaleX = s
-                scaleY = s
-            }
+            .graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
             // La carte choisie est un peu plus haute (comme sur la capture) ; 5 cartes et demie à l'écran.
             .padding(top = if (chosen) 0.dp else 8.dp)
             .clip(shape)
@@ -286,7 +333,13 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
                     modifier = Modifier.align(Alignment.Center).padding(8.dp))
             }
         }
-        if (p != null) Bar(fracOf(p, nowMs), Modifier.fillMaxWidth(), 4.dp) else Spacer(Modifier.height(4.dp))
+        // Barre d'avancement : en Contraste élevé, sur la carte blanche, elle passe en sombre (sinon blanc sur blanc).
+        if (p != null) {
+            val hc = focused && Th.solidFocus
+            Box(Modifier.fillMaxWidth().height(4.dp).background(if (hc) Color(0x33000000) else Color(0x33FFFFFF))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(if (hc) Th.focusText else Th.sel))
+            }
+        } else Spacer(Modifier.height(4.dp))
         // Nom de la chaîne ; la chaîne en cours a les 3 petites barres animées (comme dans la liste des chaînes).
         Row(
             Modifier.fillMaxWidth().padding(top = 5.dp, start = 6.dp, end = 6.dp),
