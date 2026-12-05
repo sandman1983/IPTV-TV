@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
@@ -368,7 +370,8 @@ private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null
             .onFocusChanged { f = it.isFocused }
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onPreviewKeyEvent { if (onLong == null) false else okLong(it, fired, onClick, onLong) }
-            .clickable { onClick() }
+            // Pas d'ombre grise autour de la catégorie sélectionnée : seul le cadre du thème la montre.
+            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onClick() }
             .padding(horizontal = 4.dp, vertical = 5.dp)
     ) {
         Box(
@@ -499,7 +502,7 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
     val sp = shown
     // Voile sombre derrière les détails : le texte reste lisible quelle que soit l'image de la vidéo.
     Row(
-        Modifier.fillMaxWidth().height(128.dp)
+        Modifier.fillMaxWidth().height(150.dp)
             .background(Brush.horizontalGradient(0f to Color(0xCC000000), 0.7f to Color(0x99000000), 1f to Color(0x33000000)))
             .padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 10.dp)
     ) {
@@ -514,15 +517,22 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
         }
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(niceName(sch.name), color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1)
-                if (pr != null) {
-                    Text("  ·  ", color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp)
-                    Text("${dayHm(pr.start)} - ${hm(pr.stop)}", color = G_GOLD, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    if (pr.cat.isNotBlank()) Text("  ·  " + pr.cat, color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (pr.start <= nowMs && nowMs < pr.stop) {
-                        Bar(fracOf(pr, nowMs), Modifier.padding(start = 12.dp).width(120.dp), 6.dp)
+            // Ligne du haut : chaîne et heure (zone de largeur fixe), barre de progression toujours au même endroit,
+            // genre calé au bord droit.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.width(330.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(niceName(sch.name), color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (pr != null) {
+                        Text("  ·  ", color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp)
+                        Text("${dayHm(pr.start)} - ${hm(pr.stop)}", color = G_GOLD, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
+                }
+                Box(Modifier.width(140.dp)) {
+                    if (pr != null && pr.start <= nowMs && nowMs < pr.stop) Bar(fracOf(pr, nowMs), Modifier.fillMaxWidth(), 6.dp)
+                }
+                Spacer(Modifier.weight(1f))
+                if (pr != null && pr.cat.isNotBlank()) {
+                    Text(pr.cat, color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp).widthIn(max = 220.dp))
                 }
             }
             Text(
@@ -533,10 +543,37 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
                 if (pr.sub.isNotBlank() && pr.sub != pr.desc) {
                     Text(pr.sub, color = Th.text.copy(alpha = 0.9f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                // Description : plus claire, plus grande, sur 2 lignes complètes (largeur limitée pour une lecture confortable).
-                Text(pr.desc, color = Th.text.copy(alpha = 0.88f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).widthIn(max = 720.dp))
+                // Description : 3 lignes visibles ; si elle est plus longue, elle défile très lentement vers le haut.
+                SlowDesc(pr.desc, Modifier.padding(top = 4.dp).widthIn(max = 760.dp).fillMaxWidth())
             }
         }
+    }
+}
+
+// Description sur 3 lignes, défilement très lent (pause au début et à la fin), lignes jamais coupées à l'arrêt.
+@Composable
+private fun SlowDesc(text: String, modifier: Modifier) {
+    val st = rememberScrollState()
+    val dens = androidx.compose.ui.platform.LocalDensity.current.density
+    LaunchedEffect(text) {
+        st.scrollTo(0)
+        delay(5000)
+        while (true) {
+            val max = st.maxValue
+            if (max <= 0) break
+            // ~6 dp par seconde : très lent
+            val dur = (max / dens * 1000f / 6f).toInt().coerceAtLeast(4000)
+            try { st.animateScrollTo(max, androidx.compose.animation.core.tween(dur, easing = androidx.compose.animation.core.LinearEasing)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+            delay(5000)
+            st.scrollTo(0)
+            delay(5000)
+        }
+    }
+    Box(modifier.height(57.dp).clipToBounds()) {
+        Text(
+            text, color = Th.text.copy(alpha = 0.88f), fontSize = 14.sp, lineHeight = 19.sp,
+            modifier = Modifier.fillMaxWidth().verticalScroll(st, enabled = false)
+        )
     }
 }
 
@@ -736,8 +773,20 @@ fun EpgGrid(
             Text("Guide", color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
             Spacer(Modifier.width(18.dp))
             LazyRow(
+                // Bas depuis les catégories : toujours vers la grille (jamais vers le menu de gauche).
+                modifier = Modifier.weight(1f).onPreviewKeyEvent { ev ->
+                    if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && rows.isNotEmpty()) {
+                        val tid = sel?.first?.id?.takeIf { id -> rows.any { it.id == id } } ?: rows.first().id
+                        wrapProg = sel?.second?.start
+                        val ix = rows.indexOfFirst { it.id == tid }
+                        scope.launch {
+                            try { if (ls.layoutInfo.visibleItemsInfo.none { it.index == ix }) ls.scrollToItem(ix.coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                            wrapId = tid
+                        }
+                        true
+                    } else false
+                },
                 state = chipState,
-                modifier = Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(start = 4.dp, end = 30.dp)
             ) {
@@ -819,8 +868,8 @@ fun EpgGrid(
                         }
                     }
                 ) {
-                    // 7 chaînes par écran : plus de place pour les détails en haut.
-                    val rowH = maxHeight / 7
+                    // 6 chaînes par écran : plus de place pour les détails en haut.
+                    val rowH = maxHeight / 6
                     LazyColumn(state = ls, modifier = Modifier.fillMaxSize()) {
                         items(rows, key = { it.id }) { ch ->
                             val isCur = ch.id == current?.id
@@ -875,8 +924,8 @@ fun EpgGrid(
                                     }
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        niceName(ch.name), color = if (isCur) Th.sel else Th.chanName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                        maxLines = 2, lineHeight = 15.sp, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                                        niceName(ch.name), color = if (isCur) Th.sel else Th.chanName, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2, lineHeight = 18.sp, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                                     )
                                 }
                                 Box(
