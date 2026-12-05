@@ -502,18 +502,21 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
     val sp = shown
     // Voile sombre derrière les détails : le texte reste lisible quelle que soit l'image de la vidéo.
     Row(
-        Modifier.fillMaxWidth().height(162.dp)
+        // Détails sur 2 lignes de description : bande plus basse, vignette plus petite, une chaîne de plus dans la grille.
+        Modifier.fillMaxWidth().height(126.dp)
             .background(Brush.horizontalGradient(0f to Color(0xCC000000), 0.7f to Color(0x99000000), 1f to Color(0x33000000)))
             .padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 10.dp)
     ) {
         if (sp == null) return@Row
         val sch = sp.first
         val pr = sp.second
+        // Vignette avec le même fin liseré que les tuiles
         Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
             if (pr == null || pr.icon.isBlank()) ArtBg()
             if (pr != null && pr.icon.isNotBlank()) {
                 AsyncImage(model = pr.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
+            Box(Modifier.fillMaxSize().glassEdge(RoundedCornerShape(10.dp)))
         }
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -873,8 +876,8 @@ fun EpgGrid(
                         }
                     }
                 ) {
-                    // 6 chaînes par écran : plus de place pour les détails en haut.
-                    val rowH = maxHeight / 6
+                    // 7 chaînes par écran (la bande des détails est plus basse).
+                    val rowH = maxHeight / 7
                     LazyColumn(state = ls, modifier = Modifier.fillMaxSize()) {
                         items(rows, key = { it.id }) { ch ->
                             val isCur = ch.id == current?.id
