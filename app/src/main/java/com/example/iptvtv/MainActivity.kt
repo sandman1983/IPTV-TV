@@ -1196,7 +1196,8 @@ fun App() {
                     { editCh = it.id },
                     { editCat = it },
                     editCh != null || PicFind.title != null,
-                    countryName = countryLabel(cfg.country), onCountry = onCycleCountry,
+                    // Onglet pays dans la barre du guide seulement s'il y a des pays à choisir.
+                    countryName = if (countriesPresent(shown, cfg).isEmpty()) "" else countryLabel(cfg.country), onCountry = onCycleCountry,
                     onCatchup = { ch, p ->
                         val u = Catchup.url(ch, p)
                         if (u != null) {

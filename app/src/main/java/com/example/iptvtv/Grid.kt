@@ -376,6 +376,21 @@ private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null
     }
 }
 
+// Onglet pays de la barre du guide : globe + nom, puis un fin séparateur. OK : pays suivant.
+@Composable
+private fun GCountry(label: String, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.zIndex(if (f) 1f else 0f)
+                .onFocusChanged { f = it.isFocused }
+                .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onClick() }
+                .padding(horizontal = 2.dp)
+        ) { PillTab(label, false, f, globe = true) }
+        PillDivider()
+    }
+}
+
 @Composable
 fun ReplayIcon(col: Color, s: Dp, modifier: Modifier = Modifier) {
     androidx.compose.foundation.Canvas(modifier.size(s)) {
@@ -635,7 +650,8 @@ fun EpgGrid(
     LaunchedEffect(toast) { if (toast != null) { delay(2200); toast = null } }
     val scope = rememberCoroutineScope()
     // Colonne des chaînes : plus étroite quand on n'affiche que les logos.
-    val lw = if (Th.guideCh == 2) 126.dp else LW
+    // Logos seuls : juste la place du logo et de l'icône replay (plus de grand vide avant les tuiles).
+    val lw = if (Th.guideCh == 2) (if (showNums) 124.dp else 96.dp) else LW
     val density = LocalDensity.current
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -794,9 +810,11 @@ fun EpgGrid(
                 horizontalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(start = 4.dp, end = 30.dp)
             ) {
+                // Pays (s'il y en a plusieurs) : globe + séparateur, comme dans la liste horizontale.
+                if (countryName.isNotEmpty()) item { GCountry(countryName, onCountry) }
                 // La catégorie qui a le focus reste en 3e position : jamais collée au bord (ni dans le fondu).
                 item { GChip("All", cat.isEmpty(), null, if (cat.isEmpty()) chipReq else null, { scope.launch { try { chipState.animateScrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }, chipsFocus) { cat = "" } }
-                itemsIndexed(cats) { ci, c2 -> GChip(c2, cat == c2, { onEditCat(c2) }, if (cat == c2) chipReq else null, { scope.launch { try { chipState.animateScrollToItem((ci + 1 - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }, chipsFocus) { cat = c2 } }
+                itemsIndexed(cats) { ci, c2 -> GChip(c2, cat == c2, { onEditCat(c2) }, if (cat == c2) chipReq else null, { scope.launch { try { chipState.animateScrollToItem((ci + 1 + (if (countryName.isNotEmpty()) 1 else 0) - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }, chipsFocus) { cat = c2 } }
             }
             }
         }
@@ -835,7 +853,8 @@ fun EpgGrid(
                 }
             }
         }
-        Row(Modifier.weight(1f).fillMaxWidth()) {
+        // Voile plus sombre derrière la grille (chaînes + tuiles) : la vidéo ne se voit presque plus entre les lignes.
+        Row(Modifier.weight(1f).fillMaxWidth().background(Brush.verticalGradient(0f to Color(0x59000000), 0.12f to Color(0x8C000000), 1f to Color(0x8C000000)))) {
             // Bord droit de la grille : les tuiles s'effacent en fondu au lieu d'être coupées net.
             Column(
                 Modifier.weight(1f).fillMaxHeight()
