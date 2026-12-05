@@ -292,24 +292,34 @@ fun ReplayScreen(
                     },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Replay", color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
-                Spacer(Modifier.width(14.dp))
+                PillTitle("Replay", nowMs)
+                Spacer(Modifier.width(18.dp))
+                PillBar(Modifier.weight(1f)) {
                 androidx.compose.foundation.lazy.LazyRow(
                     state = chipState,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(start = 0.dp, end = 60.dp)
                 ) {
                     itemsIndexed(list, key = { _, c -> c.id }) { i, c ->
                         // Marge autour de l'onglet : agrandi quand il est sélectionné, il reste dans la zone (plus de bord coupé).
                         // Onglet sélectionné gardé en 2e position (jamais collé au bord droit, où il serait coupé).
-                        Box(Modifier.padding(horizontal = 6.dp, vertical = 3.dp).onFocusChanged { fs ->
-                            if (fs.hasFocus) scope.launch { try { chipState.animateScrollToItem((i - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
-                        }) {
-                            TopTab(niceName(c.name), c.id == selId, chipReqs[i], hPad = 12.dp) {
-                                if (selId != c.id) { selId = c.id; ReplayState.chId = c.id; ReplayState.progStart = 0L; restore = 0L; focIdx = -1 }
-                            }
+                        // Barre de verre (comme le guide) : la chaîne choisie est une pastille pleine de la couleur du thème.
+                        var cf by remember { mutableStateOf(false) }
+                        Box(
+                            Modifier.padding(horizontal = 2.dp)
+                                .focusRequester(chipReqs[i])
+                                .onFocusChanged { fs ->
+                                    cf = fs.isFocused
+                                    if (fs.hasFocus) scope.launch { try { chipState.animateScrollToItem((i - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                }
+                                .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {
+                                    if (selId != c.id) { selId = c.id; ReplayState.chId = c.id; ReplayState.progStart = 0L; restore = 0L; focIdx = -1 }
+                                }
+                        ) {
+                            PillTab(niceName(c.name), c.id == selId, cf)
                         }
                     }
+                }
                 }
             }
             if (list.isEmpty()) {

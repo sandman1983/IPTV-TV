@@ -363,45 +363,19 @@ private val P_DARK_TXT: Color get() = Th.sel
 private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null, req: FocusRequester? = null, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
-    val gk by androidx.compose.animation.core.animateFloatAsState(if (f && !Th.perf) 1f else 0f, androidx.compose.animation.core.tween(120), label = "chipGrow")
-    // La zone focalisable inclut une marge transparente : le défilement garde donc la place pour l'effet "grow".
     Box(
         Modifier.zIndex(if (f) 1f else 0f)
             .onFocusChanged { f = it.isFocused }
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onPreviewKeyEvent { if (onLong == null) false else okLong(it, fired, onClick, onLong) }
-            // Pas d'ombre grise autour de la catégorie sélectionnée : seul le cadre du thème la montre.
             .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onClick() }
-            .padding(horizontal = 4.dp, vertical = 5.dp)
+            .padding(horizontal = 2.dp)
     ) {
-        Box(
-            Modifier
-                .graphicsLayer {
-                    if (size.width > 0f && size.height > 0f) {
-                        val g = 3.dp.toPx() * gk
-                        scaleX = (size.width + 2 * g) / size.width
-                        scaleY = (size.height + 2 * g) / size.height
-                    }
-                }
-                .clip(RoundedCornerShape(9.dp))
-                // Même sélection que les onglets de l'accueil : fond teinté + cadre, texte de la couleur d'accent.
-                .background(if (f) Th.selTint else Color.Transparent)
-                .then(if (f) Modifier.border(2.dp, Th.sel, RoundedCornerShape(9.dp)) else Modifier)
-                .padding(horizontal = 12.dp, vertical = 4.dp)
-        ) {
-            // Onglet texte comme l'en-tête : la catégorie choisie est en doré, soulignée
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    label, color = if (f) P_DARK_TXT else if (selected) G_GOLD else Th.sub, fontSize = 14.sp, maxLines = 1,
-                    fontWeight = if (selected || f) FontWeight.Bold else FontWeight.Normal
-                )
-                Box(Modifier.padding(top = 3.dp).width(22.dp).height(2.dp).background(if (selected && !f) G_GOLD else Color.Transparent))
-            }
-        }
+        // Barre de verre : la catégorie choisie est une pastille pleine de la couleur du thème.
+        PillTab(label, selected, f)
     }
 }
 
-// Petite flèche circulaire "replay".
 @Composable
 fun ReplayIcon(col: Color, s: Dp, modifier: Modifier = Modifier) {
     androidx.compose.foundation.Canvas(modifier.size(s)) {
@@ -777,11 +751,12 @@ fun EpgGrid(
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Guide", color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+            PillTitle("Guide", nowMs)
             Spacer(Modifier.width(18.dp))
+            PillBar(Modifier.weight(1f)) {
             LazyRow(
                 // Bas depuis les catégories : toujours vers la grille (jamais vers le menu de gauche).
-                modifier = Modifier.weight(1f).onPreviewKeyEvent { ev ->
+                modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { ev ->
                     if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && rows.isNotEmpty()) {
                         val tid = sel?.first?.id?.takeIf { id -> rows.any { it.id == id } } ?: rows.first().id
                         wrapProg = sel?.second?.start
@@ -799,6 +774,7 @@ fun EpgGrid(
             ) {
                 item { GChip("All", cat.isEmpty(), null, if (cat.isEmpty()) chipReq else null) { cat = "" } }
                 items(cats) { c2 -> GChip(c2, cat == c2, { onEditCat(c2) }, if (cat == c2) chipReq else null) { cat = c2 } }
+            }
             }
         }
         // Détails du programme sélectionné : en haut, sur toute la largeur.
