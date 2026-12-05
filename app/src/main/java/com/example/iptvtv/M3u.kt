@@ -197,9 +197,26 @@ object Catchup {
     @Volatile var pastKeys: Set<String> = emptySet()
     private val RX = Regex("^(.*)/live/([^/]+)/([^/]+)/(\\d+)\\.[A-Za-z0-9]+$")
 
+    // Décalage du replay par chaîne, en minutes (+ = commence plus tard, - = plus tôt).
+    private val shifts = HashMap<Int, Int>()
+
     fun load(ctx: Context) {
         try {
             for ((k, v) in ctx.getSharedPreferences("catchup", 0).all) if (v is String) tz[k] = v
+            for ((k, v) in ctx.getSharedPreferences("catchup_shift", 0).all) {
+                val id = k.toIntOrNull(); if (id != null && v is Int) shifts[id] = v
+            }
+        } catch (e: Exception) { }
+    }
+
+    fun shift(chId: Int): Int = shifts[chId] ?: 0
+
+    fun setShift(ctx: Context, chId: Int, m: Int) {
+        if (m == 0) shifts.remove(chId) else shifts[chId] = m
+        try {
+            val ed = ctx.getSharedPreferences("catchup_shift", 0).edit()
+            if (m == 0) ed.remove(chId.toString()) else ed.putInt(chId.toString(), m)
+            ed.apply()
         } catch (e: Exception) { }
     }
 
@@ -216,8 +233,12 @@ object Catchup {
     // Retour en arrière possible sur cette chaîne pendant le direct.
     fun liveOk(ch: Channel): Boolean = ch.arch > 0 && RX.matches(ch.url)
 
-    fun url(ch: Channel, p: Prog): String? =
-        at(ch, p.start, ((p.stop - p.start + 59999L) / 60000L).coerceAtLeast(1L))
+    // Avec le décalage de la chaîne : début avancé ou retardé, durée allongée d'autant si on commence plus tôt.
+    fun url(ch: Channel, p: Prog): String? {
+        val s = shift(ch.id)
+        val dur = ((p.stop - p.start + 59999L) / 60000L).coerceAtLeast(1L) + (if (s < 0) -s else 0)
+        return at(ch, p.start + s * 60000L, dur)
+    }
 
     // Flux d'archive à partir d'une heure donnée (à la minute), pour une durée en minutes.
     fun at(ch: Channel, startMs: Long, durMin: Long): String? {

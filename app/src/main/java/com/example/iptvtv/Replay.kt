@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -245,6 +246,7 @@ fun ReplayScreen(
     var focIdx by remember { mutableStateOf(-1) }
     val foc = shown.getOrNull(focIdx) ?: shown.getOrNull(targetIdx)
     val chipReqs = remember(list) { List(list.size) { FocusRequester() } }
+    val chipState = rememberLazyListState(initialFirstVisibleItemIndex = (list.indexOfFirst { it.id == selId } - 1).coerceAtLeast(0))
     var ribbonFocus by remember { mutableStateOf(false) }
     var firstOpen by remember { mutableStateOf(true) }
 
@@ -301,12 +303,16 @@ fun ReplayScreen(
                 Box(Modifier.width(1.dp).height(22.dp).background(Th.divider))
                 Spacer(Modifier.width(6.dp))
                 androidx.compose.foundation.lazy.LazyRow(
+                    state = chipState,
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(start = 0.dp, end = 24.dp)
+                    contentPadding = PaddingValues(start = 0.dp, end = 60.dp)
                 ) {
                     itemsIndexed(list, key = { _, c -> c.id }) { i, c ->
                         // Marge autour de l'onglet : agrandi quand il est sélectionné, il reste dans la zone (plus de bord coupé).
-                        Box(Modifier.padding(horizontal = 6.dp, vertical = 3.dp)) {
+                        // Onglet sélectionné gardé en 2e position (jamais collé au bord droit, où il serait coupé).
+                        Box(Modifier.padding(horizontal = 6.dp, vertical = 3.dp).onFocusChanged { fs ->
+                            if (fs.hasFocus) scope.launch { try { chipState.animateScrollToItem((i - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                        }) {
                             TopTab(niceName(c.name), c.id == selId, chipReqs[i], hPad = 12.dp) {
                                 if (selId != c.id) { selId = c.id; ReplayState.chId = c.id; ReplayState.progStart = 0L; restore = 0L; focIdx = -1 }
                             }
@@ -325,7 +331,10 @@ fun ReplayScreen(
 
             // 3. Le programme sélectionné
             val c = sel!!
-            Column(Modifier.padding(start = 48.dp, top = 26.dp).width(470.dp).weight(1f)) {
+            // Zone d'infos : hauteur limitée (le reste de l'écran), contenu compact pour ne jamais déborder sur le ruban.
+            Column(Modifier.padding(start = 48.dp, top = 16.dp).width(500.dp).weight(1f).clipToBounds()
+                // Mesuré sans limite de hauteur : rien n'est jamais écrasé (le surplus éventuel est coupé, pas comprimé).
+                .wrapContentHeight(Alignment.Top, unbounded = true)) {
                 if (foc != null) {
                     val p = foc.p
                     val live = p.start <= nowMs && nowMs < p.stop
@@ -342,14 +351,14 @@ fun ReplayScreen(
                         Text(dl + hm(p.start) + " – " + hm(p.stop) + (if (p.cat.isNotBlank()) " · " + p.cat else ""), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text(
-                        p.title.ifBlank { niceName(c.name) }, color = Th.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold,
-                        lineHeight = 33.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp)
+                        p.title.ifBlank { niceName(c.name) }, color = Th.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold,
+                        lineHeight = 29.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)
                     )
                     if (p.sub.isNotBlank() && p.sub != p.desc) {
                         Text(p.sub, color = Th.text.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                     }
                     if (p.desc.isNotBlank()) {
-                        Text(p.desc, color = Th.sub, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                        Text(p.desc, color = Th.sub, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     }
                     // Ce que fait OK
                     val w = remember(c.id, p.start, foc) { Watch.get(ctx, "cu_${c.id}_${p.start}") }
@@ -359,8 +368,8 @@ fun ReplayScreen(
                         else -> "Play from start"
                     }
                     Row(
-                        Modifier.padding(top = 14.dp).clip(RoundedCornerShape(22.dp))
-                            .background(if (Th.solidFocus) Th.focusBg else Th.text).padding(horizontal = 18.dp, vertical = 9.dp),
+                        Modifier.padding(top = 12.dp).clip(RoundedCornerShape(20.dp))
+                            .background(if (Th.solidFocus) Th.focusBg else Th.text).padding(horizontal = 16.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val ink = if (Th.solidFocus) Th.focusText else base.copy(alpha = 1f)
@@ -384,7 +393,7 @@ fun ReplayScreen(
                 val span = (nowMs - ws).coerceAtLeast(1L)
                 val fp = foc?.p
                 val frac = if (fp == null) 1f else ((fp.start - ws).toFloat() / span).coerceIn(0f, 1f)
-                Column(Modifier.fillMaxWidth().padding(start = 48.dp, end = 48.dp)) {
+                Column(Modifier.fillMaxWidth().padding(start = 48.dp, end = 48.dp, top = 8.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text((if (dayStart(ws) == today) "Today " else "Yesterday ") + hm(ws), color = Th.sub, fontSize = 12.sp)
                         Spacer(Modifier.weight(1f))

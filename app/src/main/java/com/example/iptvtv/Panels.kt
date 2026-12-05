@@ -495,6 +495,9 @@ val LANG_OPTIONS: List<Pair<String, String>> = listOf(
 )
 fun langLabel(code: String): String = LANG_OPTIONS.firstOrNull { it.first == code }?.second ?: code
 val SHIFT_OPTIONS: List<Int> = (-24..28).map { it * 30 }
+// Décalage du replay : "-2 min (earlier)", "+3 min (later)".
+fun rshiftLabel(m: Int): String = if (m == 0) "As in the guide" else if (m < 0) "$m min (earlier)" else "+$m min (later)"
+
 fun shiftLabel(m: Int): String = if (m == 0) "Default" else (if (m < 0) "-" else "+") + "%02d:%02d".format(Math.abs(m) / 60, Math.abs(m) % 60)
 
 @Composable
@@ -530,7 +533,7 @@ fun ChannelEditor(
     }
     fun back() {
         if (page == "menu") onClose()
-        else if (page in listOf("rename", "logo", "epgtxt", "epg", "logosearch", "shift")) page = "edit"
+        else if (page in listOf("rename", "logo", "epgtxt", "epg", "logosearch", "shift", "rshift")) page = "edit"
         else page = "menu"
     }
     fun open(p: String, init: String) {
@@ -599,6 +602,8 @@ fun ChannelEditor(
                 item { PItem("Search logo (tv-logos)", "Find a logo by name on GitHub", { open("logosearch", searchName(e.name, all)) }) }
                 item { PItem("Change EPG ID", e.epgId.ifBlank { "None" }, { open("epg", searchName(e.name, all)) }) }
                 item { PItem("Shift EPG time", shiftLabel(cfg.epgShift[e.epgId] ?: 0), { if (e.epgId.isNotBlank()) page = "shift" }) }
+                // Chaîne avec replay : début des replays avancé ou retardé (flux décalé par rapport au guide).
+                if (Catchup.liveOk(e)) item { PItem("Replay start", rshiftLabel(Catchup.shift(e.id)), { page = "rshift" }) }
                 item { PSwitch("Invert logotype colors", "", e.invert, { upd { it.copy(inv = !e.invert) } }) }
                 item { PItem("Reset this channel", "", { onCfg(cfg.copy(ov = cfg.ov - e.id)); page = "menu" }) }
             }
@@ -760,6 +765,12 @@ fun ChannelEditor(
                 "Shift EPG time", SHIFT_OPTIONS.map { it to shiftLabel(it) }, cfg.epgShift[e.epgId] ?: 0,
                 { m -> onCfg(cfg.copy(epgShift = if (m == 0) cfg.epgShift - e.epgId else cfg.epgShift + (e.epgId to m))); page = "edit" },
                 { page = "edit" }, backEnabled = false, sub = { m -> if (m == 0) "Applies to every channel using this EPG ID" else "" }
+            )
+            "rshift" -> PickList(
+                "Replay start", (-5..5).map { it to rshiftLabel(it) }, Catchup.shift(e.id),
+                { m -> Catchup.setShift(lctx, e.id, m); page = "edit" },
+                { page = "edit" }, backEnabled = false,
+                sub = { m -> if (m < 0) "Replay opens earlier: use it if the show has already started" else if (m > 0) "Replay opens later: skips the end of the previous show" else "Starts at the guide's time" }
             )
             "logosearch" -> PanelShell("Search logo", { page = "edit" }, false, actions = { PButton("Back", { page = "edit" }) }) {
                 item { PInput("Channel name", text, { text = it }, autoFocus = true) }
