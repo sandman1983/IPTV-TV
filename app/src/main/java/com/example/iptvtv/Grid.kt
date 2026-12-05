@@ -351,7 +351,8 @@ object GuideState {
 
 private const val DPM = 4
 private const val TOTAL_MIN = 2160
-private val LW = 104.dp
+// Colonne des chaînes : numéro, logo et nom.
+private val LW = 200.dp
 private val ACCENT: Color get() = Th.sel
 private val G_GOLD: Color get() = Th.sel
 private val P_DARK_TXT: Color get() = Th.sel
@@ -488,6 +489,52 @@ private fun GBlock(
                     color = if (f && Th.solidFocus) Th.focusSub else if (live) G_GOLD else M_GRAY,
                     fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip
                 )
+            }
+        }
+    }
+}
+
+// Détails du programme sélectionné, en haut du guide (vignette à gauche, textes à droite).
+@Composable
+private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
+    val live = selProvider()
+    var shown by remember { mutableStateOf(live) }
+    LaunchedEffect(live) {
+        if (shown != live) { delay(150); shown = live }
+    }
+    val sp = shown
+    Row(Modifier.fillMaxWidth().height(112.dp).padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 8.dp)) {
+        if (sp == null) return@Row
+        val sch = sp.first
+        val pr = sp.second
+        Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
+            if (pr == null || pr.icon.isBlank()) ArtBg()
+            if (pr != null && pr.icon.isNotBlank()) {
+                AsyncImage(model = pr.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+        }
+        Spacer(Modifier.width(18.dp))
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(niceName(sch.name), color = M_GRAY, fontSize = 12.sp, maxLines = 1)
+                if (pr != null) {
+                    Text("  ·  ", color = M_GRAY, fontSize = 12.sp)
+                    Text("${dayHm(pr.start)} - ${hm(pr.stop)}", color = G_GOLD, fontSize = 12.sp, maxLines = 1)
+                    if (pr.cat.isNotBlank()) Text("  ·  " + pr.cat, color = M_GRAY, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (pr.start <= nowMs && nowMs < pr.stop) {
+                        Bar(fracOf(pr, nowMs), Modifier.padding(start = 12.dp).width(120.dp), 6.dp)
+                    }
+                }
+            }
+            Text(
+                pr?.title ?: "No information", color = Th.text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)
+            )
+            if (pr != null) {
+                if (pr.sub.isNotBlank() && pr.sub != pr.desc) {
+                    Text(pr.sub, color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(pr.desc, color = Th.sub, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp).widthIn(max = 640.dp))
             }
         }
     }
@@ -698,9 +745,11 @@ fun EpgGrid(
                 items(cats) { c2 -> GChip(c2, cat == c2, { onEditCat(c2) }, if (cat == c2) chipReq else null) { cat = c2 } }
             }
         }
+        // Détails du programme sélectionné : en haut, sur toute la largeur.
+        DetailTop({ sel }, nowMs)
         Row(Modifier.fillMaxWidth().height(26.dp)) {
             Spacer(Modifier.width(LW))
-            Box(Modifier.weight(1f).fillMaxHeight().onSizeChanged { vw = it.width - with(density) { 260.dp.toPx().toInt() } }.horizontalScroll(hs, enabled = false)) {
+            Box(Modifier.weight(1f).fillMaxHeight().onSizeChanged { vw = it.width }.horizontalScroll(hs, enabled = false)) {
                 Box(Modifier.padding(start = 8.dp).width((span * DPM).dp).fillMaxHeight()) {
                     Text(
                         "ON NOW", color = ACCENT, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
@@ -770,7 +819,8 @@ fun EpgGrid(
                         }
                     }
                 ) {
-                    val rowH = maxHeight / 7
+                    // Plus de lignes de chaînes : la grille occupe toute la hauteur restante.
+                    val rowH = maxHeight / 8
                     LazyColumn(state = ls, modifier = Modifier.fillMaxSize()) {
                         items(rows, key = { it.id }) { ch ->
                             val isCur = ch.id == current?.id
@@ -802,30 +852,32 @@ fun EpgGrid(
                             val loPx = (chunk - 2) * half
                             val hiPx = (chunk + 6) * half
                             Row(Modifier.fillMaxWidth().height(rowH)) {
-                                Box(
-                                    Modifier.width(LW).fillMaxHeight().padding(horizontal = 3.dp, vertical = 4.dp)
-                                        .clip(RoundedCornerShape(9.dp))
-                                        // Boîte du logo : sombre et neutre, au ton du thème
-                                        // Logo sans boîte, posé sur le fondu (comme le guide compact)
-                                        // Chaîne sélectionnée : léger voile doré (lu au dessin, sans recomposer la ligne)
-                                        .drawBehind { if (sel?.first?.id == ch.id) drawRect(G_GOLD.copy(alpha = 0.13f)) },
-                                    contentAlignment = Alignment.Center
+                                // Chaîne : numéro, logo et nom (voile doré sur la chaîne sélectionnée, lu au dessin).
+                                Row(
+                                    Modifier.width(LW).fillMaxHeight().padding(vertical = 3.dp).clip(RoundedCornerShape(9.dp))
+                                        .drawBehind { if (sel?.first?.id == ch.id) drawRect(G_GOLD.copy(alpha = 0.13f)) }
+                                        .padding(start = 8.dp, end = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    if (ch.arch > 0) {
-                                        Box(Modifier.align(Alignment.BottomEnd).padding(3.dp)) { ReplayIcon(Th.sel, 11.dp) }
+                                    if (showNums) {
+                                        Text("${numOf[ch.id] ?: ""}", color = M_GRAY, fontSize = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(28.dp))
                                     }
-                                    if (ch.icon.isNotBlank()) {
-                                        AsyncImage(
-                                            model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                                            modifier = Modifier.fillMaxSize().padding(10.dp), contentScale = ContentScale.Fit,
-                                            alignment = Alignment.Center
-                                        )
-                                    } else {
-                                        Text(
-                                            niceName(ch.name), color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(6.dp)
-                                        )
+                                    Box(Modifier.width(54.dp).fillMaxHeight().padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
+                                        if (ch.icon.isNotBlank()) {
+                                            AsyncImage(
+                                                model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
+                                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alignment = Alignment.Center
+                                            )
+                                        }
+                                        if (ch.arch > 0) {
+                                            Box(Modifier.align(Alignment.BottomEnd)) { ReplayIcon(Th.sel, 10.dp) }
+                                        }
                                     }
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        niceName(ch.name), color = if (isCur) Th.sel else Th.chanName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2, lineHeight = 15.sp, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                                    )
                                 }
                                 Box(
                                     Modifier.weight(1f).fillMaxHeight()
@@ -909,7 +961,6 @@ fun EpgGrid(
                     }
                 }
             }
-            DetailPane({ sel }, nowMs)
         }
     }
     SideRail("guide")
