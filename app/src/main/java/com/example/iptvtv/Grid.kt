@@ -551,7 +551,7 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
 // Description : autant de lignes entières que la place le permet (3 en général), jamais de ligne coupée.
 // Si le texte est plus long, il défile très lentement (pause au début et à la fin) ; s'il tient, il ne bouge pas du tout.
 @Composable
-private fun SlowDesc(text: String, modifier: Modifier) {
+fun SlowDesc(text: String, modifier: Modifier) {
     val st = rememberScrollState()
     val dens = androidx.compose.ui.platform.LocalDensity.current.density
     val lineDp = 19

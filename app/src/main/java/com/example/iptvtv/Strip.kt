@@ -178,7 +178,7 @@ fun ChannelStrip(
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.30f), 0.20f to Color.Transparent, 0.50f to base.copy(alpha = 0.20f), 1f to base.copy(alpha = 0.85f))))
         // Infos de la chaîne choisie en haut à gauche (même place que dans le Replay).
         list.getOrNull(selIdx)?.let { sc ->
-            Column(Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 40.dp).width(600.dp)) {
+            Column(Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 70.dp).width(420.dp)) {
                 StripHero(sc, epg.now(sc.epgId), numOf[sc.id] ?: 0, showNums, sc.id == current.id, nowMs)
             }
         }
@@ -186,13 +186,13 @@ fun ChannelStrip(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 // Les cartes ont déjà leur fond : l'ombre reste légère derrière elles et ne fonce que sous les catégories.
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color.Transparent, 0.8f to Th.ovMid, 1f to Th.ovEnd))
-                .padding(top = 48.dp, bottom = 14.dp)
+                .padding(top = 34.dp, bottom = 14.dp)
         ) {
             LazyRow(
                 state = ls,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 // Marge en haut : la carte choisie grandit vers le haut sans être coupée.
-                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 8.dp),
+                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 42.dp, bottom = 16.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
                 itemsIndexed(list, key = { _, ch -> ch.id }) { i, ch ->
@@ -217,42 +217,38 @@ fun ChannelStrip(
     }
 }
 
-// Haut de l'écran : chaîne, horaires, titre, sous-titre et description (comme le Replay).
+// Haut de l'écran, comme l'accueil : logo + chaîne, titre, horaire avec barre, puis la description qui défile lentement.
 @Composable
 private fun StripHero(ch: Channel, p: Prog?, num: Int, showNums: Boolean, playing: Boolean, nowMs: Long) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            (if (showNums) "$num  " else "") + niceName(ch.name).uppercase(), color = Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp, maxLines = 1,
-            modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Th.sel.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 3.dp)
-        )
-        if (p != null) {
-            Spacer(Modifier.width(10.dp))
-            val left = ((p.stop - nowMs) / 60000L).coerceAtLeast(0L)
-            Text(
-                hm(p.start) + " – " + hm(p.stop) + (if (p.cat.isNotBlank()) " · " + p.cat else "") + " · $left min left",
-                color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+        if (ch.icon.isNotBlank()) {
+            AsyncImage(
+                model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
+                modifier = Modifier.padding(end = 10.dp).size(56.dp, 30.dp), contentScale = ContentScale.Fit
             )
         }
+        Text(
+            (if (showNums) "$num  " else "") + niceName(ch.name), color = Th.sub, fontSize = 16.sp, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+        )
         if (playing) {
             Spacer(Modifier.width(10.dp))
             EqBars()
         }
     }
     Text(
-        p?.title?.ifBlank { null } ?: niceName(ch.name), color = Th.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold,
-        lineHeight = 29.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)
+        p?.title?.ifBlank { null } ?: "No guide information", color = if (p != null) Th.text else Th.sub, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)
     )
-    if (p == null) {
-        Text("No guide information", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
-        return
+    if (p == null) return
+    Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(hm(p.start), color = Th.sub, fontSize = 14.sp)
+        Bar(fracOf(p, nowMs), Modifier.weight(1f).padding(horizontal = 10.dp), 5.dp)
+        Text("+${((p.stop - nowMs) / 60000L).coerceAtLeast(0L)} min", color = Th.sub, fontSize = 14.sp, maxLines = 1, softWrap = false)
     }
-    if (p.sub.isNotBlank() && p.sub != p.desc) {
-        Text(p.sub, color = Th.text.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-    }
-    if (p.desc.isNotBlank()) {
-        Text(p.desc, color = Th.sub, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-    }
+    val d = remember(p.desc, p.sub) { dropCredits(p.desc).ifBlank { p.sub } }
+    // 5 lignes ; s'il y a plus de texte, il défile très lentement (comme dans le guide).
+    if (d.isNotBlank()) SlowDesc(d, Modifier.padding(top = 6.dp).fillMaxWidth().height(96.dp))
 }
 
 @Composable
@@ -268,7 +264,15 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
     Column(
         Modifier.width(160.dp)
             .zIndex(if (focused) 1f else 0f)
-            .graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
+            // Soulevée : la carte grandit, monte au-dessus de la rangée et projette une ombre en dessous.
+            .graphicsLayer {
+                scaleX = sc; scaleY = sc
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                translationY = -14.dp.toPx() * g
+                shadowElevation = 18.dp.toPx() * g
+                shape = RoundedCornerShape(10.dp)
+                clip = false
+            }
             // La carte choisie est un peu plus haute (comme sur la capture) ; 5 cartes et demie à l'écran.
             .padding(top = if (chosen) 0.dp else 8.dp)
             .clip(shape)
