@@ -483,13 +483,7 @@ private fun GBlock(
                     modifier = (if (marq && w >= 160.dp) Modifier.basicMarquee() else Modifier).weight(1f, fill = false)
                 )
             }
-            if (p != null && w >= 110.dp) {
-                Text(
-                    hm(p.start) + " - " + hm(p.stop),
-                    color = if (f && Th.solidFocus) Th.focusSub else if (live) G_GOLD else M_GRAY,
-                    fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip
-                )
-            }
+            // Heures retirées des tuiles (elles sont dans les détails en haut) : le titre est centré verticalement.
         }
     }
 }
@@ -503,7 +497,12 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
         if (shown != live) { delay(150); shown = live }
     }
     val sp = shown
-    Row(Modifier.fillMaxWidth().height(112.dp).padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 8.dp)) {
+    // Voile sombre derrière les détails : le texte reste lisible quelle que soit l'image de la vidéo.
+    Row(
+        Modifier.fillMaxWidth().height(128.dp)
+            .background(Brush.horizontalGradient(0f to Color(0xCC000000), 0.7f to Color(0x99000000), 1f to Color(0x33000000)))
+            .padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 10.dp)
+    ) {
         if (sp == null) return@Row
         val sch = sp.first
         val pr = sp.second
@@ -516,11 +515,11 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(niceName(sch.name), color = M_GRAY, fontSize = 12.sp, maxLines = 1)
+                Text(niceName(sch.name), color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1)
                 if (pr != null) {
-                    Text("  ·  ", color = M_GRAY, fontSize = 12.sp)
-                    Text("${dayHm(pr.start)} - ${hm(pr.stop)}", color = G_GOLD, fontSize = 12.sp, maxLines = 1)
-                    if (pr.cat.isNotBlank()) Text("  ·  " + pr.cat, color = M_GRAY, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("  ·  ", color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp)
+                    Text("${dayHm(pr.start)} - ${hm(pr.stop)}", color = G_GOLD, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    if (pr.cat.isNotBlank()) Text("  ·  " + pr.cat, color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (pr.start <= nowMs && nowMs < pr.stop) {
                         Bar(fracOf(pr, nowMs), Modifier.padding(start = 12.dp).width(120.dp), 6.dp)
                     }
@@ -532,9 +531,10 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
             )
             if (pr != null) {
                 if (pr.sub.isNotBlank() && pr.sub != pr.desc) {
-                    Text(pr.sub, color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(pr.sub, color = Th.text.copy(alpha = 0.9f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(pr.desc, color = Th.sub, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp).widthIn(max = 640.dp))
+                // Description : plus claire, plus grande, sur 2 lignes complètes (largeur limitée pour une lecture confortable).
+                Text(pr.desc, color = Th.text.copy(alpha = 0.88f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).widthIn(max = 720.dp))
             }
         }
     }
@@ -819,8 +819,8 @@ fun EpgGrid(
                         }
                     }
                 ) {
-                    // Plus de lignes de chaînes : la grille occupe toute la hauteur restante.
-                    val rowH = maxHeight / 8
+                    // 7 chaînes par écran : plus de place pour les détails en haut.
+                    val rowH = maxHeight / 7
                     LazyColumn(state = ls, modifier = Modifier.fillMaxSize()) {
                         items(rows, key = { it.id }) { ch ->
                             val isCur = ch.id == current?.id
