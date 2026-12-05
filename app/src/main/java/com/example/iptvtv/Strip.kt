@@ -14,6 +14,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -174,7 +175,14 @@ fun ChannelStrip(
     ) {
         // Fondu comme le Replay : l'écran s'assombrit à gauche et en bas pour lire les infos ; la vidéo reste visible en haut à droite.
         val base = Th.bgBottom
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.97f), 0.30f to base.copy(alpha = 0.88f), 0.48f to base.copy(alpha = 0.55f), 0.66f to base.copy(alpha = 0.18f), 0.85f to base.copy(alpha = 0.04f), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.98f), 0.30f to base.copy(alpha = 0.90f), 0.48f to base.copy(alpha = 0.60f), 0.66f to base.copy(alpha = 0.22f), 0.85f to base.copy(alpha = 0.05f), 1f to Color.Transparent)))
+        // Coin haut gauche (derrière les infos) encore un peu plus sombre, qui s'estompe en arc de cercle.
+        Box(Modifier.fillMaxSize().drawBehind {
+            drawRect(Brush.radialGradient(
+                0f to base.copy(alpha = 0.60f), 0.45f to base.copy(alpha = 0.35f), 0.75f to base.copy(alpha = 0.10f), 1f to Color.Transparent,
+                center = androidx.compose.ui.geometry.Offset.Zero, radius = size.width * 0.62f
+            ))
+        })
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.30f), 0.20f to Color.Transparent, 0.50f to base.copy(alpha = 0.20f), 1f to base.copy(alpha = 0.85f))))
         // Infos de la chaîne choisie en haut à gauche (même place que dans le Replay).
         list.getOrNull(selIdx)?.let { sc ->
