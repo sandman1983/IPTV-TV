@@ -14,6 +14,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -186,7 +187,7 @@ fun ChannelStrip(
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.30f), 0.20f to Color.Transparent, 0.50f to base.copy(alpha = 0.20f), 1f to base.copy(alpha = 0.85f))))
         // Infos de la chaîne choisie en haut à gauche (même place que dans le Replay).
         list.getOrNull(selIdx)?.let { sc ->
-            Column(Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 44.dp).width(420.dp)) {
+            Column(Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 42.dp).width(420.dp)) {
                 StripHero(sc, epg.now(sc.epgId), numOf[sc.id] ?: 0, showNums, sc.id == current.id, nowMs)
             }
         }
@@ -198,6 +199,17 @@ fun ChannelStrip(
         ) {
             LazyRow(
                 state = ls,
+                // Bords gauche et droit en fondu : la carte coupée au bord s'efface au lieu d'être tranchée net.
+                modifier = Modifier.fillMaxWidth()
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        val e = 56.dp.toPx() / size.width
+                        drawRect(
+                            Brush.horizontalGradient(0f to Color.Transparent, e to Color.Black, 1f - e to Color.Black, 1f to Color.Transparent),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                    },
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 // Marge en haut : la carte choisie grandit vers le haut sans être coupée.
                 contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 42.dp, bottom = 16.dp),
@@ -207,18 +219,18 @@ fun ChannelStrip(
                     StripTile(ch, epg.now(ch.epgId), numOf[ch.id] ?: 0, showNums, i == selIdx && !inCats, i == selIdx, ch.id == current.id, nowMs)
                 }
             }
-            // Fine séparation au-dessus des catégories (comme dans les panneaux)
-            Box(Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp).fillMaxWidth().height(1.dp).background(Th.divider))
-            // Barre des catégories (comme le guide)
-            LazyRow(
-                state = cs,
-                modifier = Modifier.padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                contentPadding = PaddingValues(start = 24.dp, end = 24.dp)
-            ) {
-                itemsIndexed(chips) { i, c ->
-                    val label = when (c) { "#co" -> "Country: " + countryLabel(selCo); "" -> "All"; else -> c }
-                    StripChip(label, c != "#co" && c == cat, inCats && i == chipIdx, c == "#co")
+            // Barre des catégories : barre de verre comme le guide et le replay.
+            PillBar(Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp).fillMaxWidth()) {
+                LazyRow(
+                    state = cs,
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    contentPadding = PaddingValues(end = 30.dp)
+                ) {
+                    itemsIndexed(chips) { i, c ->
+                        val label = when (c) { "#co" -> "Country: " + countryLabel(selCo); "" -> "All"; else -> c }
+                        PillTab(label, c != "#co" && c == cat, inCats && i == chipIdx)
+                    }
                 }
             }
         }
@@ -236,7 +248,7 @@ private fun StripHero(ch: Channel, p: Prog?, num: Int, showNums: Boolean, playin
             )
         }
         Text(
-            (if (showNums) "$num  " else "") + niceName(ch.name), color = Th.sub, fontSize = 16.sp, maxLines = 1,
+            niceName(ch.name), color = Th.sub, fontSize = 16.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
         )
         if (playing) {
@@ -308,15 +320,25 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
                 ),
                 shape
             )
-            .then(if (g > 0.01f) Modifier.border(2.dp, Th.sel.copy(alpha = g), shape) else Modifier)
+            // Carte choisie : reflet "verre" en haut, puis cadre épais en dégradé (couleur du thème avec un reflet clair).
+            .then(if (g > 0.01f) Modifier.background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f * g), 0.35f to Color.Transparent)) else Modifier)
+            .then(
+                if (g > 0.01f) Modifier.border(
+                    4.dp,
+                    Brush.linearGradient(
+                        if (Th.solidFocus) listOf(Color(0xFFB8C0CC).copy(alpha = g), Color.White.copy(alpha = g), Color(0xFF8E97A6).copy(alpha = g))
+                        else listOf(Th.sel.copy(alpha = g), androidx.compose.ui.graphics.lerp(Th.sel, Color.White, 0.55f).copy(alpha = g), Th.sel.copy(alpha = 0.7f * g)),
+                        start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
+                    ),
+                    shape
+                ) else Modifier
+            )
             .padding(bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (showNums) Text("$num", color = if (focused) (if (Th.solidFocus) Th.focusText else Th.sel) else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            // Heure de début et de fin du programme, sur la ligne du numéro
-            if (p != null) Text("${hm(p.start)} - ${hm(p.stop)}", color = if (focused && Th.solidFocus) Th.focusSub else Th.sub, fontSize = 11.sp, maxLines = 1, softWrap = false)
+            // Plus d'horaires sur les cartes : ils sont dans le bloc d'infos en haut.
         }
         // Vignette du programme (sinon le logo)
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Th.cardBg)) {
@@ -367,9 +389,10 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             }
         }
         Text(
-            p?.title ?: "No guide information", color = if (focused && Th.solidFocus) Th.focusSub else if (p != null) Th.sel else Th.sub, fontSize = 13.sp, maxLines = 2,
-            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, lineHeight = 15.sp,
-            modifier = Modifier.fillMaxWidth().height(32.dp).padding(top = 2.dp, start = 6.dp, end = 6.dp)
+            // Titre sur une seule ligne, discret ; en Contraste élevé, sur la carte blanche : texte sombre.
+            p?.title ?: "No guide information", color = if (focused && Th.solidFocus) Th.focusText.copy(alpha = 0.72f) else Th.sub, fontSize = 13.sp, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 1.dp, start = 8.dp, end = 8.dp)
         )
     }
 }
