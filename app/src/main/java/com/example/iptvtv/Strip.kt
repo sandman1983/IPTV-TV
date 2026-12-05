@@ -178,7 +178,7 @@ fun ChannelStrip(
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.30f), 0.20f to Color.Transparent, 0.50f to base.copy(alpha = 0.20f), 1f to base.copy(alpha = 0.85f))))
         // Infos de la chaîne choisie en haut à gauche (même place que dans le Replay).
         list.getOrNull(selIdx)?.let { sc ->
-            Column(Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 28.dp).width(420.dp)) {
+            Column(Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 56.dp).width(420.dp)) {
                 StripHero(sc, epg.now(sc.epgId), numOf[sc.id] ?: 0, showNums, sc.id == current.id, nowMs)
             }
         }
@@ -247,8 +247,8 @@ private fun StripHero(ch: Channel, p: Prog?, num: Int, showNums: Boolean, playin
         Text("+${((p.stop - nowMs) / 60000L).coerceAtLeast(0L)} min", color = Th.sub, fontSize = 14.sp, maxLines = 1, softWrap = false)
     }
     val d = remember(p.desc, p.sub) { dropCredits(p.desc).ifBlank { p.sub } }
-    // 5 lignes ; s'il y a plus de texte, il défile très lentement (comme dans le guide).
-    if (d.isNotBlank()) SlowDesc(d, Modifier.padding(top = 6.dp).fillMaxWidth().height(96.dp))
+    // 6 lignes ; s'il y a plus de texte, il défile très lentement (comme dans le guide).
+    if (d.isNotBlank()) SlowDesc(d, Modifier.padding(top = 6.dp).fillMaxWidth().height(115.dp))
 }
 
 @Composable
