@@ -926,17 +926,16 @@ fun EpgGrid(
                                     if (showLogo) {
                                         // Même boîte pour tous les logos (presque carrée) : ils ont tous la même taille.
                                         Box(
-                                            Modifier.size(if (gm == 2) 58.dp else 54.dp, if (gm == 2) 44.dp else 38.dp),
+                                            Modifier.size(if (gm == 2) 50.dp else 52.dp, if (gm == 2) 34.dp else 32.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             AsyncImage(
                                                 model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
                                                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alignment = Alignment.Center
                                             )
-                                            if (ch.arch > 0) {
-                                                Box(Modifier.align(Alignment.BottomEnd)) { ReplayIcon(Th.sel, 10.dp) }
-                                            }
                                         }
+                                        // Replay : petite icône à côté du logo (plus posée dessus)
+                                        if (gm == 2 && ch.arch > 0) ReplayIcon(Th.sel, 10.dp, Modifier.padding(start = 4.dp))
                                     }
                                     if (showName) {
                                         if (showLogo) Spacer(Modifier.width(8.dp))
@@ -945,7 +944,7 @@ fun EpgGrid(
                                             fontSize = if (gm == 1) 17.sp else 15.sp, fontWeight = FontWeight.SemiBold,
                                             maxLines = 2, lineHeight = if (gm == 1) 20.sp else 18.sp, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                                         )
-                                        if (!showLogo && ch.arch > 0) ReplayIcon(Th.sel, 11.dp, Modifier.padding(start = 6.dp))
+                                        if (ch.arch > 0) ReplayIcon(Th.sel, 11.dp, Modifier.padding(start = 6.dp))
                                     }
                                 }
                                 Box(
