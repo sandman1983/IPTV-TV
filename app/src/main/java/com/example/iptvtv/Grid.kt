@@ -502,7 +502,7 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
     val sp = shown
     // Voile sombre derrière les détails : le texte reste lisible quelle que soit l'image de la vidéo.
     Row(
-        Modifier.fillMaxWidth().height(150.dp)
+        Modifier.fillMaxWidth().height(162.dp)
             .background(Brush.horizontalGradient(0f to Color(0xCC000000), 0.7f to Color(0x99000000), 1f to Color(0x33000000)))
             .padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 10.dp)
     ) {
@@ -541,36 +541,42 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
                     Text(pr.sub, color = Th.text.copy(alpha = 0.9f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 // Description : 3 lignes visibles ; si elle est plus longue, elle défile très lentement vers le haut.
-                SlowDesc(pr.desc, Modifier.padding(top = 4.dp).widthIn(max = 760.dp).fillMaxWidth())
+                SlowDesc(pr.desc, Modifier.padding(top = 4.dp).widthIn(max = 760.dp).fillMaxWidth().weight(1f))
             }
         }
     }
 }
 
-// Description sur 3 lignes, défilement très lent (pause au début et à la fin), lignes jamais coupées à l'arrêt.
+// Description : autant de lignes entières que la place le permet (3 en général), jamais de ligne coupée.
+// Si le texte est plus long, il défile très lentement (pause au début et à la fin) ; s'il tient, il ne bouge pas du tout.
 @Composable
 private fun SlowDesc(text: String, modifier: Modifier) {
     val st = rememberScrollState()
     val dens = androidx.compose.ui.platform.LocalDensity.current.density
+    val lineDp = 19
     LaunchedEffect(text) {
         st.scrollTo(0)
-        delay(5000)
+        delay(6000)
         while (true) {
             val max = st.maxValue
-            if (max <= 0) break
-            // ~6 dp par seconde : très lent
-            val dur = (max / dens * 1000f / 6f).toInt().coerceAtLeast(4000)
+            // Moins d'une demi-ligne de plus : le texte tient, pas de défilement (plus de petit sursaut).
+            if (max < lineDp * dens / 2f) break
+            // ~2,5 dp par seconde : une ligne toutes les 7-8 secondes
+            val dur = (max / dens * 1000f / 2.5f).toInt().coerceAtLeast(6000)
             try { st.animateScrollTo(max, androidx.compose.animation.core.tween(dur, easing = androidx.compose.animation.core.LinearEasing)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
-            delay(5000)
+            delay(6000)
             st.scrollTo(0)
-            delay(5000)
+            delay(6000)
         }
     }
-    Box(modifier.height(57.dp).clipToBounds()) {
-        Text(
-            text, color = Th.text.copy(alpha = 0.88f), fontSize = 14.sp, lineHeight = 19.sp,
-            modifier = Modifier.fillMaxWidth().verticalScroll(st, enabled = false)
-        )
+    BoxWithConstraints(modifier) {
+        val n = (maxHeight.value / lineDp).toInt().coerceAtLeast(1)
+        Box(Modifier.fillMaxWidth().height((n * lineDp).dp).clipToBounds()) {
+            Text(
+                text, color = Th.text.copy(alpha = 0.88f), fontSize = 14.sp, lineHeight = lineDp.sp,
+                modifier = Modifier.fillMaxWidth().verticalScroll(st, enabled = false)
+            )
+        }
     }
 }
 
@@ -635,7 +641,7 @@ fun EpgGrid(
     LaunchedEffect(toast) { if (toast != null) { delay(2200); toast = null } }
     val scope = rememberCoroutineScope()
     // Colonne des chaînes : plus étroite quand on n'affiche que les logos.
-    val lw = if (Th.guideCh == 2) 150.dp else LW
+    val lw = if (Th.guideCh == 2) 112.dp else LW
     val density = LocalDensity.current
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -916,9 +922,9 @@ fun EpgGrid(
                                     val showLogo = gm != 1 && ch.icon.isNotBlank()
                                     val showName = gm != 2 || ch.icon.isBlank()
                                     if (showLogo) {
+                                        // Même boîte pour tous les logos (presque carrée) : ils ont tous la même taille.
                                         Box(
-                                            Modifier.then(if (gm == 2) Modifier.weight(1f) else Modifier.width(54.dp))
-                                                .fillMaxHeight().padding(vertical = if (gm == 2) 6.dp else 3.dp),
+                                            Modifier.size(if (gm == 2) 58.dp else 54.dp, if (gm == 2) 44.dp else 38.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             AsyncImage(
