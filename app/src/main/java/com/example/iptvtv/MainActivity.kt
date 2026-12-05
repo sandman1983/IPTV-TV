@@ -316,6 +316,17 @@ fun kodiClean(s: String): String {
 // "(Entretenimiento,Concurso) Programa…" : enlève le genre entre parenthèses au début de la description
 // quand c'est le même que la ligne du genre (espaces et majuscules ignorés). "(2019)", "(Doblada)"… restent.
 // Le genre peut être au début de la description ou au début d'une des 3 premières lignes ("2026 | 16" puis "(Información,Política) …").
+// Fiches techniques ajoutées par certains guides à la description (· Dirección: …, · País: …, Réalisateur : …) : retirées.
+private val CREDIT_BULLET_RX = Regex("""[ \t]*[·•][ \t]*[^·•:\n]{2,30}:[^·•\n]*""")
+private val CREDIT_LINE_RX = Regex(
+    """(?im)^[ \t]*(director(a|es)?|dirección|direccion|reparto|intérpretes|interpretes|país|pais|producción|produccion|productora|guion|guión|música|musica|fotografía|fotografia|montaje|réalisateur|realisateur|réalisation|realisation|scénario|scenario|pays|avec|acteurs|casting|production|musique|cast|country|writer|writers|producer|year|año|annee|année)[ \t]*:.*$"""
+)
+fun dropCredits(d: String): String {
+    if (d.isEmpty()) return d
+    val t = d.replace(CREDIT_BULLET_RX, "").replace(CREDIT_LINE_RX, "")
+    return t.replace(Regex("""\n{2,}"""), "\n").trim()
+}
+
 fun dropGenre(d: String, cat: String): String {
     if (cat.isBlank() || d.indexOf('(') < 0) return d
     fun k(x: String) = x.filter { !it.isWhitespace() }.lowercase()
@@ -435,7 +446,7 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
                         val m2 = SEASON_RX.find(t)
                         if (m2 != null && m2.range.first > 0 && !SPORT_RX.containsMatchIn(c)) { ep = "T" + m2.groupValues[1]; t = t.substring(0, m2.range.first).trim() }
                     }
-                    val d = dropGenre(kodiClean(desc), c)
+                    val d = dropCredits(dropGenre(kodiClean(desc), c))
                     // Sans sous-titre : la ligne montre seulement l'épisode (la description n'est plus répétée dessous).
                     val sb = if (subUsed) "" else kodiClean(sub)
                     val line = if (sb.isNotBlank()) listOf(ep, sb).filter { it.isNotBlank() }.joinToString(" · ") else ep.ifBlank { d }

@@ -541,7 +541,7 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
                     Text(pr.sub, color = Th.text.copy(alpha = 0.9f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 // Description : 3 lignes visibles ; si elle est plus longue, elle défile très lentement vers le haut.
-                SlowDesc(pr.desc, Modifier.padding(top = 4.dp).widthIn(max = 760.dp).fillMaxWidth().weight(1f))
+                SlowDesc(remember(pr.desc) { dropCredits(pr.desc) }, Modifier.padding(top = 4.dp).widthIn(max = 760.dp).fillMaxWidth().weight(1f))
             }
         }
     }
