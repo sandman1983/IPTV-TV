@@ -1,6 +1,7 @@
 package com.example.iptvtv
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
@@ -176,18 +177,18 @@ fun ChannelStrip(
     ) {
         // Fondu comme le Replay : l'écran s'assombrit à gauche et en bas pour lire les infos ; la vidéo reste visible en haut à droite.
         val base = Th.bgBottom
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.98f), 0.30f to base.copy(alpha = 0.90f), 0.48f to base.copy(alpha = 0.60f), 0.66f to base.copy(alpha = 0.22f), 0.85f to base.copy(alpha = 0.05f), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.98f), 0.32f to base.copy(alpha = 0.91f), 0.51f to base.copy(alpha = 0.64f), 0.69f to base.copy(alpha = 0.25f), 0.87f to base.copy(alpha = 0.06f), 1f to Color.Transparent)))
         // Coin haut gauche (derrière les infos) encore un peu plus sombre, qui s'estompe en arc de cercle.
         Box(Modifier.fillMaxSize().drawBehind {
             drawRect(Brush.radialGradient(
                 0f to base.copy(alpha = 0.60f), 0.45f to base.copy(alpha = 0.35f), 0.75f to base.copy(alpha = 0.10f), 1f to Color.Transparent,
-                center = androidx.compose.ui.geometry.Offset.Zero, radius = size.width * 0.62f
+                center = androidx.compose.ui.geometry.Offset.Zero, radius = size.width * 0.67f
             ))
         })
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.30f), 0.20f to Color.Transparent, 0.50f to base.copy(alpha = 0.20f), 1f to base.copy(alpha = 0.85f))))
         // Infos de la chaîne choisie en haut à gauche (même place que dans le Replay).
         list.getOrNull(selIdx)?.let { sc ->
-            Column(Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 42.dp).width(420.dp)) {
+            Column(Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 42.dp).width(400.dp)) {
                 StripHero(sc, epg.now(sc.epgId), numOf[sc.id] ?: 0, showNums, sc.id == current.id, nowMs)
             }
         }
@@ -283,7 +284,7 @@ private fun StripHero(ch: Channel, p: Prog?, num: Int, showNums: Boolean, playin
     }
     val d = remember(p.desc, p.sub) { dropCredits(p.desc).ifBlank { p.sub } }
     // 6 lignes ; s'il y a plus de texte, il défile très lentement (comme dans le guide).
-    if (d.isNotBlank()) SlowDesc(d, Modifier.padding(top = 6.dp).fillMaxWidth().height(115.dp))
+    if (d.isNotBlank()) SlowDesc(d, Modifier.padding(top = 10.dp).fillMaxWidth().height(115.dp))
 }
 
 @Composable
@@ -387,27 +388,44 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
                 Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(if (hc) Th.focusText else Th.sel))
             }
         } else Spacer(Modifier.height(4.dp))
+        // Couleurs du texte. Contraste élevé, carte choisie (blanche) : nom presque noir et gras, titre gris foncé, plus léger.
+        val hcF = focused && Th.solidFocus
+        val nameCol = if (hcF) Color(0xFF0E1116) else Th.text
+        val titleCol = if (hcF) Color(0xFF3A414D) else Th.sub
         // Nom de la chaîne ; la chaîne en cours a les 3 petites barres animées (comme dans la liste des chaînes).
         Row(
             Modifier.fillMaxWidth().padding(top = 5.dp, start = 12.dp, end = 12.dp),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                niceName(ch.name), color = if (focused && Th.solidFocus) Th.focusText else Th.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false)
-            )
+            CardLine(niceName(ch.name), nameCol, 14, if (hcF) FontWeight.Bold else FontWeight.SemiBold, focused, Modifier.weight(1f, fill = false))
             if (playing) {
                 Spacer(Modifier.width(6.dp))
                 EqBars()
             }
         }
-        Text(
-            // Titre sur une seule ligne, discret ; en Contraste élevé, sur la carte blanche : texte sombre.
-            p?.title ?: "No guide information", color = if (focused && Th.solidFocus) Th.focusText.copy(alpha = 0.92f) else Th.sub, fontSize = 13.sp, maxLines = 1, softWrap = false,
-            // Titre long : coupé avec "…" et toujours centré, à l'intérieur du cadre.
-            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(top = 1.dp, start = 12.dp, end = 12.dp)
+        // Titre sur une seule ligne, discret.
+        CardLine(
+            p?.title ?: "No guide information", titleCol, 13, FontWeight.Normal, focused,
+            Modifier.fillMaxWidth().padding(top = 1.dp, start = 12.dp, end = 12.dp)
         )
+    }
+}
+
+// Une ligne de texte centrée. Carte choisie : le texte trop long défile lentement ; sinon il est coupé avec "…".
+@Composable
+private fun CardLine(text: String, col: Color, size: Int, weight: FontWeight, scroll: Boolean, modifier: Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        if (scroll) {
+            Text(
+                text, color = col, fontSize = size.sp, fontWeight = weight, maxLines = 1, softWrap = false,
+                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1200, velocity = 30.dp)
+            )
+        } else {
+            Text(
+                text, color = col, fontSize = size.sp, fontWeight = weight, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
