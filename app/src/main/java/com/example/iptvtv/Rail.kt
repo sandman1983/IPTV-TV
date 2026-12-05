@@ -1,0 +1,208 @@
+package com.example.iptvtv
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+// Menu vertical à gauche (remplace l'en-tête horizontal) : fin avec les icônes,
+// il s'ouvre avec les noms dès qu'il reçoit la sélection (Gauche depuis le bord de l'écran).
+val RAIL_W = 84.dp
+private val RAIL_OPEN = 236.dp
+
+// Navigation et pays, fournis par l'activité (mêmes actions sur tous les écrans).
+object RailNav {
+    var go: (String) -> Unit = {}
+    var hasReplay = false
+    var countryName = ""
+    var onCountry: () -> Unit = {}
+    // Élément du menu à re-sélectionner au retour (ex. Recherche → Retour : la sélection revient sur Recherche).
+    var back = ""
+}
+
+private class RailItem(val key: String, val label: String, val glyph: Int)
+
+@Composable
+fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit)? = null) {
+    val fm = LocalFocusManager.current
+    var open by remember { mutableStateOf(false) }
+    val w by animateDpAsState(if (open) RAIL_OPEN else RAIL_W, label = "railw")
+    val dim by animateFloatAsState(if (open) 1f else 0f, label = "raildim")
+    val cName = countryName ?: RailNav.countryName
+    val cAct = onCountry ?: RailNav.onCountry
+    val top = buildList {
+        add(RailItem("home", "Home", 0))
+        add(RailItem("guide", "Guide", 1))
+        if (RailNav.hasReplay) add(RailItem("replay", "Replay", 4))
+        add(RailItem("recs", "Recordings", 2))
+        add(RailItem("multi", "Multiview", 3))
+        add(RailItem("search", "Search", 10))
+    }
+    val bottom = buildList {
+        if (cName.isNotBlank()) add(RailItem("country", cName, 12))
+        add(RailItem("settings", "Settings", 11))
+    }
+    val reqs = remember { HashMap<String, FocusRequester>() }
+    fun req(k: String) = reqs.getOrPut(k) { FocusRequester() }
+
+    // Retour d'un écran ouvert depuis le menu : la sélection revient sur cet élément.
+    LaunchedEffect(Unit) {
+        val b = RailNav.back
+        if (b.isNotEmpty() && b != active) {
+            RailNav.back = ""
+            delay(350)
+            try { req(b).requestFocus() } catch (e: Exception) { }
+        }
+    }
+    fun pick(k: String) {
+        when (k) {
+            "country" -> cAct()
+            active -> fm.moveFocus(FocusDirection.Right)
+            else -> { RailNav.back = k; RailNav.go(k) }
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        // Menu ouvert : l'écran s'assombrit derrière
+        if (dim > 0.01f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f * dim)))
+        Column(
+            Modifier.fillMaxHeight().width(w)
+                .background(if (open) Th.header else Th.headerP)
+                .onFocusChanged { open = it.hasFocus }
+                .onPreviewKeyEvent {
+                    // Retour (ou Droite) : on referme le menu et on revient sur l'écran.
+                    if (it.key == Key.Back || it.key == Key.Escape) {
+                        if (it.type == KeyEventType.KeyUp) fm.moveFocus(FocusDirection.Right)
+                        true
+                    } else false
+                }
+                .padding(horizontal = 14.dp, vertical = 18.dp)
+        ) {
+            Row(Modifier.padding(start = 6.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                EliteLogo(Modifier.size(40.dp))
+                if (open) Text("Elite TV", color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp))
+            }
+            for (ri in top) RailRow(ri, ri.key == active, open, req(ri.key)) { pick(ri.key) }
+            Spacer(Modifier.weight(1f))
+            for (ri in bottom) RailRow(ri, false, open, req(ri.key)) { pick(ri.key) }
+            RailClock(open)
+        }
+    }
+}
+
+@Composable
+private fun RailRow(item: RailItem, active: Boolean, open: Boolean, req: FocusRequester, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val solid = f && Th.solidFocus
+    val col = when {
+        solid -> Th.focusText
+        f || active -> Th.sel
+        else -> Th.sub
+    }
+    Box(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        // Page en cours : petit trait à gauche
+        if (active && !f) Box(Modifier.align(Alignment.CenterStart).offset(x = (-14).dp).width(4.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(Th.sel))
+        Row(
+            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(11.dp))
+                .background(if (solid) Th.focusBg else if (f || active) Th.selTint else Color.Transparent)
+                .then(if (f && !solid) Modifier.border(2.dp, Th.sel, RoundedCornerShape(11.dp)) else Modifier)
+                .focusRequester(req)
+                .onFocusChanged { f = it.isFocused }
+                .clickable { onClick() }
+                .padding(start = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { RailGlyph(item.glyph, col) }
+            if (open) Text(
+                item.label, color = if (solid) Th.focusText else if (f || active) Th.text else Th.sub,
+                fontSize = 15.sp, fontWeight = if (f || active) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 14.dp)
+            )
+        }
+    }
+}
+
+// Icônes : 0-4 comme les onglets (accueil, guide, enregistrements, multiview, replay) ; 10 recherche, 11 réglages, 12 pays.
+@Composable
+private fun RailGlyph(kind: Int, col: Color) {
+    if (kind in 0..4) { TabGlyph(kind, col); return }
+    Canvas(Modifier.size(19.dp)) {
+        val w = size.width
+        val sw = 1.8.dp.toPx()
+        when (kind) {
+            10 -> {
+                drawCircle(col, w * 0.34f, Offset(w * 0.42f, w * 0.42f), style = Stroke(sw))
+                drawLine(col, Offset(w * 0.68f, w * 0.68f), Offset(w * 0.94f, w * 0.94f), sw, StrokeCap.Round)
+            }
+            11 -> {
+                val c0 = Offset(w / 2f, w / 2f)
+                drawCircle(col, w * 0.29f, c0, style = Stroke(w * 0.17f))
+                for (k in 0 until 8) {
+                    val a = Math.PI * k / 4.0
+                    val ca = Math.cos(a).toFloat(); val sa = Math.sin(a).toFloat()
+                    drawLine(col, Offset(c0.x + ca * w * 0.34f, c0.y + sa * w * 0.34f), Offset(c0.x + ca * w * 0.49f, c0.y + sa * w * 0.49f), w * 0.19f, StrokeCap.Butt)
+                }
+            }
+            else -> {
+                // Globe
+                val c0 = Offset(w / 2f, w / 2f)
+                drawCircle(col, w * 0.45f, c0, style = Stroke(sw))
+                drawOval(col, Offset(w * 0.3f, w * 0.05f), androidx.compose.ui.geometry.Size(w * 0.4f, w * 0.9f), style = Stroke(sw))
+                drawLine(col, Offset(w * 0.06f, w * 0.5f), Offset(w * 0.94f, w * 0.5f), sw)
+            }
+        }
+    }
+}
+
+// Heure en bas du menu (compacte fermé, avec la date ouvert).
+@Composable
+private fun RailClock(open: Boolean) {
+    var t by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { t = System.currentTimeMillis(); delay(5000) } }
+    Column(
+        Modifier.fillMaxWidth().padding(top = 10.dp).background(Th.divider.copy(alpha = 0f)),
+        horizontalAlignment = if (open) Alignment.Start else Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Th.divider))
+        Spacer(Modifier.height(10.dp))
+        Text(
+            hm(t), color = Th.text, fontSize = if (open) 22.sp else 15.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, softWrap = false, modifier = if (open) Modifier.padding(start = 10.dp) else Modifier
+        )
+        Text(
+            SimpleDateFormat(if (open) "EEE dd MMM" else "EEE dd", Locale.ENGLISH).format(Date(t)), color = Th.sub,
+            fontSize = if (open) 12.sp else 10.sp, maxLines = 1, softWrap = false,
+            modifier = if (open) Modifier.padding(start = 10.dp) else Modifier
+        )
+    }
+}

@@ -391,17 +391,14 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
         val c = androidx.compose.ui.geometry.Offset(size.width * 0.96f, size.height * 1.02f)
         for (i in 1..3) drawCircle(gold.copy(alpha = 0.07f - i * 0.015f), radius = size.height * (0.30f + i * 0.17f), center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
     }
-    Column(Modifier.fillMaxSize()) {
-        // En-tête identique à l'accueil : logo, onglets, stockage, heure
+    // Menu vertical à gauche : l'écran commence après lui ; en haut, le titre, les onglets et le stockage.
+    Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
         Row(
-            Modifier.fillMaxWidth().background(Th.header).padding(horizontal = 24.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            EliteLogo(Modifier.padding(end = 20.dp).size(44.dp))
-            TopTab("Recordings", true, icon = 2) { }
-            Spacer(Modifier.width(14.dp))
-            Box(Modifier.width(1.dp).height(22.dp).background(Th.divider))
-            Spacer(Modifier.width(10.dp))
+            Text("Recordings", color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+            Spacer(Modifier.width(18.dp))
             listOf("All" to 0, "Scheduled" to 2, "Recorded" to 3).forEach { (l, v) ->
                 TopTab(l, tab == v, hPad = 10.dp) { tab = v }
             }
@@ -416,8 +413,6 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
                     Box(Modifier.fillMaxWidth(if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f).fillMaxHeight().background(X_GOLD))
                 }
             }
-            Spacer(Modifier.width(16.dp))
-            HeaderClock()
         }
         Column(Modifier.weight(1f).fillMaxWidth().padding(start = 40.dp).padding(top = 8.dp)) {
 
@@ -522,6 +517,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
         }
         }
     }
+    SideRail("recs")
     }
 
     val r = menu

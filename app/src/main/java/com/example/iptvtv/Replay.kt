@@ -282,26 +282,18 @@ fun ReplayScreen(
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.96f), 0.42f to base.copy(alpha = 0.78f), 0.72f to base.copy(alpha = 0.15f), 1f to base.copy(alpha = 0.05f))))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.35f), 0.18f to Color.Transparent, 0.5f to base.copy(alpha = 0.2f), 0.72f to base.copy(alpha = 0.92f), 1f to base)))
 
-        Column(Modifier.fillMaxSize()) {
-            // 2. En-tête comme l'accueil : logo, onglet Replay, pays, chaînes, heure
+        // Menu vertical à gauche (avec le pays du Replay) : l'écran commence après lui.
+        Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
+            // 2. En haut : le titre et les chaînes avec replay
             Row(
-                Modifier.fillMaxWidth().background(Th.headerP).padding(horizontal = 24.dp, vertical = 6.dp)
+                Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp)
                     .onPreviewKeyEvent {
                         if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && it.key == androidx.compose.ui.input.key.Key.DirectionDown && shown.isNotEmpty()) { focusRibbon(); true } else false
                     },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                EliteLogo(Modifier.padding(end = 20.dp).size(44.dp))
-                TopTab("Replay", true, icon = 4) { }
-                if (countryName.isNotBlank()) {
-                    Spacer(Modifier.width(14.dp))
-                    Box(Modifier.width(1.dp).height(22.dp).background(Th.divider))
-                    Spacer(Modifier.width(6.dp))
-                    TopTab(countryName, false) { onCountry() }
-                }
-                Spacer(Modifier.width(6.dp))
-                Box(Modifier.width(1.dp).height(22.dp).background(Th.divider))
-                Spacer(Modifier.width(6.dp))
+                Text("Replay", color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                Spacer(Modifier.width(14.dp))
                 androidx.compose.foundation.lazy.LazyRow(
                     state = chipState,
                     modifier = Modifier.weight(1f),
@@ -319,8 +311,6 @@ fun ReplayScreen(
                         }
                     }
                 }
-                Spacer(Modifier.width(16.dp))
-                HeaderClock()
             }
             if (list.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -440,6 +430,8 @@ fun ReplayScreen(
                 Spacer(Modifier.height(24.dp))
             }
         }
+        // Pays du Replay (seulement ceux qui ont du replay) ; vide = pas de bouton pays.
+        SideRail("replay", countryName, onCountry)
     }
 }
 

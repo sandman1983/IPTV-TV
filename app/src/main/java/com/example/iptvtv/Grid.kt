@@ -680,23 +680,14 @@ fun EpgGrid(
             // Plus sombre à gauche (logos) et à droite (description sans cadre) : tout reste lisible sur la vidéo.
             .background(Brush.horizontalGradient(0f to Color(0x66000000), 0.25f to Color(0x14000000), 0.62f to Color(0x14000000), 0.78f to Color(0x99000000), 1f to Color(0xB3000000)))
     ) {
-    Column(Modifier.fillMaxSize()) {
-        // En-tête identique aux autres écrans : logo, onglet, catégories, heure
+    // Menu vertical à gauche : le guide commence après lui ; en haut, le titre et les catégories.
+    Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
         Row(
-            Modifier.fillMaxWidth().background(Th.headerP).padding(horizontal = 24.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            EliteLogo(Modifier.padding(end = 20.dp).size(44.dp))
-            TopTab("Guide", true, icon = 1) { }
-            Spacer(Modifier.width(14.dp))
-            Box(Modifier.width(1.dp).height(22.dp).background(Th.divider))
-            Spacer(Modifier.width(6.dp))
-            if (countryName.isNotBlank()) {
-                TopTab(countryName, false) { onCountry() }
-                Spacer(Modifier.width(6.dp))
-                Box(Modifier.width(1.dp).height(22.dp).background(Th.divider))
-                Spacer(Modifier.width(6.dp))
-            }
+            Text("Guide", color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+            Spacer(Modifier.width(18.dp))
             LazyRow(
                 state = chipState,
                 modifier = Modifier.weight(1f),
@@ -706,8 +697,6 @@ fun EpgGrid(
                 item { GChip("All", cat.isEmpty(), null, if (cat.isEmpty()) chipReq else null) { cat = "" } }
                 items(cats) { c2 -> GChip(c2, cat == c2, { onEditCat(c2) }, if (cat == c2) chipReq else null) { cat = c2 } }
             }
-            Spacer(Modifier.width(16.dp))
-            HeaderClock()
         }
         Row(Modifier.fillMaxWidth().height(26.dp)) {
             Spacer(Modifier.width(LW))
@@ -923,6 +912,7 @@ fun EpgGrid(
             DetailPane({ sel }, nowMs)
         }
     }
+    SideRail("guide")
     }
     val tt = toast
     if (tt != null) {

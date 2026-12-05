@@ -1116,6 +1116,21 @@ fun App() {
                     modifier = Modifier.align(Alignment.Center).size(56.dp)
                 )
             }
+            // Menu vertical : mêmes actions depuis tous les écrans.
+            RailNav.hasReplay = replayCountries.isNotEmpty()
+            RailNav.countryName = countryLabel(cfg.country)
+            RailNav.onCountry = onCycleCountry
+            RailNav.go = { d ->
+                when (d) {
+                    "home" -> { full = false; fromGuide = false; fromReplay = false; screen = "" }
+                    "guide" -> screen = "guide"
+                    "replay" -> { replayCountry = null; screen = "replay" }
+                    "recs" -> screen = "recs"
+                    "multi" -> screen = "multi"
+                    "search" -> screen = "search"
+                    "settings" -> { settingsPage = ""; screen = "settings" }
+                }
+            }
             when {
                 sources.isEmpty() || screen == "settings" -> CompositionLocalProvider(LocalThemed provides true) { SettingsHub(
                     if (sources.isEmpty()) "src_type" else settingsPage,
@@ -1580,29 +1595,8 @@ fun Home(
                 )
             )
         )
-        Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().background(Th.header).padding(horizontal = 24.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                EliteLogo(Modifier.padding(end = 20.dp).size(44.dp))
-                // Onglets dans une zone qui se partage la place restante : la recherche, les réglages
-                // et l'heure gardent toujours leur taille (l'heure n'est plus coupée).
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    TopTab("Home", true, icon = 0) { }
-                    TopTab("Guide", false, hdr[0], 1) { HomeNav.last = 0; onGuide() }
-                    // Replay : seulement si au moins une chaîne a une archive
-                    if (hasReplay) TopTab("Replay", false, hdr[6], 4) { HomeNav.last = 6; onReplay() }
-                    TopTab("Recordings", false, hdr[1], 2) { HomeNav.last = 1; onRecs() }
-                    TopTab("Multiview", false, hdr[2], 3) { HomeNav.last = 2; onMulti() }
-                    TopTab(countryName, false, hdr[5], -1) { onCountry() }
-                }
-                HeaderIcon(0, hdr[3]) { HomeNav.last = 3; onSearch() }
-                Spacer(Modifier.width(10.dp))
-                HeaderIcon(1, hdr[4]) { HomeNav.last = 4; onSettings() }
-                Spacer(Modifier.width(20.dp))
-                HeaderClock()
-            }
+        // Menu vertical à gauche : le contenu commence après lui.
+        Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
             Box(Modifier.weight(0.42f).fillMaxWidth()) {
                 Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 8.dp)) {
                     if (cur != null) {
@@ -1693,6 +1687,7 @@ fun Home(
             }
             }
         }
+        SideRail("home")
     }
 }
 
