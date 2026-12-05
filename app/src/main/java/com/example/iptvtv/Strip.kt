@@ -412,6 +412,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
 }
 
 // Une ligne de texte centrée. Carte choisie : le texte trop long défile lentement ; sinon il est coupé avec "…".
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun CardLine(text: String, col: Color, size: Int, weight: FontWeight, scroll: Boolean, modifier: Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {
