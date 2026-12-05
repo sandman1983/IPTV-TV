@@ -1666,15 +1666,14 @@ fun SettingsHub(
             sub = { m -> when (m) { 0 -> "Logo and name side by side"; 1 -> "Bigger names, no logos"; else -> "Bigger logos, no names" } }
         )
         "pick_chsel" -> PickList(
-            "Channel selection", listOf(0 to CHSEL_NAMES[0], 1 to CHSEL_NAMES[1], 2 to CHSEL_NAMES[2], 3 to CHSEL_NAMES[3]), chSelMode(),
+            "Channel selection", listOf(0 to CHSEL_NAMES[0], 1 to CHSEL_NAMES[1], 2 to CHSEL_NAMES[2]), chSelMode(),
             { m ->
-                Th.setAccordion(ctx, m == 3)
                 Th.setStrip(ctx, m == 2)
-                if (m < 2) Th.setUpList(ctx, m == 0)
+                if (m != 2) Th.setUpList(ctx, m == 0)
                 page = "display"
             },
             { page = "display" },
-            sub = { m -> when (m) { 0 -> "Up next as a list"; 1 -> "Up next with thumbnails"; 2 -> "Programme pictures at the bottom, categories below"; else -> "List on the left, the chosen channel opens with its next programmes" } }
+            sub = { m -> when (m) { 0 -> "Up next as a list"; 1 -> "Up next with thumbnails"; else -> "Programme pictures at the bottom, categories below" } }
         )
         "theme" -> PanelShell("Theme", { back() }, actions = { PButton("Back", { back() }) }) {
             item { PRadio("Midnight Teal", "Deep navy-black, slate panels, aqua accent", Th.mode == 5, { Th.set(ctx, 5); page = "display" }, autoFocus = Th.mode == 5) }
@@ -1705,6 +1704,6 @@ fun SettingsHub(
 
 // Présentation de la liste des chaînes : 0 liste, 1 liste avec vignettes, 2 cartes horizontales.
 private val GCH_NAMES = listOf("Logos and names", "Names only", "Logos only")
-private val CHSEL_NAMES = listOf("List", "List with thumbnails", "Horizontal cards", "Now & next")
-private fun chSelMode(): Int = if (Th.accordion) 3 else if (Th.strip) 2 else if (Th.upList) 0 else 1
+private val CHSEL_NAMES = listOf("List", "List with thumbnails", "Horizontal cards")
+private fun chSelMode(): Int = if (Th.strip) 2 else if (Th.upList) 0 else 1
 
