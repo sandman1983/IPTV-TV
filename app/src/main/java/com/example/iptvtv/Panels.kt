@@ -1642,6 +1642,10 @@ fun SettingsHub(
                 PItem("Channel selection", CHSEL_NAMES[chSelMode()], { page = "pick_chsel" })
             }
             item {
+                // Guide : ce qui s'affiche dans la colonne des chaînes.
+                PItem("Guide channels", GCH_NAMES[Th.guideCh.coerceIn(0, 2)], { page = "pick_gch" })
+            }
+            item {
                 PrefSwitch(
                     "Card preview",
                     "Rest 1.5 s on a Home card to preview it (muted). Each preview uses an extra connection: check how many your subscription allows",
@@ -1655,6 +1659,12 @@ fun SettingsHub(
                 )
             }
         }
+        "pick_gch" -> PickList(
+            "Guide channels", listOf(0 to GCH_NAMES[0], 1 to GCH_NAMES[1], 2 to GCH_NAMES[2]), Th.guideCh.coerceIn(0, 2),
+            { m -> Th.setGuideCh(ctx, m); page = "display" },
+            { page = "display" },
+            sub = { m -> when (m) { 0 -> "Logo and name side by side"; 1 -> "Bigger names, no logos"; else -> "Bigger logos, no names" } }
+        )
         "pick_chsel" -> PickList(
             "Channel selection", listOf(0 to CHSEL_NAMES[0], 1 to CHSEL_NAMES[1], 2 to CHSEL_NAMES[2]), chSelMode(),
             { m ->
@@ -1693,6 +1703,7 @@ fun SettingsHub(
 }
 
 // Présentation de la liste des chaînes : 0 liste, 1 liste avec vignettes, 2 cartes horizontales.
+private val GCH_NAMES = listOf("Logos and names", "Names only", "Logos only")
 private val CHSEL_NAMES = listOf("List", "List with thumbnails", "Horizontal cards")
 private fun chSelMode(): Int = if (Th.strip) 2 else if (Th.upList) 0 else 1
 

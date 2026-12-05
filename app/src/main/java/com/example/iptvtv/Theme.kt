@@ -32,6 +32,12 @@ object Th {
     }
 
     // Liste des chaînes horizontale (cartes en bas de l'écran, catégories dessous) : 3e présentation.
+    // Guide : colonne des chaînes. 0 logo + nom, 1 nom seul, 2 logo seul.
+    var guideCh by mutableStateOf(0)
+    fun setGuideCh(ctx: android.content.Context, m: Int) {
+        guideCh = m
+        ctx.getSharedPreferences("iptv_player", 0).edit().putInt("guidech", m).apply()
+    }
     var strip by mutableStateOf(false)
     fun setStrip(ctx: Context, on: Boolean) {
         strip = on
@@ -70,6 +76,7 @@ object Th {
         perf = false
         upList = ctx.getSharedPreferences("iptv_player", 0).getBoolean("uplist", true)
         strip = ctx.getSharedPreferences("iptv_player", 0).getBoolean("strip", false)
+        guideCh = ctx.getSharedPreferences("iptv_player", 0).getInt("guidech", 0)
         niceNames = true
         listGrow = false
         mode = when (ctx.getSharedPreferences("iptv_player", 0).getString("theme", "dark")) {

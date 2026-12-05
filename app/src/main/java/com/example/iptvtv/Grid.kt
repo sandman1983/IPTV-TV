@@ -354,7 +354,7 @@ object GuideState {
 private const val DPM = 4
 private const val TOTAL_MIN = 2160
 // Colonne des chaînes : numéro, logo et nom.
-private val LW = 200.dp
+private val LW = 236.dp
 private val ACCENT: Color get() = Th.sel
 private val G_GOLD: Color get() = Th.sel
 private val P_DARK_TXT: Color get() = Th.sel
@@ -520,15 +520,12 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
             // Ligne du haut : chaîne et heure (zone de largeur fixe), barre de progression toujours au même endroit,
             // genre calé au bord droit.
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.width(330.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(niceName(sch.name), color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (pr != null) {
-                        Text("  ·  ", color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp)
-                        Text("${dayHm(pr.start)} - ${hm(pr.stop)}", color = G_GOLD, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                    }
-                }
-                Box(Modifier.width(140.dp)) {
-                    if (pr != null && pr.start <= nowMs && nowMs < pr.stop) Bar(fracOf(pr, nowMs), Modifier.fillMaxWidth(), 6.dp)
+                Text(niceName(sch.name), color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
+                if (pr != null) {
+                    Text("  ·  ", color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp)
+                    Text("${dayHm(pr.start)} - ${hm(pr.stop)}", color = G_GOLD, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    // Barre juste après les heures (comme avant)
+                    if (pr.start <= nowMs && nowMs < pr.stop) Bar(fracOf(pr, nowMs), Modifier.padding(start = 12.dp).width(130.dp), 6.dp)
                 }
                 Spacer(Modifier.weight(1f))
                 if (pr != null && pr.cat.isNotBlank()) {
@@ -637,6 +634,8 @@ fun EpgGrid(
     var toast by remember { mutableStateOf<Pair<String, String>?>(null) }
     LaunchedEffect(toast) { if (toast != null) { delay(2200); toast = null } }
     val scope = rememberCoroutineScope()
+    // Colonne des chaînes : plus étroite quand on n'affiche que les logos.
+    val lw = if (Th.guideCh == 2) 150.dp else LW
     val density = LocalDensity.current
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -797,7 +796,7 @@ fun EpgGrid(
         // Détails du programme sélectionné : en haut, sur toute la largeur.
         DetailTop({ sel }, nowMs)
         Row(Modifier.fillMaxWidth().height(26.dp)) {
-            Spacer(Modifier.width(LW))
+            Spacer(Modifier.width(lw))
             Box(Modifier.weight(1f).fillMaxHeight().onSizeChanged { vw = it.width }.horizontalScroll(hs, enabled = false)) {
                 Box(Modifier.padding(start = 8.dp).width((span * DPM).dp).fillMaxHeight()) {
                     Text(
@@ -903,7 +902,7 @@ fun EpgGrid(
                             Row(Modifier.fillMaxWidth().height(rowH)) {
                                 // Chaîne : numéro, logo et nom (voile doré sur la chaîne sélectionnée, lu au dessin).
                                 Row(
-                                    Modifier.width(LW).fillMaxHeight().padding(vertical = 3.dp).clip(RoundedCornerShape(9.dp))
+                                    Modifier.width(lw).fillMaxHeight().padding(vertical = 3.dp).clip(RoundedCornerShape(9.dp))
                                         .drawBehind { if (sel?.first?.id == ch.id) drawRect(G_GOLD.copy(alpha = 0.13f)) }
                                         .padding(start = 8.dp, end = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -911,22 +910,35 @@ fun EpgGrid(
                                     if (showNums) {
                                         Text("${numOf[ch.id] ?: ""}", color = M_GRAY, fontSize = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(28.dp))
                                     }
-                                    Box(Modifier.width(54.dp).fillMaxHeight().padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
-                                        if (ch.icon.isNotBlank()) {
+                                    // Réglage Display › Guide channels : 0 logo + nom, 1 nom seul, 2 logo seul (plus grand).
+                                    val gm = Th.guideCh
+                                    // Chaîne sans logo : on montre toujours son nom.
+                                    val showLogo = gm != 1 && ch.icon.isNotBlank()
+                                    val showName = gm != 2 || ch.icon.isBlank()
+                                    if (showLogo) {
+                                        Box(
+                                            Modifier.then(if (gm == 2) Modifier.weight(1f) else Modifier.width(54.dp))
+                                                .fillMaxHeight().padding(vertical = if (gm == 2) 6.dp else 3.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
                                             AsyncImage(
                                                 model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
                                                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alignment = Alignment.Center
                                             )
-                                        }
-                                        if (ch.arch > 0) {
-                                            Box(Modifier.align(Alignment.BottomEnd)) { ReplayIcon(Th.sel, 10.dp) }
+                                            if (ch.arch > 0) {
+                                                Box(Modifier.align(Alignment.BottomEnd)) { ReplayIcon(Th.sel, 10.dp) }
+                                            }
                                         }
                                     }
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        niceName(ch.name), color = if (isCur) Th.sel else Th.chanName, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                                        maxLines = 2, lineHeight = 18.sp, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
-                                    )
+                                    if (showName) {
+                                        if (showLogo) Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            niceName(ch.name), color = if (isCur) Th.sel else Th.chanName,
+                                            fontSize = if (gm == 1) 17.sp else 15.sp, fontWeight = FontWeight.SemiBold,
+                                            maxLines = 2, lineHeight = if (gm == 1) 20.sp else 18.sp, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                                        )
+                                        if (!showLogo && ch.arch > 0) ReplayIcon(Th.sel, 11.dp, Modifier.padding(start = 6.dp))
+                                    }
                                 }
                                 Box(
                                     Modifier.weight(1f).fillMaxHeight()
