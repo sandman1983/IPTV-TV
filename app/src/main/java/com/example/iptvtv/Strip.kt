@@ -174,11 +174,11 @@ fun ChannelStrip(
     ) {
         // Fondu comme le Replay : l'écran s'assombrit à gauche et en bas pour lire les infos ; la vidéo reste visible en haut à droite.
         val base = Th.bgBottom
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.90f), 0.40f to base.copy(alpha = 0.65f), 0.70f to base.copy(alpha = 0.10f), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.97f), 0.30f to base.copy(alpha = 0.88f), 0.48f to base.copy(alpha = 0.55f), 0.66f to base.copy(alpha = 0.18f), 0.85f to base.copy(alpha = 0.04f), 1f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.30f), 0.20f to Color.Transparent, 0.50f to base.copy(alpha = 0.20f), 1f to base.copy(alpha = 0.85f))))
         // Infos de la chaîne choisie en haut à gauche (même place que dans le Replay).
         list.getOrNull(selIdx)?.let { sc ->
-            Column(Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 70.dp).width(420.dp)) {
+            Column(Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 28.dp).width(420.dp)) {
                 StripHero(sc, epg.now(sc.epgId), numOf[sc.id] ?: 0, showNums, sc.id == current.id, nowMs)
             }
         }
@@ -241,7 +241,7 @@ private fun StripHero(ch: Channel, p: Prog?, num: Int, showNums: Boolean, playin
         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)
     )
     if (p == null) return
-    Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.width(250.dp).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(hm(p.start), color = Th.sub, fontSize = 14.sp)
         Bar(fracOf(p, nowMs), Modifier.weight(1f).padding(horizontal = 10.dp), 5.dp)
         Text("+${((p.stop - nowMs) / 60000L).coerceAtLeast(0L)} min", color = Th.sub, fontSize = 14.sp, maxLines = 1, softWrap = false)
@@ -260,7 +260,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
         if (focused) 1f else 0f, androidx.compose.animation.core.tween(180), label = "stripGrow"
     )
     // Élévation comme les cartes du Replay : la carte grandit de 12 % vers le haut (pied fixe).
-    val sc by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.12f else 1f, label = "stripElev")
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.05f else 1f, label = "stripElev")
     Column(
         Modifier.width(160.dp)
             .zIndex(if (focused) 1f else 0f)
@@ -268,7 +268,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             .graphicsLayer {
                 scaleX = sc; scaleY = sc
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-                translationY = -14.dp.toPx() * g
+                translationY = -10.dp.toPx() * g
                 shadowElevation = 18.dp.toPx() * g
                 this.shape = shape
                 clip = false
