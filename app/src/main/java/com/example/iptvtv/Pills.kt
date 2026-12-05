@@ -138,3 +138,24 @@ fun GlobeIcon(col: Color, modifier: Modifier = Modifier) {
 fun PillDivider() {
     Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(22.dp).background(Th.text.copy(alpha = 0.22f)))
 }
+
+// Cadre "verre" de l'élément choisi (cartes, tuiles) : reflet clair en haut + cadre fin en dégradé.
+// Contraste élevé : dégradé acier ; autres thèmes : couleur du thème avec deux reflets clairs. g = 0..1 (fondu).
+fun Modifier.glassFrame(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f): Modifier =
+    if (g <= 0.01f) this else this
+        .drawWithContent {
+            drawContent()
+            drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.12f * g), 0.4f to Color.Transparent))
+        }
+        .border(
+            3.dp,
+            Brush.linearGradient(
+                if (Th.solidFocus) listOf(Color(0xFF6E7C92), Color(0xFFDCE3EE), Color(0xFF55627A), Color(0xFFAEB9C9)).map { it.copy(alpha = g) }
+                else listOf(
+                    Th.sel, androidx.compose.ui.graphics.lerp(Th.sel, Color.White, 0.65f),
+                    Th.sel, androidx.compose.ui.graphics.lerp(Th.sel, Color.White, 0.35f)
+                ).map { it.copy(alpha = g) },
+                start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
+            ),
+            shape
+        )

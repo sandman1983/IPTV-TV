@@ -1608,6 +1608,15 @@ fun Home(
                 )
             )
         )
+        // Fondu comme la liste horizontale : plus sombre à gauche et autour des infos du direct, la vidéo reste visible à droite.
+        val hb = Th.bgBottom
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to hb.copy(alpha = 0.92f), 0.32f to hb.copy(alpha = 0.80f), 0.51f to hb.copy(alpha = 0.50f), 0.69f to hb.copy(alpha = 0.18f), 0.87f to hb.copy(alpha = 0.04f), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().drawBehind {
+            drawRect(Brush.radialGradient(
+                0f to hb.copy(alpha = 0.55f), 0.45f to hb.copy(alpha = 0.30f), 0.75f to hb.copy(alpha = 0.08f), 1f to Color.Transparent,
+                center = androidx.compose.ui.geometry.Offset(0f, size.height * 0.32f), radius = size.width * 0.62f
+            ))
+        })
         // Menu vertical à gauche : le contenu commence après lui.
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
             Box(Modifier.weight(0.42f).fillMaxWidth()) {
@@ -1835,10 +1844,10 @@ fun ChannelCard(
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                .border(3.dp, if (f) Th.sel else Color.Transparent, outer).padding(3.dp)
+                .padding(3.dp)
         ) {
-            // Carte "verre" aux couleurs du thème (le liseré clair passe par-dessus la vignette)
-            Box(Modifier.fillMaxSize().clip(inner).glass(inner, if (f) 1f else 0f)) {
+            // Carte "verre" aux couleurs du thème ; carte choisie : même cadre verre que la liste horizontale et le guide.
+            Box(Modifier.fillMaxSize().clip(inner).glass(inner, if (f) 1f else 0f).glassFrame(inner, if (f) 1f else 0f)) {
                 if (p != null && p.icon.isNotBlank()) {
                     // Vignette décodée à 480 x 270 : nette sur la carte (même agrandie), mais légère en mémoire.
                     val cardCtx = androidx.compose.ui.platform.LocalContext.current

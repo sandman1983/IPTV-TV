@@ -352,6 +352,35 @@ object GuideState {
 }
 
 private const val DPM = 4
+
+// Programmes très courts (moins de 6 min, ex. dessins animés de 1-2 min) : trop étroits pour être lus, ils se
+// recouvraient. Les programmes courts qui se suivent sont regroupés en une seule tuile "N short programmes" ;
+// sa description liste chaque programme avec son heure.
+private const val SHORT_MS = 6 * 60000L
+private fun mergeShorts(l: List<Prog>): List<Prog> {
+    if (l.none { it.stop - it.start < SHORT_MS }) return l
+    val out = ArrayList<Prog>(l.size)
+    var i = 0
+    while (i < l.size) {
+        val p = l[i]
+        if (p.stop - p.start >= SHORT_MS) { out.add(p); i++; continue }
+        var j = i
+        while (j + 1 < l.size && l[j + 1].stop - l[j + 1].start < SHORT_MS && l[j + 1].start <= l[j].stop + 60000L) j++
+        if (j == i) { out.add(p); i++; continue }
+        val g = l.subList(i, j + 1)
+        val same = g.all { it.title == p.title }
+        out.add(
+            Prog(
+                title = if (same) p.title else "${g.size} short programmes",
+                sub = "", cat = p.cat, icon = g.firstOrNull { it.icon.isNotBlank() }?.icon ?: "",
+                start = p.start, stop = g.last().stop,
+                desc = g.joinToString("\n") { hm(it.start) + "  " + it.title }
+            )
+        )
+        i = j + 1
+    }
+    return out
+}
 private const val TOTAL_MIN = 2160
 // Colonne des chaînes : numéro, logo et nom.
 private val LW = 236.dp
@@ -900,7 +929,7 @@ fun EpgGrid(
                             val isCur = ch.id == current?.id
                             val rawProgs = epg.progs[ch.epgId]
                             // Sans replay, le passé n'est pas affiché (la ligne commence à maintenant, comme avant).
-                            val progs = remember(rawProgs, winStart) { (rawProgs ?: emptyList()).filter { it.stop > (if (ch.arch > 0) winStart else nowSlot) && it.start < winEnd } }
+                            val progs = remember(rawProgs, winStart) { mergeShorts((rawProgs ?: emptyList()).filter { it.stop > (if (ch.arch > 0) winStart else nowSlot) && it.start < winEnd }) }
                             val rowReq = remember { FocusRequester() }
                             val rr = if (isCur) req else rowReq
                             val tgt = progs.indexOfFirst { it.start <= nowMs && nowMs < it.stop }.coerceAtLeast(0)
@@ -1006,7 +1035,10 @@ fun EpgGrid(
                                             val s = maxOf(p.start, winStart)
                                             val e = minOf(p.stop, winEnd)
                                             val x = ((s - winStart) / 60000f * DPM).dp
-                                            val w = ((e - s) / 60000f * DPM).dp.coerceAtLeast(24.dp)
+                                            // Largeur mini 24 dp, mais jamais au point de recouvrir la tuile suivante (plus de tuiles empilées).
+                                            val nx = progs.getOrNull(pi + 1)?.start
+                                            val room = if (nx != null) ((maxOf(nx, s) - s) / 60000f * DPM).dp else 10000.dp
+                                            val w = ((e - s) / 60000f * DPM).dp.coerceAtLeast(minOf(24.dp, room))
                                             val live = p.start <= nowMs && nowMs < p.stop
                                             val useReq = pi == tgt
                                             val xPx = with(density) { x.toPx().toInt() }

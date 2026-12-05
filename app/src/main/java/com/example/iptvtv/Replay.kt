@@ -466,7 +466,8 @@ private fun RCard(c: Channel, p: Prog, live: Boolean, dayLabel: String, w: Tripl
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))
                 .then(
-                    if (f) Modifier.border(3.dp, Th.sel, RoundedCornerShape(10.dp))
+                    // Carte choisie : même cadre verre que la liste horizontale, le guide et l'accueil.
+                    if (f) Modifier.glassFrame(RoundedCornerShape(10.dp))
                     else if (live) Modifier.border(2.dp, Color(0xFFE5484D), RoundedCornerShape(10.dp))
                     else Modifier.glassEdge(RoundedCornerShape(10.dp))
                 )
