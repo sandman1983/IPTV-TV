@@ -613,7 +613,7 @@ fun App() {
     val recs = remember(Dvr.tick) { loadRecs(ctx) }
     val cfgNow by rememberUpdatedState(cfg)
 
-    val mainHdr = remember { HdrHolder() }
+    val mainHdr = remember { HdrHolder().also { StreamStats.main = it } }
     val exo = remember {
         val http = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
@@ -1904,6 +1904,24 @@ fun PlayerScreen(
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     var res by remember { mutableStateOf("") }
     var quality by remember { mutableStateOf("") }
+    // Images par seconde (lues dans le flux) et débit mesuré (Mb/s, recalculé toutes les 3 s).
+    var fps by remember { mutableStateOf(0) }
+    var mbps by remember { mutableStateOf(0f) }
+    LaunchedEffect(c.id) {
+        mbps = 0f
+        var lastB = StreamStats.main?.bytes ?: 0L
+        var lastT = System.currentTimeMillis()
+        while (true) {
+            delay(3000)
+            val b = StreamStats.main?.bytes ?: 0L
+            val t = System.currentTimeMillis()
+            val dt = (t - lastT).coerceAtLeast(1L)
+            val v = (b - lastB) * 8f / dt / 1000f
+            // Moyenne douce : moins de sauts d'une mesure à l'autre.
+            mbps = if (v <= 0f) mbps else if (mbps <= 0f) v else mbps * 0.6f + v * 0.4f
+            lastB = b; lastT = t
+        }
+    }
     val fr = remember { FocusRequester() }
 
     // Replay pendant le direct (chaînes avec archive) : retour en arrière par minutes, début du programme, retour au direct.
@@ -2030,6 +2048,7 @@ fun PlayerScreen(
                 val fps = if (f != null && f.frameRate > 0f) "  ${f.frameRate.toInt()} fps" else ""
                 res = "${videoSize.width} x ${videoSize.height}$fps"
                 quality = if (videoSize.height >= 1080) "FHD" else if (videoSize.height >= 720) "HD" else "SD"
+                fps = if (f != null && f.frameRate > 0f) Math.round(f.frameRate) else 0
             }
         }
         exo.addListener(l)
@@ -2116,7 +2135,7 @@ fun PlayerScreen(
         }
         SlideIn(show && !panel && !mini, false, Modifier.align(Alignment.BottomCenter)) {
             BottomInfo(
-                c, num, p, ups, evIdx, dir, nowMs, res, weather, quality,
+                c, num, p, ups, evIdx, dir, nowMs, res, weather, quality, fps, mbps,
                 tracks.groups.count { it.type == C.TRACK_TYPE_AUDIO },
                 tracks.groups.count { it.type == C.TRACK_TYPE_TEXT }
             )
@@ -2141,6 +2160,7 @@ fun PlayerScreen(
                 },
                 onTracks = { tracksOpen = true; miniTick++ },
                 onClose = { mini = false },
+                stats = listOf(quality, if (fps > 0) "$fps fps" else "", if (mbps >= 0.1f) "%.1f Mb/s".format(mbps) else "").filter { it.isNotBlank() }.joinToString(" · "),
                 // Replay : position regardée (0 = direct) et touches ⏪ ⏩.
                 canTs = canTs, tsPos = if (tsOn || livePauseAt != 0L) tsCur() else 0L,
                 onTsKey = { d, r -> tsKey(d, r); miniTick++ }
@@ -2254,7 +2274,7 @@ private fun Modifier.chevron(up: Boolean, col: Color): Modifier = this.drawBehin
 @Composable
 fun BottomInfo(
     c: Channel, num: Int, p: Prog?, ups: List<Prog>, evIdx: Int, dir: Int, nowMs: Long, res: String,
-    weather: String, quality: String, audioN: Int, subN: Int
+    weather: String, quality: String, fps: Int, mbps: Float, audioN: Int, subN: Int
 ) {
     DarkZone()
     val slide = remember { Animatable(0f) }
@@ -2334,6 +2354,8 @@ fun BottomInfo(
                             if (subN > 0) Badge("SUB")
                             if (audioN > 1) Badge("AUDIO $audioN")
                             if (quality.isNotBlank()) Badge(quality)
+                            if (fps > 0) Badge("$fps fps")
+                            if (mbps >= 0.1f) Badge("%.1f Mb/s".format(mbps))
                         }
                     }
                 }

@@ -152,7 +152,9 @@ fun MiniPlayer(
     onTracks: () -> Unit = {},
     onClose: () -> Unit = {},
     // Replay : la chaîne en a-t-elle, position regardée (0 = direct), touches ⏪ ⏩ (sens, répétition).
-    canTs: Boolean = false, tsPos: Long = 0L, onTsKey: (Int, Int) -> Unit = { _, _ -> }
+    canTs: Boolean = false, tsPos: Long = 0L, onTsKey: (Int, Int) -> Unit = { _, _ -> },
+    // Qualité, images/s et débit (ex. "FHD · 50 fps · 6.2 Mb/s"), en petit à droite des horaires.
+    stats: String = ""
 ) {
     DarkZone()
     // En replay, le programme affiché est celui qu'on regarde (pas forcément celui du direct).
@@ -250,6 +252,7 @@ fun MiniPlayer(
                             Text("${hm(p.start)} - ${hm(p.stop)}", color = Th.text, fontSize = 15.sp)
                             val left = ((p.stop - nowMs) / 60000L).coerceAtLeast(0)
                             Text("   +$left min", color = Th.sel, fontSize = 14.sp, maxLines = 1, softWrap = false)
+                            if (stats.isNotBlank()) Text("      $stats", color = M_GRAY, fontSize = 12.sp, maxLines = 1, softWrap = false)
                         }
                     }
                 }

@@ -15,7 +15,12 @@ import java.net.URLEncoder
 // puis le lecteur les retire de l'adresse et les ajoute à chaque requête (liste et segments).
 class HdrHolder {
     @Volatile var cur: Map<String, String> = emptyMap()
+    // Octets reçus du réseau (pour mesurer le débit réel du flux).
+    @Volatile var bytes = 0L
 }
+
+// Le lecteur principal (pour l'info de débit dans la barre de zapping et le mini lecteur).
+object StreamStats { @Volatile var main: HdrHolder? = null }
 
 object StreamHdr {
     private val HDR = Regex("^[A-Za-z][A-Za-z0-9-]*=")
@@ -46,6 +51,15 @@ object StreamHdr {
             .setDefaultRequestProperties(mapOf("User-Agent" to "VLC/3.0.18 LibVLC/3.0.18"))
             .setConnectTimeoutMs(15000)
             .setReadTimeoutMs(15000)
+            // Compte les octets reçus : sert à afficher le débit mesuré (les flux IPTV l'annoncent rarement).
+            .setTransferListener(object : androidx.media3.datasource.TransferListener {
+                override fun onTransferInitializing(source: DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) {}
+                override fun onTransferStart(source: DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) {}
+                override fun onBytesTransferred(source: DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean, bytesTransferred: Int) {
+                    if (isNetwork) holder.bytes += bytesTransferred
+                }
+                override fun onTransferEnd(source: DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) {}
+            })
         return ResolvingDataSource.Factory(DefaultDataSource.Factory(ctx, http)) { spec ->
             val h = holder.cur
             if (h.isEmpty()) spec else spec.withAdditionalHeaders(h)
