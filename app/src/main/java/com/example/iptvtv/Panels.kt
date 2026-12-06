@@ -867,12 +867,15 @@ object PicMode {
         main = m
         ctx.getSharedPreferences("aspect", 0).edit().apply { if (m == 0) remove("ch_$chId") else putInt("ch_$chId", m) }.apply()
     }
-    // Valeur pour PlayerView (AspectRatioFrameLayout) : FIT, ZOOM, FILL.
-    fun resize(m: Int): Int = when (m) {
-        1 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-        2 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
-        else -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-    }
+    // Les bandes noires des films sont souvent DANS l'image 16:9 : le simple mode "zoom" du lecteur ne change rien.
+    // On agrandit donc la zone vidéo elle-même (le surplus sort de l'écran) :
+    // Zoom = ×1.33 dans les deux sens (bandes d'un film 2.35/2.39:1 supprimées, côtés coupés, sans déformation) ;
+    // Fill = ×1.33 en hauteur seulement (bandes supprimées, image étirée).
+    fun resize(m: Int): Int =
+        if (m == 2) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
+        else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+    fun scaleX(m: Int): Float = if (m == 1) 1.33f else 1f
+    fun scaleY(m: Int): Float = if (m == 1 || m == 2) 1.33f else 1f
 }
 
 @OptIn(UnstableApi::class)

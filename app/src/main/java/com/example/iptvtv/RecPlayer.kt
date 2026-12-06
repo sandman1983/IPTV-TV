@@ -298,6 +298,8 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                 }
             }
     ) {
+        // Zoom / Fill : la zone vidéo est agrandie au-delà de l'écran (centrée).
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         AndroidView(
             factory = {
                 PlayerView(it).apply {
@@ -308,8 +310,9 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                 }
             },
             update = { it.player = player; it.resizeMode = PicMode.resize(PicMode.rec) },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.requiredSize(maxWidth * PicMode.scaleX(PicMode.rec), maxHeight * PicMode.scaleY(PicMode.rec))
         )
+        }
         if (buffering && err.isEmpty()) {
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = RP_GOLD, strokeWidth = 3.dp)
         }

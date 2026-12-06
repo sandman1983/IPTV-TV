@@ -1101,6 +1101,8 @@ fun App() {
     MaterialTheme(colorScheme = if (Th.light) androidx.compose.material3.lightColorScheme() else darkColorScheme()) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             // Lecteur vidéo toujours présent en fond : aperçu à l'accueil, plein écran en lecture.
+            // Zoom / Fill : la zone vidéo est agrandie au-delà de l'écran (centrée).
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             AndroidView(
                 factory = {
                     PlayerView(it).apply {
@@ -1117,8 +1119,9 @@ fun App() {
                 },
                 // Format d'image de la chaîne (Fit / Zoom / Fill).
                 update = { it.resizeMode = PicMode.resize(PicMode.main) },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.requiredSize(maxWidth * PicMode.scaleX(PicMode.main), maxHeight * PicMode.scaleY(PicMode.main))
             )
+            }
             // Roue de chargement quand le flux attend des données (plein écran uniquement).
             if (bufShow && full && screen == "") {
                 androidx.compose.material3.CircularProgressIndicator(
@@ -1914,16 +1917,20 @@ fun PlayerScreen(
     LaunchedEffect(c.id) {
         mbps = 0f
         var lastB = StreamStats.main?.bytes ?: 0L
-        var lastT = System.currentTimeMillis()
+        var lastBuf = exo.bufferedPosition
         while (true) {
             delay(3000)
             val b = StreamStats.main?.bytes ?: 0L
-            val t = System.currentTimeMillis()
-            val dt = (t - lastT).coerceAtLeast(1L)
-            val v = (b - lastB) * 8f / dt / 1000f
-            // Moyenne douce : moins de sauts d'une mesure à l'autre.
-            mbps = if (v <= 0f) mbps else if (mbps <= 0f) v else mbps * 0.6f + v * 0.4f
-            lastB = b; lastT = t
+            val buf = exo.bufferedPosition
+            // Débit = données reçues / durée de vidéo qu'elles contiennent (et non / temps écoulé) :
+            // quand le lecteur remplit sa réserve à pleine vitesse, la valeur reste juste (plus de 69 Mb/s).
+            val dMedia = buf - lastBuf
+            val dB = b - lastB
+            if (dMedia >= 1000L && dB > 0L) {
+                val v = dB * 8f / dMedia / 1000f
+                if (v in 0.05f..60f) mbps = if (mbps <= 0f) v else mbps * 0.6f + v * 0.4f
+            }
+            if (dMedia >= 1000L || dMedia < 0L) { lastB = b; lastBuf = buf }
         }
     }
     val fr = remember { FocusRequester() }
