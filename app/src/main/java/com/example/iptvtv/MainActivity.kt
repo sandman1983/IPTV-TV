@@ -2081,16 +2081,22 @@ fun PlayerScreen(
                 false
             } else if (it.key == Key.Back || it.key == Key.Escape) {
                 false
-            } else if (it.key == Key.MediaRewind || it.key == Key.MediaFastForward || it.key == Key.MediaPlayPause || it.key == Key.MediaPlay || it.key == Key.MediaPause) {
-                // Plein écran : ⏪ ⏯ ⏩ ne font rien (le replay se pilote dans le mini lecteur) et n'affichent plus la barre d'info.
+            } else if (it.key == Key.MediaPlayPause || it.key == Key.MediaPlay || it.key == Key.MediaPause || it.key == Key.Info) {
+                // ⏯ (ou Info sur les télécommandes qui l'ont) : affiche / masque la barre d'info du programme en cours.
+                if (show) { show = false; evIdx = -1 } else { evIdx = -1; show = true; tick++ }
+                true
+            } else if (it.key == Key.MediaRewind || it.key == Key.MediaFastForward) {
+                // Plein écran : ⏪ ⏩ ne font rien (le replay se pilote dans le mini lecteur).
                 true
             } else if (it.key == Key.DirectionRight) {
-                if (evIdx < ups.size - 1) {
-                    dir = 1
-                    evIdx++
+                // Programmes suivants seulement quand la barre d'info est affichée (sinon Droite ne fait rien).
+                if (show) {
+                    if (evIdx < ups.size - 1) {
+                        dir = 1
+                        evIdx++
+                    }
+                    tick++
                 }
-                show = true
-                tick++
                 true
             } else if (it.key == Key.DirectionLeft && evIdx >= 0) {
                 dir = -1
