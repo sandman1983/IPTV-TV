@@ -74,9 +74,16 @@ private val P_SUB: Color get() = Th.sub
 private val P_SUB_DARK: Color get() = Th.sub
 
 // Réglages en deux colonnes : la colonne des sections reste visible à gauche du contenu.
-class SNav(val active: String, val focusNav: BooleanArray = booleanArrayOf(false), val go: (String) -> Unit)
+// items / head / focusId : utilisés aussi par les panneaux chaîne et catégorie (sections propres + en-tête).
+class SNav(
+    val active: String, val focusNav: BooleanArray = booleanArrayOf(false),
+    val items: List<Pair<String, String>> = SNAV_ITEMS,
+    val head: (@Composable () -> Unit)? = null,
+    val focusId: String? = null,
+    val go: (String) -> Unit
+)
 val LocalSNav = androidx.compose.runtime.compositionLocalOf<SNav?> { null }
-private val SNAV_ITEMS = listOf("sources" to "Sources", "guides" to "Guides (EPG)", "channels" to "Channels", "player" to "Player", "dvr" to "DVR", "display" to "Display", "about" to "About")
+val SNAV_ITEMS = listOf("sources" to "Sources", "guides" to "Guides (EPG)", "channels" to "Channels", "player" to "Player", "dvr" to "DVR", "display" to "Display", "about" to "About")
 
 // Petites icônes au trait des sections.
 @Composable
@@ -103,6 +110,21 @@ private fun SNavIcon(id: String, col: Color) {
             }
             "dvr" -> { drawCircle(col, w * 0.42f, c0, style = st); drawCircle(col, w * 0.17f, c0) }
             "display" -> { rr(0.08f, 0.14f, 0.84f, 0.56f); ln(0.5f, 0.7f, 0.5f, 0.86f); ln(0.32f, 0.88f, 0.68f, 0.88f) }
+            // Panneaux chaîne / catégorie
+            "find" -> { drawCircle(col, w * 0.28f, androidx.compose.ui.geometry.Offset(w * 0.42f, w * 0.42f), style = st); ln(0.62f, 0.62f, 0.88f, 0.88f) }
+            "edit" -> { ln(0.2f, 0.8f, 0.76f, 0.24f); ln(0.12f, 0.88f, 0.2f, 0.8f); ln(0.66f, 0.14f, 0.86f, 0.34f); ln(0.14f, 0.92f, 0.9f, 0.92f) }
+            "cat" -> { rr(0.08f, 0.3f, 0.84f, 0.56f); ln(0.08f, 0.16f, 0.4f, 0.16f); ln(0.4f, 0.16f, 0.48f, 0.3f) }
+            "move" -> { ln(0.34f, 0.12f, 0.34f, 0.88f); ln(0.18f, 0.3f, 0.34f, 0.12f); ln(0.5f, 0.3f, 0.34f, 0.12f); ln(0.66f, 0.12f, 0.66f, 0.88f); ln(0.5f, 0.7f, 0.66f, 0.88f); ln(0.82f, 0.7f, 0.66f, 0.88f) }
+            "vis" -> {
+                drawOval(col, androidx.compose.ui.geometry.Offset(w * 0.08f, w * 0.28f), androidx.compose.ui.geometry.Size(w * 0.84f, w * 0.44f), style = st)
+                drawCircle(col, w * 0.11f, c0)
+            }
+            "newcat" -> { rr(0.1f, 0.1f, 0.8f, 0.8f); ln(0.5f, 0.3f, 0.5f, 0.7f); ln(0.3f, 0.5f, 0.7f, 0.5f) }
+            "country" -> {
+                drawCircle(col, w * 0.42f, c0, style = st); ln(0.08f, 0.5f, 0.92f, 0.5f)
+                drawOval(col, androidx.compose.ui.geometry.Offset(w * 0.31f, w * 0.08f), androidx.compose.ui.geometry.Size(w * 0.38f, w * 0.84f), style = st)
+            }
+            "del" -> { ln(0.12f, 0.24f, 0.88f, 0.24f); ln(0.38f, 0.24f, 0.42f, 0.1f); ln(0.42f, 0.1f, 0.58f, 0.1f); ln(0.58f, 0.1f, 0.62f, 0.24f); rr(0.22f, 0.24f, 0.56f, 0.66f); ln(0.42f, 0.4f, 0.42f, 0.74f); ln(0.58f, 0.4f, 0.58f, 0.74f) }
             else -> { drawCircle(col, w * 0.42f, c0, style = st); ln(0.5f, 0.46f, 0.5f, 0.7f); drawCircle(col, sw * 0.7f, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.31f)) }
         }
     }
@@ -151,7 +173,7 @@ private fun SNavItem(id: String, label: String, active: Boolean, focusMe: Boolea
     var f by remember { mutableStateOf(false) }
     val fr = remember { FocusRequester() }
     // À l'ouverture des réglages : le focus va sur la section (colonne de gauche), pas dans la liste.
-    if (active && focusMe != null && focusMe[0]) {
+    if (focusMe != null && focusMe[0]) {
         LaunchedEffect(Unit) {
             delay(60)
             if (focusMe[0]) { focusMe[0] = false; try { fr.requestFocus() } catch (e: Exception) { } }
@@ -198,6 +220,24 @@ fun ChanSideCard(e: Channel, now: Prog?, compact: Boolean) {
         )
         Text(niceName(e.name), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
         Text(e.cat, color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+// En-tête du panneau chaîne : petit picon à côté du nom, catégorie en dessous (atténuée).
+@Composable
+fun ChanHead(e: Channel) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (e.icon.isNotBlank()) {
+            AsyncImage(
+                model = e.icon, contentDescription = null, modifier = Modifier.size(44.dp, 30.dp),
+                contentScale = ContentScale.Fit, colorFilter = invFilter(e.invert)
+            )
+            Spacer(Modifier.width(10.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(niceName(e.name), color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(e.cat, color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -307,11 +347,13 @@ fun PanelShell(
             // Deux colonnes : la vidéo reste visible à gauche et se fond dans le panneau.
             Box(Modifier.weight(1f).fillMaxHeight().background(Brush.horizontalGradient(0f to Color.Transparent, 0.55f to Th.guideBg.copy(alpha = 0.55f), 1f to Th.guideBg)))
             Column(Modifier.width(196.dp).fillMaxHeight().background(Th.guideBg).padding(start = 14.dp, end = 10.dp, top = 28.dp)) {
-                Text(if (snav != null) "Settings" else if (toolsLeft) "Tools" else side!!.label, color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
+                if (snav?.head != null) Box(Modifier.padding(start = 6.dp, bottom = 16.dp)) { snav.head?.invoke() }
+                else Text(if (snav != null) "Settings" else if (toolsLeft) "Tools" else side!!.label, color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
                 if (snav != null) {
                     // Haut / Bas restent dans la colonne des sections.
+                    val fid = snav.focusId ?: snav.active
                     Column(Modifier.focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up || d == androidx.compose.ui.focus.FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default } }) {
-                        for ((id, lab) in SNAV_ITEMS) SNavItem(id, lab, snav.active == id, snav.focusNav) { snav.go(id) }
+                        for ((id, lab) in snav.items) SNavItem(id, lab, snav.active == id, if (id == fid) snav.focusNav else null) { snav.go(id) }
                     }
                 } else {
                     // Ce qu'on modifie ; sur les pages à outils (plusieurs éléments cochés), seulement les outils.
@@ -788,7 +830,12 @@ fun ChannelEditor(
     onCfg: (Cfg) -> Unit, nowTitle: String = "", now: Prog? = null, onClose: () -> Unit
 ) {
     val e = all.firstOrNull { it.id == id } ?: return
-    var page by remember { mutableStateOf("menu") }
+    // Les sections sont dans la colonne de gauche (comme les réglages) ; on s'ouvre sur "Edit channel".
+    var page by remember { mutableStateOf("edit") }
+    val navFocus = remember { booleanArrayOf(true) }
+    var navAt by remember { mutableStateOf(if (nowTitle.isNotBlank()) "find" else "edit") }
+    // Mode "placer" : les chaînes cochées vont juste après la chaîne choisie (null = tout en haut).
+    var placing by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     val picked = remember { mutableStateListOf<Int>() }
     var showDel by remember { mutableStateOf(false) }
@@ -813,10 +860,25 @@ fun ChannelEditor(
     fun upd(f: (Ov) -> Ov) {
         onCfg(cfg.copy(ov = cfg.ov + (id to f(cfg.ov[id] ?: Ov()))))
     }
+    // Retour : sous-page -> sa section ; Move -> la colonne des sections (sur Move) ; section -> fermer.
+    fun toNav(at: String) { navAt = at; navFocus[0] = true; page = "edit" }
     fun back() {
-        if (page == "menu") onClose()
-        else if (page in listOf("rename", "logo", "epgtxt", "epg", "logosearch", "shift", "rshift")) page = "edit"
-        else page = "menu"
+        when {
+            page == "move" && placing -> placing = false
+            page == "move" -> toNav("move")
+            page in listOf("rename", "logo", "epgtxt", "epg", "logosearch", "shift", "rshift") -> page = "edit"
+            page == "newcat" -> page = "cat"
+            page == "bulkcat" -> page = "move"
+            page == "bulknew" -> page = "bulkcat"
+            else -> onClose()
+        }
+    }
+    // Section active dans la colonne de gauche, d'après la page.
+    val sec = when (page) {
+        "cat", "newcat" -> "cat"
+        "move", "bulkcat", "bulknew" -> "move"
+        "vis" -> "vis"
+        else -> "edit"
     }
     fun open(p: String, init: String) {
         text = init
@@ -841,8 +903,6 @@ fun ChannelEditor(
         }
         onCfg(cfg.copy(order = order))
     }
-    // Mode "placer" : les chaînes cochées vont juste après la chaîne choisie (null = tout en haut).
-    var placing by remember { mutableStateOf(false) }
     fun placeAfter(targetId: Int?) {
         val sel = picked.toSet()
         val cat = e.cat
@@ -868,20 +928,23 @@ fun ChannelEditor(
         onCfg(cfg.copy(order = order))
     }
 
-    // Colonne de gauche : la chaîne qu'on modifie (et son programme), visible sur toutes les pages.
+    // Colonne de gauche : en-tête de la chaîne (picon + nom + catégorie) et les sections.
+    // Sur Move (sauf "placer"), la colonne montre les outils à la place.
     val pside = PSide("Channel") { compact -> ChanSideCard(e, now, compact) }
+    val navItems = (if (nowTitle.isNotBlank()) listOf("find" to "Find better picture") else emptyList()) +
+        listOf("edit" to "Edit channel", "cat" to "Category", "move" to "Move", "vis" to "Show / Hide")
+    val snav = SNav(sec, navFocus, navItems, head = { ChanHead(e) }, focusId = navAt) { id ->
+        navAt = id
+        when (id) {
+            "find" -> { PicFind.title = nowTitle; onClose() }
+            "move" -> { picked.clear(); picked.add(e.id); placing = false; page = "move" }
+            else -> page = id
+        }
+    }
     PanelDialogHost({ back() }) {
-        CompositionLocalProvider(LocalPSide provides pside) {
+        CompositionLocalProvider(LocalPSide provides pside, LocalSNav provides (if (page == "move" && !placing) null else snav)) {
         when (page) {
-            "menu" -> PanelShell("Options", { back() }, false, actions = { PButton("Close", { onClose() }) }) {
-                // Sur l'accueil (nowTitle rempli) : "Find better picture" en premier ; ailleurs, "Edit channel" en premier.
-                if (nowTitle.isNotBlank()) item { PItem("Find better picture", nowTitle, { PicFind.title = nowTitle; onClose() }, autoFocus = true) }
-                item { PItem("Edit channel", "Name, logo, EPG ID", { page = "edit" }, autoFocus = nowTitle.isBlank()) }
-                item { PItem("Add to category", e.cat, { page = "cat" }) }
-                item { PItem("Move", "Several channels at once", { picked.clear(); picked.add(e.id); page = "move" }) }
-                item { PItem("Show / Hide", "Choose from a list", { page = "vis" }) }
-            }
-            "edit" -> PanelShell("Edit channel", { back() }, false, actions = { PButton("Back", { page = "menu" }) }) {
+            "edit" -> PanelShell("Edit channel", { back() }, false) {
                 item { PItem("Rename", niceName(e.name), { open("rename", niceName(e.name)) }, autoFocus = true) }
                 item { PItem("Change logo (URL)", if (e.icon.isBlank()) "None" else e.icon, { open("logo", e.icon) }, icon = e.icon) }
                 item { PItem("Search logo (tv-logos)", "Find a logo by name on GitHub", { open("logosearch", searchName(e.name, all)) }) }
@@ -890,7 +953,7 @@ fun ChannelEditor(
                 // Chaîne avec replay : début des replays avancé ou retardé (flux décalé par rapport au guide).
                 if (Catchup.liveOk(e)) item { PItem("Replay start", rshiftLabel(Catchup.shift(e.id)), { page = "rshift" }) }
                 item { PSwitch("Invert logotype colors", "", e.invert, { upd { it.copy(inv = !e.invert) } }) }
-                item { PItem("Reset this channel", "", { onCfg(cfg.copy(ov = cfg.ov - e.id)); page = "menu" }) }
+                item { PItem("Reset this channel", "", { onCfg(cfg.copy(ov = cfg.ov - e.id)) }) }
             }
             "move" -> {
                 val list = all.filter { it.cat == e.cat && (showHid || !it.hidden || it.id == e.id) }
@@ -926,7 +989,6 @@ fun ChannelEditor(
                         PButton(if (showHid) "Hide hidden" else "Show hidden", { showHid = !showHid })
                         PButton("Select all", { list.forEach { if (it.id !in picked) picked.add(it.id) } })
                         PButton("Clear", { picked.clear() })
-                        PButton("Done", { page = "menu" })
                     }
                 ) {
                     item { PInfo("OK = tick (${picked.size} ticked) · Left = tools") }
@@ -946,19 +1008,12 @@ fun ChannelEditor(
                 val nDel = DeletedChans.list.count { it.cat == e.cat }
                 PanelShell(
                     "Show / Hide (${e.cat})", { back() }, false,
-                    scrollTo = list.indexOfFirst { it.id == e.id }.coerceAtLeast(0),
-                    sideTools = true,
-                    actions = {
-                        if (nDel > 0) PButton(if (showDel) "Hide deleted" else "Show deleted ($nDel)", { showDel = !showDel })
-                        PButton("Show all", {
-                            onCfg(cfg.copy(ov = setOvMany(cfg.ov, list) { it.copy(hidden = false) }))
-                        })
-                        PButton("Hide all", {
-                            onCfg(cfg.copy(ov = setOvMany(cfg.ov, list) { it.copy(hidden = true) }))
-                        })
-                        PButton("Done", { page = "menu" })
-                    }
+                    scrollTo = 2 + (if (nDel > 0) 1 else 0) + list.indexOfFirst { it.id == e.id }.coerceAtLeast(0)
                 ) {
+                    // Actions groupées en tête de liste (la colonne de gauche garde les sections).
+                    item { PItem("Show all", "Every channel of ${e.cat}", { onCfg(cfg.copy(ov = setOvMany(cfg.ov, list) { it.copy(hidden = false) })) }) }
+                    item { PItem("Hide all", "", { onCfg(cfg.copy(ov = setOvMany(cfg.ov, list) { it.copy(hidden = true) })) }) }
+                    if (nDel > 0) item { PItem(if (showDel) "Hide deleted" else "Show deleted ($nDel)", "", { showDel = !showDel }) }
                     items(list, key = { it.id }) { c ->
                         PSwitch(
                             niceName(c.name), "", !c.hidden,
@@ -999,7 +1054,7 @@ fun ChannelEditor(
                                     onCfg(g.copy(ov = g.ov + (id to (g.ov[id] ?: Ov()).copy(cat = v)), order = orderToCat(all, setOf(id), v)))
                                 }
                             }
-                            page = if (page == "newcat") "menu" else "edit"
+                            page = if (page == "newcat") "cat" else "edit"
                         })
                         PButton("Cancel", { back() })
                     }
@@ -1039,12 +1094,11 @@ fun ChannelEditor(
                     }
                 }
             }
-            "cat" -> PanelShell("Add to category", { back() }, false, actions = { PButton("Back", { page = "menu" }) }, scrollTo = 1 + cats.indexOf(e.cat).coerceAtLeast(0)) {
+            "cat" -> PanelShell("Category", { back() }, false, scrollTo = 1 + cats.indexOf(e.cat).coerceAtLeast(0)) {
                 item { PItem("New category", "", { open("newcat", "") }) }
                 items(cats) { cat ->
                     PItem(cat, if (cat == e.cat) "Current category" else "", {
                         if (cat != e.cat) onCfg(cfg.copy(ov = cfg.ov + (id to (cfg.ov[id] ?: Ov()).copy(cat = cat)), order = orderToCat(all, setOf(id), cat)))
-                        page = "menu"
                     }, autoFocus = cat == e.cat)
                 }
             }
@@ -1093,7 +1147,7 @@ fun ChannelEditor(
             }) {
                 item { PInput("New category", text, { text = it }, autoFocus = true) }
             }
-            else -> page = "menu"
+            else -> page = "edit"
         }
         }
     }
@@ -1107,7 +1161,10 @@ fun CategoryEditor(
     cat: String, all: List<Channel>, cfg: Cfg,
     onCfg: (Cfg) -> Unit, onClose: () -> Unit
 ) {
-    var page by remember { mutableStateOf("menu") }
+    // Sections dans la colonne de gauche (comme les réglages) ; on s'ouvre sur "Edit category".
+    var page by remember { mutableStateOf("edit") }
+    val navFocus = remember { booleanArrayOf(true) }
+    var navAt by remember { mutableStateOf("edit") }
     var text by remember { mutableStateOf("") }
     var cur by remember { mutableStateOf(cat) }
     val picked = remember { mutableStateListOf<String>() }
@@ -1115,7 +1172,14 @@ fun CategoryEditor(
     val visCats = remember(all) { all.filter { !it.hidden }.map { it.cat }.distinct() }
     val catShown = remember(all) { all.groupBy { it.cat }.mapValues { e -> e.value.any { !it.hidden } } }
 
-    fun back() { if (page == "menu") onClose() else page = "menu" }
+    fun back() {
+        when (page) {
+            "rename" -> page = "edit"
+            "move" -> { navAt = "move"; navFocus[0] = true; page = "edit" }
+            else -> onClose()
+        }
+    }
+    val sec = if (page == "rename") "edit" else page
     fun setHidden(names: Collection<String>, hide: Boolean) {
         val ns = names.toHashSet()
         onCfg(cfg.copy(ov = setOvMany(cfg.ov, all.filter { it.cat in ns }) { it.copy(hidden = hide) }))
@@ -1141,23 +1205,28 @@ fun CategoryEditor(
         CatSideCard(cur, countryLabel(countryOf(cur, cfg)), inCat.size, inCat.count { it.hidden })
     }
     PanelDialogHost({ back() }) {
-        CompositionLocalProvider(LocalPSide provides pside) {
-        when (page) {
-            "menu" -> PanelShell("Options", { back() }, false, actions = { PButton("Close", { onClose() }) }) {
-                item { PItem("New category", "Create an empty category", { text = ""; page = "newcat" }, autoFocus = true) }
-                item { PItem("Edit category", "Rename, restore", { page = "edit" }) }
-                item { PItem("Move", "Several categories at once", { picked.clear(); picked.add(cur); page = "move" }) }
-                item { PItem("Country", countryLabel(countryOf(cur, cfg)) + if (cfg.catCountry.containsKey(cur)) "" else " (auto)", { page = "country" }) }
-                item { PItem("Show / Hide", "Choose from a list", { page = "vis" }) }
-                item { PItem("Delete category", "Remove it from the lists", { page = "del" }) }
+        val snav = SNav(
+            sec, navFocus,
+            listOf("edit" to "Edit category", "newcat" to "New category", "move" to "Move", "country" to "Country", "vis" to "Show / Hide", "del" to "Delete"),
+            head = { CatSideCard(cur, countryLabel(countryOf(cur, cfg)) + if (cfg.catCountry.containsKey(cur)) "" else " (auto)", inCat.size, inCat.count { it.hidden }) },
+            focusId = navAt
+        ) { id ->
+            navAt = id
+            when (id) {
+                "newcat" -> { text = ""; page = "newcat" }
+                "move" -> { picked.clear(); picked.add(cur); page = "move" }
+                else -> page = id
             }
-            "country" -> PanelShell("Country of this category", { page = "menu" }, false, actions = { PButton("Back", { page = "menu" }) }) {
+        }
+        CompositionLocalProvider(LocalPSide provides pside, LocalSNav provides (if (page == "move") null else snav)) {
+        when (page) {
+            "country" -> PanelShell("Country", { back() }, false) {
                 item { PItem("Automatic", "Detected from the name (FR, UK, ES...)", { setCountry(cur, "auto"); onClose() }, autoFocus = true) }
                 for (code in COUNTRY_CODES) {
                     item { PItem(countryLabel(code), "", { setCountry(cur, code); onClose() }) }
                 }
             }
-            "del" -> PanelShell("Delete this category?", { page = "menu" }, false, actions = { PButton("Cancel", { page = "menu" }) }) {
+            "del" -> PanelShell("Delete this category?", { back() }, false) {
                 item { PInfo("The category and its channels disappear from your lists. You can bring it back later with Show / Hide.") }
                 item {
                     PItem("Yes, delete", "", {
@@ -1167,9 +1236,9 @@ fun CategoryEditor(
                     }, autoFocus = true)
                 }
             }
-            "edit" -> PanelShell("Edit category", { back() }, false, actions = { PButton("Back", { page = "menu" }) }) {
+            "edit" -> PanelShell("Edit category", { back() }, false) {
                 item { PItem("Rename", cur, { text = cur; page = "rename" }, autoFocus = true) }
-                item { PItem("Restore original name", "Undo renaming", { restore(cur); page = "menu"; onClose() }) }
+                item { PItem("Restore original name", "Undo renaming", { restore(cur); onClose() }) }
                 item { PItem("Show all channels", "Make every channel of this category visible", { setHidden(listOf(cur), false) }) }
             }
             "rename" -> PanelShell(
@@ -1185,14 +1254,14 @@ fun CategoryEditor(
                 item { PInput("Category name", text, { text = it }, autoFocus = true) }
             }
             "newcat" -> PanelShell(
-                "New category", { page = "menu" }, false,
+                "New category", { back() }, false,
                 actions = {
                     PButton("Save", {
                         val v = text.trim()
                         if (v.isNotBlank()) onCfg(withCountry(cfg.copy(cats = (cfg.cats + v).distinct()), v))
                         onClose()
                     })
-                    PButton("Cancel", { page = "menu" })
+                    PButton("Cancel", { back() })
                 }
             ) {
                 item { PInput("Category name", text, { text = it }, autoFocus = true) }
@@ -1207,7 +1276,6 @@ fun CategoryEditor(
                     PButton("Move down", { onCfg(moveCats(cfg, all, picked.toSet(), 1)) })
                     PButton("To top", { onCfg(moveCatsEdge(cfg, all, picked.toSet(), true)) })
                     PButton("To bottom", { onCfg(moveCatsEdge(cfg, all, picked.toSet(), false)) })
-                    PButton("Done", { onClose() })
                 }
             ) {
                 item { PInfo("OK = tick (${picked.size} ticked) · Left = tools") }
@@ -1229,7 +1297,7 @@ fun CategoryEditor(
                     }
                 }
             }
-            else -> page = "menu"
+            else -> page = "edit"
         }
         }
     }
