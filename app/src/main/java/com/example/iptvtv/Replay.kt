@@ -343,7 +343,9 @@ fun ReplayScreen(
             // 3. Le programme sélectionné
             val c = sel!!
             // Zone d'infos : hauteur limitée (le reste de l'écran), contenu compact pour ne jamais déborder sur le ruban.
-            Column(Modifier.padding(start = 48.dp, top = 16.dp).width(420.dp).weight(1f).clipToBounds()
+            // Les boutons sont fixés en bas de la zone : ils ne bougent plus selon la longueur du titre / de la description.
+            Box(Modifier.padding(start = 48.dp, top = 16.dp).width(420.dp).weight(1f)) {
+            Column(Modifier.fillMaxSize().padding(bottom = 40.dp).clipToBounds()
                 // Mesuré sans limite de hauteur : rien n'est jamais écrasé (le surplus éventuel est coupé, pas comprimé).
                 .wrapContentHeight(Alignment.Top, unbounded = true)) {
                 if (foc != null) {
@@ -362,22 +364,26 @@ fun ReplayScreen(
                         Text(dl + hm(p.start) + " – " + hm(p.stop) + (if (p.cat.isNotBlank()) " · " + p.cat else ""), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text(
-                        p.title.ifBlank { niceName(c.name) }, color = Th.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold,
-                        lineHeight = 29.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)
+                        p.title.ifBlank { niceName(c.name) }, color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
+                        lineHeight = 26.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)
                     )
-                    if (p.sub.isNotBlank() && p.sub != p.desc) {
-                        Text(p.sub, color = Th.text.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                    }
                     if (p.desc.isNotBlank()) {
                         // 3 lignes : la 1re contient souvent l'année / la classification (fournisseur), il reste 2 lignes de texte.
                         Text(p.desc, color = Th.sub, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     }
+                } else {
+                    Text(if (api == null) "Loading…" else "Nothing to replay yet on this channel.", color = Th.sub, fontSize = 16.sp)
+                }
+            }
+            if (foc != null) Box(Modifier.align(Alignment.BottomStart)) {
+                    val p = foc.p
+                    val live = p.start <= nowMs && nowMs < p.stop
                     // Boutons (atteints avec Haut depuis le ruban) : Watch live, ou Resume + Play from start, ou Play from start.
                     val w = remember(c.id, p.start, foc, btnTick) { Watch.get(ctx, "cu_${c.id}_${p.start}") }
                     val canResume = !live && w != null && w.first > 5000L && w.second > 0L && w.first < w.second * 0.95
                     val play = { ReplayState.chId = c.id; ReplayState.progStart = p.start; onPlay(c, p) }
                     Row(
-                        Modifier.padding(top = 12.dp).onPreviewKeyEvent {
+                        Modifier.onPreviewKeyEvent {
                             if (it.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) false
                             else when (it.key) {
                                 androidx.compose.ui.input.key.Key.DirectionDown -> { focusRibbon(); true }
@@ -396,9 +402,7 @@ fun ReplayScreen(
                             else -> RBtn("Play from start", btnReq) { play() }
                         }
                     }
-                } else {
-                    Text(if (api == null) "Loading…" else "Nothing to replay yet on this channel.", color = Th.sub, fontSize = 16.sp)
-                }
+            }
             }
 
             // 4. Le ruban des dernières 24 h

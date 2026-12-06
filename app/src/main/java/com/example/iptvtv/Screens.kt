@@ -697,9 +697,10 @@ fun ChannelPanel(
                                         modifier = Modifier.width(40.dp)
                                     )
                                 }
-                                // Logo dans son propre bloc sombre : les logos blancs restent visibles même sur la ligne choisie blanche.
+                                // Bloc sombre derrière le logo seulement en Contraste élevé (ligne choisie blanche : les logos blancs restent visibles).
                                 Box(
-                                    Modifier.size(66.dp, 44.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF161C27))
+                                    Modifier.size(66.dp, 44.dp).clip(RoundedCornerShape(8.dp))
+                                        .background(if (Th.solidFocus) Color(0xFF161C27) else Color.Transparent)
                                         .padding(horizontal = 6.dp, vertical = 5.dp)
                                 ) {
                                     if (c.icon.isNotBlank()) {

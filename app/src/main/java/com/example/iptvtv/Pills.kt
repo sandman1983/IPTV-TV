@@ -111,10 +111,18 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
                 }
                 // Petit logo de la chaîne (Replay).
                 if (icon.isNotBlank()) {
-                    coil.compose.AsyncImage(
-                        model = icon, contentDescription = null, colorFilter = invFilter(invert),
-                        modifier = Modifier.size(28.dp, 17.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit
-                    )
+                    // Contraste élevé : la pastille du focus est blanche, le logo passe sur un petit bloc sombre (sinon un logo blanc disparaît).
+                    val dark = focused && Th.solidFocus
+                    Box(
+                        Modifier.then(if (dark) Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFF161C27)) else Modifier)
+                            .padding(horizontal = if (dark) 3.dp else 0.dp, vertical = if (dark) 1.dp else 0.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        coil.compose.AsyncImage(
+                            model = icon, contentDescription = null, colorFilter = invFilter(invert),
+                            modifier = Modifier.size(28.dp, 17.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                        )
+                    }
                     Spacer(Modifier.width(7.dp))
                 }
                 Text(
