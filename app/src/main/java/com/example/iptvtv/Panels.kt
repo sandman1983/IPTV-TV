@@ -77,9 +77,39 @@ class SNav(val active: String, val go: (String) -> Unit)
 val LocalSNav = androidx.compose.runtime.compositionLocalOf<SNav?> { null }
 private val SNAV_ITEMS = listOf("sources" to "Sources", "guides" to "Guides (EPG)", "channels" to "Channels", "player" to "Player", "dvr" to "DVR", "display" to "Display", "about" to "About")
 
+// Petites icônes au trait des sections.
+@Composable
+private fun SNavIcon(id: String, col: Color) {
+    androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
+        val w = size.width
+        val sw = 1.8.dp.toPx()
+        val st = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        fun ln(x1: Float, y1: Float, x2: Float, y2: Float) =
+            drawLine(col, androidx.compose.ui.geometry.Offset(w * x1, w * y1), androidx.compose.ui.geometry.Offset(w * x2, w * y2), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+        fun rr(x: Float, y: Float, rw: Float, rh: Float) = drawRoundRect(
+            col, androidx.compose.ui.geometry.Offset(w * x, w * y), androidx.compose.ui.geometry.Size(w * rw, w * rh),
+            androidx.compose.ui.geometry.CornerRadius(w * 0.1f), style = st
+        )
+        val c0 = androidx.compose.ui.geometry.Offset(w / 2f, w / 2f)
+        when (id) {
+            "sources" -> { ln(0.12f, 0.25f, 0.88f, 0.25f); ln(0.12f, 0.5f, 0.88f, 0.5f); ln(0.12f, 0.75f, 0.6f, 0.75f) }
+            "guides" -> { rr(0.1f, 0.15f, 0.8f, 0.7f); ln(0.1f, 0.38f, 0.9f, 0.38f); ln(0.36f, 0.15f, 0.36f, 0.85f) }
+            "channels" -> { rr(0.08f, 0.28f, 0.84f, 0.6f); ln(0.32f, 0.08f, 0.5f, 0.28f); ln(0.68f, 0.08f, 0.5f, 0.28f) }
+            "player" -> {
+                drawCircle(col, w * 0.42f, c0, style = st)
+                val p = androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.42f, w * 0.32f); lineTo(w * 0.7f, w * 0.5f); lineTo(w * 0.42f, w * 0.68f); close() }
+                drawPath(p, col)
+            }
+            "dvr" -> { drawCircle(col, w * 0.42f, c0, style = st); drawCircle(col, w * 0.17f, c0) }
+            "display" -> { rr(0.08f, 0.14f, 0.84f, 0.56f); ln(0.5f, 0.7f, 0.5f, 0.86f); ln(0.32f, 0.88f, 0.68f, 0.88f) }
+            else -> { drawCircle(col, w * 0.42f, c0, style = st); ln(0.5f, 0.46f, 0.5f, 0.7f); drawCircle(col, sw * 0.7f, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.31f)) }
+        }
+    }
+}
+
 // Une section de la colonne de gauche : même sélection que les listes (blanche + cadre verre en Contraste élevé).
 @Composable
-private fun SNavItem(label: String, active: Boolean, onClick: () -> Unit) {
+private fun SNavItem(id: String, label: String, active: Boolean, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(vertical = 2.dp).height(44.dp).clip(RoundedCornerShape(9.dp))
@@ -91,8 +121,11 @@ private fun SNavItem(label: String, active: Boolean, onClick: () -> Unit) {
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val ink = if (f) (if (Th.solidFocus) Th.focusText else Th.text) else if (active) Th.text else Th.sub
+        SNavIcon(id, ink)
+        Spacer(Modifier.width(12.dp))
         Text(
-            label, color = if (f) (if (Th.solidFocus) Th.focusText else Th.text) else if (active) Th.text else Th.sub,
+            label, color = ink,
             fontSize = 15.sp, fontWeight = if (active || f) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
         )
@@ -147,12 +180,12 @@ fun PanelShell(
             Box(Modifier.weight(1f).fillMaxHeight().background(Brush.horizontalGradient(0f to Color.Transparent, 0.55f to Th.guideBg.copy(alpha = 0.55f), 1f to Th.guideBg)))
             Column(Modifier.width(196.dp).fillMaxHeight().background(Th.guideBg).padding(start = 14.dp, end = 10.dp, top = 28.dp)) {
                 Text("Settings", color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
-                for ((id, lab) in SNAV_ITEMS) SNavItem(lab, snav.active == id) { snav.go(id) }
+                for ((id, lab) in SNAV_ITEMS) SNavItem(id, lab, snav.active == id) { snav.go(id) }
             }
             Box(Modifier.width(1.dp).fillMaxHeight().background(Th.divider))
         }
         Row(
-            (if (snav == null) Modifier.weight(0.52f) else Modifier.width(if (actions != null) 500.dp else 380.dp)).fillMaxHeight().background(Th.guideBg)
+            (if (snav == null) Modifier.weight(0.52f) else Modifier.width(400.dp)).fillMaxHeight().background(Th.guideBg)
         ) {
             Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, end = 16.dp, top = 28.dp)) {
                 if (title.isNotEmpty()) {
@@ -186,8 +219,16 @@ fun PanelShell(
                     state = lstate,
                     contentPadding = PaddingValues(top = 6.dp, bottom = 40.dp)
                 ) { content() }
+                // Deux colonnes : pas de colonne de boutons à droite. Seuls les vrais boutons (Save, Delete…) restent,
+                // sous la liste ; Done / Back / Close / Cancel disparaissent (la touche Retour fait la même chose).
+                if (snav != null && actions != null) {
+                    Column(
+                        Modifier.fillMaxWidth().focusGroup().padding(top = 6.dp, bottom = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) { actions() }
+                }
             }
-            if (actions != null) {
+            if (snav == null && actions != null) {
                 Column(
                     Modifier.width(130.dp).fillMaxHeight().background(if (Th.light) Color(0x1A000000) else Color(0xB3000000))
                         .focusProperties { enter = { act.req } }
@@ -356,6 +397,7 @@ fun PRadio(title: String, sub: String, selected: Boolean, onClick: () -> Unit, a
 
 @Composable
 fun PButton(label: String, onClick: () -> Unit, autoFocus: Boolean = false) {
+    if (LocalSNav.current != null && label in setOf("Done", "Back", "Close", "Cancel")) return
     var f by remember { mutableStateOf(false) }
     val fr = remember { FocusRequester() }
     // Le premier bouton du panneau (ex. Save) reçoit le focus quand on appuie sur Droite depuis la liste.
