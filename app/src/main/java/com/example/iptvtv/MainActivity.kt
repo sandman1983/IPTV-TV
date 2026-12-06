@@ -932,7 +932,9 @@ fun App() {
         val stopped = BooleanArray(1)
         val obs = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                exo.pause()
+                // Arrêt complet (pas seulement pause) : la connexion au serveur est fermée.
+                // Beaucoup de fournisseurs n'acceptent qu'une connexion : une ancienne restée ouverte bloquait le flux au retour.
+                try { exo.stop() } catch (e: Exception) { }
                 stopped[0] = true
             } else if (event == Lifecycle.Event.ON_START && stopped[0]) {
                 stopped[0] = false
