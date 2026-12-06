@@ -204,12 +204,21 @@ object Catchup {
         try {
             for ((k, v) in ctx.getSharedPreferences("catchup", 0).all) if (v is String) tz[k] = v
             for ((k, v) in ctx.getSharedPreferences("catchup_shift", 0).all) {
+                if (k == "_pad" && v is Int) { padMin = v; continue }
                 val id = k.toIntOrNull(); if (id != null && v is Int) shifts[id] = v
             }
         } catch (e: Exception) { }
     }
 
     fun shift(chId: Int): Int = shifts[chId] ?: 0
+
+    // Minutes ajoutées après la fin du programme : quand le guide est en retard sur la diffusion,
+    // le replay continue jusqu'à la vraie fin au lieu de s'arrêter trop tôt (réglage Player > Replay).
+    @Volatile var padMin = 10
+    fun setPad(ctx: Context, m: Int) {
+        padMin = m
+        try { ctx.getSharedPreferences("catchup_shift", 0).edit().putInt("_pad", m).apply() } catch (e: Exception) { }
+    }
 
     fun setShift(ctx: Context, chId: Int, m: Int) {
         if (m == 0) shifts.remove(chId) else shifts[chId] = m
@@ -236,7 +245,7 @@ object Catchup {
     // Avec le décalage de la chaîne : début avancé ou retardé, durée allongée d'autant si on commence plus tôt.
     fun url(ch: Channel, p: Prog): String? {
         val s = shift(ch.id)
-        val dur = ((p.stop - p.start + 59999L) / 60000L).coerceAtLeast(1L) + (if (s < 0) -s else 0)
+        val dur = ((p.stop - p.start + 59999L) / 60000L).coerceAtLeast(1L) + (if (s < 0) -s else 0) + padMin.coerceAtLeast(0)
         return at(ch, p.start + s * 60000L, dur)
     }
 

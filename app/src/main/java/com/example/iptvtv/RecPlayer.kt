@@ -71,12 +71,7 @@ private fun clockTxt(ms: Long): String {
 // Lecteur dédié aux enregistrements : barre de progression, saut, vitesse, reprise, suivant
 // ---------------------------------------------------------------------------
 @Composable
-fun RecPlayerScreen(
-    main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String) -> Unit,
-    // Replay : le programme suivant de la chaîne (second = true s'il est en direct), et quoi faire pour le lancer.
-    nextAlt: Pair<Rec, Boolean>? = null, onNextAlt: (Rec, Boolean) -> Unit = { _, _ -> },
-    onBack: () -> Unit
-) {
+fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String) -> Unit, onBack: () -> Unit) {
     if (rec == null) {
         LaunchedEffect(Unit) { onBack() }
         return
@@ -110,12 +105,6 @@ fun RecPlayerScreen(
     val idx = list.indexOfFirst { it.id == rec.id }
     val next = if (idx >= 0) list.getOrNull(idx + 1) else null
     val prev = if (idx > 0) list.getOrNull(idx - 1) else null
-    // Suivant affiché dans la carte : l'enregistrement suivant, sinon (Replay) le programme suivant de la chaîne.
-    val nx: Rec? = next ?: nextAlt?.first
-    val nxLive = next == null && nextAlt?.second == true
-    fun goNext() {
-        if (next != null) onPick(next.id) else nextAlt?.let { onNextAlt(it.first, it.second) }
-    }
 
     var show by remember { mutableStateOf(true) }
     var touch by remember { mutableStateOf(0) }
@@ -137,15 +126,7 @@ fun RecPlayerScreen(
     val ve = if (trimNow.second > 0L && dur > 0L) minOf(trimNow.second, dur) else dur
     val vdur = (ve - vs).coerceAtLeast(0L)
     val vpos = (pos - vs).coerceIn(0L, vdur)
-    // Carte "Up next" (style Netflix) : les 30 dernières secondes, s'il y a un enregistrement suivant.
-    var nextOff by remember(rec.id) { mutableStateOf(false) }
-    val nextReq = remember { FocusRequester() }
     val trimTopReq = remember { FocusRequester() }
-    // Replay : la fin compte à l'heure de fin du programme (le fournisseur ajoute souvent quelques minutes au flux).
-    val progLen = if (rec.kind == "catchup") (rec.stop - rec.start).coerceAtLeast(0L) else 0L
-    val endAt = if (progLen > 0L && (ve <= 0L || progLen < ve)) progLen else ve
-    val remain = if (dur > 0L || progLen > 0L) (endAt - pos) else Long.MAX_VALUE
-    val nextUi = nx != null && !nextOff && !trimOpen && !confirm && !tracksOpen && (dur > 0L || progLen > 0L) && pos > 0L && remain in 0L..30_000L
 
     fun poke() { show = true; touch++ }
     fun seekBy(d: Long) {
@@ -175,7 +156,8 @@ fun RecPlayerScreen(
                     ended[0] = true
                     val d = if (player.duration > 0) player.duration else 0L
                     if (d > 0) Watch.set(ctx, rec.id, d, d)
-                    if (nx != null && !nextOff) goNext() else show = true
+                    // Pas d'enchaînement automatique : fin = commandes affichées.
+                    show = true
                 }
             }
         })
@@ -202,15 +184,9 @@ fun RecPlayerScreen(
                 ended[0] = true
                 player.pause()
                 Watch.set(ctx, rec.id, tve - tvs, tve - tvs)
-                if (nx != null && !nextOff) goNext() else show = true
+                show = true
             }
             if (!trimOpen && tvs > 0L && pos < tvs - 1000L && !ended[0]) player.seekTo(tvs)
-            // Replay : à l'heure de fin du programme, on enchaîne sur le suivant (sauf si la carte a été fermée).
-            val pl = if (rec.kind == "catchup") (rec.stop - rec.start) else 0L
-            if (pl > 0L && nextAlt != null && !nextOff && !ended[0] && pos >= pl) {
-                ended[0] = true
-                goNext()
-            }
             n++
             if (n % 10 == 0 && (pos - tvs) > 5000L && (tve - tvs) > 0L && !ended[0]) Watch.set(ctx, rec.id, pos - tvs, tve - tvs)
             delay(400)
@@ -255,7 +231,7 @@ fun RecPlayerScreen(
     BackHandler {
         // Ignore un second appui reçu quasi en même temps (doublon de la télécommande)
         val now = System.currentTimeMillis()
-        if (now - backAt[0] > 300L) { backAt[0] = now; if (trimOpen && !confirm) trimOpen = false else if (nextUi) { nextOff = true; try { root.requestFocus() } catch (e: Exception) { } } else confirm = !confirm }
+        if (now - backAt[0] > 300L) { backAt[0] = now; if (trimOpen && !confirm) trimOpen = false else confirm = !confirm }
     }
     fun cycleSpeed() {
         val opts = listOf(1f, 1.25f, 1.5f, 2f)
@@ -277,8 +253,7 @@ fun RecPlayerScreen(
                     if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) {
                         val now = System.currentTimeMillis()
                         // Mode découpe : Retour le quitte (pas de demande d'arrêt).
-                        // Carte "Up next" : Retour la ferme (et annule l'enchaînement automatique).
-                        if (now - backAt[0] > 300L) { backAt[0] = now; if (trimOpen && !confirm) trimOpen = false else if (nextUi) { nextOff = true; try { root.requestFocus() } catch (e: Exception) { } } else confirm = !confirm }
+                        if (now - backAt[0] > 300L) { backAt[0] = now; if (trimOpen && !confirm) trimOpen = false else confirm = !confirm }
                     }
                     return@onPreviewKeyEvent true
                 }
@@ -495,32 +470,6 @@ fun RecPlayerScreen(
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
                         RpBtn(6, (if (speed == speed.toInt().toFloat()) "${speed.toInt()}" else "$speed") + "x") { cycleSpeed() }
                     }
-                }
-            }
-        }
-        // Carte "Up next" à droite, au-dessus de la barre : OK = lire maintenant, Retour = fermer (pas d'enchaînement).
-        if (nextUi && nx != null) {
-            LaunchedEffect(Unit) { delay(60); try { nextReq.requestFocus() } catch (e: Exception) { } }
-            Row(
-                Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = 150.dp)
-                    .clip(RoundedCornerShape(12.dp)).background(Th.guideBg.copy(alpha = 0.94f))
-                    .border(1.dp, Th.text.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
-                    .padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(Modifier.size(128.dp, 72.dp).clip(RoundedCornerShape(8.dp))) {
-                    ArtBg()
-                    if (nx.thumb.isNotBlank()) coil.compose.AsyncImage(
-                        model = nx.thumb, contentDescription = null, modifier = Modifier.fillMaxSize(),
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.widthIn(max = 240.dp)) {
-                    Text(if (nxLive) "ON NOW" else "UP NEXT", color = if (nxLive) Color(0xFFE5484D) else Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                    Text(nx.title, color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-                    Text((if (nxLive) "Live in " else "Starts in ") + (remain / 1000L).coerceAtLeast(0L) + " s", color = Th.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
-                    Box(Modifier.padding(top = 8.dp)) { RpPill(if (nxLive) "Watch live" else "Play now", nextReq, icon = 2) { goNext() } }
                 }
             }
         }

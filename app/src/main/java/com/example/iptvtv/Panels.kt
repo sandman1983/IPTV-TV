@@ -2065,6 +2065,16 @@ fun SettingsHub(
             }
             item { PrefCycle("Audio decoder", "adec", listOf("hw" to "Hardware", "sw" to "Software"), "hw", "  (restart the app to apply)") }
             item { PItem("Preferred audio language", langLabel(PlayerPrefs.str(ctx, "alang", "")), { page = "pick_alang" }) }
+            item { PHeader("Replay") }
+            item {
+                // OK fait défiler les valeurs. Le replay continue ce temps après la fin prévue (guide décalé).
+                var pad by remember { mutableStateOf(Catchup.padMin) }
+                val opts = listOf(0, 5, 10, 15, 20, 30)
+                PItem(
+                    "Extra time after the programme", if (pad == 0) "Off" else "+$pad min  (if the guide is late, the end isn't cut off)",
+                    { pad = opts[(opts.indexOf(pad).coerceAtLeast(0) + 1) % opts.size]; Catchup.setPad(ctx, pad) }
+                )
+            }
             item { PHeader("Text") }
             item { PItem("Subtitle language", langLabel(PlayerPrefs.str(ctx, "tlang", "")), { page = "pick_tlang" }) }
             item { PHeader("Advanced") }
