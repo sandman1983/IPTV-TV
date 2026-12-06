@@ -73,7 +73,7 @@ private val P_SUB: Color get() = Th.sub
 private val P_SUB_DARK: Color get() = Th.sub
 
 // Réglages en deux colonnes : la colonne des sections reste visible à gauche du contenu.
-class SNav(val active: String, val go: (String) -> Unit)
+class SNav(val active: String, val focusNav: BooleanArray = booleanArrayOf(false), val go: (String) -> Unit)
 val LocalSNav = androidx.compose.runtime.compositionLocalOf<SNav?> { null }
 private val SNAV_ITEMS = listOf("sources" to "Sources", "guides" to "Guides (EPG)", "channels" to "Channels", "player" to "Player", "dvr" to "DVR", "display" to "Display", "about" to "About")
 
@@ -108,13 +108,23 @@ private fun SNavIcon(id: String, col: Color) {
 }
 
 // Une section de la colonne de gauche : même sélection que les listes (blanche + cadre verre en Contraste élevé).
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun SNavItem(id: String, label: String, active: Boolean, onClick: () -> Unit) {
+private fun SNavItem(id: String, label: String, active: Boolean, focusMe: BooleanArray? = null, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
+    val fr = remember { FocusRequester() }
+    // À l'ouverture des réglages : le focus va sur la section (colonne de gauche), pas dans la liste.
+    if (active && focusMe != null && focusMe[0]) {
+        LaunchedEffect(Unit) {
+            delay(200)
+            if (focusMe[0]) { focusMe[0] = false; try { fr.requestFocus() } catch (e: Exception) { } }
+        }
+    }
     Row(
         Modifier.fillMaxWidth().padding(vertical = 2.dp).height(44.dp).clip(RoundedCornerShape(9.dp))
             .background(if (f) (if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else if (active) Th.text.copy(alpha = 0.07f) else Color.Transparent)
             .then(if (f) Modifier.glassFrame(RoundedCornerShape(9.dp), width = 2.dp) else Modifier)
+            .focusRequester(fr)
             .onFocusChanged { f = it.isFocused }
             .onPreviewKeyEvent { holdGuard(it) }
             .clickable { onClick() }
@@ -140,6 +150,7 @@ val LocalActScope = androidx.compose.runtime.compositionLocalOf<ActScope?> { nul
 class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) { var top = 0f; var bottom = 0f }
 val LocalPanelList = androidx.compose.runtime.compositionLocalOf<PanelList?> { null }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun PanelShell(
     title: String,
@@ -180,7 +191,10 @@ fun PanelShell(
             Box(Modifier.weight(1f).fillMaxHeight().background(Brush.horizontalGradient(0f to Color.Transparent, 0.55f to Th.guideBg.copy(alpha = 0.55f), 1f to Th.guideBg)))
             Column(Modifier.width(196.dp).fillMaxHeight().background(Th.guideBg).padding(start = 14.dp, end = 10.dp, top = 28.dp)) {
                 Text("Settings", color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
-                for ((id, lab) in SNAV_ITEMS) SNavItem(id, lab, snav.active == id) { snav.go(id) }
+                // Haut / Bas restent dans la colonne des sections.
+                Column(Modifier.focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up || d == androidx.compose.ui.focus.FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default } }) {
+                    for ((id, lab) in SNAV_ITEMS) SNavItem(id, lab, snav.active == id, snav.focusNav) { snav.go(id) }
+                }
             }
             Box(Modifier.width(1.dp).fillMaxHeight().background(Th.divider))
         }
@@ -197,6 +211,18 @@ fun PanelShell(
                 }
                 LazyColumn(
                     Modifier.weight(1f).fillMaxWidth()
+                        // Deux colonnes : Haut en haut de la liste ne saute plus dans les sections ; Bas en bas va aux boutons (Save…).
+                        .then(
+                            if (snav != null) Modifier.focusProperties {
+                                exit = { d ->
+                                    when (d) {
+                                        androidx.compose.ui.focus.FocusDirection.Up, androidx.compose.ui.focus.FocusDirection.Right -> FocusRequester.Cancel
+                                        androidx.compose.ui.focus.FocusDirection.Down -> if (act.used) act.req else FocusRequester.Cancel
+                                        else -> FocusRequester.Default
+                                    }
+                                }
+                            } else Modifier
+                        )
                         .onGloballyPositioned { val r = it.boundsInWindow(); pl.top = r.top; pl.bottom = r.bottom }
                         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                         .drawWithContent {
@@ -274,7 +300,8 @@ fun PItem(
     icon: String = "",
     onLong: (() -> Unit)? = null,
     leading: (@Composable (Boolean) -> Unit)? = null,
-    trailing: (@Composable (Boolean) -> Unit)? = null
+    trailing: (@Composable (Boolean) -> Unit)? = null,
+    onFocus: () -> Unit = {}
 ) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
@@ -305,6 +332,7 @@ fun PItem(
             .onGloballyPositioned { co[0] = it }
             .onFocusChanged {
                 f = it.isFocused
+                if (it.isFocused) onFocus()
                 if (it.isFocused && pl != null) scope.launch {
                     // Garde l'élément sélectionné entièrement visible, loin du bord et du fondu.
                     delay(90)
@@ -383,9 +411,9 @@ fun PSwitch(title: String, sub: String, on: Boolean, onToggle: () -> Unit, autoF
 }
 
 @Composable
-fun PRadio(title: String, sub: String, selected: Boolean, onClick: () -> Unit, autoFocus: Boolean = false) {
+fun PRadio(title: String, sub: String, selected: Boolean, onClick: () -> Unit, autoFocus: Boolean = false, onFocus: () -> Unit = {}) {
     PItem(
-        title, sub, onClick, autoFocus = autoFocus,
+        title, sub, onClick, autoFocus = autoFocus, onFocus = onFocus,
         leading = { f ->
             val c = if (f && Th.solidFocus) Th.focusText else if (selected) Th.sel else Th.text
             Box(Modifier.size(18.dp).border(2.dp, c, CircleShape).padding(4.dp)) {
@@ -1043,7 +1071,11 @@ fun SettingsHub(
     canExit: Boolean, onExit: () -> Unit
 ) {
     val ctx = LocalContext.current
-    var page by remember { mutableStateOf(startPage) }
+    // Les réglages s'ouvrent directement en deux colonnes (sur Sources, focus dans la colonne des sections).
+    var page by remember { mutableStateOf(if (startPage.isEmpty()) "sources" else startPage) }
+    val navFocus = remember { booleanArrayOf(startPage.isEmpty()) }
+    var themeKeep by remember { mutableStateOf(-1) }
+    var chFoc by remember { mutableStateOf(-1) }
     var msg by remember { mutableStateOf("") }
     var logoMsg by remember { mutableStateOf("") }
     var logoBusy by remember { mutableStateOf(false) }
@@ -1164,7 +1196,7 @@ fun SettingsHub(
     fun back() {
         msg = ""
         when (page) {
-            "" -> onExit()
+            "", "sources", "guides", "channels", "player", "dvr", "display", "about" -> onExit()
             "pick_alang", "pick_tlang", "pick_buf" -> page = "player"
             "logos" -> page = "channels"
             "pick_recstart", "pick_recstop" -> page = "dvr"
@@ -1254,7 +1286,7 @@ fun SettingsHub(
         page == "about" -> "about"
         else -> "display"
     }
-    val snav = if (page.isEmpty()) null else SNav(sec) { page = it }
+    val snav = if (page.isEmpty()) null else SNav(sec, navFocus) { page = it }
     CompositionLocalProvider(LocalPMem provides pmem, LocalSNav provides snav) {
     when (page) {
         "" -> PanelShell("Settings", { back() }) {
@@ -1759,21 +1791,40 @@ fun SettingsHub(
             { page = "display" },
             sub = { m -> when (m) { 0 -> "Logo and name side by side"; 1 -> "Bigger names, no logos"; else -> "Bigger logos, no names" } }
         )
-        "pick_chsel" -> PickList(
-            "Channel selection", listOf(0 to CHSEL_NAMES[0], 1 to CHSEL_NAMES[1], 2 to CHSEL_NAMES[2]), chSelMode(),
-            { m ->
-                Th.setStrip(ctx, m == 2)
-                if (m != 2) Th.setUpList(ctx, m == 0)
-                page = "display"
-            },
-            { page = "display" },
-            sub = { m -> when (m) { 0 -> "Up next as a list"; 1 -> "Up next with thumbnails"; else -> "Programme pictures at the bottom, categories below" } }
-        )
-        "theme" -> PanelShell("Theme", { back() }, actions = { PButton("Back", { back() }) }) {
-            item { PRadio("Midnight Teal", "Deep navy-black, slate panels, aqua accent", Th.mode == 5, { Th.set(ctx, 5); page = "display" }, autoFocus = Th.mode == 5) }
-            item { PRadio("Dark", "Dark charcoal panels, white text, mint-green accent", Th.mode == 0, { Th.set(ctx, 0); page = "display" }, autoFocus = Th.mode == 0) }
-            item { PRadio("Black", "Pure black background (OLED)", Th.mode == 2, { Th.set(ctx, 2); page = "display" }, autoFocus = Th.mode == 2) }
-            item { PRadio("High Contrast", "Near-black, solid white selections", Th.mode == 7, { Th.set(ctx, 7); page = "display" }, autoFocus = Th.mode == 7) }
+        "pick_chsel" -> PanelShell("Channel selection", { page = "display" }, scrollTo = 0) {
+            // Aperçu dessiné de la présentation qui a le focus.
+            item { ChSelPreview(if (chFoc >= 0) chFoc else chSelMode()) }
+            for (m in 0..2) item {
+                PRadio(
+                    CHSEL_NAMES[m], when (m) { 0 -> "Up next as a list"; 1 -> "Up next with thumbnails"; else -> "Programme pictures at the bottom, categories below" },
+                    m == chSelMode(),
+                    {
+                        Th.setStrip(ctx, m == 2)
+                        if (m != 2) Th.setUpList(ctx, m == 0)
+                        chFoc = -1
+                        page = "display"
+                    },
+                    autoFocus = m == chSelMode(), onFocus = { chFoc = m }
+                )
+            }
+        }
+        "theme" -> {
+            // Aperçu en direct : l'app change de thème quand on passe sur un choix ; OK garde, Retour annule.
+            if (themeKeep < 0) themeKeep = Th.mode
+            fun leave() { if (themeKeep >= 0) Th.mode = themeKeep; themeKeep = -1; page = "display" }
+            BackHandler { leave() }
+            val opts = listOf(
+                Triple(5, "Midnight Teal", "Deep navy-black, slate panels, aqua accent"),
+                Triple(0, "Dark", "Dark charcoal panels, white text, mint-green accent"),
+                Triple(2, "Black", "Pure black background (OLED)"),
+                Triple(7, "High Contrast", "Near-black, solid white selections")
+            )
+            PanelShell("Theme", { leave() }, false) {
+                item { PInfo("Move through the themes to preview them live. OK keeps it, Back cancels.") }
+                for ((m, n, d) in opts) item {
+                    PRadio(n, d, themeKeep == m, { Th.set(ctx, m); themeKeep = -1; page = "display" }, autoFocus = themeKeep == m, onFocus = { Th.mode = m })
+                }
+            }
         }
         "city" -> PanelShell(
             "Weather", { back() },
@@ -1801,3 +1852,68 @@ private val GCH_NAMES = listOf("Logos and names", "Names only", "Logos only")
 private val CHSEL_NAMES = listOf("List", "List with thumbnails", "Horizontal cards")
 private fun chSelMode(): Int = if (Th.strip) 2 else if (Th.upList) 0 else 1
 
+
+
+// Petit schéma de la présentation des chaînes (liste, liste + vignettes, cartes horizontales).
+@Composable
+fun ChSelPreview(m: Int) {
+    val line = Th.text.copy(alpha = 0.55f)
+    val dim = Th.text.copy(alpha = 0.22f)
+    val pic = Th.sel.copy(alpha = 0.55f)
+    Box(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp).height(150.dp).clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF2B4A36)).border(1.dp, Th.divider, RoundedCornerShape(10.dp))
+    ) {
+        if (m == 2) {
+            // Cartes horizontales : infos en haut à gauche, cartes et catégories en bas
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x55000000), 0.5f to Color(0x22000000), 1f to Color(0xEE000000))))
+            Column(Modifier.padding(start = 12.dp, top = 12.dp)) {
+                Box(Modifier.width(70.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(line))
+                Spacer(Modifier.height(5.dp))
+                Box(Modifier.width(120.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(dim))
+                Spacer(Modifier.height(3.dp))
+                Box(Modifier.width(110.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(dim))
+            }
+            Row(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+                for (i in 0..5) Box(
+                    Modifier.width(48.dp).height(if (i == 1) 38.dp else 32.dp).clip(RoundedCornerShape(5.dp))
+                        .background(if (i == 1) Th.text else pic)
+                )
+            }
+            Row(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (i in 0..5) Box(Modifier.width(30.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (i == 1) line else dim))
+            }
+        } else {
+            // Listes : colonne des chaînes à gauche, détails et "Up next" à droite
+            Row(Modifier.fillMaxSize().background(Color(0xDD000000)).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    for (i in 0..6) Row(
+                        Modifier.fillMaxWidth().height(13.dp).clip(RoundedCornerShape(3.dp)).background(if (i == 2) Th.text else dim),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) { Box(Modifier.padding(start = 3.dp).width(14.dp).height(8.dp).clip(RoundedCornerShape(2.dp)).background(if (i == 2) Color(0xFF161C27) else line)) }
+                }
+                Column(Modifier.weight(1.2f)) {
+                    Row {
+                        Column(Modifier.weight(1f)) {
+                            Box(Modifier.width(60.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(line))
+                            Spacer(Modifier.height(4.dp))
+                            Box(Modifier.width(80.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(dim))
+                        }
+                        Box(Modifier.width(44.dp).height(26.dp).clip(RoundedCornerShape(4.dp)).background(pic))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (m == 0) {
+                        for (i in 0..4) {
+                            Box(Modifier.fillMaxWidth(0.9f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(dim))
+                            Spacer(Modifier.height(5.dp))
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            for (i in 0..2) Box(Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(4.dp)).background(pic))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
