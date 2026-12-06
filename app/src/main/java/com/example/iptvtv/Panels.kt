@@ -841,36 +841,71 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, onClose: () -> Unit) {
             .build()
         onClose()
     }
-    // Deux colonnes : sections Audio / Subtitles à gauche, pistes à droite (le focus va sur la piste choisie).
-    var page by remember { mutableStateOf("audio") }
-    val snav = SNav(page, booleanArrayOf(false), listOf("audio" to "Audio", "subs" to "Subtitles"), head = { PanelHead("Audio & subtitles") }) { page = it }
-    DarkZone()
+    // Rangées de pastilles en bas de l'écran (style de la barre du Replay) : la vidéo reste visible.
+    // Gauche / Droite dans une rangée, Haut / Bas pour changer de rangée, OK choisit, Retour ferme.
+    val textOff = {
+        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            .build()
+        onClose()
+    }
     PanelDialogHost(onClose) {
-        CompositionLocalProvider(LocalSNav provides snav) {
-            if (page == "audio") PanelShell("Audio", onClose, false) {
-                if (audio.isEmpty()) item { PInfo("Only one audio track") }
-                itemsIndexed(audio) { i, g ->
-                    PRadio(trackLabel(g.getTrackFormat(0), i + 1), "", g.isSelected, { pick(g) }, autoFocus = g.isSelected || (i == 0 && audio.none { it.isSelected }))
+        // Pas de voile gris de la fenêtre : seulement notre dégradé en bas.
+        val dw = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        SideEffect { dw?.setDimAmount(0f) }
+        val first = remember { FocusRequester() }
+        LaunchedEffect(Unit) { delay(80); try { first.requestFocus() } catch (e: Exception) { } }
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.62f)
+                    .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Th.bgBottom.copy(alpha = 0.72f), 1f to Th.bgBottom.copy(alpha = 0.94f)))
+            )
+            Column(
+                Modifier.align(Alignment.BottomStart).padding(start = 64.dp, end = 64.dp, bottom = 150.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TrackRow("Audio") {
+                    if (audio.isEmpty()) PillTab("Default", true, false, hPad = 13.dp)
+                    val selA = audio.indexOfFirst { it.isSelected }.coerceAtLeast(0)
+                    audio.forEachIndexed { i, g ->
+                        TrackPill(trackLabel(g.getTrackFormat(0), i + 1), g.isSelected, if (i == selA) first else null) { pick(g) }
+                    }
                 }
-            } else PanelShell("Subtitles", onClose, false) {
-                item {
-                    PRadio(
-                        "Off", "", !textOn,
-                        {
-                            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                                .build()
-                            onClose()
-                        },
-                        autoFocus = !textOn
-                    )
-                }
-                itemsIndexed(text) { i, g ->
-                    PRadio(trackLabel(g.getTrackFormat(0), i + 1), "", g.isSelected, { pick(g) }, autoFocus = g.isSelected)
+                TrackRow("Subtitles") {
+                    TrackPill("Off", !textOn, if (audio.isEmpty()) first else null) { textOff() }
+                    text.forEachIndexed { i, g ->
+                        TrackPill(trackLabel(g.getTrackFormat(0), i + 1), g.isSelected, null) { pick(g) }
+                    }
                 }
             }
         }
     }
+}
+
+// Une rangée : libellé atténué à gauche, puis la barre de verre avec ses pastilles.
+@Composable
+private fun TrackRow(label: String, pills: @Composable RowScope.() -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Th.sub, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(96.dp))
+        PillBar {
+            Row(
+                Modifier.focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Left || d == androidx.compose.ui.focus.FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default } }
+                    .focusGroup(),
+                verticalAlignment = Alignment.CenterVertically
+            ) { pills() }
+        }
+    }
+}
+
+@Composable
+private fun TrackPill(label: String, selected: Boolean, req: FocusRequester?, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    Box(
+        Modifier.padding(horizontal = 2.dp)
+            .then(if (req != null) Modifier.focusRequester(req) else Modifier)
+            .onFocusChanged { f = it.isFocused }
+            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onClick() }
+    ) { PillTab(label, selected, f, hPad = 13.dp) }
 }
 
 // ---------------------------------------------------------------------------

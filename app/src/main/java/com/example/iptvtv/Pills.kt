@@ -103,7 +103,7 @@ fun ShadowLogo(url: String, invert: Boolean, modifier: Modifier, halo: Boolean) 
 }
 
 @Composable
-fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifier = Modifier, active: Boolean = true, globe: Boolean = false, icon: String = "", invert: Boolean = false) {
+fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifier = Modifier, active: Boolean = true, globe: Boolean = false, icon: String = "", invert: Boolean = false, hPad: androidx.compose.ui.unit.Dp = 16.dp) {
     val fill = pillFill()
     Box(
         modifier
@@ -122,7 +122,7 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
             // Sélecteur blanc : même cadre verre fin que la tuile choisie du guide.
             .then(if (focused) Modifier.glassFrame(PILL, width = 2.dp) else Modifier)
             // Pastille plus fine (moins haute).
-            .padding(start = 16.dp, end = 16.dp, top = 3.dp, bottom = 2.dp),
+            .padding(start = hPad, end = hPad, top = 3.dp, bottom = 2.dp),
         contentAlignment = Alignment.Center
     ) {
         val ink = if (focused) pillInk() else if (selected) Th.text else Th.text.copy(alpha = 0.72f)

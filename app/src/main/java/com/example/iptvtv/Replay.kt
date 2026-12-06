@@ -246,7 +246,8 @@ fun ReplayScreen(
     var focIdx by remember { mutableStateOf(-1) }
     val foc = shown.getOrNull(focIdx) ?: shown.getOrNull(targetIdx)
     val chipReqs = remember(list) { List(list.size) { FocusRequester() } }
-    val chipState = rememberLazyListState(initialFirstVisibleItemIndex = (list.indexOfFirst { it.id == selId } - 1).coerceAtLeast(0))
+    val coOff = if (countryName.isNotEmpty()) 1 else 0
+    val chipState = rememberLazyListState(initialFirstVisibleItemIndex = (list.indexOfFirst { it.id == selId } - 1 + coOff).coerceAtLeast(0))
     var ribbonFocus by remember { mutableStateOf(false) }
     var firstOpen by remember { mutableStateOf(true) }
 
@@ -311,6 +312,18 @@ fun ReplayScreen(
                     modifier = Modifier.fillMaxWidth().onFocusChanged { chipsFocus = it.hasFocus },
                     contentPadding = PaddingValues(start = 0.dp, end = 60.dp)
                 ) {
+                    // Pays : un filtre, pas une chaîne → globe + séparateur (comme la liste horizontale et le guide).
+                    if (countryName.isNotEmpty()) item(key = "country") {
+                        var gf by remember { mutableStateOf(false) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.padding(horizontal = 2.dp)
+                                    .onFocusChanged { gf = it.isFocused }
+                                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onCountry() }
+                            ) { PillTab(countryName, false, gf, globe = true, hPad = 11.dp) }
+                            PillDivider()
+                        }
+                    }
                     itemsIndexed(list, key = { _, c -> c.id }) { i, c ->
                         // Marge autour de l'onglet : agrandi quand il est sélectionné, il reste dans la zone (plus de bord coupé).
                         // Onglet sélectionné gardé en 2e position (jamais collé au bord droit, où il serait coupé).
@@ -321,13 +334,13 @@ fun ReplayScreen(
                                 .focusRequester(chipReqs[i])
                                 .onFocusChanged { fs ->
                                     cf = fs.isFocused
-                                    if (fs.hasFocus) scope.launch { try { chipState.animateScrollToItem((i - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                    if (fs.hasFocus) scope.launch { try { chipState.animateScrollToItem((i - 1 + coOff).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                                 }
                                 .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {
                                     if (selId != c.id) { selId = c.id; ReplayState.chId = c.id; ReplayState.progStart = 0L; restore = 0L; focIdx = -1 }
                                 }
                         ) {
-                            PillTab(niceName(c.name), c.id == selId, cf, active = chipsFocus, icon = c.icon, invert = c.invert)
+                            PillTab(niceName(c.name), c.id == selId, cf, active = chipsFocus, icon = c.icon, invert = c.invert, hPad = 11.dp)
                         }
                     }
                 }
