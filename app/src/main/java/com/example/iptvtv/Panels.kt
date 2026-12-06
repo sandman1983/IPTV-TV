@@ -72,6 +72,35 @@ private val P_BAR = Color(0xFFFFFFFF)
 private val P_SUB: Color get() = Th.sub
 private val P_SUB_DARK: Color get() = Th.sub
 
+// Réglages en deux colonnes : la colonne des sections reste visible à gauche du contenu.
+class SNav(val active: String, val go: (String) -> Unit)
+val LocalSNav = androidx.compose.runtime.compositionLocalOf<SNav?> { null }
+private val SNAV_ITEMS = listOf("sources" to "Sources", "guides" to "Guides (EPG)", "channels" to "Channels", "player" to "Player", "dvr" to "DVR", "display" to "Display", "about" to "About")
+
+// Une section de la colonne de gauche : même sélection que les listes (blanche + cadre verre en Contraste élevé).
+@Composable
+private fun SNavItem(label: String, active: Boolean, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).height(44.dp).clip(RoundedCornerShape(9.dp))
+            .background(if (f) (if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else if (active) Th.text.copy(alpha = 0.07f) else Color.Transparent)
+            .then(if (f) Modifier.glassFrame(RoundedCornerShape(9.dp), width = 2.dp) else Modifier)
+            .onFocusChanged { f = it.isFocused }
+            .onPreviewKeyEvent { holdGuard(it) }
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label, color = if (f) (if (Th.solidFocus) Th.focusText else Th.text) else if (active) Th.text else Th.sub,
+            fontSize = 15.sp, fontWeight = if (active || f) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+        )
+        // Petite barre : la section ouverte
+        if (active) Box(Modifier.width(4.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(if (f && Th.solidFocus) Th.focusText else Th.text))
+    }
+}
+
 // Position de la liste du panneau : permet de garder l'élément sélectionné entièrement visible (hors fondu).
 class ActScope(val req: FocusRequester) { var used = false }
 val LocalActScope = androidx.compose.runtime.compositionLocalOf<ActScope?> { null }
@@ -108,11 +137,22 @@ fun PanelShell(
     val pl = remember { PanelList(lstate) }
     val act = remember { ActScope(FocusRequester()) }
     CompositionLocalProvider(LocalPanelList provides pl, LocalActScope provides act) {
+    val snav = LocalSNav.current
     Row(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(0.48f).fillMaxHeight().background(Th.scrim))
-        Box(Modifier.width(1.dp).fillMaxHeight().background(Th.divider))
+        if (snav == null) {
+            Box(Modifier.weight(0.48f).fillMaxHeight().background(Th.scrim))
+            Box(Modifier.width(1.dp).fillMaxHeight().background(Th.divider))
+        } else {
+            // Deux colonnes : la vidéo reste visible à gauche et se fond dans le panneau.
+            Box(Modifier.weight(1f).fillMaxHeight().background(Brush.horizontalGradient(0f to Color.Transparent, 0.55f to Th.guideBg.copy(alpha = 0.55f), 1f to Th.guideBg)))
+            Column(Modifier.width(196.dp).fillMaxHeight().background(Th.guideBg).padding(start = 14.dp, end = 10.dp, top = 28.dp)) {
+                Text("Settings", color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
+                for ((id, lab) in SNAV_ITEMS) SNavItem(lab, snav.active == id) { snav.go(id) }
+            }
+            Box(Modifier.width(1.dp).fillMaxHeight().background(Th.divider))
+        }
         Row(
-            Modifier.weight(0.52f).fillMaxHeight().background(Th.guideBg)
+            (if (snav == null) Modifier.weight(0.52f) else Modifier.width(if (actions != null) 500.dp else 380.dp)).fillMaxHeight().background(Th.guideBg)
         ) {
             Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, end = 16.dp, top = 28.dp)) {
                 if (title.isNotEmpty()) {
@@ -1162,7 +1202,18 @@ fun SettingsHub(
     val byCat = remember(all) { all.groupBy { it.cat } }
     val pmem = remember { PMem { page } }
 
-    CompositionLocalProvider(LocalPMem provides pmem) {
+    // Section ouverte (pour la colonne de gauche).
+    val sec = when {
+        page in listOf("sources", "sync", "setup") || page.startsWith("src_") -> "sources"
+        page == "guides" || page.startsWith("guide_") -> "guides"
+        page in listOf("channels", "logos", "delhidden", "newcat", "chlist") -> "channels"
+        page in listOf("player", "pick_alang", "pick_tlang", "pick_buf") -> "player"
+        page in listOf("dvr", "series", "recs", "rec_menu", "pick_recstart", "pick_recstop") -> "dvr"
+        page == "about" -> "about"
+        else -> "display"
+    }
+    val snav = if (page.isEmpty()) null else SNav(sec) { page = it }
+    CompositionLocalProvider(LocalPMem provides pmem, LocalSNav provides snav) {
     when (page) {
         "" -> PanelShell("Settings", { back() }) {
             item { PItem("Sources", "${sources.size} source(s) configured", { page = "sources" }, autoFocus = true) }
