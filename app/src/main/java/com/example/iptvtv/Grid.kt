@@ -837,8 +837,9 @@ fun EpgGrid(
                         items(rows, key = { it.id }) { ch ->
                             val isCur = ch.id == current?.id
                             val rawProgs = epg.progs[ch.epgId]
-                            // Sans replay, le passé n'est pas affiché (la ligne commence à maintenant, comme avant).
-                            val progs = remember(rawProgs, winStart) { mergeShorts((rawProgs ?: emptyList()).filter { it.stop > (if (ch.arch > 0) winStart else nowSlot) && it.start < winEnd }) }
+                            // Les programmes déjà terminés ne sont pas affichés (le passé a son écran : Replay).
+                            // Avant, ceux finis depuis la demi-heure (ex. 20:00 → 20:10) restaient en petites tuiles avant "maintenant".
+                            val progs = remember(rawProgs, winStart, nowMs) { mergeShorts((rawProgs ?: emptyList()).filter { it.stop > nowMs && it.start < winEnd }) }
                             val rowReq = remember { FocusRequester() }
                             val rr = if (isCur) req else rowReq
                             val tgt = progs.indexOfFirst { it.start <= nowMs && nowMs < it.stop }.coerceAtLeast(0)

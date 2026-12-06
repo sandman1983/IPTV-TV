@@ -281,6 +281,9 @@ fun ChannelPanel(
     // Toutes les catégories (de toutes les sources) à la suite : gauche / droite pour changer.
     val pairs = remember(allC) { srcIds.flatMap { s -> listOf(s to "") + allC.filter { it.src == s }.map { it.cat }.distinct().map { s to it } } }
     val srcCats = remember(allC, selSrc) { allC.filter { it.src == selSrc }.map { it.cat }.distinct() }
+    // Nombre de chaînes (visibles) par catégorie, affiché en petit à droite dans la colonne des catégories.
+    val catCount = remember(allC, selSrc) { allC.filter { it.src == selSrc }.groupingBy { it.cat }.eachCount() }
+    val allCount = remember(allC, selSrc) { allC.count { it.src == selSrc } }
     // Si la catégorie choisie disparaît (masquée), on passe à sa voisine (la suivante, sinon la précédente).
     val prevCats = remember { arrayOf(srcCats) }
     if (selCat.isNotEmpty() && selCat !in srcCats) {
@@ -620,7 +623,8 @@ fun ChannelPanel(
                                 { inSrc = false; selCat = ""; catFoc = 1 },
                                 tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf, glass = true
                             ) {
-                                Text("All channels", color = fcolor(if (selCat.isEmpty()) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("All channels", color = fcolor(if (selCat.isEmpty()) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                CatCount(allCount)
                             }
                         }
                         itemsIndexed(srcCats) { k, cat ->
@@ -635,7 +639,8 @@ fun ChannelPanel(
                                 { if (selCo != country) onCountryNow(selCo); onEditCat(cat) },
                                 tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf, glass = true
                             ) {
-                                Text(cat, color = fcolor(if (cat == selCat) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(cat, color = fcolor(if (cat == selCat) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                CatCount(catCount[cat] ?: 0)
                             }
                         }
                     }
@@ -1428,3 +1433,10 @@ fun searchNorm(s: String): String =
 
 // Début de ligne "T1" ou "T3 E73" (épisode ajouté par la lecture du guide).
 private val EP_LINE_RX = Regex("^T\\d{1,4}(?: E\\d{1,5})?(?= · |$)")
+
+// Petit nombre atténué à droite d'une catégorie (sombre sur la ligne blanche choisie en Contraste élevé).
+@Composable
+private fun CatCount(n: Int) {
+    val hc = LocalRowSel.current && Th.solidFocus
+    Text("$n", color = if (hc) Th.focusSub else Th.sub, fontSize = 13.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
+}

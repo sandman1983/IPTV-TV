@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -109,6 +110,8 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
                 .onFocusChanged { open = it.hasFocus; RailNav.hasFocus = it.hasFocus }
                 // En entrant dans le menu : la sélection va sur l'écran en cours (Accueil sur l'accueil), pas sur l'élément le plus proche.
                 .focusProperties { enter = { reqs[active] ?: FocusRequester.Default } }
+                // Sans groupe de focus, la règle "enter" n'était pas appliquée : Gauche allait sur l'élément à la même hauteur (Recherche).
+                .focusGroup()
                 .onPreviewKeyEvent {
                     // Retour (ou Droite) : on referme le menu et on revient sur l'écran.
                     if (it.key == Key.Back || it.key == Key.Escape) {
