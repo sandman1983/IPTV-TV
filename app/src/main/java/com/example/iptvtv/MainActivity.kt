@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -1919,6 +1920,10 @@ fun PlayerScreen(
     var tsShow by remember { mutableStateOf(false) }
     var tsPaused by remember { mutableStateOf(false) }
     val tsOn = tsT0 != 0L || tsPend != null
+    // Barre du replay : rangée 0 = la barre du temps (Gauche / Droite sautent), rangée 1 = les boutons.
+    var tsRow by remember { mutableStateOf(0) }
+    var tsSel by remember { mutableStateOf(2) }
+    LaunchedEffect(tsOn) { if (!tsOn) { tsRow = 0; tsSel = 2 } }
     val cNow by rememberUpdatedState(c)
     fun tsCur(): Long = tsPend ?: if (tsT0 == 0L) System.currentTimeMillis() else tsT0 + exo.currentPosition.coerceAtLeast(0L)
     fun progAt(t: Long): Prog? = epg.progs[c.epgId]?.lastOrNull { it.start <= t && t < it.stop }
@@ -2041,8 +2046,23 @@ fun PlayerScreen(
             if (panel || tracksOpen || editId != null || editCatP != null || mini) {
                 false
             } else if (isOk && tsOn) {
-                // Replay : OK = pause / lecture
-                okLong(it, okFired, { tsPaused = !tsPaused; exo.playWhenReady = !tsPaused; tsShow = true; tsUi++ }, { panel = true; focusId = c.id })
+                // Replay : OK = pause / lecture sur la barre ; sur les boutons, le bouton choisi.
+                okLong(it, okFired, {
+                    if (tsRow == 1 && tsShow) {
+                        val cur = tsCur()
+                        when (tsSel) {
+                            0 -> {
+                                val l = epg.progs[c.epgId]; val pp = progAt(cur)
+                                if (pp != null && l != null) tsJump(if (cur - pp.start < 60000L) l.getOrNull(l.indexOf(pp) - 1)?.start ?: pp.start else pp.start)
+                            }
+                            1 -> tsJump(cur - 60000L)
+                            3 -> tsJump(cur + 60000L)
+                            4 -> goLive()
+                            else -> { tsPaused = !tsPaused; exo.playWhenReady = !tsPaused }
+                        }
+                    } else { tsPaused = !tsPaused; exo.playWhenReady = !tsPaused }
+                    if (tsOn) { tsShow = true; tsUi++ }
+                }, { panel = true; focusId = c.id })
             } else if (isOk) {
                 okLong(it, okFired, { mini = true; miniTick++ }, { panel = true; focusId = c.id })
             } else if (it.type != KeyEventType.KeyDown) {
@@ -2050,10 +2070,21 @@ fun PlayerScreen(
             } else if (it.key == Key.Back || it.key == Key.Escape) {
                 false
             } else if (tsOn && (it.key == Key.DirectionLeft || it.key == Key.DirectionRight || it.key == Key.DirectionUp || it.key == Key.DirectionDown)) {
-                // Gauche / Droite : 1 min (maintenu : 5 min) ; Haut : début du programme (encore : programme précédent) ; Bas : direct.
+                // Barre : Gauche / Droite = 1 min (maintenu : 5 min) ; Haut = début du programme (encore : précédent) ; Bas = les boutons.
+                // Boutons : Gauche / Droite choisissent, Haut revient à la barre. Retour = direct.
                 val step = (if (it.nativeKeyEvent.repeatCount >= 3) 5 else 1) * 60000L
                 val cur = tsCur()
-                when (it.key) {
+                if (tsRow == 1 && tsShow) {
+                    when (it.key) {
+                        Key.DirectionLeft -> tsSel = (tsSel - 1).coerceAtLeast(0)
+                        Key.DirectionRight -> tsSel = (tsSel + 1).coerceAtMost(4)
+                        Key.DirectionUp -> tsRow = 0
+                        else -> { }
+                    }
+                    tsShow = true; tsUi++
+                } else if (it.key == Key.DirectionDown) {
+                    tsRow = 1; tsSel = 2; tsShow = true; tsUi++
+                } else when (it.key) {
                     Key.DirectionLeft -> tsJump(cur - step)
                     Key.DirectionRight -> tsJump(cur + step)
                     Key.DirectionUp -> {
@@ -2064,7 +2095,7 @@ fun PlayerScreen(
                             tsJump(tgt)
                         } else { tsShow = true; tsUi++ }
                     }
-                    else -> goLive()
+                    else -> { }
                 }
                 true
             } else if (it.key == Key.DirectionRight) {
@@ -2109,37 +2140,83 @@ fun PlayerScreen(
             val cur = tsPend ?: (tsT0 + exo.currentPosition.coerceAtLeast(0L))
             val bm = ((nowMs - cur) / 60000L).coerceAtLeast(0L)
             val bTxt = if (bm >= 60) "−${bm / 60} h ${bm % 60} min" else "−$bm min"
-            // Repère permanent : on n'est pas en direct.
+            // Repère permanent (pastille verre) : on n'est pas en direct.
             Row(
-                Modifier.align(Alignment.TopEnd).padding(top = 28.dp, end = 40.dp).clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xCC000000)).padding(horizontal = 12.dp, vertical = 6.dp),
+                Modifier.align(Alignment.TopEnd).padding(top = 28.dp, end = 40.dp).clip(RoundedCornerShape(18.dp))
+                    .background(Th.guideBg.copy(alpha = 0.88f)).border(1.dp, Th.text.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ReplayIcon(Th.sel, 14.dp, Modifier.padding(end = 8.dp))
-                Text((if (tsPaused) "Paused · " else "") + bTxt, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                if (tsPaused) TsGlyph(1, Th.sel, Modifier.padding(end = 8.dp).size(12.dp))
+                else ReplayIcon(Th.sel, 14.dp, Modifier.padding(end = 8.dp))
+                Text((if (tsPaused) "Paused · " else "") + bTxt, color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
             if (tsShow && !panel && !mini) {
                 val pp = progAt(cur)
+                // Même cadre que le bandeau de zapping et le mini lecteur : fondu sombre, vignette, chaîne, titre.
                 Column(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
-                        .padding(start = 60.dp, end = 60.dp, top = 40.dp, bottom = 28.dp)
+                        .background(Brush.verticalGradient(0f to Color.Transparent, 0.30f to Th.bgBottom.copy(alpha = 0.62f), 0.65f to Th.bgBottom.copy(alpha = 0.88f), 1f to Th.bgBottom.copy(alpha = 0.97f)))
+                        .padding(start = 24.dp, end = 28.dp, top = 60.dp, bottom = 14.dp)
                 ) {
-                    Text(pp?.title ?: niceName(c.name), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (pp != null) {
-                        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(hm(pp.start), color = Color(0xFFB0B8C8), fontSize = 14.sp)
-                            Box(Modifier.weight(1f).padding(horizontal = 12.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x55FFFFFF))) {
-                                val fr2 = ((cur - pp.start).toFloat() / (pp.stop - pp.start).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-                                Box(Modifier.fillMaxHeight().fillMaxWidth(fr2).background(Th.sel))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(150.dp).height(84.dp).clip(RoundedCornerShape(9.dp)).background(Th.cardBg)) {
+                            ArtBg()
+                            val pic = pp?.icon.orEmpty()
+                            if (pic.isNotBlank()) AsyncImage(model = pic, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        }
+                        Spacer(Modifier.width(18.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (c.icon.isNotBlank()) {
+                                    ShadowLogo(c.icon, c.invert, Modifier.size(40.dp, 24.dp), halo = false)
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Text(niceName(c.name), color = Th.sub, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Text(hm(pp.stop), color = Color(0xFFB0B8C8), fontSize = 14.sp)
+                            Text(pp?.title ?: niceName(c.name), color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                            if (pp != null) Text(hm(pp.start) + " - " + hm(pp.stop) + (if (pp.cat.isNotBlank()) "  ·  " + pp.cat else ""), color = Th.sub, fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
                         }
                     }
-                    Text(
-                        "◀ ▶  1 min (hold: 5 min)     ▲  Start of programme     OK  Pause     ▼ / Back  Live",
-                        color = Color(0xFFB0B8C8), fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)
-                    )
+                    // Barre du temps sur tout le programme : vif jusqu'à la position, plus clair jusqu'au direct (● LIVE), atténué ensuite.
+                    val ps = pp?.start ?: (cur - 1800000L)
+                    val pe = pp?.stop ?: (nowMs + 60000L)
+                    val len = (pe - ps).coerceAtLeast(1L).toFloat()
+                    val fPos = ((cur - ps) / len).coerceIn(0f, 1f)
+                    val fLive = ((nowMs - ps) / len).coerceIn(0f, 1f)
+                    Spacer(Modifier.height(14.dp))
+                    BoxWithConstraints(Modifier.fillMaxWidth().height(40.dp)) {
+                        val w = maxWidth
+                        // Étiquette au-dessus du curseur : heure regardée et retard.
+                        val lab = hm(cur) + "  ·  " + bTxt
+                        Text(
+                            lab, color = Th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                            modifier = Modifier.align(Alignment.TopStart).offset(x = (w * fPos - 50.dp).coerceIn(0.dp, (w - 120.dp).coerceAtLeast(0.dp)))
+                        )
+                        val bar = Modifier.align(Alignment.BottomStart).padding(bottom = 6.dp)
+                        Box(bar.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Th.barTrack))
+                        Box(bar.width(w * fLive).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Th.text.copy(alpha = 0.35f)))
+                        Box(bar.width(w * fPos).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Th.sel))
+                        if (fLive < 0.999f) Box(Modifier.align(Alignment.BottomStart).padding(bottom = 1.dp).offset(x = w * fLive - 1.5.dp).size(3.dp, 15.dp).background(Color(0xFFE5484D)))
+                        Box(
+                            Modifier.align(Alignment.BottomStart).padding(bottom = 1.dp).offset(x = w * fPos - 7.5.dp).size(15.dp)
+                                .clip(CircleShape).background(if (tsRow == 0) Color.White else Th.sel)
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(hm(ps), color = Th.sub, fontSize = 13.sp)
+                        Spacer(Modifier.weight(1f))
+                        if (fLive < 0.999f) Text("● LIVE " + hm(nowMs), color = Color(0xFFE5484D), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 14.dp))
+                        Text(hm(pe), color = Th.sub, fontSize = 13.sp)
+                    }
+                    // Boutons : 2 de chaque côté de lecture / pause (Bas pour y aller, Haut pour revenir à la barre).
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        TsBtn(0, tsRow == 1 && tsSel == 0)
+                        TsBtn(2, tsRow == 1 && tsSel == 1)
+                        TsBtn(if (tsPaused) 5 else 1, tsRow == 1 && tsSel == 2, big = true)
+                        TsBtn(3, tsRow == 1 && tsSel == 3)
+                        TsBtn(4, tsRow == 1 && tsSel == 4)
+                    }
                 }
             }
         }
@@ -2433,5 +2510,40 @@ fun HeaderClock() {
     Column(horizontalAlignment = Alignment.End) {
         Text(hm(t), color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
         Text(SimpleDateFormat("EEE dd MMM", Locale.ENGLISH).format(Date(t)), color = Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false)
+    }
+}
+
+// Boutons du replay en direct (sélection pilotée par les touches, comme le mini lecteur) :
+// 0 début du programme, 1 pause, 2 −1 min, 3 +1 min, 4 direct, 5 lecture.
+@Composable
+private fun TsBtn(kind: Int, selected: Boolean, big: Boolean = false) {
+    val sz = if (big) 44.dp else 34.dp
+    Box(
+        Modifier.padding(horizontal = 6.dp).size(sz).clip(CircleShape)
+            .then(if (selected) Modifier.background(pillFill()).glassFrame(CircleShape, width = 2.dp) else Modifier.glass(CircleShape, 0f)),
+        contentAlignment = Alignment.Center
+    ) {
+        val ink = if (selected) pillInk() else Th.text
+        when (kind) {
+            2 -> Text("−1m", color = ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            3 -> Text("+1m", color = ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            else -> TsGlyph(kind, ink, Modifier.size(sz * 0.4f))
+        }
+    }
+}
+
+@Composable
+private fun TsGlyph(kind: Int, col: Color, modifier: Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width; val h = size.height
+        fun tri(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) {
+            drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(x1 * w, y1 * h); lineTo(x2 * w, y2 * h); lineTo(x3 * w, y3 * h); close() }, col)
+        }
+        when (kind) {
+            0 -> { drawRect(col, androidx.compose.ui.geometry.Offset(0.04f * w, 0.08f * h), androidx.compose.ui.geometry.Size(0.16f * w, 0.84f * h)); tri(0.96f, 0.08f, 0.96f, 0.92f, 0.26f, 0.5f) }
+            1 -> { drawRect(col, androidx.compose.ui.geometry.Offset(0.12f * w, 0.06f * h), androidx.compose.ui.geometry.Size(0.28f * w, 0.88f * h)); drawRect(col, androidx.compose.ui.geometry.Offset(0.60f * w, 0.06f * h), androidx.compose.ui.geometry.Size(0.28f * w, 0.88f * h)) }
+            4 -> { tri(0.04f, 0.08f, 0.04f, 0.92f, 0.74f, 0.5f); drawRect(col, androidx.compose.ui.geometry.Offset(0.80f * w, 0.08f * h), androidx.compose.ui.geometry.Size(0.16f * w, 0.84f * h)) }
+            else -> tri(0.2f, 0.04f, 0.2f, 0.96f, 0.96f, 0.5f)
+        }
     }
 }
