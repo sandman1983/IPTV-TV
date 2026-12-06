@@ -151,10 +151,13 @@ fun MiniPlayer(
     onGuide: () -> Unit, onKey: () -> Unit,
     onList: () -> Unit, onZapDir: (Int) -> Unit,
     onTracks: () -> Unit = {},
-    onClose: () -> Unit = {}
+    onClose: () -> Unit = {},
+    // Replay : la chaîne en a-t-elle, position regardée (0 = direct), touches ⏪ ⏩ (sens, répétition).
+    canTs: Boolean = false, tsPos: Long = 0L, onTsKey: (Int, Int) -> Unit = { _, _ -> }
 ) {
     DarkZone()
-    val p = epg.now(c.epgId)
+    // En replay, le programme affiché est celui qu'on regarde (pas forcément celui du direct).
+    val p = if (tsPos > 0L) (epg.progs[c.epgId]?.lastOrNull { it.start <= tsPos && tsPos < it.stop } ?: epg.now(c.epgId)) else epg.now(c.epgId)
     val rootFr = remember { FocusRequester() }
     // Boutons : 0 liste des chaînes, 1 guide (grille), 2 lecture/pause, 3 langue (audio + sous-titres).
     // À l'ouverture la sélection est sur la liste des chaînes : OK une 2e fois l'ouvre.
@@ -195,6 +198,13 @@ fun MiniPlayer(
                 true
             } else if (k == Key.DirectionCenter || k == Key.Enter || k == Key.NumPadEnter) {
                 if (it.type == KeyEventType.KeyUp) press(sel)
+                true
+            } else if (k == Key.MediaRewind || k == Key.MediaFastForward) {
+                // Touches de la télécommande : ⏪ −1 min, ⏩ +1 min (maintenu : 5 min).
+                if (down) onTsKey(if (k == Key.MediaRewind) -1 else 1, it.nativeKeyEvent.repeatCount)
+                true
+            } else if (k == Key.MediaPlayPause || k == Key.MediaPlay || k == Key.MediaPause) {
+                if (down && it.nativeKeyEvent.repeatCount == 0) { onToggle(); playing = isPlaying() }
                 true
             } else {
                 false
@@ -255,8 +265,35 @@ fun MiniPlayer(
                 }
             }
             if (p != null) {
-                // Mêmes marges qu'avant : le bloc d'info reste exactement à la même hauteur que la barre de zapping.
-                Bar(fracOf(p, nowMs), Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 19.dp), 8.dp)
+                // Mêmes marges et même hauteur qu'avant (rien ne bouge) ; heures et repère du direct dessinés par-dessus, sous la barre.
+                val len = (p.stop - p.start).coerceAtLeast(1L).toFloat()
+                val fLive = ((nowMs - p.start) / len).coerceIn(0f, 1f)
+                val fPos = if (tsPos > 0L) ((tsPos - p.start) / len).coerceIn(0f, 1f) else fLive
+                val behind = tsPos > 0L
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 19.dp).height(5.dp)) {
+                    val w = maxWidth
+                    val sh = RoundedCornerShape(2.dp)
+                    Box(Modifier.fillMaxSize().clip(sh).background(Color(0x33FFFFFF)))
+                    // Replay : partie encore disponible jusqu'au direct (plus claire), puis la position (vive).
+                    if (behind) Box(Modifier.width(w * fLive).fillMaxHeight().clip(sh).background(Th.text.copy(alpha = 0.35f)))
+                    Box(Modifier.width(w * fPos).fillMaxHeight().clip(sh).background(Th.sel))
+                    if (behind) {
+                        Box(Modifier.align(Alignment.CenterStart).offset(x = w * fLive - 1.5.dp).requiredSize(3.dp, 13.dp).background(Color(0xFFE5484D)))
+                        Box(Modifier.align(Alignment.CenterStart).offset(x = w * fPos - 6.5.dp).requiredSize(13.dp).clip(CircleShape).background(Color.White))
+                    }
+                    // Sous la barre (sans changer la mise en page) : début, fin, et sur les chaînes avec replay ● LIVE ou le retard.
+                    Text(hm(p.start), color = M_GRAY, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopStart).below(7.dp))
+                    Text(hm(p.stop), color = M_GRAY, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopEnd).below(7.dp))
+                    if (canTs) {
+                        val bm = ((nowMs - tsPos) / 60000L).coerceAtLeast(0L)
+                        val lab = if (behind) "−$bm min" else "● LIVE"
+                        val f = if (behind) fPos else fLive
+                        Text(
+                            lab, color = if (behind) Th.text else Color(0xFFE5484D), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                            modifier = Modifier.align(Alignment.TopStart).below(7.dp, x = (w * f - 22.dp).coerceIn(40.dp, (w - 90.dp).coerceAtLeast(40.dp)))
+                        )
+                    }
+                }
             } else {
                 Spacer(Modifier.height(32.dp))
             }
@@ -1013,4 +1050,10 @@ fun EpgGrid(
             if (!live) item { PItem("Watch channel", "", { dvrFor = null; play(dch) }) }
         }
     }
+}
+
+// Place un élément sous son parent (décalé de dy) sans prendre de place dans la mise en page.
+private fun Modifier.below(dy: Dp, x: Dp = 0.dp): Modifier = this.layout { m, c ->
+    val pl = m.measure(c.copy(minWidth = 0, minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+    layout(pl.width, 0) { pl.place(x.roundToPx(), dy.roundToPx()) }
 }
