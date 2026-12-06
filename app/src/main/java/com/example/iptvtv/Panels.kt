@@ -116,7 +116,7 @@ private fun SNavItem(id: String, label: String, active: Boolean, focusMe: Boolea
     // À l'ouverture des réglages : le focus va sur la section (colonne de gauche), pas dans la liste.
     if (active && focusMe != null && focusMe[0]) {
         LaunchedEffect(Unit) {
-            delay(200)
+            delay(60)
             if (focusMe[0]) { focusMe[0] = false; try { fr.requestFocus() } catch (e: Exception) { } }
         }
     }
@@ -312,7 +312,8 @@ fun PItem(
     val co = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     val mem = LocalPMem.current
     val saved = mem?.last?.get(mem.page())
-    val autoFocus = if (mem != null && saved != null) saved == title else autoFocus
+    val navFirst = LocalSNav.current?.focusNav?.get(0) == true
+    val autoFocus = if (navFirst) false else if (mem != null && saved != null) saved == title else autoFocus
     val onClick = if (mem != null) ({ mem.last[mem.page()] = title; onClick() }) else onClick
     if (autoFocus) {
         LaunchedEffect(Unit) {
@@ -1892,7 +1893,7 @@ fun ChSelPreview(m: Int) {
                         verticalAlignment = Alignment.CenterVertically
                     ) { Box(Modifier.padding(start = 3.dp).width(14.dp).height(8.dp).clip(RoundedCornerShape(2.dp)).background(if (i == 2) Color(0xFF161C27) else line)) }
                 }
-                Column(Modifier.weight(1.2f)) {
+                Column(Modifier.weight(1.2f).fillMaxHeight()) {
                     Row {
                         Column(Modifier.weight(1f)) {
                             Box(Modifier.width(60.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(line))
@@ -1901,11 +1902,12 @@ fun ChSelPreview(m: Int) {
                         }
                         Box(Modifier.width(44.dp).height(26.dp).clip(RoundedCornerShape(4.dp)).background(pic))
                     }
-                    Spacer(Modifier.height(8.dp))
+                    // "Up next" en bas, comme dans la vraie liste
+                    Spacer(Modifier.weight(1f))
                     if (m == 0) {
                         for (i in 0..4) {
+                            if (i > 0) Spacer(Modifier.height(5.dp))
                             Box(Modifier.fillMaxWidth(0.9f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(dim))
-                            Spacer(Modifier.height(5.dp))
                         }
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
