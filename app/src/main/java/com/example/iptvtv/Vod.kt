@@ -51,12 +51,44 @@ data class VodCat(val key: String, val src: String, val id: String, val name: St
 data class Vod(val src: String, val id: Int, val name: String, val title: String, val year: String,
                val icon: String, val rating: String, val ext: String, val added: Long, val tmdb: String)
 data class VodInfo(val plot: String, val genre: String, val year: String, val durMs: Long,
-                   val rating: String, val backdrop: String, val director: String, val cast: String)
+                   val rating: String, val backdrop: String, val director: String, val cast: String, val logo: String = "")
 
 // Dernière sélection gardée (retour du lecteur au même endroit).
 object VodState { var cat = ""; var vodId = 0; var src = ""; var country: String? = null }
 
 fun vodRecId(v: Vod) = "vod_${v.src}_${v.id}"
+fun vodKey(v: Vod) = "${v.src}:${v.id}"
+
+// Films et catégories cachés, noms de catégories modifiés (gardés sur l'appareil).
+object VodPrefs {
+    var hidCats by mutableStateOf(setOf<String>())
+    var hidVods by mutableStateOf(mapOf<String, String>())   // clé du film → titre (pour la liste des films cachés)
+    var names by mutableStateOf(mapOf<String, String>())
+    private var loaded = false
+    private fun sp(c: android.content.Context) = c.getSharedPreferences("vod", 0)
+
+    fun load(c: android.content.Context) {
+        if (loaded) return
+        loaded = true
+        try {
+            val j = JSONObject(sp(c).getString("j", "{}") ?: "{}")
+            j.optJSONArray("hc")?.let { a -> hidCats = (0 until a.length()).map { a.optString(it) }.toSet() }
+            j.optJSONObject("hv")?.let { o -> hidVods = o.keys().asSequence().associateWith { o.optString(it) } }
+            j.optJSONObject("nm")?.let { o -> names = o.keys().asSequence().associateWith { o.optString(it) } }
+        } catch (e: Exception) { }
+    }
+    private fun save(c: android.content.Context) {
+        val j = JSONObject()
+        j.put("hc", JSONArray(hidCats.toList()))
+        j.put("hv", JSONObject(hidVods as Map<*, *>))
+        j.put("nm", JSONObject(names as Map<*, *>))
+        sp(c).edit().putString("j", j.toString()).apply()
+    }
+    fun hideCat(c: android.content.Context, k: String, on: Boolean) { hidCats = if (on) hidCats + k else hidCats - k; save(c) }
+    fun hideVod(c: android.content.Context, v: Vod, on: Boolean) { hidVods = if (on) hidVods + (vodKey(v) to v.title) else hidVods - vodKey(v); save(c) }
+    fun showVod(c: android.content.Context, k: String) { hidVods = hidVods - k; save(c) }
+    fun rename(c: android.content.Context, k: String, n: String) { names = if (n.isBlank()) names - k else names + (k to n.trim()); save(c) }
+}
 
 private object VodData {
     var catsCache: Pair<Long, List<VodCat>>? = null
@@ -153,16 +185,19 @@ private object VodData {
                 o.str("tmdb_id").let { if (it.isNotBlank() && it != "0") tmdb = it }
             }
         } catch (e: Exception) { }
-        // TMDB : seulement si la grande image ou le résumé manquent.
+        // TMDB : le logo du titre, et la grande image / le résumé s'ils manquent.
+        var logo = ""
         val key = Tmdb.key(ctx)
-        if (key.isNotBlank() && (back.isBlank() || plot.isBlank())) try {
+        if (key.isNotBlank()) try {
+            val ap = "?language=en-US&append_to_response=images&include_image_language=en,null"
             var m: JSONObject? = null
-            if (tmdb.isNotBlank() && tmdb != "0") m = tmdbGet(key, "movie/$tmdb?language=en-US")
-            if (m == null || m.optString("backdrop_path").let { it.isBlank() || it == "null" }) {
+            if (tmdb.isNotBlank() && tmdb != "0") m = tmdbGet(key, "movie/$tmdb$ap")
+            if (m == null) {
                 val q = URLEncoder.encode(v.title, "UTF-8")
                 val res = tmdbGet(key, "search/movie?query=$q&include_adult=false&language=en-US" + (if (year.isNotBlank()) "&year=$year" else ""))
                     ?.optJSONArray("results")
-                if (res != null && res.length() > 0) m = res.optJSONObject(0)
+                val id = if (res != null && res.length() > 0) res.optJSONObject(0)?.optInt("id", 0) ?: 0 else 0
+                if (id > 0) m = tmdbGet(key, "movie/$id$ap")
             }
             if (m != null) {
                 val bp = m.optString("backdrop_path")
@@ -172,9 +207,19 @@ private object VodData {
                 if (dur <= 0L) dur = m.optLong("runtime", 0L) * 60000L
                 if (rating.isBlank() || rating == "0") m.optDouble("vote_average", 0.0).let { if (it > 0) rating = "%.1f".format(it) }
                 if (genre.isBlank()) m.optJSONArray("genres")?.let { g -> genre = (0 until g.length()).mapNotNull { g.optJSONObject(it)?.optString("name") }.joinToString(", ") }
+                // Logo : anglais d'abord, puis sans texte, puis n'importe lequel (PNG seulement : les SVG ne s'affichent pas).
+                val ls = m.optJSONObject("images")?.optJSONArray("logos")
+                if (ls != null) {
+                    val all = (0 until ls.length()).mapNotNull { ls.optJSONObject(it) }
+                        .filter { it.optString("file_path").endsWith(".png", true) }
+                    val pick = all.firstOrNull { it.optString("iso_639_1") == "en" }
+                        ?: all.firstOrNull { it.isNull("iso_639_1") || it.optString("iso_639_1").isBlank() }
+                        ?: all.firstOrNull()
+                    if (pick != null) logo = "https://image.tmdb.org/t/p/w500" + pick.optString("file_path")
+                }
             }
         } catch (e: Exception) { }
-        val r = VodInfo(plot, genre, year, dur, rating, back, dir, cast)
+        val r = VodInfo(plot, genre, year, dur, rating, back, dir, cast, logo)
         synchronized(infoCache) { infoCache[k] = r }
         r
     }
@@ -229,6 +274,7 @@ private fun vClock(ms: Long): String {
 @Composable
 fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
+    remember { VodPrefs.load(ctx); 0 }
     val scope = rememberCoroutineScope()
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30000); nowMs = System.currentTimeMillis() } }
@@ -246,8 +292,9 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
         if (VodState.country == null) { country = if (cfg.country in countries) cfg.country else ""; VodState.country = country }
         else if (country.isNotEmpty() && country !in countries) country = ""
     }
-    val cats = remember(allCats, country, cfg.catCountry) {
-        allCats.orEmpty().filter { country.isEmpty() || countryOf(it.name, cfg) == country }
+    val hidCats = VodPrefs.hidCats
+    val cats = remember(allCats, country, cfg.catCountry, hidCats) {
+        allCats.orEmpty().filter { it.key !in hidCats && (country.isEmpty() || countryOf(it.name, cfg) == country) }
     }
     val cycleCountry = {
         val l = listOf("") + countries
@@ -268,7 +315,15 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
         delay(120)
         films = VodData.streams(s, c)
     }
-    val shown = films.orEmpty()
+    val hidVods = VodPrefs.hidVods
+    val shown = remember(films, hidVods) { films.orEmpty().filter { vodKey(it) !in hidVods } }
+    // Menus (appui long sur OK) : film, catégorie, renommer, listes des éléments cachés.
+    var vodMenu by remember { mutableStateOf<Vod?>(null) }
+    var catMenu by remember { mutableStateOf<VodCat?>(null) }
+    var renCat by remember { mutableStateOf<VodCat?>(null) }
+    var renText by remember { mutableStateOf("") }
+    var hiddenList by remember { mutableStateOf("") }
+    var afterMenu by remember { mutableStateOf("") }
     val cardReqs = remember(shown) { List(shown.size) { FocusRequester() } }
     var restore by remember { mutableStateOf(VodState.vodId) }
     val targetIdx = remember(shown) {
@@ -319,6 +374,14 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
         } else focIdx = 0
     }
     BackHandler { if (!ribbonFocus && shown.isNotEmpty()) focusRibbon() else onBack() }
+    // Fenêtre fermée : la sélection revient sur l'affiche ou sur la catégorie.
+    val anyMenu = vodMenu != null || catMenu != null || renCat != null || hiddenList.isNotEmpty()
+    LaunchedEffect(anyMenu, shown, cats) {
+        if (anyMenu || afterMenu.isEmpty()) return@LaunchedEffect
+        delay(150)
+        if (afterMenu == "card" && shown.isNotEmpty()) focusRibbon() else focusChip()
+        afterMenu = ""
+    }
 
     fun play(v: Vod, fromStart: Boolean) {
         val s = srcOf(v.src) ?: return
@@ -380,18 +443,19 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                         }
                         itemsIndexed(cats, key = { _, c -> c.key }) { i, c ->
                             var cf by remember { mutableStateOf(false) }
+                            val fired = remember { booleanArrayOf(true) }
+                            val pick = { if (selKey != c.key) { selKey = c.key; VodState.cat = c.key; VodState.vodId = 0; restore = 0; focIdx = -1 } }
                             Box(
                                 Modifier.padding(horizontal = 2.dp)
+                                    .onPreviewKeyEvent { okLong(it, fired, { pick() }, { catMenu = c }) }
                                     .focusRequester(chipReqs[i])
                                     .onFocusChanged { fs ->
                                         cf = fs.isFocused
                                         if (fs.hasFocus) scope.launch { try { chipState.animateScrollToItem((i - 1 + coOff).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                                     }
-                                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {
-                                        if (selKey != c.key) { selKey = c.key; VodState.cat = c.key; VodState.vodId = 0; restore = 0; focIdx = -1 }
-                                    }
+                                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { pick() }
                             ) {
-                                PillTab(catLabel(c.name), c.key == selKey, cf, active = chipsFocus, hPad = 11.dp)
+                                PillTab(VodPrefs.names[c.key] ?: catLabel(c.name), c.key == selKey, cf, active = chipsFocus, hPad = 11.dp)
                             }
                         }
                     }
@@ -399,8 +463,15 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
             }
 
             if (allCats != null && cats.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(if (allCats.orEmpty().isEmpty()) "No movies found for your account." else "No movies for this country.", color = Th.sub, fontSize = 18.sp)
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text(if (allCats.orEmpty().isEmpty()) "No movies found for your account." else "No movies to show here.", color = Th.sub, fontSize = 18.sp)
+                    // Toutes les catégories cachées : un moyen de les retrouver.
+                    if (VodPrefs.hidCats.isNotEmpty()) {
+                        Spacer(Modifier.height(14.dp))
+                        val r = remember { FocusRequester() }
+                        LaunchedEffect(Unit) { delay(150); try { r.requestFocus() } catch (e: Exception) { } }
+                        VBtn("Hidden categories", r) { hiddenList = "cats" }
+                    }
                 }
                 return@Column
             }
@@ -426,10 +497,8 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                             }
                             Text(meta.joinToString(" · "), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text(
-                            foc.title, color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
-                            lineHeight = 26.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)
-                        )
+                        // Logo du titre (TMDB) à la place du texte quand il existe.
+                        TitleOrLogo(foc.title, i?.logo ?: "")
                         when {
                             i == null -> Text("Loading…", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                             i.plot.isNotBlank() -> SlowDesc(i.plot, Modifier.padding(top = 6.dp).fillMaxWidth().height(76.dp))
@@ -482,7 +551,7 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                     ) {
                         itemsIndexed(shown, key = { i, v -> "${v.src}_${v.id}_$i" }) { i, v ->
                             val w = remember(v.src, v.id, btnTick) { Watch.get(ctx, vodRecId(v)) }
-                            VCard(v, w, cardReqs[i], {
+                            VCard(v, w, cardReqs[i], { focIdx = i; vodMenu = v }, {
                                 focIdx = i
                                 scope.launch { try { rowState.animateScrollToItem((i - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                             }) {
@@ -500,6 +569,69 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
             }
         }
         SideRail("vod", if (countries.size > 1) countryLabel(country) else "", cycleCountry)
+
+        // ---- Fenêtres (appui long sur OK) ----
+        val vm = vodMenu
+        if (vm != null) {
+            val close = { vodMenu = null; afterMenu = "card" }
+            val w = remember(vm) { Watch.get(ctx, vodRecId(vm)) }
+            val canResume = w != null && w.first > 5000L && w.second > 0L && w.first < w.second * 0.95
+            PanelDialog("Options", close, actions = { PButton("Close", close) }, side = PSide("Movie") { _ -> VodSideCard(vm.icon, vm.title, vm.year) }) {
+                item { PItem(if (canResume) "Resume" else "Play", "", { vodMenu = null; play(vm, !canResume) }, autoFocus = true) }
+                if (canResume) item { PItem("Play from start", "", { vodMenu = null; play(vm, true) }) }
+                item { PItem("Hide this movie", "Show it again from a category's options", { VodPrefs.hideVod(ctx, vm, true); close() }) }
+            }
+        }
+        val cm = catMenu
+        if (cm != null) {
+            val close = { catMenu = null; afterMenu = "chip" }
+            val label = VodPrefs.names[cm.key] ?: catLabel(cm.name)
+            PanelDialog("Options", close, actions = { PButton("Close", close) }, side = PSide("Category") { _ -> VodSideCard("", label, countryLabel(countryOf(cm.name, cfg))) }) {
+                item { PItem("Rename", "", { renText = label; renCat = cm; catMenu = null }, autoFocus = true) }
+                if (VodPrefs.names.containsKey(cm.key)) item { PItem("Original name", cm.name, { VodPrefs.rename(ctx, cm.key, ""); close() }) }
+                item { PItem("Hide this category", "", { VodPrefs.hideCat(ctx, cm.key, true); close() }) }
+                if (VodPrefs.hidCats.isNotEmpty()) item { PItem("Hidden categories", "${VodPrefs.hidCats.size}", { hiddenList = "cats"; catMenu = null }) }
+                if (VodPrefs.hidVods.isNotEmpty()) item { PItem("Hidden movies", "${VodPrefs.hidVods.size}", { hiddenList = "vods"; catMenu = null }) }
+            }
+        }
+        val rc = renCat
+        if (rc != null) {
+            val close = { renCat = null; afterMenu = "chip" }
+            PanelDialog(
+                "Rename", close,
+                side = PSide("Category") { _ -> VodSideCard("", rc.name, "Original name") },
+                actions = {
+                    PButton("Save", {
+                        val t = renText.trim()
+                        VodPrefs.rename(ctx, rc.key, if (t == catLabel(rc.name)) "" else t)
+                        close()
+                    })
+                    PButton("Cancel", close)
+                }
+            ) {
+                item { PInput("Name", renText, { renText = it }, autoFocus = true) }
+            }
+        }
+        if (hiddenList.isNotEmpty()) {
+            val close = { hiddenList = ""; afterMenu = "chip" }
+            val isCats = hiddenList == "cats"
+            val hc = allCats.orEmpty().filter { it.key in VodPrefs.hidCats }
+            val hv = VodPrefs.hidVods.entries.sortedBy { it.value.lowercase() }
+            if ((isCats && hc.isEmpty()) || (!isCats && hv.isEmpty())) LaunchedEffect(Unit) { close() }
+            PanelDialog(
+                if (isCats) "Hidden categories" else "Hidden movies", close,
+                actions = { PButton("Close", close) },
+                side = PSide("Hidden") { _ -> VodSideCard("", if (isCats) "Hidden categories" else "Hidden movies", "OK = show again") }
+            ) {
+                if (isCats) items(hc.size) { i ->
+                    val c = hc[i]
+                    PItem(VodPrefs.names[c.key] ?: catLabel(c.name), countryLabel(countryOf(c.name, cfg)), { VodPrefs.hideCat(ctx, c.key, false) }, autoFocus = i == 0)
+                } else items(hv.size) { i ->
+                    val e = hv[i]
+                    PItem(e.value, "", { VodPrefs.showVod(ctx, e.key) }, autoFocus = i == 0)
+                }
+            }
+        }
     }
 }
 
@@ -536,12 +668,14 @@ private fun VBtn(label: String, req: FocusRequester?, onClick: () -> Unit) {
 
 // Affiche : même cadre verre et même agrandissement que les cartes du Replay.
 @Composable
-private fun VCard(v: Vod, w: Triple<Long, Long, Long>?, req: FocusRequester, onFocused: () -> Unit, onClick: () -> Unit) {
+private fun VCard(v: Vod, w: Triple<Long, Long, Long>?, req: FocusRequester, onLong: () -> Unit, onFocused: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
+    val fired = remember { booleanArrayOf(true) }
     val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.1f else 1f, label = "vcard")
     val sh = RoundedCornerShape(10.dp)
     Column(
         Modifier.width(124.dp).graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
+            .onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
             .focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
             .clickable { onClick() }
@@ -569,5 +703,49 @@ private fun VCard(v: Vod, w: Triple<Long, Long, Long>?, req: FocusRequester, onF
             v.title, color = if (f) Th.text else Th.text.copy(alpha = 0.8f), fontSize = 13.sp, fontWeight = FontWeight.Bold,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)
         )
+    }
+}
+
+// Titre du film : son logo (TMDB) quand il existe, avec un fin contour d'ombre ; sinon le texte.
+@Composable
+private fun TitleOrLogo(title: String, logo: String) {
+    var failed by remember(logo) { mutableStateOf(false) }
+    if (logo.isBlank() || failed) {
+        Text(
+            title, color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
+            lineHeight = 26.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)
+        )
+        return
+    }
+    Box(Modifier.padding(top = 10.dp, bottom = 2.dp).fillMaxWidth(0.82f).height(66.dp)) {
+        val d = 1.3.dp
+        val shade = androidx.compose.ui.graphics.ColorFilter.tint(Color(0x990E1116))
+        for ((dx, dy) in listOf(-1f to 0f, 1f to 0f, 0f to -1f, 0f to 1f, -0.7f to -0.7f, 0.7f to 0.7f, -0.7f to 0.7f, 0.7f to -0.7f)) {
+            AsyncImage(
+                model = logo, contentDescription = null, colorFilter = shade, alignment = Alignment.CenterStart,
+                modifier = Modifier.fillMaxSize().offset(d * dx, d * dy), contentScale = ContentScale.Fit
+            )
+        }
+        AsyncImage(
+            model = logo, contentDescription = title, alignment = Alignment.CenterStart,
+            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
+            onError = { failed = true }
+        )
+    }
+}
+
+// Carte de gauche des fenêtres : affiche (s'il y en a une), nom, ligne secondaire.
+@Composable
+private fun VodSideCard(img: String, title: String, sub: String) {
+    Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
+        if (img.isNotBlank()) {
+            Box(Modifier.width(120.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp))) {
+                ArtBg()
+                AsyncImage(model = img, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        Text(title, color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        if (sub.isNotBlank()) Text(sub, color = Th.sub, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
     }
 }
