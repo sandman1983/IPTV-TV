@@ -918,7 +918,7 @@ fun EpgGrid(
                                                     var best = tgt
                                                     var bd = Float.MAX_VALUE
                                                     for ((qi, q) in progs.withIndex()) {
-                                                        val qs = maxOf(q.start, winStart)
+                                                        val qs = if (qi == 0 && q.start <= nowMs) winStart else maxOf(q.start, winStart)
                                                         val qe = minOf(q.stop, winEnd)
                                                         val x0 = with(density) { ((qs - winStart) / 60000f * DPM).dp.toPx() }
                                                         val x1 = with(density) { ((qe - winStart) / 60000f * DPM).dp.toPx() }.coerceAtLeast(x0 + 1f)
@@ -945,7 +945,9 @@ fun EpgGrid(
                                             )
                                         }
                                         for ((pi, p) in progs.withIndex()) {
-                                            val s = maxOf(p.start, winStart)
+                                            // Le programme en cours part toujours du bord gauche de la grille (toutes les lignes alignées),
+                                            // même s'il a commencé après le début de la demi-heure.
+                                            val s = if (pi == 0 && p.start <= nowMs) winStart else maxOf(p.start, winStart)
                                             val e = minOf(p.stop, winEnd)
                                             val x = ((s - winStart) / 60000f * DPM).dp
                                             // Largeur mini 24 dp, mais jamais au point de recouvrir la tuile suivante (plus de tuiles empilées).
