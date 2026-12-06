@@ -65,7 +65,6 @@ import java.util.Locale
 // Mini player : s'affiche au-dessus de la vidéo (programme en cours + rangée de chaînes)
 // ---------------------------------------------------------------------------
 private val M_GRAY: Color get() = Th.sub
-private val M_TILE: Color get() = if (Th.black) Color.Black else Color(0xFF2B2F36)
 
 // Icônes dessinées : 0 pause, 1 lecture, 2 audio (haut-parleur), 3 sous-titres (CC), 4 liste, 5 guide, 6 langue (globe)
 @Composable
@@ -344,7 +343,6 @@ private const val TOTAL_MIN = 2160
 private val LW = 236.dp
 private val ACCENT: Color get() = Th.sel
 private val G_GOLD: Color get() = Th.sel
-private val P_DARK_TXT: Color get() = Th.sel
 
 @Composable
 private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null, req: FocusRequester? = null, onFocused: () -> Unit = {}, active: Boolean = true, onClick: () -> Unit) {
@@ -1015,43 +1013,11 @@ fun EpgGrid(
     }
     val d = dvrFor
     if (d != null) {
-        val dch = d.first
-        val dp = d.second
-        val recId = "${dch.id}_${dp.start}_rec"
-        val remId = "${dch.id}_${dp.start}_rem"
-        val hasRec = recs.any { it.id == recId && (it.state == "scheduled" || it.state == "recording") }
-        val hasRem = recs.any { it.id == remId && it.state == "scheduled" }
-        val live = dp.start <= nowMs && nowMs < dp.stop
-        PanelDialog(dp.title, { dvrFor = null }, actions = { PButton("Close", { dvrFor = null }) }, side = PSide("Record") { _ -> RecSideCard(dch, dp, hasRec, hasRem) }) {
-            if (live) {
-                item { PItem("Watch now", "", { dvrFor = null; play(dch) }, autoFocus = true) }
-            }
-            item {
-                PItem(
-                    if (hasRec) "Cancel recording" else "Record",
-                    if (hasRec) "" else if (live) "Starts now" else "Recorded automatically at start time",
-                    { onDvr(dch, dp, if (hasRec) "unrec" else "rec"); toast = Pair(if (hasRec) "Removed schedule" else "Scheduled recording", dp.title); dvrFor = null },
-                    autoFocus = !live
-                )
-            }
-            item {
-                val on = SeriesState.keys.contains(seriesKey(dch.id, dp.title))
-                PItem(
-                    if (on) "Stop series recording" else "Record series",
-                    if (on) "" else "All future episodes of this title on this channel",
-                    { onDvr(dch, dp, if (on) "unseries" else "series"); dvrFor = null }
-                )
-            }
-            if (remOn && !live) {
-                item {
-                    PItem(
-                        if (hasRem) "Remove reminder" else "Set reminder", "A notice appears when it starts",
-                        { onDvr(dch, dp, if (hasRem) "unrem" else "rem"); dvrFor = null }
-                    )
-                }
-            }
-            if (!live) item { PItem("Watch channel", "", { dvrFor = null; play(dch) }) }
-        }
+        DvrMenu(
+            d.first, d.second, recs, remOn, nowMs, onDvr,
+            onWatch = { dvrFor = null; play(d.first) }, onClose = { dvrFor = null },
+            onDone = { msg -> toast = Pair(msg, d.second.title) }
+        )
     }
 }
 

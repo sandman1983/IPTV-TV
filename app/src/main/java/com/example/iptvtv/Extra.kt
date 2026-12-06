@@ -51,7 +51,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val X_MUTED = Color(0xFFB0B8C8)
 
 // ---------------------------------------------------------------------------
 // Suivi de lecture des enregistrements (reprise + étiquette NEW)
@@ -72,7 +71,6 @@ object Watch {
 }
 
 private val X_GOLD: Color get() = Th.sel
-private val X_RED = Color(0xFFE5484D)
 
 private fun durTxt(ms: Long): String {
     val m = (ms / 60000L).coerceAtLeast(0L)

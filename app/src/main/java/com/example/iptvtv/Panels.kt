@@ -66,10 +66,7 @@ import java.util.Locale
 // ---------------------------------------------------------------------------
 // Style "panneau latéral" : fond bleu dégradé, barre de sélection blanche
 // ---------------------------------------------------------------------------
-private val P_TOP = Color(0xFF14224A)
-private val P_BOTTOM = Color(0xFF2D6199)
 private val P_DARK: Color get() = Th.text
-private val P_BAR = Color(0xFFFFFFFF)
 private val P_SUB: Color get() = Th.sub
 private val P_SUB_DARK: Color get() = Th.sub
 
@@ -293,6 +290,46 @@ fun ChanHead(e: Channel) {
             Text(niceName(e.name), color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(e.cat, color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+// Menu d'un programme (Enregistrer / Série / Rappel / Regarder) : une seule version pour le guide,
+// la liste des chaînes et la recherche. onDone reçoit le message à afficher (le guide en fait un petit avis).
+@Composable
+fun DvrMenu(
+    ch: Channel, p: Prog, recs: List<Rec>, remOn: Boolean, nowMs: Long,
+    onDvr: (Channel, Prog, String) -> Unit,
+    onWatch: () -> Unit, onClose: () -> Unit, onDone: (String) -> Unit = {}
+) {
+    val hasRec = recs.any { it.id == "${ch.id}_${p.start}_rec" && (it.state == "scheduled" || it.state == "recording") }
+    val hasRem = recs.any { it.id == "${ch.id}_${p.start}_rem" && it.state == "scheduled" }
+    val live = p.start <= nowMs && nowMs < p.stop
+    PanelDialog(p.title, onClose, actions = { PButton("Close", onClose) }, side = PSide("Record") { _ -> RecSideCard(ch, p, hasRec, hasRem) }) {
+        // En cours : regarder d'abord.
+        if (live) item { PItem("Watch now", "", { onWatch() }, autoFocus = true) }
+        item {
+            PItem(
+                if (hasRec) "Cancel recording" else "Record",
+                if (hasRec) "" else if (live) "Starts now" else "Recorded automatically at start time",
+                { onDvr(ch, p, if (hasRec) "unrec" else "rec"); onDone(if (hasRec) "Removed schedule" else "Scheduled recording"); onClose() },
+                autoFocus = !live
+            )
+        }
+        item {
+            val on = SeriesState.keys.contains(seriesKey(ch.id, p.title))
+            PItem(
+                if (on) "Stop series recording" else "Record series",
+                if (on) "" else "All future episodes of this title on this channel",
+                { onDvr(ch, p, if (on) "unseries" else "series"); onClose() }
+            )
+        }
+        if (remOn && !live) item {
+            PItem(
+                if (hasRem) "Remove reminder" else "Set reminder", "A notice appears when it starts",
+                { onDvr(ch, p, if (hasRem) "unrem" else "rem"); onClose() }
+            )
+        }
+        if (!live) item { PItem("Watch channel", "", { onWatch() }) }
     }
 }
 

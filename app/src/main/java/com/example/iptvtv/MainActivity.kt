@@ -87,7 +87,6 @@ import java.util.Locale
 import java.util.zip.GZIPInputStream
 
 private val MUTED = Color(0xFFB0B8C8)
-private val ACCENT = Color(0xFF1EB6E8)
 
 data class Channel(
     val id: Int, val name: String, val icon: String, val epgId: String, val cat: String,
@@ -535,30 +534,6 @@ object AppMem {
     @Volatile var report: List<String> = emptyList()
 }
 
-// Boîte de confirmation de sortie, en bas à droite.
-// La sélection reste enfermée dans la boîte (Haut / Bas ne déplacent plus les rangées de l'accueil derrière).
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-@Composable
-fun ExitBox(modifier: Modifier, onYes: () -> Unit, onNo: () -> Unit) {
-    DarkZone()
-    val fr = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        // Plusieurs essais : la sélection doit arriver dans la boîte, sinon les flèches bougeraient l'accueil.
-        for (k in 0 until 5) {
-            delay(100)
-            try { fr.requestFocus(); break } catch (ex: Exception) { }
-        }
-    }
-    Column(modifier.focusProperties { exit = { FocusRequester.Cancel } }.focusGroup().clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)) {
-        Text("Exit the app?", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FocusRow(onYes, Modifier.width(110.dp).focusRequester(fr), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text("Yes", color = fcolor(Color.White), fontSize = 16.sp) }
-            FocusRow(onNo, Modifier.width(110.dp), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text("No", color = fcolor(Color.White), fontSize = 16.sp) }
-        }
-    }
-}
-
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun ReminderBox(r: Rec, modifier: Modifier, onWatch: () -> Unit, onClose: () -> Unit) {
@@ -609,14 +584,12 @@ fun App() {
     SideEffect { AppMem.lastSync = lastSync }
     var editCh by remember { mutableStateOf<Int?>(null) }
     var editCat by remember { mutableStateOf<String?>(null) }
-    var exitAsk by remember { mutableStateOf(false) }
     var crash by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         CrashLog.install(ctx)
         crash = withContext(Dispatchers.IO) { CrashLog.take(ctx) }
     }
     var weather by remember { mutableStateOf("") }
-    var lastBack by remember { mutableStateOf(0L) }
     var resumeTick by remember { mutableStateOf(0) }
     var miniStart by remember { mutableStateOf(true) }
     var fromGuide by remember { mutableStateOf(false) }
@@ -910,19 +883,12 @@ fun App() {
 
     // Retour : plus de double appui pour quitter (on quitte avec "Exit" en bas du menu, ou le bouton Home).
     fun onRootBack(normal: () -> Unit) {
-        if (exitAsk) { exitAsk = false; return }
         normal()
     }
     // Accueil : Retour = la chaîne en cours en plein écran (sinon rien).
     BackHandler(enabled = screen == "" && !(cur != null && full) && sources.isNotEmpty()) {
         onRootBack {
             if (cur != null) { full = true; quietStart = true }
-        }
-    }
-    LaunchedEffect(exitAsk) {
-        if (exitAsk) {
-            delay(8000)
-            exitAsk = false
         }
     }
 
@@ -1262,7 +1228,7 @@ fun App() {
                         }
                     },
                     sources,
-                    cur, exo, shownC, epg, all, cfg, exitAsk || reminder != null, weather, miniStart, quietStart, hist, { cfg = it; saveCfg(ctx, it) }, { play(it) }, { screen = "guide" },
+                    cur, exo, shownC, epg, all, cfg, reminder != null, weather, miniStart, quietStart, hist, { cfg = it; saveCfg(ctx, it) }, { play(it) }, { screen = "guide" },
                     { hist = it; saveHist(ctx, it) },
                     panelAll = shown
                 ) {
@@ -1317,7 +1283,7 @@ fun App() {
                     }
                 }
             }
-            if (playErr.isNotEmpty() && errShow && screen != "settings" && !exitAsk) {
+            if (playErr.isNotEmpty() && errShow && screen != "settings") {
                 val parts = playErr.split("\n")
                 Column(
                     Modifier.align(Alignment.TopEnd).padding(24.dp).width(440.dp)
@@ -1330,15 +1296,8 @@ fun App() {
                     }
                 }
             }
-            if (exitAsk) {
-                ExitBox(
-                    Modifier.align(Alignment.BottomEnd).padding(24.dp),
-                    { exo.pause(); SplashState.done = false; activityOf(ctx)?.finishAndRemoveTask() },
-                    { exitAsk = false }
-                )
-            }
             val rm = reminder
-            if (rm != null && !exitAsk) {
+            if (rm != null) {
                 ReminderBox(
                     rm, Modifier.align(Alignment.TopEnd).padding(24.dp),
                     {
@@ -1944,7 +1903,6 @@ fun PlayerScreen(
     var tick by remember { mutableStateOf(0) }
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     var res by remember { mutableStateOf("") }
-    var codec by remember { mutableStateOf("") }
     var quality by remember { mutableStateOf("") }
     val fr = remember { FocusRequester() }
 
@@ -2069,13 +2027,6 @@ fun PlayerScreen(
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width <= 0) return
                 val f = exo.videoFormat
-                val mime = f?.sampleMimeType ?: ""
-                codec = when {
-                    mime.contains("hevc") -> "HEVC"
-                    mime.contains("avc") -> "H264"
-                    mime.contains("mpeg2") -> "MPEG2"
-                    else -> ""
-                }
                 val fps = if (f != null && f.frameRate > 0f) "  ${f.frameRate.toInt()} fps" else ""
                 res = "${videoSize.width} x ${videoSize.height}$fps"
                 quality = if (videoSize.height >= 1080) "FHD" else if (videoSize.height >= 720) "HD" else "SD"
@@ -2165,7 +2116,7 @@ fun PlayerScreen(
         }
         SlideIn(show && !panel && !mini, false, Modifier.align(Alignment.BottomCenter)) {
             BottomInfo(
-                c, num, p, ups, evIdx, dir, nowMs, res, weather, codec, quality,
+                c, num, p, ups, evIdx, dir, nowMs, res, weather, quality,
                 tracks.groups.count { it.type == C.TRACK_TYPE_AUDIO },
                 tracks.groups.count { it.type == C.TRACK_TYPE_TEXT }
             )
@@ -2228,8 +2179,6 @@ fun PlayerScreen(
     }
 }
 
-private val LIME = Color(0xFFB5D334)
-private val SOFT = Color(0xFFEFF5B0)
 
 fun wmoText(code: Int): String = when (code) {
     0 -> "Clear"
@@ -2305,7 +2254,7 @@ private fun Modifier.chevron(up: Boolean, col: Color): Modifier = this.drawBehin
 @Composable
 fun BottomInfo(
     c: Channel, num: Int, p: Prog?, ups: List<Prog>, evIdx: Int, dir: Int, nowMs: Long, res: String,
-    weather: String, codec: String, quality: String, audioN: Int, subN: Int
+    weather: String, quality: String, audioN: Int, subN: Int
 ) {
     DarkZone()
     val slide = remember { Animatable(0f) }

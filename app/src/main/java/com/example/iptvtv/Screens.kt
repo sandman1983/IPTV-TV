@@ -72,8 +72,6 @@ import java.util.Locale
 
 private val GRAY = Color(0xFFB0B8C8)
 private val CYAN = Color(0xFF1EB6E8)
-private val BLUE = Color(0xFF8AB4F8)
-private val TITLE = Color(0xFFFFD166)
 private val GOLD: Color get() = Th.sel
 
 val LocalRowFocused = compositionLocalOf { false }
@@ -945,40 +943,10 @@ fun ChannelPanel(
         }
         val dv = dvrFor
         if (dv != null) {
-            val dch = dv.first
-            val dp = dv.second
-            val recId = "${dch.id}_${dp.start}_rec"
-            val remId = "${dch.id}_${dp.start}_rem"
-            val hasRec = recs.any { it.id == recId && (it.state == "scheduled" || it.state == "recording") }
-            val hasRem = recs.any { it.id == remId && it.state == "scheduled" }
-            val closeDvr: () -> Unit = { dvrFor = null; goList += 1 }
-            PanelDialog(dp.title, closeDvr, actions = { PButton("Close", closeDvr) }, side = PSide("Record") { _ -> RecSideCard(dch, dp, hasRec, hasRem) }) {
-                item {
-                    PItem(
-                        if (hasRec) "Cancel recording" else "Record",
-                        if (hasRec) "" else "Recorded automatically at start time",
-                        { onDvr(dch, dp, if (hasRec) "unrec" else "rec"); closeDvr() },
-                        autoFocus = true
-                    )
-                }
-                item {
-                    val on = SeriesState.keys.contains(seriesKey(dch.id, dp.title))
-                    PItem(
-                        if (on) "Stop series recording" else "Record series",
-                        if (on) "" else "All future episodes of this title on this channel",
-                        { onDvr(dch, dp, if (on) "unseries" else "series"); closeDvr() }
-                    )
-                }
-                if (remOn) {
-                    item {
-                        PItem(
-                            if (hasRem) "Remove reminder" else "Set reminder", "A notice appears when it starts",
-                            { onDvr(dch, dp, if (hasRem) "unrem" else "rem"); closeDvr() }
-                        )
-                    }
-                }
-                item { PItem("Watch channel", "", { dvrFor = null; onPick(dch) }) }
-            }
+            DvrMenu(
+                dv.first, dv.second, recs, remOn, System.currentTimeMillis(), onDvr,
+                onWatch = { dvrFor = null; onPick(dv.first) }, onClose = { dvrFor = null; goList += 1 }
+            )
         }
     }
 }
@@ -1357,47 +1325,16 @@ fun SearchScreen(
     }
     val dv = dvrFor
     if (dv != null) {
-        val dch = dv.first
-        val dp = dv.second
-        val recId = "${dch.id}_${dp.start}_rec"
-        val remId = "${dch.id}_${dp.start}_rem"
-        val hasRec = recs.any { it.id == recId && (it.state == "scheduled" || it.state == "recording") }
-        val hasRem = recs.any { it.id == remId && it.state == "scheduled" }
-        val closeDvr: () -> Unit = { dvrFor = null }
-        PanelDialog(dp.title, closeDvr, actions = { PButton("Close", closeDvr) }, side = PSide("Record") { _ -> RecSideCard(dch, dp, hasRec, hasRem) }) {
-            item {
-                PItem(
-                    if (hasRec) "Cancel recording" else "Record",
-                    if (hasRec) "" else "Recorded automatically at start time",
-                    { onDvr(dch, dp, if (hasRec) "unrec" else "rec"); closeDvr() },
-                    autoFocus = true
-                )
-            }
-            item {
-                val on = SeriesState.keys.contains(seriesKey(dch.id, dp.title))
-                PItem(
-                    if (on) "Stop series recording" else "Record series",
-                    if (on) "" else "All future episodes of this title on this channel",
-                    { onDvr(dch, dp, if (on) "unseries" else "series"); closeDvr() }
-                )
-            }
-            if (remOn) {
-                item {
-                    PItem(
-                        if (hasRem) "Remove reminder" else "Set reminder", "A notice appears when it starts",
-                        { onDvr(dch, dp, if (hasRem) "unrem" else "rem"); closeDvr() }
-                    )
-                }
-            }
-            item { PItem("Watch channel", "", { dvrFor = null; onPlay(dch) }) }
-        }
+        DvrMenu(
+            dv.first, dv.second, recs, remOn, System.currentTimeMillis(), onDvr,
+            onWatch = { dvrFor = null; onPlay(dv.first) }, onClose = { dvrFor = null }
+        )
     }
 }
 
 // ---------------------------------------------------------------------------
 // Guide : une colonne par chaîne (logo, programme en cours, programmes suivants)
 // ---------------------------------------------------------------------------
-private val PINK = Color(0xFFE20074)
 
 // Petite pastille "REC" / "REMIND" sur une ligne de la liste Up next.
 @Composable

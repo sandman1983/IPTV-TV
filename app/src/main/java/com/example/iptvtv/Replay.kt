@@ -152,9 +152,6 @@ private object ReplayData {
 }
 
 // Taille des lignes : 5 lignes entières, avec un bout de ligne en haut et en bas.
-private val R_ROW = 96.dp
-private val R_GAP = 6.dp
-private val R_PEEK = 26.dp
 
 // Un programme de la liste : rejouable ou non.
 private class RItem(val p: Prog, val replay: Boolean, val raw: Boolean = false)
