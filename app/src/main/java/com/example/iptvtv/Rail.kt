@@ -125,8 +125,10 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
             }
             for (ri in top) RailRow(ri, ri.key == active, open, req(ri.key)) { pick(ri.key) }
             Spacer(Modifier.weight(1f))
-            // Plus d'heure en bas : les réglages occupent la dernière place du menu.
-            for (ri in bottom) RailRow(ri, false, open, req(ri.key)) { pick(ri.key) }
+            // En bas : le pays, puis sous un séparateur les réglages et Quitter.
+            for (ri in bottom.filter { it.key == "country" }) RailRow(ri, false, open, req(ri.key)) { pick(ri.key) }
+            Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).fillMaxWidth().height(1.dp).background(Th.text.copy(alpha = 0.16f)))
+            for (ri in bottom.filter { it.key != "country" }) RailRow(ri, false, open, req(ri.key)) { pick(ri.key) }
         }
     }
 }

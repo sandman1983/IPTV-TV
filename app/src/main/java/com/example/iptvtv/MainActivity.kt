@@ -530,6 +530,9 @@ fun activityOf(c: Context): Activity? {
 object AppMem {
     @Volatile var channels: List<Channel> = emptyList()
     @Volatile var epg: Epg? = null
+    @Volatile var key: String = ""          // sources / guides de ces données
+    @Volatile var lastSync: Long = 0L
+    @Volatile var report: List<String> = emptyList()
 }
 
 // Boîte de confirmation de sortie, en bas à droite.
@@ -589,7 +592,7 @@ fun App() {
     // Repris de la mémoire de l'app : si l'écran est recréé (retour avec le bouton Home), l'accueil s'affiche tout de suite.
     var channels by remember { mutableStateOf(AppMem.channels) }
     var epgRaw by remember { mutableStateOf(AppMem.epg ?: Epg(emptyMap())) }
-    SideEffect { AppMem.channels = channels; AppMem.epg = epgRaw }
+    SideEffect { AppMem.channels = channels; AppMem.epg = epgRaw; AppMem.lastSync = lastSync }
     // Décalage horaire du guide, réglé par chaîne (heure d'été / d'hiver).
     // Décalages et images choisies : calculés seulement quand le guide ou ces réglages changent
     // (pas à chaque rafraîchissement de 30 s, qui ne fait que recalculer "en cours").
@@ -602,7 +605,7 @@ fun App() {
     var full by remember { mutableStateOf(false) }
     var screen by remember { mutableStateOf("") }
     var settingsPage by remember { mutableStateOf("") }
-    var lastSync by remember { mutableStateOf(0L) }
+    var lastSync by remember { mutableStateOf(AppMem.lastSync) }
     var editCh by remember { mutableStateOf<Int?>(null) }
     var editCat by remember { mutableStateOf<String?>(null) }
     var exitAsk by remember { mutableStateOf(false) }
@@ -1012,7 +1015,15 @@ fun App() {
         SyncState.busy = false
         var haveCache = false
         var fresh = false
-        if (!force) {
+        // Écran recréé (retour avec le bouton Home) : les données en mémoire sont déjà les bonnes.
+        // On ne relit pas le cache (relecture lourde qui remplaçait toutes les rangées et bloquait le menu).
+        val mem = !force && AppMem.key == cacheKey && channels.isNotEmpty() && (epgRaw.progs.isNotEmpty() || epgRaw.chans.isNotEmpty())
+        if (mem) {
+            haveCache = true
+            fresh = System.currentTimeMillis() - lastSync < maxAge
+            status = ""
+            report = AppMem.report
+        } else if (!force) {
             val cc = withContext(Dispatchers.IO) { GuideCache.loadChannels(ctx, cacheKey) }
             val ce = withContext(Dispatchers.IO) { GuideCache.loadEpg(ctx, cacheKey) }
             if (cc != null && ce != null) {
@@ -1023,6 +1034,7 @@ fun App() {
                 fresh = System.currentTimeMillis() - ce.second < maxAge && !(cfg.updateOnStart && firstRun)
                 status = ""
                 report = listOf("Loaded from cache")
+                AppMem.key = cacheKey; AppMem.report = report
             }
         }
         suspend fun fetchGuides(urls: List<String>, into: MutableList<String>, show: Boolean, list: List<Channel>): Epg {
@@ -1079,6 +1091,7 @@ fun App() {
             if (g.progs.isNotEmpty() || g.chans.isNotEmpty() || !haveCache) epgRaw = g
             lastSync = System.currentTimeMillis()
             report = rep.toList()
+            AppMem.key = cacheKey; AppMem.report = report
             status = if (rep.any { it.startsWith("ERROR") }) "A source failed: see Settings > Sources" else ""
             if (okAll && newCh.isNotEmpty()) {
                 withContext(Dispatchers.IO) {

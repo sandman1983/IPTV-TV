@@ -1085,7 +1085,7 @@ private fun SearchRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Plus de numéro de chaîne (le logo est déjà sur la vignette).
                 Text(
-                    niceName(c?.name ?: ""), color = if (hc) Color(0xFF0E1116) else Th.chanName, fontSize = 16.sp,
+                    niceName(c?.name ?: ""), color = if (hc) Color(0xFF0E1116) else if (Th.solidFocus) Th.text else Th.sel, fontSize = 16.sp,
                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
