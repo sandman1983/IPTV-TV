@@ -146,7 +146,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     LaunchedEffect(rec.id) {
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                err = "This recording can't be played."
+                err = if (rec.kind == "vod") "This movie can't be played." else "This recording can't be played."
                 show = true
             }
             override fun onTracksChanged(t: Tracks) { tracks = t }
@@ -285,7 +285,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                             // Haut : plus de rangée au-dessus de la barre (audio et découpe sont dans la rangée du bas).
                             // Haut : le bouton Trim à côté du titre (enregistrements seulement).
                             Key.DirectionUp -> {
-                                if (show && !trimOpen && rec.kind != "catchup") { try { trimTopReq.requestFocus() } catch (e: Exception) { } }
+                                if (show && !trimOpen && rec.kind == "rec") { try { trimTopReq.requestFocus() } catch (e: Exception) { } }
                                 poke(); true
                             }
                             Key.DirectionDown -> {
@@ -335,12 +335,12 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                 Column(Modifier.weight(1f)) {
                     Text(rec.title, color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        rec.chName + " · " + df.format(Date(rec.start)) + (if (rec.trimIn > 0L || rec.trimOut > 0L) " · Trimmed" else ""), color = Th.sub, fontSize = 13.sp,
+                        (if (rec.kind == "vod") rec.chName else rec.chName + " · " + df.format(Date(rec.start))) + (if (rec.trimIn > 0L || rec.trimOut > 0L) " · Trimmed" else ""), color = Th.sub, fontSize = 13.sp,
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
                 // Découpe : une action d'édition, à part des commandes de lecture (pas en Replay : rien n'y serait gardé).
-                if (rec.kind != "catchup" && !trimOpen) {
+                if (rec.kind == "rec" && !trimOpen) {
                     Box(
                         Modifier.onPreviewKeyEvent { ev ->
                             if (ev.type != KeyEventType.KeyDown) false

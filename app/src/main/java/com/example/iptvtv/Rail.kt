@@ -46,6 +46,7 @@ private val RAIL_OPEN = 236.dp
 object RailNav {
     var go: (String) -> Unit = {}
     var hasReplay = false
+    var hasVod = false
     var countryName = ""
     var onCountry: () -> Unit = {}
     // Élément du menu à re-sélectionner au retour (ex. Recherche → Retour : la sélection revient sur Recherche).
@@ -69,6 +70,7 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
         add(RailItem("home", "Home", 0))
         add(RailItem("guide", "Guide", 1))
         if (RailNav.hasReplay) add(RailItem("replay", "Replay", 4))
+        if (RailNav.hasVod) add(RailItem("vod", "Movies", 14))
         add(RailItem("recs", "Recordings", 2))
         add(RailItem("multi", "Multiview", 3))
         add(RailItem("search", "Search", 10))
@@ -190,6 +192,18 @@ private fun RailGlyph(kind: Int, col: Color) {
                     val ca = Math.cos(a).toFloat(); val sa = Math.sin(a).toFloat()
                     drawLine(col, Offset(c0.x + ca * w * 0.34f, c0.y + sa * w * 0.34f), Offset(c0.x + ca * w * 0.49f, c0.y + sa * w * 0.49f), w * 0.19f, StrokeCap.Butt)
                 }
+            }
+            14 -> {
+                // Films : clap de cinéma
+                val r = w * 0.08f
+                drawRoundRect(col, Offset(w * 0.08f, w * 0.40f), androidx.compose.ui.geometry.Size(w * 0.84f, w * 0.50f), androidx.compose.ui.geometry.CornerRadius(r, r), style = Stroke(sw))
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.10f, w * 0.30f); lineTo(w * 0.86f, w * 0.10f)
+                }
+                drawPath(path, col, style = Stroke(sw, cap = StrokeCap.Round))
+                drawLine(col, Offset(w * 0.10f, w * 0.30f), Offset(w * 0.10f, w * 0.40f), sw, StrokeCap.Round)
+                drawLine(col, Offset(w * 0.34f, w * 0.24f), Offset(w * 0.42f, w * 0.40f), sw, StrokeCap.Round)
+                drawLine(col, Offset(w * 0.60f, w * 0.17f), Offset(w * 0.68f, w * 0.40f), sw, StrokeCap.Round)
             }
             13 -> {
                 // Quitter : symbole marche / arrêt

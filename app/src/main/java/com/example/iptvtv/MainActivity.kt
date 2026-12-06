@@ -1131,6 +1131,7 @@ fun App() {
             }
             // Menu vertical : mêmes actions depuis tous les écrans.
             RailNav.hasReplay = replayCountries.isNotEmpty()
+            RailNav.hasVod = sources.any { it.enabled && it.type == "xtream" }
             RailNav.countryName = countryLabel(cfg.country)
             RailNav.onCountry = onCycleCountry
             RailNav.go = { d ->
@@ -1138,6 +1139,7 @@ fun App() {
                     "home" -> { full = false; fromGuide = false; fromReplay = false; screen = "" }
                     "guide" -> screen = "guide"
                     "replay" -> { replayCountry = null; screen = "replay" }
+                    "vod" -> screen = "vod"
                     "recs" -> screen = "recs"
                     "multi" -> screen = "multi"
                     "search" -> screen = "search"
@@ -1167,6 +1169,9 @@ fun App() {
                     { screen = "" }
                 ) }
                 screen == "recs" -> CompositionLocalProvider(LocalThemed provides true) { RecordingsScreen(recs, all, epg, cfg.dvrUri, { a, i -> recAct(a, i) }) { screen = "" } }
+                screen == "vod" -> CompositionLocalProvider(LocalThemed provides true) {
+                    VodScreen(sources.filter { it.enabled && it.type == "xtream" }, cfg, { r -> catchRec = r; catchBack = "vod"; screen = "catchplay" }) { screen = "" }
+                }
                 screen == "catchplay" -> key(catchRec?.id) { RecPlayerScreen(exo, catchRec, emptyList(), { }) { screen = catchBack } }
                 screen == "replay" -> CompositionLocalProvider(LocalThemed provides true) {
                     ReplayScreen(if (rc.isEmpty()) shown else filterCountry(shown, rc, cfg), epg, { ch -> play(ch); full = true; quietStart = false; miniStart = false; fromGuide = false; fromReplay = true; screen = "" }, { ch, p ->
