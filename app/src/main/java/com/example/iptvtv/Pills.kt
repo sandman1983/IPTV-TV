@@ -103,7 +103,7 @@ fun ShadowLogo(url: String, invert: Boolean, modifier: Modifier, halo: Boolean) 
 }
 
 @Composable
-fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifier = Modifier, active: Boolean = true, globe: Boolean = false, icon: String = "", invert: Boolean = false, hPad: androidx.compose.ui.unit.Dp = 16.dp) {
+fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifier = Modifier, active: Boolean = true, globe: Boolean = false, icon: String = "", invert: Boolean = false, hPad: androidx.compose.ui.unit.Dp = 16.dp, suffix: String = "") {
     val fill = pillFill()
     Box(
         modifier
@@ -142,6 +142,8 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
                     label, color = ink, fontSize = 15.sp, maxLines = 1, softWrap = false,
                     fontWeight = if (focused || selected) FontWeight.ExtraBold else FontWeight.Medium
                 )
+                // Petit complément atténué (ex. nombre de résultats).
+                if (suffix.isNotEmpty()) Text("  $suffix", color = ink.copy(alpha = 0.6f), fontSize = 14.sp, maxLines = 1, softWrap = false)
             }
             // Soulignement lumineux de la catégorie choisie (place toujours réservée : rien ne bouge).
             Box(

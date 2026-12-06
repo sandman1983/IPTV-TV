@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 
 package com.example.iptvtv
 
@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -1000,27 +1001,14 @@ fun resetTracks(exo: ExoPlayer) {
 // Recherche de chaînes
 // ---------------------------------------------------------------------------
 @Composable
-private fun SearchTab(label: String, count: Int, sel: Boolean, onFocus: () -> Unit, onClick: () -> Unit) {
+private fun SearchTab(label: String, count: String, sel: Boolean, req: FocusRequester, onFocus: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(9.dp)
-    Column(
-        Modifier.clip(shape)
-            .background(if (f) (if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Color.Transparent)
-            .border(if (f) 2.dp else 0.dp, if (f) GOLD else Color.Transparent, shape)
+    // Passer sur un onglet l'ouvre (comme avant) ; même pastille et soulignement que le Replay et le guide.
+    Box(
+        Modifier.padding(horizontal = 2.dp).focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            androidx.compose.ui.text.buildAnnotatedString {
-                withStyle(androidx.compose.ui.text.SpanStyle(color = if (sel) GOLD else Th.text, fontWeight = FontWeight.Bold)) { append(label) }
-                withStyle(androidx.compose.ui.text.SpanStyle(color = Th.sub)) { append("  $count") }
-            },
-            fontSize = 15.sp, maxLines = 1
-        )
-        Box(Modifier.padding(top = 3.dp).width(22.dp).height(2.dp).background(if (sel && !f) GOLD else Color.Transparent))
-    }
+            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onFocus() }
+    ) { PillTab(label, sel, f, suffix = count, hPad = 13.dp) }
 }
 
 @Composable
@@ -1031,13 +1019,16 @@ private fun SearchRow(
 ) {
     var f by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(9.dp)
-    val tx = Th.text
-    val sb = Th.sub
+    // Sélection : cadre verre (comme les cartes) ; en Contraste élevé, carte blanche pleine et textes sombres.
+    val hc = f && Th.solidFocus
+    val tx = if (hc) Color(0xFF0E1116) else Th.text
+    val sb = if (hc) Th.focusSub else Th.sub
+    val acc = if (hc) Color(0xFF0E1116) else Th.sel
     Row(
         Modifier.fillMaxWidth().height(104.dp).clip(shape)
-            .background(Th.cell)
-            .then(if (f) Modifier.background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
-            .border(if (f) 2.dp else 0.dp, if (f) GOLD else Color.Transparent, shape)
+            .background(if (hc) Th.focusBg else Th.cell)
+            .then(if (f && !hc) Modifier.background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
+            .then(if (f) Modifier.glassFrame(shape, width = 3.dp) else Modifier)
             .onFocusChanged { f = it.isFocused; onFocusState(it.isFocused) }
             .clickable { onClick() }
             .padding(10.dp),
@@ -1092,9 +1083,9 @@ private fun SearchRow(
         }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (num > 0) Text("$num  ", color = sb, fontSize = 15.sp)
+                // Plus de numéro de chaîne (le logo est déjà sur la vignette).
                 Text(
-                    niceName(c?.name ?: ""), color = GOLD, fontSize = 16.sp,
+                    niceName(c?.name ?: ""), color = if (hc) Color(0xFF0E1116) else Th.chanName, fontSize = 16.sp,
                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
@@ -1106,16 +1097,16 @@ private fun SearchRow(
                         val a by tr.animateFloat(1f, 0.15f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(650), androidx.compose.animation.core.RepeatMode.Reverse), label = "srecA")
                         Box(Modifier.padding(end = 6.dp).size(9.dp).graphicsLayer { alpha = a }.clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFE5242B)))
                     }
-                    Text(line1, color = GOLD, fontSize = 13.sp, maxLines = 1)
+                    Text(line1, color = acc, fontSize = 13.sp, maxLines = 1)
                     if (frac != null) {
-                        Box(Modifier.padding(horizontal = 8.dp).weight(1f).height(3.dp).background(Th.barTrack)) {
-                            Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).fillMaxHeight().background(GOLD))
+                        Box(Modifier.padding(horizontal = 8.dp).weight(1f).height(3.dp).background(if (hc) Color(0x33000000) else Th.barTrack)) {
+                            Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).fillMaxHeight().background(acc))
                         }
-                        Text("${(frac * 100).toInt().coerceIn(0, 100)}%", color = sb, fontSize = 13.sp)
+                        // Temps restant (au lieu du pourcentage), comme le reste de l'app.
+                        if (next != null) Text(next, color = sb, fontSize = 13.sp, maxLines = 1, softWrap = false)
                     }
                 }
             }
-            if (!next.isNullOrBlank()) Text(next, color = sb, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -1185,7 +1176,7 @@ fun SearchScreen(
     val chRes = remember(t, chNorm) {
         if (t.isEmpty()) emptyList()
         else chans.indices.filter { chNorm[it].contains(t) }
-            .map { Pair(it + 1, chans[it]) }.take(60)
+            .map { Pair(it + 1, chans[it]) }.take(61)
     }
     val byEpg = remember(chans) {
         val m = HashMap<String, Pair<Int, Channel>>()
@@ -1208,13 +1199,16 @@ fun SearchScreen(
             val l = ArrayList<Triple<Int, Channel, Prog>>()
             for ((n, r) in prIndex) if (r.third.stop > now && n.contains(t)) l.add(r)
             l.sortBy { it.third.start }
-            l.take(60)
+            l.take(61)
         }
     }
     val recRes = remember(t, recs) {
         if (t.isEmpty()) emptyList()
-        else recs.filter { it.kind == "rec" && (searchNorm(it.title).contains(t) || searchNorm(it.chName).contains(t)) }.take(60)
+        else recs.filter { it.kind == "rec" && (searchNorm(it.title).contains(t) || searchNorm(it.chName).contains(t)) }.take(61)
     }
+    // Au plus 60 résultats affichés ; s'il y en a davantage, le compteur dit "60+".
+    fun cnt(n: Int) = if (n > 60) "60+" else "$n"
+    val tabReqs = remember { List(3) { FocusRequester() } }
     val now = System.currentTimeMillis()
     val shape = RoundedCornerShape(8.dp)
 
@@ -1225,7 +1219,7 @@ fun SearchScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier.weight(1f).height(42.dp).clip(shape).glass(shape, if (ff) 1f else 0f)
-                        .border(if (ff) 2.dp else 0.dp, if (ff) GOLD else Color.Transparent, shape)
+                        .then(if (ff) Modifier.glassFrame(shape, width = 2.dp) else Modifier)
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1239,7 +1233,9 @@ fun SearchScreen(
                         q, { q = it }, singleLine = true,
                         textStyle = androidx.compose.ui.text.TextStyle(color = Th.text, fontSize = 17.sp),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(GOLD),
+                        // Bas : l'onglet choisi (pas celui qui se trouve juste en dessous au centre).
                         modifier = Modifier.weight(1f).focusRequester(fr).onFocusChanged { ff = it.isFocused }
+                            .focusProperties { down = tabReqs[tab] }
                     )
                     Text("Search program or channel", color = Th.sub, fontSize = 12.sp, maxLines = 1)
                 }
@@ -1247,8 +1243,9 @@ fun SearchScreen(
                 var mf by remember { mutableStateOf(false) }
                 Box(
                     Modifier.size(42.dp).clip(shape).then(if (listening) Modifier.background(GOLD) else Modifier.glass(shape, if (mf) 1f else 0f))
-                        .border(if (mf) 2.dp else 0.dp, if (mf) GOLD else Color.Transparent, shape)
+                        .then(if (mf) Modifier.glassFrame(shape, width = 2.dp) else Modifier)
                         .onFocusChanged { mf = it.isFocused }
+                        .focusProperties { down = tabReqs[tab] }
                         .clickable {
                             if (listening) {
                                 try { sr?.stopListening() } catch (e: Exception) { }
@@ -1270,10 +1267,13 @@ fun SearchScreen(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                SearchTab("Channels", chRes.size, tab == 0, { tab = 0 }) { tab = 0 }
-                SearchTab("Programs", prRes.size, tab == 1, { tab = 1 }) { tab = 1 }
-                SearchTab("Recordings", recRes.size, tab == 2, { tab = 2 }) { tab = 2 }
+            // Barre de pastilles (comme le Replay et le guide) : l'onglet choisi est souligné.
+            PillBar(Modifier.wrapContentWidth()) {
+                Row {
+                    SearchTab("Channels", cnt(chRes.size), tab == 0, tabReqs[0]) { tab = 0 }
+                    SearchTab("Programs", cnt(prRes.size), tab == 1, tabReqs[1]) { tab = 1 }
+                    SearchTab("Recordings", cnt(recRes.size), tab == 2, tabReqs[2]) { tab = 2 }
+                }
             }
             Spacer(Modifier.height(8.dp))
             val empty = when (tab) { 0 -> chRes.isEmpty(); 1 -> prRes.isEmpty(); else -> recRes.isEmpty() }
@@ -1296,6 +1296,8 @@ fun SearchScreen(
                     // La liste remplit toute la hauteur : une 4e carte apparaît en bas avec un fondu.
                     LazyColumn(
                         Modifier.fillMaxSize()
+                            // Haut depuis la première carte : l'onglet choisi.
+                            .focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up) tabReqs[tab] else FocusRequester.Default } }
                             .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                             .drawWithContent {
                                 drawContent()
@@ -1310,31 +1312,31 @@ fun SearchScreen(
                         state = ls, verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     when (tab) {
-                        0 -> itemsIndexed(chRes, key = { _, it -> it.second.id }) { ix, (n, c) ->
+                        // Chaînes : pas de pastille LIVE (toutes les chaînes sont en direct) ; temps restant au lieu du pourcentage.
+                        0 -> itemsIndexed(chRes.take(60), key = { _, it -> it.second.id }) { ix, (n, c) ->
                             val p = epg.now(c.epgId)
-                            val nx = if (p != null) epg.upcoming(c.epgId, 1).firstOrNull() else null
                             SearchRow(
                                 c, n, p?.title ?: "No information",
                                 if (p != null) "${hm(p.start)} – ${hm(p.stop)}" else "",
                                 if (p != null) fracOf(p, now) else null,
-                                null,
-                                p != null, p?.icon ?: "", { onPlay(c) },
+                                if (p != null) "+${((p.stop - now) / 60000L).coerceAtLeast(0)} min" else null,
+                                false, p?.icon ?: "", { onPlay(c) },
                                 if (prev.pvId == c.id) prev.player else null, prev.ready, { if (it) focIdx = ix; if (p != null) prev.focus(c.id, it) }
                             )
                         }
-                        1 -> itemsIndexed(prRes) { ix, (n, c, p) ->
+                        1 -> itemsIndexed(prRes.take(60)) { ix, (n, c, p) ->
                             val live = p.start <= now && now < p.stop
                             val day = if (java.text.SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(java.util.Date(p.start)) ==
                                 java.text.SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(java.util.Date(now))) ""
                                 else java.text.SimpleDateFormat("EEE d  ", Locale.getDefault()).format(java.util.Date(p.start))
                             SearchRow(
                                 c, n, p.title, "$day${hm(p.start)} – ${hm(p.stop)}",
-                                if (live) fracOf(p, now) else null, null, live, p.icon, { if (live) onPlay(c) else dvrFor = Pair(c, p) },
+                                if (live) fracOf(p, now) else null, if (live) "+${((p.stop - now) / 60000L).coerceAtLeast(0)} min" else null, live, p.icon, { if (live) onPlay(c) else dvrFor = Pair(c, p) },
                                 if (live && prev.pvId == c.id) prev.player else null, prev.ready, { if (it) focIdx = ix; if (live) prev.focus(c.id, it) },
                                 recs.any { it.id == "${c.id}_${p.start}_rec" && (it.state == "scheduled" || it.state == "recording") }
                             )
                         }
-                        else -> itemsIndexed(recRes, key = { _, it -> it.id }) { ix, r ->
+                        else -> itemsIndexed(recRes.take(60), key = { _, it -> it.id }) { ix, r ->
                             val c = chans.firstOrNull { it.id == r.chId }
                             SearchRow(
                                 c, 0, r.title, "${hm(r.start)} – ${hm(r.stop)}  ·  ${r.state}",
