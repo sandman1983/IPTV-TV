@@ -27,7 +27,8 @@ import java.util.Locale
 // En-tête "barre de verre" (guide, replay) : les onglets sont dans une seule barre arrondie et translucide ;
 // l'onglet choisi est une pastille pleine de la couleur du thème. Tout suit le thème (4 thèmes + contraste élevé).
 
-private val PILL = RoundedCornerShape(20.dp)
+// Même arrondi que les tuiles du guide (9 dp) : onglets moins "pilule".
+private val PILL = RoundedCornerShape(9.dp)
 
 // Fond plein de l'onglet choisi, et couleur du texte posé dessus (sombre sur une couleur claire, blanc sinon).
 fun pillFill(): Color = if (Th.solidFocus) Th.focusBg else Th.sel
@@ -52,9 +53,9 @@ fun PillBar(modifier: Modifier = Modifier, fadeStart: Boolean = false, fadeEnd: 
     val fs by androidx.compose.animation.core.animateFloatAsState(if (fadeStart) 1f else 0f, label = "pillFadeS")
     val fe by androidx.compose.animation.core.animateFloatAsState(if (fadeEnd) 1f else 0f, label = "pillFadeE")
     Box(
-        modifier.clip(RoundedCornerShape(24.dp))
+        modifier.clip(RoundedCornerShape(13.dp))
             .background(Th.text.copy(alpha = 0.07f))
-            .border(1.dp, Th.text.copy(alpha = 0.10f), RoundedCornerShape(24.dp))
+            .border(1.dp, Th.text.copy(alpha = 0.10f), RoundedCornerShape(13.dp))
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
@@ -96,6 +97,8 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
             }
             .clip(PILL)
             .background(if (focused) fill else Color.Transparent)
+            // Sélecteur blanc : même cadre verre fin que la tuile choisie du guide.
+            .then(if (focused) Modifier.glassFrame(PILL, width = 2.dp) else Modifier)
             .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
         contentAlignment = Alignment.Center
     ) {
