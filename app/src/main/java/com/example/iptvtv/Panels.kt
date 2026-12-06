@@ -249,15 +249,6 @@ fun PanelHead(t: String) {
     Text(t, color = Th.sel, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
-// Carte texte : un titre et quelques lignes atténuées (ex. Trim : Now / Start / End).
-@Composable
-fun InfoSideCard(title: String, lines: List<String>) {
-    Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
-        Text(title, color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        for (l in lines) Text(l, color = Th.sub, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-    }
-}
-
 // Carte d'un enregistrement de la liste : image, chaîne, horaire, état.
 @Composable
 fun RecItemCard(r: Rec) {

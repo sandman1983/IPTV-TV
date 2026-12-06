@@ -320,21 +320,6 @@ fun cycleCountry(g: Cfg, chs: List<Channel>): Cfg {
     return g.copy(country = l[(i + 1) % l.size])
 }
 
-// Échange la chaîne avec sa voisine de la même catégorie (dir = -1 monter, +1 descendre).
-fun moveCh(g: Cfg, all: List<Channel>, id: Int, dir: Int): Cfg {
-    val i = all.indexOfFirst { it.id == id }
-    if (i < 0) return g
-    val cat = all[i].cat
-    var j = i + dir
-    while (j in all.indices && all[j].cat != cat) j += dir
-    if (j !in all.indices) return g
-    val ids = all.map { it.id }.toMutableList()
-    val t = ids[i]
-    ids[i] = ids[j]
-    ids[j] = t
-    return g.copy(order = ids)
-}
-
 private val TAGS = Regex("\\b(hd|fhd|uhd|4k|sd|hevc|h265|raw|vip|backup)\\b")
 private val NONALNUM = Regex("[^\\p{L}\\p{N}]")
 

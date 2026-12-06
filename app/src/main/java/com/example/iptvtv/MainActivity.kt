@@ -560,11 +560,6 @@ fun ReminderBox(r: Rec, modifier: Modifier, onWatch: () -> Unit, onClose: () -> 
     }
 }
 
-@Composable
-fun Solid(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Th.bgBottom)) { content() }
-}
-
 @OptIn(UnstableApi::class)
 @Composable
 fun App() {
@@ -1453,60 +1448,6 @@ fun TopTab(label: String, selected: Boolean, req: FocusRequester? = null, icon: 
     }
 }
 
-// Boutons ronds de l'en-tête : 0 = recherche, 1 = réglages.
-@Composable
-fun HeaderIcon(kind: Int, req: FocusRequester? = null, onClick: () -> Unit) {
-    var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) 1.15f else 1f, label = "hicon")
-    val col = if (f) Th.sel else Th.text
-    Box(
-        Modifier.size(38.dp).zIndex(if (f) 1f else 0f)
-            .graphicsLayer { scaleX = sc; scaleY = sc }
-            .clip(androidx.compose.foundation.shape.CircleShape)
-            .then(if (f) Modifier.background(Th.selTint) else Modifier.glass(androidx.compose.foundation.shape.CircleShape))
-            .then(if (f) Modifier.border(2.dp, Th.sel, androidx.compose.foundation.shape.CircleShape) else Modifier)
-            .then(if (req != null) Modifier.focusRequester(req) else Modifier)
-            .onFocusChanged { f = it.isFocused }
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
-            val w = size.width
-            val st = androidx.compose.ui.graphics.drawscope.Stroke(1.8.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            if (kind == 0) {
-                drawCircle(col, w * 0.34f, androidx.compose.ui.geometry.Offset(w * 0.42f, w * 0.42f), style = st)
-                drawLine(col, androidx.compose.ui.geometry.Offset(w * 0.68f, w * 0.68f), androidx.compose.ui.geometry.Offset(w * 0.94f, w * 0.94f), 1.8.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
-            } else {
-                // Engrenage : anneau épais + 8 dents rectangulaires.
-                val c0 = androidx.compose.ui.geometry.Offset(w / 2f, w / 2f)
-                drawCircle(col, w * 0.29f, c0, style = androidx.compose.ui.graphics.drawscope.Stroke(w * 0.17f))
-                for (k in 0 until 8) {
-                    val ang = Math.PI * k / 4.0
-                    val ca = Math.cos(ang).toFloat()
-                    val sa = Math.sin(ang).toFloat()
-                    drawLine(
-                        col,
-                        androidx.compose.ui.geometry.Offset(c0.x + ca * w * 0.34f, c0.y + sa * w * 0.34f),
-                        androidx.compose.ui.geometry.Offset(c0.x + ca * w * 0.49f, c0.y + sa * w * 0.49f),
-                        w * 0.19f, androidx.compose.ui.graphics.StrokeCap.Butt
-                    )
-                }
-            }
-        }
-    }
-}
-
-// Heure et date en haut à droite (son propre état, pour ne pas redessiner tout l'accueil chaque seconde).
-@Composable
-fun HeaderClock() {
-    var t by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { t = System.currentTimeMillis(); delay(1000) } }
-    Column(horizontalAlignment = Alignment.End) {
-        Text(hm(t), color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-        Text(SimpleDateFormat("EEE dd MMM", Locale.ENGLISH).format(Date(t)), color = Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false)
-    }
-}
-
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun Home(
@@ -2323,31 +2264,6 @@ fun Badge(t: String) {
             .background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF))
             .padding(horizontal = 7.dp, vertical = 2.dp)
     )
-}
-
-// Barre du haut : numéro, nom de la chaîne, météo, badges.
-@Composable
-fun TopInfo(c: Channel, num: Int, weather: String, codec: String, quality: String, audioN: Int, subN: Int) {
-    Row(
-        Modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Th.ovTop, Color.Transparent)))
-            .padding(horizontal = 24.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text("$num", color = Th.sel, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.width(20.dp))
-        Text(niceName(c.name), color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
-        Text(
-            weather, color = Color(0xFFE0E4EC), fontSize = 16.sp, maxLines = 1,
-            textAlign = TextAlign.Center, modifier = Modifier.weight(1.3f)
-        )
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            if (subN > 0) Badge("SUB")
-            if (audioN > 1) Badge("AUDIO $audioN")
-            if (codec.isNotBlank()) Badge(codec)
-            if (quality.isNotBlank()) Badge(quality)
-        }
-    }
 }
 
 // Petit chevron dessiné (haut / bas) pour le numéro de chaîne.

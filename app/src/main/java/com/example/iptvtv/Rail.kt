@@ -195,25 +195,3 @@ private fun RailGlyph(kind: Int, col: Color) {
     }
 }
 
-// Heure en bas du menu (compacte fermé, avec la date ouvert).
-@Composable
-private fun RailClock(open: Boolean) {
-    var t by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { t = System.currentTimeMillis(); delay(5000) } }
-    Column(
-        Modifier.fillMaxWidth().padding(top = 10.dp).background(Th.divider.copy(alpha = 0f)),
-        horizontalAlignment = if (open) Alignment.Start else Alignment.CenterHorizontally
-    ) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Th.divider))
-        Spacer(Modifier.height(10.dp))
-        Text(
-            hm(t), color = Th.text, fontSize = if (open) 19.sp else 15.sp, lineHeight = if (open) 22.sp else 18.sp, fontWeight = FontWeight.Bold,
-            maxLines = 1, softWrap = false, modifier = if (open) Modifier.padding(start = 10.dp) else Modifier
-        )
-        Text(
-            SimpleDateFormat(if (open) "EEE dd MMM" else "EEE dd", Locale.ENGLISH).format(Date(t)), color = Th.sub,
-            fontSize = if (open) 12.sp else 10.sp, lineHeight = if (open) 15.sp else 13.sp, maxLines = 1, softWrap = false,
-            modifier = if (open) Modifier.padding(start = 10.dp) else Modifier
-        )
-    }
-}
