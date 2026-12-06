@@ -75,6 +75,8 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
     val bottom = buildList {
         if (cName.isNotBlank()) add(RailItem("country", cName, 12))
         add(RailItem("settings", "Settings", 11))
+        // Quitter l'app (sans confirmation) : remplace la double pression sur Retour.
+        add(RailItem("exit", "Exit", 13))
     }
     val reqs = remember { HashMap<String, FocusRequester>() }
     fun req(k: String) = reqs.getOrPut(k) { FocusRequester() }
@@ -183,6 +185,11 @@ private fun RailGlyph(kind: Int, col: Color) {
                     val ca = Math.cos(a).toFloat(); val sa = Math.sin(a).toFloat()
                     drawLine(col, Offset(c0.x + ca * w * 0.34f, c0.y + sa * w * 0.34f), Offset(c0.x + ca * w * 0.49f, c0.y + sa * w * 0.49f), w * 0.19f, StrokeCap.Butt)
                 }
+            }
+            13 -> {
+                // Quitter : symbole marche / arrêt
+                drawArc(col, -60f, 300f, false, Offset(w * 0.12f, w * 0.16f), androidx.compose.ui.geometry.Size(w * 0.76f, w * 0.76f), style = Stroke(sw, cap = StrokeCap.Round))
+                drawLine(col, Offset(w * 0.5f, w * 0.04f), Offset(w * 0.5f, w * 0.46f), sw, StrokeCap.Round)
             }
             else -> {
                 // Globe

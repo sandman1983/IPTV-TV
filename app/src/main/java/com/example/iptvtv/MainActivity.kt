@@ -491,6 +491,9 @@ class MainActivity : ComponentActivity() {
         } catch (e: Exception) { }
         Th.load(this)
         Catchup.load(this)
+        // Retour après que le système a fermé l'écran (mais pas l'app) : si les chaînes ne sont plus en mémoire,
+        // on remontre l'écran de démarrage plutôt qu'un accueil vide qui ne répond pas.
+        if (SplashState.done && AppMem.channels.isEmpty()) SplashState.done = false
         if (!SplashState.done) SplashState.ready = false
         setContent {
             var splash by remember { mutableStateOf(!SplashState.done) }
@@ -521,6 +524,12 @@ fun activityOf(c: Context): Activity? {
         x = x.baseContext
     }
     return null
+}
+
+// Chaînes et guide gardés tant que l'app vit : un écran recréé par le système les retrouve sans attendre.
+object AppMem {
+    @Volatile var channels: List<Channel> = emptyList()
+    @Volatile var epg: Epg? = null
 }
 
 // Boîte de confirmation de sortie, en bas à droite.
@@ -577,8 +586,10 @@ fun App() {
     var sources by remember { mutableStateOf(loadSources(ctx)) }
     var cfg by remember { mutableStateOf(loadCfg(ctx)) }
     var hist by remember { mutableStateOf(loadHist(ctx)) }
-    var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
-    var epgRaw by remember { mutableStateOf(Epg(emptyMap())) }
+    // Repris de la mémoire de l'app : si l'écran est recréé (retour avec le bouton Home), l'accueil s'affiche tout de suite.
+    var channels by remember { mutableStateOf(AppMem.channels) }
+    var epgRaw by remember { mutableStateOf(AppMem.epg ?: Epg(emptyMap())) }
+    SideEffect { AppMem.channels = channels; AppMem.epg = epgRaw }
     // Décalage horaire du guide, réglé par chaîne (heure d'été / d'hiver).
     // Décalages et images choisies : calculés seulement quand le guide ou ces réglages changent
     // (pas à chaque rafraîchissement de 30 s, qui ne fait que recalculer "en cours").
@@ -893,25 +904,15 @@ fun App() {
         }
     }
 
-    // Retour : action normale, mais un 2e appui en moins de 1,5 s ouvre la confirmation de sortie.
+    // Retour : plus de double appui pour quitter (on quitte avec "Exit" en bas du menu, ou le bouton Home).
     fun onRootBack(normal: () -> Unit) {
-        if (exitAsk) {
-            exitAsk = false
-            return
-        }
-        val t = System.currentTimeMillis()
-        if (t - lastBack < 1500) {
-            exitAsk = true
-            lastBack = 0L
-        } else {
-            lastBack = t
-            normal()
-        }
+        if (exitAsk) { exitAsk = false; return }
+        normal()
     }
+    // Accueil : Retour = la chaîne en cours en plein écran (sinon rien).
     BackHandler(enabled = screen == "" && !(cur != null && full) && sources.isNotEmpty()) {
         onRootBack {
             if (cur != null) { full = true; quietStart = true }
-            else Toast.makeText(ctx, "Press Back again to exit", Toast.LENGTH_SHORT).show()
         }
     }
     LaunchedEffect(exitAsk) {
@@ -1152,6 +1153,8 @@ fun App() {
                     "multi" -> screen = "multi"
                     "search" -> screen = "search"
                     "settings" -> { settingsPage = ""; screen = "settings" }
+                    // Quitter (menu de gauche) : l'app se ferme tout de suite.
+                    "exit" -> { exo.pause(); SplashState.done = false; activityOf(ctx)?.finishAndRemoveTask() }
                 }
             }
             when {
