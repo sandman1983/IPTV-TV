@@ -828,6 +828,13 @@ fun App() {
     var catchRec by remember { mutableStateOf<Rec?>(null) }
     var catchBack by remember { mutableStateOf("guide") }
     fun play(c: Channel) {
+        // Chaîne d'un autre pays (ex. ouverte depuis le Replay ou la recherche) : l'app passe sur ce pays,
+        // comme l'onglet pays du guide. Le numéro est juste et le zapping reste dans ce pays.
+        val co = countryOf(c.cat, cfg)
+        if (cfg.country.isNotEmpty() && co.isNotEmpty() && co != cfg.country) {
+            cfg = cfg.copy(country = co)
+            saveCfg(ctx, cfg)
+        }
         bg = c
         hist = pushHist(hist, c.id)
         saveHist(ctx, hist)
