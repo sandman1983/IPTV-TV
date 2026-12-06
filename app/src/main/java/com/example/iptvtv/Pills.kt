@@ -70,7 +70,7 @@ fun PillBar(modifier: Modifier = Modifier, fadeStart: Boolean = false, fadeEnd: 
                     )
                 }
             }
-            .padding(4.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         contentAlignment = Alignment.CenterStart
     ) { content() }
 }
@@ -121,7 +121,8 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
             .background(if (focused) fill else Color.Transparent)
             // Sélecteur blanc : même cadre verre fin que la tuile choisie du guide.
             .then(if (focused) Modifier.glassFrame(PILL, width = 2.dp) else Modifier)
-            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
+            // Pastille plus fine (moins haute).
+            .padding(start = 16.dp, end = 16.dp, top = 3.dp, bottom = 2.dp),
         contentAlignment = Alignment.Center
     ) {
         val ink = if (focused) pillInk() else if (selected) Th.text else Th.text.copy(alpha = 0.72f)
@@ -144,7 +145,7 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
             }
             // Soulignement lumineux de la catégorie choisie (place toujours réservée : rien ne bouge).
             Box(
-                Modifier.padding(top = 3.dp).width(24.dp).height(3.dp).clip(RoundedCornerShape(2.dp))
+                Modifier.padding(top = 2.dp).width(24.dp).height(3.dp).clip(RoundedCornerShape(2.dp))
                     .background(if (selected) ink else Color.Transparent)
             )
         }

@@ -369,7 +369,8 @@ fun ReplayScreen(
                     )
                     if (p.desc.isNotBlank()) {
                         // 4 lignes : la 1re contient souvent l'année / la classification (fournisseur), il reste 2 lignes de texte.
-                        Text(p.desc, color = Th.sub, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        // Défilement lent comme la liste horizontale (même composant, même vitesse).
+                        SlowDesc(p.desc, Modifier.padding(top = 6.dp).fillMaxWidth().height(76.dp))
                     }
                 } else {
                     Text(if (api == null) "Loading…" else "Nothing to replay yet on this channel.", color = Th.sub, fontSize = 16.sp)

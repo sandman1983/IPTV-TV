@@ -697,18 +697,9 @@ fun ChannelPanel(
                                         modifier = Modifier.width(40.dp)
                                     )
                                 }
-                                // Bloc sombre derrière le logo seulement en Contraste élevé (ligne choisie blanche : les logos blancs restent visibles).
-                                Box(
-                                    Modifier.size(66.dp, 44.dp).clip(RoundedCornerShape(8.dp))
-                                        .background(if (Th.solidFocus) Color(0xFF161C27) else Color.Transparent)
-                                        .padding(horizontal = 6.dp, vertical = 5.dp)
-                                ) {
-                                    if (c.icon.isNotBlank()) {
-                                        AsyncImage(
-                                            model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert),
-                                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit
-                                        )
-                                    }
+                                // Contraste élevé : fin contour d'ombre autour du logo (ligne choisie blanche : les logos blancs restent visibles).
+                                Box(Modifier.size(66.dp, 44.dp).padding(horizontal = 6.dp, vertical = 5.dp)) {
+                                    if (c.icon.isNotBlank()) ShadowLogo(c.icon, c.invert, Modifier.fillMaxSize(), halo = Th.solidFocus)
                                 }
                                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
                                     Row(Modifier.height(19.dp), verticalAlignment = Alignment.CenterVertically) {
