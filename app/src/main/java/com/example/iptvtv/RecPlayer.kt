@@ -276,10 +276,8 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                             Key.DirectionLeft -> { seekBy(-step); true }
                             Key.DirectionRight -> { seekBy(step); true }
                             Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { if (rep == 0) toggle(); true }
-                            Key.DirectionUp -> {
-                                if (show) { try { audioReq.requestFocus() } catch (e: Exception) { } }
-                                poke(); true
-                            }
+                            // Haut : plus de rangée au-dessus de la barre (audio et découpe sont dans la rangée du bas).
+                            Key.DirectionUp -> { poke(); true }
                             Key.DirectionDown -> {
                                 if (show) { try { btn.requestFocus() } catch (e: Exception) { } } else poke()
                                 true
@@ -310,16 +308,24 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
         }
         if (show) {
             // En-tête : titre et chaîne
-            Column(
+            // Fondu en haut (comme celui du bas) + picon de la chaîne devant le titre : lisible, et ne se confond plus avec l'image.
+            Row(
                 Modifier.align(Alignment.TopStart).fillMaxWidth()
-                    .background(Brush.verticalGradient(0f to Th.ovTop, 1f to Color.Transparent))
-                    .padding(start = 48.dp, end = 48.dp, top = 24.dp, bottom = 40.dp)
+                    .background(Brush.verticalGradient(0f to Th.bgBottom.copy(alpha = 0.92f), 0.55f to Th.bgBottom.copy(alpha = 0.55f), 1f to Color.Transparent))
+                    .padding(start = 48.dp, end = 48.dp, top = 24.dp, bottom = 64.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(rec.title, color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    rec.chName + " · " + df.format(Date(rec.start)) + (if (rec.trimIn > 0L || rec.trimOut > 0L) " · Trimmed" else ""), color = Th.sub, fontSize = 13.sp,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
+                if (rec.logo.isNotBlank()) {
+                    ShadowLogo(rec.logo, false, Modifier.size(60.dp, 38.dp), halo = false)
+                    Spacer(Modifier.width(14.dp))
+                }
+                Column {
+                    Text(rec.title, color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        rec.chName + " · " + df.format(Date(rec.start)) + (if (rec.trimIn > 0L || rec.trimOut > 0L) " · Trimmed" else ""), color = Th.sub, fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
             }
             // Bas : barre de progression et boutons
             Column(
@@ -327,25 +333,6 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Th.ovMid, 1f to Th.ovEnd))
                     .padding(start = 48.dp, end = 48.dp, top = 40.dp, bottom = 8.dp)
             ) {
-                // Haut de la barre : audio et sous-titres (accessibles avec la flèche haut)
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = 2.dp)
-                        .onPreviewKeyEvent { ev ->
-                            if (ev.type == KeyEventType.KeyDown) {
-                                when (ev.key) {
-                                    Key.DirectionUp -> { poke(); true }
-                                    Key.DirectionDown -> { try { root.requestFocus() } catch (e: Exception) { }; poke(); true }
-                                    else -> { touch++; false }
-                                }
-                            } else false
-                        },
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Audio et sous-titres : un seul bouton (comme le mini lecteur)
-                    RpBtn(10, "", audioReq) { tracksOpen = true; poke() }
-                    RpBtn(9, "") { trimOpen = true; poke() }
-                }
                 val frac = if (vdur > 0) (vpos.toFloat() / vdur).coerceIn(0f, 1f) else 0f
                 BoxWithConstraints(Modifier.fillMaxWidth().height(16.dp)) {
                     Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Th.barTrack))
@@ -358,7 +345,8 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                     Text(clockTxt(vpos), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.weight(1f))
-                    Text("-" + clockTxt((vdur - vpos).coerceAtLeast(0L)) + "  /  " + clockTxt(vdur), color = Th.sub, fontSize = 13.sp)
+                    // Écoulé à gauche, durée totale à droite.
+                    Text(clockTxt(vdur), color = Th.sub, fontSize = 13.sp)
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(top = 4.dp)
@@ -373,8 +361,10 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                         },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Bouton lecture exactement au centre : vitesse à gauche, suivant à droite
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    // Bouton lecture exactement au centre, 2 sauts de chaque côté.
+                    // À gauche : audio / sous-titres et vitesse ; à droite : découpe et suivant.
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        RpBtn(10, "", audioReq) { tracksOpen = true; poke() }
                         RpBtn(6, (if (speed == speed.toInt().toFloat()) "${speed.toInt()}" else "$speed") + "x") { cycleSpeed() }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -384,7 +374,8 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                         RpBtn(1, "10") { seekBy(10_000L) }
                         RpBtn(1, "60") { seekBy(60_000L) }
                     }
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
+                        RpBtn(9, "") { trimOpen = true; poke() }
                         if (next != null) RpBtn(4, "") { onPick(next.id) }
                     }
                 }
@@ -466,13 +457,14 @@ private fun RpBtn(kind: Int, label: String, req: FocusRequester? = null, big: Bo
     var f by remember { mutableStateOf(false) }
     val sz = if (big) 44.dp else 34.dp
     val sc by animateFloatAsState(if (f) 1.12f else 1f, label = "rpb")
-    val ink = if (f) Color(0xFF1A1A1A) else Color.White
+    // Focus : même sélection que le reste de l'app (pastille du thème + cadre verre ; blanc plein en Contraste élevé).
+    val ink = if (f) pillInk() else Color.White
     Box(
         Modifier.padding(horizontal = 5.dp).size(sz).scale(sc)
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }
             .clip(CircleShape)
-            .then(if (f) Modifier.background(RP_GOLD) else Modifier.glass(CircleShape))
+            .then(if (f) Modifier.background(pillFill()).glassFrame(CircleShape, width = 2.dp) else Modifier.glass(CircleShape))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -541,11 +533,16 @@ private fun DrawScope.rpGlyph(kind: Int, col: Color) {
             drawArc(col, -50f, 100f, false, topLeft = Offset(0.38f * s, 0.14f * s), size = Size(0.62f * s, 0.72f * s), style = Stroke(s * 0.07f))
         }
         10 -> {
-            // Langue : globe
-            val st = Stroke(s * 0.08f)
-            drawCircle(col, 0.45f * s, Offset(0.5f * s, 0.5f * s), style = st)
-            drawOval(col, Offset(0.3f * s, 0.05f * s), Size(0.4f * s, 0.9f * s), style = st)
-            drawLine(col, Offset(0.06f * s, 0.5f * s), Offset(0.94f * s, 0.5f * s), s * 0.08f)
+            // Audio / sous-titres : bulle de dialogue avec deux lignes de texte
+            val st = Stroke(s * 0.08f, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+            val b = Path().apply {
+                addRoundRect(androidx.compose.ui.geometry.RoundRect(0.06f * s, 0.1f * s, 0.94f * s, 0.7f * s, androidx.compose.ui.geometry.CornerRadius(0.16f * s)))
+            }
+            drawPath(b, col, style = st)
+            val tail = Path().apply { moveTo(0.26f * s, 0.68f * s); lineTo(0.2f * s, 0.92f * s); lineTo(0.46f * s, 0.68f * s) }
+            drawPath(tail, col, style = st)
+            drawLine(col, Offset(0.26f * s, 0.32f * s), Offset(0.74f * s, 0.32f * s), s * 0.08f, StrokeCap.Round)
+            drawLine(col, Offset(0.26f * s, 0.49f * s), Offset(0.6f * s, 0.49f * s), s * 0.08f, StrokeCap.Round)
         }
         5 -> {
             drawLine(col, Offset(0.1f * s, 0.1f * s), Offset(0.9f * s, 0.9f * s), s * 0.14f, StrokeCap.Round)

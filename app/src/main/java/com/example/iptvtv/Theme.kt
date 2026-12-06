@@ -79,12 +79,10 @@ object Th {
         guideCh = ctx.getSharedPreferences("iptv_player", 0).getInt("guidech", 0)
         niceNames = true
         listGrow = false
-        mode = when (ctx.getSharedPreferences("iptv_player", 0).getString("theme", "dark")) {
-            // Thèmes proposés : Dark, Black, Midnight Teal (les autres reviennent à Dark).
-            "black" -> 2
-            "teal" -> 5
+        mode = when (ctx.getSharedPreferences("iptv_player", 0).getString("theme", "black")) {
+            // Deux thèmes : Original (ex-Black) et High Contrast. Les anciens choix (Dark, Midnight Teal…) reviennent à Original.
             "contrast" -> 7
-            else -> 0
+            else -> 2
         }
     }
 

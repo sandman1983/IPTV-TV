@@ -2133,7 +2133,7 @@ fun SettingsHub(
         "display" -> PanelShell("Display", { back() }, actions = { PButton("Done", { back() }) }) {
             item {
                 PItem(
-                    "Theme", when (Th.mode) { 2 -> "Black"; 5 -> "Midnight Teal"; 7 -> "High Contrast"; else -> "Dark" },
+                    "Theme", if (Th.mode == 7) "High Contrast" else "Original",
                     { page = "theme" }, autoFocus = true
                 )
             }
@@ -2192,9 +2192,7 @@ fun SettingsHub(
             fun leave() { if (themeKeep >= 0) Th.mode = themeKeep; themeKeep = -1; page = "display" }
             BackHandler { leave() }
             val opts = listOf(
-                Triple(5, "Midnight Teal", "Deep navy-black, slate panels, aqua accent"),
-                Triple(0, "Dark", "Dark charcoal panels, white text, mint-green accent"),
-                Triple(2, "Black", "Pure black background (OLED)"),
+                Triple(2, "Original", "Pure black background, theme-coloured selections"),
                 Triple(7, "High Contrast", "Near-black, solid white selections")
             )
             PanelShell("Theme", { leave() }, false) {
