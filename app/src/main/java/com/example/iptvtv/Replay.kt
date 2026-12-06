@@ -277,11 +277,20 @@ fun ReplayScreen(
 
     // La barre des chaînes a-t-elle le focus ? (sinon la chaîne choisie n'est qu'un contour)
     var chipsFocus by remember { mutableStateOf(false) }
+    val btnReq = remember { FocusRequester() }
+    var btnTick by remember { mutableStateOf(0) }
     val base = Th.bgBottom
     Box(Modifier.fillMaxSize()) {
         // 1. Fond : la vidéo en cours (derrière l'écran), sous des voiles en dégradé.
         // Voiles aux couleurs du thème : texte lisible à gauche et en bas, image visible à droite
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.96f), 0.42f to base.copy(alpha = 0.78f), 0.72f to base.copy(alpha = 0.15f), 1f to base.copy(alpha = 0.05f))))
+        // Même fondu que la liste horizontale : sombre à gauche, coin haut gauche ombré en arc, vidéo visible à droite.
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.98f), 0.32f to base.copy(alpha = 0.91f), 0.51f to base.copy(alpha = 0.64f), 0.69f to base.copy(alpha = 0.25f), 0.87f to base.copy(alpha = 0.06f), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().drawWithContent {
+            drawRect(Brush.radialGradient(
+                0f to base.copy(alpha = 0.60f), 0.45f to base.copy(alpha = 0.35f), 0.75f to base.copy(alpha = 0.10f), 1f to Color.Transparent,
+                center = androidx.compose.ui.geometry.Offset.Zero, radius = size.width * 0.67f
+            ))
+        })
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.35f), 0.18f to Color.Transparent, 0.5f to base.copy(alpha = 0.2f), 0.72f to base.copy(alpha = 0.92f), 1f to base)))
 
         // Menu vertical à gauche (avec le pays du Replay) : l'écran commence après lui.
@@ -318,7 +327,7 @@ fun ReplayScreen(
                                     if (selId != c.id) { selId = c.id; ReplayState.chId = c.id; ReplayState.progStart = 0L; restore = 0L; focIdx = -1 }
                                 }
                         ) {
-                            PillTab(niceName(c.name), c.id == selId, cf, active = chipsFocus)
+                            PillTab(niceName(c.name), c.id == selId, cf, active = chipsFocus, icon = c.icon, invert = c.invert)
                         }
                     }
                 }
@@ -334,7 +343,7 @@ fun ReplayScreen(
             // 3. Le programme sélectionné
             val c = sel!!
             // Zone d'infos : hauteur limitée (le reste de l'écran), contenu compact pour ne jamais déborder sur le ruban.
-            Column(Modifier.padding(start = 48.dp, top = 16.dp).width(500.dp).weight(1f).clipToBounds()
+            Column(Modifier.padding(start = 48.dp, top = 16.dp).width(420.dp).weight(1f).clipToBounds()
                 // Mesuré sans limite de hauteur : rien n'est jamais écrasé (le surplus éventuel est coupé, pas comprimé).
                 .wrapContentHeight(Alignment.Top, unbounded = true)) {
                 if (foc != null) {
@@ -360,29 +369,32 @@ fun ReplayScreen(
                         Text(p.sub, color = Th.text.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                     }
                     if (p.desc.isNotBlank()) {
-                        Text(p.desc, color = Th.sub, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        // 3 lignes : la 1re contient souvent l'année / la classification (fournisseur), il reste 2 lignes de texte.
+                        Text(p.desc, color = Th.sub, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     }
-                    // Ce que fait OK
-                    val w = remember(c.id, p.start, foc) { Watch.get(ctx, "cu_${c.id}_${p.start}") }
-                    val label = when {
-                        live -> "Watch live"
-                        w != null && w.first > 5000L && w.second > 0L && w.first < w.second * 0.95 -> "Resume " + mmss(w.first)
-                        else -> "Play from start"
-                    }
+                    // Boutons (atteints avec Haut depuis le ruban) : Watch live, ou Resume + Play from start, ou Play from start.
+                    val w = remember(c.id, p.start, foc, btnTick) { Watch.get(ctx, "cu_${c.id}_${p.start}") }
+                    val canResume = !live && w != null && w.first > 5000L && w.second > 0L && w.first < w.second * 0.95
+                    val play = { ReplayState.chId = c.id; ReplayState.progStart = p.start; onPlay(c, p) }
                     Row(
-                        Modifier.padding(top = 12.dp).clip(RoundedCornerShape(20.dp))
-                            .background(if (Th.solidFocus) Th.focusBg else Th.text).padding(horizontal = 16.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        Modifier.padding(top = 12.dp).onPreviewKeyEvent {
+                            if (it.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) false
+                            else when (it.key) {
+                                androidx.compose.ui.input.key.Key.DirectionDown -> { focusRibbon(); true }
+                                androidx.compose.ui.input.key.Key.DirectionUp -> { try { chipReqs.getOrNull(list.indexOfFirst { x -> x.id == selId })?.requestFocus() } catch (e: Exception) { }; true }
+                                else -> false
+                            }
+                        },
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        val ink = if (Th.solidFocus) Th.focusText else base.copy(alpha = 1f)
-                        androidx.compose.foundation.Canvas(Modifier.size(11.dp)) {
-                            drawPath(androidx.compose.ui.graphics.Path().apply {
-                                moveTo(size.width * 0.12f, 0f); lineTo(size.width, size.height / 2f); lineTo(size.width * 0.12f, size.height); close()
-                            }, ink)
+                        when {
+                            live -> RBtn("Watch live", btnReq) { onLive(c) }
+                            canResume -> {
+                                RBtn("Resume " + mmss(w!!.first), btnReq) { play() }
+                                RBtn("Play from start", null) { Watch.clear(ctx, "cu_${c.id}_${p.start}"); btnTick++; play() }
+                            }
+                            else -> RBtn("Play from start", btnReq) { play() }
                         }
-                        Spacer(Modifier.width(9.dp))
-                        Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text("   OK", color = ink.copy(alpha = 0.55f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 } else {
                     Text(if (api == null) "Loading…" else "Nothing to replay yet on this channel.", color = Th.sub, fontSize = 16.sp)
@@ -416,7 +428,10 @@ fun ReplayScreen(
                         .onFocusChanged { ribbonFocus = it.hasFocus }
                         .onPreviewKeyEvent {
                             if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && it.key == androidx.compose.ui.input.key.Key.DirectionUp) {
-                                try { chipReqs.getOrNull(list.indexOfFirst { x -> x.id == selId })?.requestFocus() } catch (e: Exception) { }
+                                // Haut : les boutons du programme (sinon les chaînes).
+                                try { btnReq.requestFocus() } catch (e: Exception) {
+                                    try { chipReqs.getOrNull(list.indexOfFirst { x -> x.id == selId })?.requestFocus() } catch (e2: Exception) { }
+                                }
                                 true
                             } else false
                         },
@@ -447,6 +462,32 @@ fun ReplayScreen(
     }
 }
 
+// Petit bouton du programme : discret au repos, blanc plein (thème) quand il a le focus.
+@Composable
+private fun RBtn(label: String, req: FocusRequester?, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val sh = RoundedCornerShape(16.dp)
+    val bg = if (f) (if (Th.solidFocus) Th.focusBg else Th.text) else Th.text.copy(alpha = 0.14f)
+    val ink = if (f) (if (Th.solidFocus) Th.focusText else Th.bgBottom.copy(alpha = 1f)) else Th.text
+    Row(
+        Modifier.then(if (req != null) Modifier.focusRequester(req) else Modifier)
+            .onFocusChanged { f = it.isFocused }
+            .clip(sh).background(bg)
+            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
+            .clickable { onClick() }
+            .padding(horizontal = 13.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.size(9.dp)) {
+            drawPath(androidx.compose.ui.graphics.Path().apply {
+                moveTo(size.width * 0.12f, 0f); lineTo(size.width, size.height / 2f); lineTo(size.width * 0.12f, size.height); close()
+            }, ink)
+        }
+        Spacer(Modifier.width(7.dp))
+        Text(label, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
 private fun mmss(ms: Long): String {
     val s = ms / 1000
     val h = s / 3600; val m = (s % 3600) / 60; val sec = s % 60
@@ -468,7 +509,6 @@ private fun RCard(c: Channel, p: Prog, live: Boolean, dayLabel: String, w: Tripl
                 .then(
                     // Carte choisie : même cadre verre que la liste horizontale, le guide et l'accueil.
                     if (f) Modifier.glassFrame(RoundedCornerShape(10.dp))
-                    else if (live) Modifier.border(2.dp, Color(0xFFE5484D), RoundedCornerShape(10.dp))
                     else Modifier.glassEdge(RoundedCornerShape(10.dp))
                 )
         ) {

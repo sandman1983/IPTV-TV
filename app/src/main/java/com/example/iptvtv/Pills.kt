@@ -81,7 +81,7 @@ fun PillBar(modifier: Modifier = Modifier, fadeStart: Boolean = false, fadeEnd: 
 // - les deux : pastille pleine, soulignée de la couleur du texte posé dessus.
 // globe = petite icône de globe devant le texte (onglet pays). "active" n'est plus utilisé (gardé pour les appels existants).
 @Composable
-fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifier = Modifier, active: Boolean = true, globe: Boolean = false) {
+fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifier = Modifier, active: Boolean = true, globe: Boolean = false, icon: String = "", invert: Boolean = false) {
     val fill = pillFill()
     Box(
         modifier
@@ -107,6 +107,14 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (globe) {
                     GlobeIcon(ink, Modifier.size(15.dp))
+                    Spacer(Modifier.width(7.dp))
+                }
+                // Petit logo de la chaîne (Replay).
+                if (icon.isNotBlank()) {
+                    coil.compose.AsyncImage(
+                        model = icon, contentDescription = null, colorFilter = invFilter(invert),
+                        modifier = Modifier.size(28.dp, 17.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                    )
                     Spacer(Modifier.width(7.dp))
                 }
                 Text(
