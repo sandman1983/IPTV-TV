@@ -344,7 +344,7 @@ fun ReplayScreen(
             val c = sel!!
             // Zone d'infos : hauteur limitée (le reste de l'écran), contenu compact pour ne jamais déborder sur le ruban.
             // Les boutons sont fixés en bas de la zone : ils ne bougent plus selon la longueur du titre / de la description.
-            Box(Modifier.padding(start = 48.dp, top = 16.dp).width(420.dp).weight(1f)) {
+            Box(Modifier.padding(start = 48.dp, top = 16.dp).width(400.dp).weight(1f)) {
             Column(Modifier.fillMaxSize().padding(bottom = 40.dp).clipToBounds()
                 // Mesuré sans limite de hauteur : rien n'est jamais écrasé (le surplus éventuel est coupé, pas comprimé).
                 .wrapContentHeight(Alignment.Top, unbounded = true)) {
@@ -368,8 +368,8 @@ fun ReplayScreen(
                         lineHeight = 26.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)
                     )
                     if (p.desc.isNotBlank()) {
-                        // 3 lignes : la 1re contient souvent l'année / la classification (fournisseur), il reste 2 lignes de texte.
-                        Text(p.desc, color = Th.sub, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        // 4 lignes : la 1re contient souvent l'année / la classification (fournisseur), il reste 2 lignes de texte.
+                        Text(p.desc, color = Th.sub, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     }
                 } else {
                     Text(if (api == null) "Loading…" else "Nothing to replay yet on this channel.", color = Th.sub, fontSize = 16.sp)

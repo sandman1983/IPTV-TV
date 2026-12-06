@@ -80,6 +80,28 @@ fun PillBar(modifier: Modifier = Modifier, fadeStart: Boolean = false, fadeEnd: 
 // - choisi : texte clair en gras + soulignement lumineux, sans boîte autour ;
 // - les deux : pastille pleine, soulignée de la couleur du texte posé dessus.
 // globe = petite icône de globe devant le texte (onglet pays). "active" n'est plus utilisé (gardé pour les appels existants).
+// Logo avec un fin contour d'ombre autour de sa forme (pas de bloc) : copies sombres décalées tout autour, puis le logo.
+// Fonctionne sur toutes les versions d'Android (le flou n'existe qu'à partir d'Android 12).
+@Composable
+fun ShadowLogo(url: String, invert: Boolean, modifier: Modifier, halo: Boolean) {
+    Box(modifier) {
+        if (halo) {
+            val d = 1.3.dp
+            val shade = androidx.compose.ui.graphics.ColorFilter.tint(Color(0xB30E1116))
+            for ((dx, dy) in listOf(-1f to 0f, 1f to 0f, 0f to -1f, 0f to 1f, -0.7f to -0.7f, 0.7f to 0.7f, -0.7f to 0.7f, 0.7f to -0.7f)) {
+                coil.compose.AsyncImage(
+                    model = url, contentDescription = null, colorFilter = shade,
+                    modifier = Modifier.fillMaxSize().offset(d * dx, d * dy), contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                )
+            }
+        }
+        coil.compose.AsyncImage(
+            model = url, contentDescription = null, colorFilter = invFilter(invert),
+            modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit
+        )
+    }
+}
+
 @Composable
 fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifier = Modifier, active: Boolean = true, globe: Boolean = false, icon: String = "", invert: Boolean = false) {
     val fill = pillFill()
@@ -111,18 +133,8 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
                 }
                 // Petit logo de la chaîne (Replay).
                 if (icon.isNotBlank()) {
-                    // Contraste élevé : la pastille du focus est blanche, le logo passe sur un petit bloc sombre (sinon un logo blanc disparaît).
-                    val dark = focused && Th.solidFocus
-                    Box(
-                        Modifier.then(if (dark) Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFF161C27)) else Modifier)
-                            .padding(horizontal = if (dark) 3.dp else 0.dp, vertical = if (dark) 1.dp else 0.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        coil.compose.AsyncImage(
-                            model = icon, contentDescription = null, colorFilter = invFilter(invert),
-                            modifier = Modifier.size(28.dp, 17.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit
-                        )
-                    }
+                    // Contraste élevé : la pastille du focus est blanche, le logo reçoit un fin contour d'ombre (sinon un logo blanc disparaît).
+                    ShadowLogo(icon, invert, Modifier.size(28.dp, 17.dp), halo = focused && Th.solidFocus)
                     Spacer(Modifier.width(7.dp))
                 }
                 Text(
