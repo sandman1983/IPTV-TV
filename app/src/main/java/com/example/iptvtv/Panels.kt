@@ -255,12 +255,8 @@ fun ChanHead(e: Channel) {
 @Composable
 fun PicSideCard(title: String, current: String?) {
     Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) {
-            ArtBg()
-            if (!current.isNullOrBlank()) AsyncImage(model = current, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        }
-        Text(title, color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
-        Text(if (current.isNullOrBlank()) "No picture chosen yet" else "Current picture", color = Th.sub, fontSize = 12.sp, maxLines = 1)
+        // Seulement le titre du programme (pas d'aperçu de l'image).
+        Text(title, color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }
 
