@@ -119,11 +119,17 @@ fun PicFinder(title: String, current: String?, onPick: (String?) -> Unit, onClos
         }
         busy = false
     }
-    PanelDialog("Find better picture", onClose, actions = {
-        if (key.isNotBlank()) PButton("Search", { run++ })
-        if (current != null) PButton("Reset picture", { onPick(null); onClose() })
-        PButton("Close", onClose)
-    }) {
+    // Même mise en page que les autres panneaux : à gauche l'image actuelle + les outils, à droite la recherche.
+    PanelDialog(
+        "Find better picture", onClose,
+        actions = {
+            if (key.isNotBlank()) PButton("Search", { run++ })
+            if (current != null) PButton("Reset picture", { onPick(null); onClose() })
+            PButton("Close", onClose)
+        },
+        side = PSide("Picture", keepCard = true) { _ -> PicSideCard(title, current) },
+        sideTools = true
+    ) {
         if (key.isBlank()) {
             item { PInfo("A free TMDB key is needed once. On themoviedb.org: create an account, then Settings > API, and copy the \"API Key\".") }
             item { PInput("TMDB API key", keyIn, { keyIn = it }, autoFocus = true) }
@@ -133,20 +139,19 @@ fun PicFinder(title: String, current: String?, onPick: (String?) -> Unit, onClos
                 })
             }
         } else {
-            item { PInfo("Programme: $title") }
-            item { PInput("Search title (edit it, then press Search on the right)", query, { query = it }) }
-            if (busy) item { PInfo("Searching…") }
+            item { PInput("Search title", query, { query = it }) }
+            item { PInfo(if (busy) "Searching…" else "Edit the title, then Left = Search") }
             if (err.isNotBlank()) item { PInfo(err, error = true) }
             items(pics.size) { i ->
                 val p = pics[i]
                 PItem(
-                    p.label, if (p.url == current) "Current picture" else "OK = use this picture for \"$title\"",
+                    p.label, if (p.url == current) "Current picture" else "OK = use this picture",
                     { onPick(p.url); onClose() },
                     autoFocus = i == 0,
                     leading = {
                         AsyncImage(
                             p.url, null, contentScale = ContentScale.Crop,
-                            modifier = Modifier.width(176.dp).height(99.dp).clip(RoundedCornerShape(6.dp))
+                            modifier = Modifier.width(128.dp).height(72.dp).clip(RoundedCornerShape(6.dp))
                         )
                     }
                 )

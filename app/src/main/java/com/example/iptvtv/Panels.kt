@@ -159,6 +159,11 @@ private fun ToolIcon(label: String, col: Color) {
             l.startsWith("to category") -> { rr(0.08f, 0.3f, 0.84f, 0.56f); ln(0.08f, 0.16f, 0.4f, 0.16f); ln(0.4f, 0.16f, 0.48f, 0.3f) }
             l.startsWith("hide") -> { eye(); ln(0.14f, 0.86f, 0.86f, 0.14f) }
             l.startsWith("show") -> eye()
+            l.startsWith("search") -> { drawCircle(col, w * 0.28f, androidx.compose.ui.geometry.Offset(w * 0.42f, w * 0.42f), style = st); ln(0.62f, 0.62f, 0.88f, 0.88f) }
+            l.startsWith("reset") -> {
+                drawArc(col, -60f, 290f, false, androidx.compose.ui.geometry.Offset(w * 0.16f, w * 0.16f), androidx.compose.ui.geometry.Size(w * 0.68f, w * 0.68f), style = st)
+                ln(0.67f, 0.2f, 0.72f, 0.4f); ln(0.67f, 0.2f, 0.48f, 0.26f)
+            }
             l.startsWith("select") -> { rr(0.12f, 0.12f, 0.76f, 0.76f); ln(0.3f, 0.52f, 0.45f, 0.66f); ln(0.45f, 0.66f, 0.72f, 0.36f) }
             l.startsWith("clear") -> { rr(0.12f, 0.12f, 0.76f, 0.76f); ln(0.36f, 0.36f, 0.64f, 0.64f); ln(0.64f, 0.36f, 0.36f, 0.64f) }
             else -> drawCircle(col, w * 0.12f, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.5f))
@@ -175,8 +180,13 @@ private fun SNavItem(id: String, label: String, active: Boolean, focusMe: Boolea
     // À l'ouverture des réglages : le focus va sur la section (colonne de gauche), pas dans la liste.
     if (focusMe != null && focusMe[0]) {
         LaunchedEffect(Unit) {
-            delay(60)
-            if (focusMe[0]) { focusMe[0] = false; try { fr.requestFocus() } catch (e: Exception) { } }
+            // Quelques essais : la fenêtre du panneau n'est pas toujours prête au premier coup.
+            for (k in 0 until 6) {
+                delay(60)
+                if (!focusMe[0]) break
+                try { fr.requestFocus(); focusMe[0] = false } catch (e: Exception) { }
+            }
+            focusMe[0] = false
         }
     }
     Row(
@@ -206,7 +216,7 @@ private fun SNavItem(id: String, label: String, active: Boolean, focusMe: Boolea
 // Panneaux d'édition (chaîne, catégorie, enregistrement) : même mise en page que les réglages,
 // la colonne de gauche montre ce qu'on modifie (carte) et, sur certaines pages, les outils.
 val LocalSideTool = androidx.compose.runtime.compositionLocalOf { false }
-class PSide(val label: String, val card: @Composable (compact: Boolean) -> Unit)
+class PSide(val label: String, val keepCard: Boolean = false, val card: @Composable (compact: Boolean) -> Unit)
 val LocalPSide = androidx.compose.runtime.compositionLocalOf<PSide?> { null }
 
 // Carte de la chaîne : logo dans son bloc sombre, nom, catégorie, puis le programme en cours.
@@ -241,6 +251,19 @@ fun ChanHead(e: Channel) {
     }
 }
 
+// Carte "Find better picture" : l'image actuelle (ou le fond par défaut) et le titre du programme.
+@Composable
+fun PicSideCard(title: String, current: String?) {
+    Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) {
+            ArtBg()
+            if (!current.isNullOrBlank()) AsyncImage(model = current, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Text(title, color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+        Text(if (current.isNullOrBlank()) "No picture chosen yet" else "Current picture", color = Th.sub, fontSize = 12.sp, maxLines = 1)
+    }
+}
+
 // Carte de la catégorie : nom, pays (globe), nombre de chaînes.
 @Composable
 fun CatSideCard(name: String, country: String, total: Int, hidden: Int) {
@@ -267,13 +290,13 @@ fun RecSideCard(ch: Channel, p: Prog, rec: Boolean, rem: Boolean) {
             if (p.icon.isNotBlank()) AsyncImage(model = p.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp, 28.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF161C27)), contentAlignment = Alignment.Center) {
-                if (ch.icon.isNotBlank()) AsyncImage(
-                    model = ch.icon, contentDescription = null, modifier = Modifier.size(34.dp, 22.dp),
+            if (ch.icon.isNotBlank()) {
+                AsyncImage(
+                    model = ch.icon, contentDescription = null, modifier = Modifier.size(38.dp, 26.dp),
                     contentScale = ContentScale.Fit, colorFilter = invFilter(ch.invert)
                 )
+                Spacer(Modifier.width(8.dp))
             }
-            Spacer(Modifier.width(8.dp))
             Text(niceName(ch.name), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val day = SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(p.start))
@@ -357,8 +380,9 @@ fun PanelShell(
                     }
                 } else {
                     // Ce qu'on modifie ; sur les pages à outils (plusieurs éléments cochés), seulement les outils.
-                    if (!toolsLeft) side!!.card(false)
+                    if (!toolsLeft || side!!.keepCard) side!!.card(toolsLeft)
                     if (toolsLeft) {
+                        if (side!!.keepCard) Box(Modifier.padding(start = 6.dp, top = 14.dp, bottom = 8.dp).fillMaxWidth().height(1.dp).background(Th.divider))
                         // Outils : Haut / Bas restent dans la colonne, Droite revient à la liste.
                         Column(
                             Modifier.weight(1f).fillMaxWidth()
@@ -459,11 +483,12 @@ fun PanelDialog(
     onBack: () -> Unit,
     actions: (@Composable ColumnScope.() -> Unit)? = null,
     side: PSide? = null,
+    sideTools: Boolean = false,
     content: LazyListScope.() -> Unit
 ) {
     DarkZone()
     PanelDialogHost(onBack) {
-        CompositionLocalProvider(LocalPSide provides side) { PanelShell(title, onBack, false, actions, 0, content = content) }
+        CompositionLocalProvider(LocalPSide provides side) { PanelShell(title, onBack, false, actions, 0, sideTools = sideTools, content = content) }
     }
 }
 
@@ -492,7 +517,9 @@ fun PItem(
     val co = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     val mem = LocalPMem.current
     val saved = mem?.last?.get(mem.page())
-    val navFirst = LocalSNav.current?.focusNav?.get(0) == true
+    // Lu une seule fois : sinon, après une mise à jour de la liste, l'élément prenait le focus et le sortait de la colonne de gauche.
+    val navFirst0 = LocalSNav.current?.focusNav?.get(0) == true
+    val navFirst = remember { navFirst0 }
     val autoFocus = if (navFirst) false else if (mem != null && saved != null) saved == title else autoFocus
     val onClick = if (mem != null) ({ mem.last[mem.page()] = title; onClick() }) else onClick
     if (autoFocus) {
