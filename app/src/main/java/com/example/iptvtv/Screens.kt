@@ -965,8 +965,7 @@ fun ChannelPanel(
             val hasRec = recs.any { it.id == recId && (it.state == "scheduled" || it.state == "recording") }
             val hasRem = recs.any { it.id == remId && it.state == "scheduled" }
             val closeDvr: () -> Unit = { dvrFor = null; goList += 1 }
-            PanelDialog(dp.title, closeDvr, actions = { PButton("Close", closeDvr) }) {
-                item { PInfo(niceName(dch.name) + "  ·  " + hm(dp.start) + " - " + hm(dp.stop)) }
+            PanelDialog(dp.title, closeDvr, actions = { PButton("Close", closeDvr) }, side = PSide("Record") { _ -> RecSideCard(dch, dp, hasRec, hasRem) }) {
                 item {
                     PItem(
                         if (hasRec) "Cancel recording" else "Record",
@@ -1377,8 +1376,7 @@ fun SearchScreen(
         val hasRec = recs.any { it.id == recId && (it.state == "scheduled" || it.state == "recording") }
         val hasRem = recs.any { it.id == remId && it.state == "scheduled" }
         val closeDvr: () -> Unit = { dvrFor = null }
-        PanelDialog(dp.title, closeDvr, actions = { PButton("Close", closeDvr) }) {
-            item { PInfo(niceName(dch.name) + "  ·  " + hm(dp.start) + " - " + hm(dp.stop)) }
+        PanelDialog(dp.title, closeDvr, actions = { PButton("Close", closeDvr) }, side = PSide("Record") { _ -> RecSideCard(dch, dp, hasRec, hasRem) }) {
             item {
                 PItem(
                     if (hasRec) "Cancel recording" else "Record",

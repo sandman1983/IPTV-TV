@@ -28,6 +28,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
@@ -144,6 +145,102 @@ private fun SNavItem(id: String, label: String, active: Boolean, focusMe: Boolea
     }
 }
 
+// Panneaux d'édition (chaîne, catégorie, enregistrement) : même mise en page que les réglages,
+// la colonne de gauche montre ce qu'on modifie (carte) et, sur certaines pages, les outils.
+class PSide(val label: String, val card: @Composable (compact: Boolean) -> Unit)
+val LocalPSide = androidx.compose.runtime.compositionLocalOf<PSide?> { null }
+
+// Carte de la chaîne : logo dans son bloc sombre, nom, catégorie, puis le programme en cours.
+@Composable
+fun ChanSideCard(e: Channel, now: Prog?, compact: Boolean) {
+    Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
+        Box(Modifier.size(66.dp, 44.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFF161C27)), contentAlignment = Alignment.Center) {
+            if (e.icon.isNotBlank()) AsyncImage(
+                model = e.icon, contentDescription = null, modifier = Modifier.size(54.dp, 34.dp),
+                contentScale = ContentScale.Fit, colorFilter = invFilter(e.invert)
+            )
+        }
+        Text(niceName(e.name), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+        Text(e.cat, color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (!compact && now != null) SideProg(now)
+    }
+}
+
+// Programme : image 16:9, titre, horaire et barre de progression (si en cours).
+@Composable
+private fun SideProg(p: Prog) {
+    Spacer(Modifier.height(14.dp))
+    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) {
+        ArtBg()
+        if (p.icon.isNotBlank()) AsyncImage(model = p.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    }
+    Text(p.title, color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+    Text(hm(p.start) + " – " + hm(p.stop), color = Th.sub, fontSize = 12.sp, maxLines = 1)
+    val t = System.currentTimeMillis()
+    if (p.stop > p.start && t in p.start until p.stop) {
+        val fr = ((t - p.start).toFloat() / (p.stop - p.start)).coerceIn(0f, 1f)
+        Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Th.text.copy(alpha = 0.18f))) {
+            Box(Modifier.fillMaxWidth(fr).fillMaxHeight().background(Th.sel))
+        }
+    }
+}
+
+// Carte de la catégorie : nom, pays (globe), nombre de chaînes.
+@Composable
+fun CatSideCard(name: String, country: String, total: Int, hidden: Int) {
+    Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
+        Text(name, color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlobeIcon(Th.sub, Modifier.size(14.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(country, color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(
+            "$total channel" + (if (total == 1) "" else "s") + (if (hidden > 0) " · $hidden hidden" else ""),
+            color = Th.sub, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp)
+        )
+    }
+}
+
+// Carte de l'enregistrement : image, chaîne, horaire, état REC / REMINDER.
+@Composable
+fun RecSideCard(ch: Channel, p: Prog, rec: Boolean, rem: Boolean) {
+    Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) {
+            ArtBg()
+            if (p.icon.isNotBlank()) AsyncImage(model = p.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(42.dp, 28.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF161C27)), contentAlignment = Alignment.Center) {
+                if (ch.icon.isNotBlank()) AsyncImage(
+                    model = ch.icon, contentDescription = null, modifier = Modifier.size(34.dp, 22.dp),
+                    contentScale = ContentScale.Fit, colorFilter = invFilter(ch.invert)
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(niceName(ch.name), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        val day = SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(p.start))
+        Text("$day · " + hm(p.start) + " – " + hm(p.stop), color = Th.sub, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+        if (rec || rem) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (rec) SideBadge("REC", Color(0xFFE53935))
+            if (rem) SideBadge("REMINDER", Th.sel)
+        }
+    }
+}
+
+@Composable
+private fun SideBadge(t: String, c: Color) {
+    Row(
+        Modifier.clip(RoundedCornerShape(5.dp)).border(1.dp, c, RoundedCornerShape(5.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(c))
+        Spacer(Modifier.width(5.dp))
+        Text(t, color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
 // Position de la liste du panneau : permet de garder l'élément sélectionné entièrement visible (hors fondu).
 class ActScope(val req: FocusRequester) { var used = false }
 val LocalActScope = androidx.compose.runtime.compositionLocalOf<ActScope?> { null }
@@ -160,6 +257,7 @@ fun PanelShell(
     scrollTo: Int = 0,
     follow: Any? = null,          // change de valeur après un déplacement -> la liste suit l'élément
     followIndex: Int = -1,        // position (dans la liste) de l'élément à garder visible
+    sideTools: Boolean = false,   // panneaux d'édition : les boutons vont dans la colonne de gauche (touche Gauche)
     content: LazyListScope.() -> Unit
 ) {
     if (backEnabled) BackHandler { onBack() }
@@ -182,24 +280,45 @@ fun PanelShell(
     val act = remember { ActScope(FocusRequester()) }
     CompositionLocalProvider(LocalPanelList provides pl, LocalActScope provides act) {
     val snav = LocalSNav.current
+    val side = if (snav == null) LocalPSide.current else null
+    val two = snav != null || side != null
+    val toolsLeft = side != null && sideTools && actions != null
     Row(Modifier.fillMaxSize()) {
-        if (snav == null) {
+        if (!two) {
             Box(Modifier.weight(0.48f).fillMaxHeight().background(Th.scrim))
             Box(Modifier.width(1.dp).fillMaxHeight().background(Th.divider))
         } else {
             // Deux colonnes : la vidéo reste visible à gauche et se fond dans le panneau.
             Box(Modifier.weight(1f).fillMaxHeight().background(Brush.horizontalGradient(0f to Color.Transparent, 0.55f to Th.guideBg.copy(alpha = 0.55f), 1f to Th.guideBg)))
             Column(Modifier.width(196.dp).fillMaxHeight().background(Th.guideBg).padding(start = 14.dp, end = 10.dp, top = 28.dp)) {
-                Text("Settings", color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
-                // Haut / Bas restent dans la colonne des sections.
-                Column(Modifier.focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up || d == androidx.compose.ui.focus.FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default } }) {
-                    for ((id, lab) in SNAV_ITEMS) SNavItem(id, lab, snav.active == id, snav.focusNav) { snav.go(id) }
+                Text(if (snav != null) "Settings" else side!!.label, color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
+                if (snav != null) {
+                    // Haut / Bas restent dans la colonne des sections.
+                    Column(Modifier.focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up || d == androidx.compose.ui.focus.FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default } }) {
+                        for ((id, lab) in SNAV_ITEMS) SNavItem(id, lab, snav.active == id, snav.focusNav) { snav.go(id) }
+                    }
+                } else {
+                    // Ce qu'on modifie (carte réduite quand les outils sont là).
+                    side!!.card(toolsLeft)
+                    if (toolsLeft) {
+                        Box(Modifier.padding(start = 6.dp, top = 14.dp, bottom = 8.dp).fillMaxWidth().height(1.dp).background(Th.divider))
+                        // Outils : Haut / Bas restent dans la colonne, Droite revient à la liste.
+                        Column(
+                            Modifier.weight(1f).fillMaxWidth()
+                                .focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up || d == androidx.compose.ui.focus.FocusDirection.Down || d == androidx.compose.ui.focus.FocusDirection.Left) FocusRequester.Cancel else FocusRequester.Default } }
+                                .focusGroup()
+                                .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                                .padding(top = 2.dp)
+                                .padding(bottom = 18.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) { actions?.invoke(this) }
+                    }
                 }
             }
             Box(Modifier.width(1.dp).fillMaxHeight().background(Th.divider))
         }
         Row(
-            (if (snav == null) Modifier.weight(0.52f) else Modifier.width(400.dp)).fillMaxHeight().background(Th.guideBg)
+            (if (!two) Modifier.weight(0.52f) else Modifier.width(400.dp)).fillMaxHeight().background(Th.guideBg)
         ) {
             Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, end = 16.dp, top = 28.dp)) {
                 if (title.isNotEmpty()) {
@@ -213,11 +332,13 @@ fun PanelShell(
                     Modifier.weight(1f).fillMaxWidth()
                         // Deux colonnes : Haut en haut de la liste ne saute plus dans les sections ; Bas en bas va aux boutons (Save…).
                         .then(
-                            if (snav != null) Modifier.focusProperties {
+                            if (two) Modifier.focusProperties {
                                 exit = { d ->
                                     when (d) {
                                         androidx.compose.ui.focus.FocusDirection.Up, androidx.compose.ui.focus.FocusDirection.Right -> FocusRequester.Cancel
-                                        androidx.compose.ui.focus.FocusDirection.Down -> if (act.used) act.req else FocusRequester.Cancel
+                                        androidx.compose.ui.focus.FocusDirection.Down -> if (act.used && !toolsLeft) act.req else FocusRequester.Cancel
+                                        // Panneaux d'édition : Gauche va aux outils (s'il y en a), sinon ne fait rien.
+                                        androidx.compose.ui.focus.FocusDirection.Left -> if (side == null) FocusRequester.Default else if (toolsLeft && act.used) act.req else FocusRequester.Cancel
                                         else -> FocusRequester.Default
                                     }
                                 }
@@ -247,14 +368,14 @@ fun PanelShell(
                 ) { content() }
                 // Deux colonnes : pas de colonne de boutons à droite. Seuls les vrais boutons (Save, Delete…) restent,
                 // sous la liste ; Done / Back / Close / Cancel disparaissent (la touche Retour fait la même chose).
-                if (snav != null && actions != null) {
+                if (two && actions != null && !toolsLeft) {
                     Column(
                         Modifier.fillMaxWidth().focusGroup().padding(top = 6.dp, bottom = 18.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) { actions() }
                 }
             }
-            if (snav == null && actions != null) {
+            if (!two && actions != null) {
                 Column(
                     Modifier.width(130.dp).fillMaxHeight().background(if (Th.light) Color(0x1A000000) else Color(0xB3000000))
                         .focusProperties { enter = { act.req } }
@@ -281,10 +402,13 @@ fun PanelDialog(
     title: String,
     onBack: () -> Unit,
     actions: (@Composable ColumnScope.() -> Unit)? = null,
+    side: PSide? = null,
     content: LazyListScope.() -> Unit
 ) {
     DarkZone()
-    PanelDialogHost(onBack) { PanelShell(title, onBack, false, actions, 0, content = content) }
+    PanelDialogHost(onBack) {
+        CompositionLocalProvider(LocalPSide provides side) { PanelShell(title, onBack, false, actions, 0, content = content) }
+    }
 }
 
 // Mémoire du dernier choix par page des réglages : au retour, le focus revient sur l'entrée choisie.
@@ -426,7 +550,9 @@ fun PRadio(title: String, sub: String, selected: Boolean, onClick: () -> Unit, a
 
 @Composable
 fun PButton(label: String, onClick: () -> Unit, autoFocus: Boolean = false) {
-    if (LocalSNav.current != null && label in setOf("Done", "Back", "Close", "Cancel")) return
+    // Deux colonnes (réglages, panneaux d'édition) : la touche Retour remplace ces boutons.
+    val two = LocalSNav.current != null || LocalPSide.current != null
+    if (two && label in setOf("Done", "Back", "Close", "Cancel")) return
     var f by remember { mutableStateOf(false) }
     val fr = remember { FocusRequester() }
     // Le premier bouton du panneau (ex. Save) reçoit le focus quand on appuie sur Droite depuis la liste.
@@ -438,18 +564,26 @@ fun PButton(label: String, onClick: () -> Unit, autoFocus: Boolean = false) {
             try { fr.requestFocus() } catch (ex: Exception) { }
         }
     }
+    // Deux colonnes : même sélection que les listes (cadre verre fin, blanc plein en Contraste élevé).
+    val sh = RoundedCornerShape(if (two) 9.dp else 6.dp)
     Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
+        Modifier.fillMaxWidth().clip(sh)
             .then(if (autoFocus) Modifier.focusRequester(fr) else Modifier)
             .then(if (first && actSc != null) Modifier.focusRequester(actSc.req) else Modifier)
-            .background(if (f) (if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Color.Transparent)
-            .then(if (f) Modifier.border(2.dp, Th.sel, RoundedCornerShape(6.dp)) else Modifier)
+            .background(
+                if (f) (if (two && Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Color(0x22FFFFFF))
+                else if (two) Th.cell else Color.Transparent
+            )
+            .then(if (f) (if (two) Modifier.glassFrame(sh, width = 2.dp) else Modifier.border(2.dp, Th.sel, sh)) else Modifier)
             .onFocusChanged { f = it.isFocused }
             .onPreviewKeyEvent { holdGuard(it) }
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = if (two) 7.dp else 8.dp)
     ) {
-        Text(label, color = if (f) P_DARK else Th.text, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(
+            label, color = if (f) (if (two && Th.solidFocus) Th.focusText else P_DARK) else Th.text,
+            fontSize = if (two) 15.sp else 16.sp, fontWeight = if (f && two) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1
+        )
     }
 }
 
@@ -615,7 +749,7 @@ fun shiftLabel(m: Int): String = if (m == 0) "Default" else (if (m < 0) "-" else
 @Composable
 fun ChannelEditor(
     id: Int, all: List<Channel>, cfg: Cfg, guide: List<GuideCh>,
-    onCfg: (Cfg) -> Unit, nowTitle: String = "", onClose: () -> Unit
+    onCfg: (Cfg) -> Unit, nowTitle: String = "", now: Prog? = null, onClose: () -> Unit
 ) {
     val e = all.firstOrNull { it.id == id } ?: return
     var page by remember { mutableStateOf("menu") }
@@ -698,9 +832,12 @@ fun ChannelEditor(
         onCfg(cfg.copy(order = order))
     }
 
+    // Colonne de gauche : la chaîne qu'on modifie (et son programme), visible sur toutes les pages.
+    val pside = PSide("Channel") { compact -> ChanSideCard(e, now, compact) }
     PanelDialogHost({ back() }) {
+        CompositionLocalProvider(LocalPSide provides pside) {
         when (page) {
-            "menu" -> PanelShell(niceName(e.name), { back() }, false, actions = { PButton("Close", { onClose() }) }) {
+            "menu" -> PanelShell("Options", { back() }, false, actions = { PButton("Close", { onClose() }) }) {
                 // Sur l'accueil (nowTitle rempli) : "Find better picture" en premier ; ailleurs, "Edit channel" en premier.
                 if (nowTitle.isNotBlank()) item { PItem("Find better picture", nowTitle, { PicFind.title = nowTitle; onClose() }, autoFocus = true) }
                 item { PItem("Edit channel", "Name, logo, EPG ID", { page = "edit" }, autoFocus = nowTitle.isBlank()) }
@@ -742,6 +879,7 @@ fun ChannelEditor(
                     "Move (${e.cat})", { back() }, false,
                     scrollTo = 1 + list.indexOfFirst { it.id == e.id }.coerceAtLeast(0),
                     follow = cfg.order, followIndex = if (selIdx >= 0) selIdx + 1 else -1,
+                    sideTools = true,
                     actions = {
                         PButton("Place under…", { if (picked.isEmpty()) picked.add(e.id); placing = true })
                         PButton("Move up", { moveSel(-1) })
@@ -755,7 +893,7 @@ fun ChannelEditor(
                         PButton("Done", { page = "menu" })
                     }
                 ) {
-                    item { PInfo("OK = tick channels (${picked.size} ticked), then use the buttons on the right (Right key). \"Place under…\" lets you pick the channel they go under; To category sends them to another category.") }
+                    item { PInfo("OK = tick (${picked.size} ticked) · Left = tools") }
                     items(list, key = { it.id }) { c ->
                         PSwitch(
                             niceName(c.name), if (c.hidden) "Hidden" else "", c.id in picked,
@@ -773,6 +911,7 @@ fun ChannelEditor(
                 PanelShell(
                     "Show / Hide (${e.cat})", { back() }, false,
                     scrollTo = list.indexOfFirst { it.id == e.id }.coerceAtLeast(0),
+                    sideTools = true,
                     actions = {
                         if (nDel > 0) PButton(if (showDel) "Hide deleted" else "Show deleted ($nDel)", { showDel = !showDel })
                         PButton("Show all", {
@@ -920,6 +1059,7 @@ fun ChannelEditor(
             }
             else -> page = "menu"
         }
+        }
     }
 }
 
@@ -959,9 +1099,15 @@ fun CategoryEditor(
         onCfg(cfg.copy(ov = setOvMany(cfg.ov, all.filter { it.cat == name && cfg.ov[it.id]?.cat?.isNotBlank() == true }) { it.copy(cat = "") }))
     }
 
+    // Colonne de gauche : la catégorie qu'on modifie (pays, nombre de chaînes).
+    val inCat = all.filter { it.cat == cur }
+    val pside = PSide("Category") { _ ->
+        CatSideCard(cur, countryLabel(countryOf(cur, cfg)), inCat.size, inCat.count { it.hidden })
+    }
     PanelDialogHost({ back() }) {
+        CompositionLocalProvider(LocalPSide provides pside) {
         when (page) {
-            "menu" -> PanelShell(cur, { back() }, false, actions = { PButton("Close", { onClose() }) }) {
+            "menu" -> PanelShell("Options", { back() }, false, actions = { PButton("Close", { onClose() }) }) {
                 item { PItem("New category", "Create an empty category", { text = ""; page = "newcat" }, autoFocus = true) }
                 item { PItem("Edit category", "Rename, restore", { page = "edit" }) }
                 item { PItem("Move", "Several categories at once", { picked.clear(); picked.add(cur); page = "move" }) }
@@ -1019,6 +1165,7 @@ fun CategoryEditor(
                 "Move categories", { back() }, false,
                 scrollTo = 1 + visCats.indexOf(cur).coerceAtLeast(0),
                 follow = cfg.order, followIndex = visCats.indexOfFirst { it in picked }.let { if (it >= 0) it + 1 else -1 },
+                sideTools = true,
                 actions = {
                     PButton("Move up", { onCfg(moveCats(cfg, all, picked.toSet(), -1)) })
                     PButton("Move down", { onCfg(moveCats(cfg, all, picked.toSet(), 1)) })
@@ -1027,7 +1174,7 @@ fun CategoryEditor(
                     PButton("Done", { onClose() })
                 }
             ) {
-                item { PInfo("OK = tick categories, then press Right to use the buttons.") }
+                item { PInfo("OK = tick (${picked.size} ticked) · Left = tools") }
                 items(visCats, key = { it }) { c ->
                     PSwitch(
                         c, "", c in picked,
@@ -1047,6 +1194,7 @@ fun CategoryEditor(
                 }
             }
             else -> page = "menu"
+        }
         }
     }
 }

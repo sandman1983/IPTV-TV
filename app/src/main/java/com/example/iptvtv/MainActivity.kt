@@ -1243,7 +1243,7 @@ fun App() {
             }
             val ec = editCh
             if (ec != null) {
-                ChannelEditor(ec, all, cfg, epg.chans, { cfg = it; saveCfg(ctx, it) }, nowTitle = remember(ec) { PicFind.forMenu.also { PicFind.forMenu = null } ?: all.firstOrNull { it.id == ec }?.let { epg.now(it.epgId)?.title }.orEmpty() }) { editCh = null }
+                ChannelEditor(ec, all, cfg, epg.chans, { cfg = it; saveCfg(ctx, it) }, nowTitle = remember(ec) { PicFind.forMenu.also { PicFind.forMenu = null } ?: all.firstOrNull { it.id == ec }?.let { epg.now(it.epgId)?.title }.orEmpty() }, now = remember(ec) { all.firstOrNull { it.id == ec }?.let { epg.now(it.epgId) } }) { editCh = null }
             }
             val ecat = editCat
             if (ecat != null) {
@@ -2235,7 +2235,7 @@ fun PlayerScreen(
         if (ecp != null) CategoryEditor(ecp, all, cfg, onCfg) { editCatP = null; refocus++ }
         val ed = editId
         if (ed != null) {
-            ChannelEditor(ed, all, cfg, epg.chans, onCfg) {
+            ChannelEditor(ed, all, cfg, epg.chans, onCfg, now = remember(ed) { all.firstOrNull { it.id == ed }?.let { epg.now(it.epgId) } }) {
                 editId = null
                 focusId = ed
                 refocus++

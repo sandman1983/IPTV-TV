@@ -1110,8 +1110,7 @@ fun EpgGrid(
         val hasRec = recs.any { it.id == recId && (it.state == "scheduled" || it.state == "recording") }
         val hasRem = recs.any { it.id == remId && it.state == "scheduled" }
         val live = dp.start <= nowMs && nowMs < dp.stop
-        PanelDialog(dp.title, { dvrFor = null }, actions = { PButton("Close", { dvrFor = null }) }) {
-            item { PInfo(niceName(dch.name) + "  ·  " + hm(dp.start) + " - " + hm(dp.stop)) }
+        PanelDialog(dp.title, { dvrFor = null }, actions = { PButton("Close", { dvrFor = null }) }, side = PSide("Record") { _ -> RecSideCard(dch, dp, hasRec, hasRem) }) {
             if (live) {
                 item { PItem("Watch now", "", { dvrFor = null; play(dch) }, autoFocus = true) }
             }
