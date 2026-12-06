@@ -117,6 +117,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     var rootFocused by remember { mutableStateOf(false) }
     val root = remember { FocusRequester() }
     val btn = remember { FocusRequester() }
+    val trimReq = remember { FocusRequester() }
     val ended = remember(rec.id) { booleanArrayOf(false) }
     var trimOpen by remember { mutableStateOf(false) }
     // Rognage non destructif : la lecture reste entre le début et la fin choisis, le fichier n'est pas modifié
@@ -128,8 +129,10 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
 
     fun poke() { show = true; touch++ }
     fun seekBy(d: Long) {
-        val hi = if (dur > 0) (ve - 500L).coerceAtLeast(vs) else Long.MAX_VALUE
-        player.seekTo((player.currentPosition + d).coerceIn(vs, hi))
+        // Mode découpe : on se déplace dans tout l'enregistrement (pas seulement la plage gardée).
+        val lo = if (trimOpen) 0L else vs
+        val hi = if (dur > 0) ((if (trimOpen) dur else ve) - 500L).coerceAtLeast(lo) else Long.MAX_VALUE
+        player.seekTo((player.currentPosition + d).coerceIn(lo, hi))
         poke()
     }
     fun toggle() {
@@ -175,13 +178,13 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             val tvs = trimNow.first.coerceAtLeast(0L)
             val tve = if (trimNow.second > 0L && dur > 0L) minOf(trimNow.second, dur) else dur
             // Fin de la plage choisie : comme une fin normale
-            if (trimNow.second > 0L && tve > 0L && pos >= tve - 300L && !ended[0]) {
+            if (!trimOpen && trimNow.second > 0L && tve > 0L && pos >= tve - 300L && !ended[0]) {
                 ended[0] = true
                 player.pause()
                 Watch.set(ctx, rec.id, tve - tvs, tve - tvs)
                 if (next != null) onPick(next.id) else show = true
             }
-            if (tvs > 0L && pos < tvs - 1000L && !ended[0]) player.seekTo(tvs)
+            if (!trimOpen && tvs > 0L && pos < tvs - 1000L && !ended[0]) player.seekTo(tvs)
             n++
             if (n % 10 == 0 && (pos - tvs) > 5000L && (tve - tvs) > 0L && !ended[0]) Watch.set(ctx, rec.id, pos - tvs, tve - tvs)
             delay(400)
@@ -219,14 +222,14 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     }
     LaunchedEffect(confirm, tracksOpen, trimOpen) {
         delay(80)
-        try { if (confirm) contReq.requestFocus() else if (!tracksOpen && !trimOpen) root.requestFocus() } catch (e: Exception) { }
+        try { if (confirm) contReq.requestFocus() else if (trimOpen) trimReq.requestFocus() else if (!tracksOpen) root.requestFocus() } catch (e: Exception) { }
     }
     // Retour : demande confirmation avant d'arrêter la lecture
     val backAt = remember { longArrayOf(0L) }
     BackHandler {
         // Ignore un second appui reçu quasi en même temps (doublon de la télécommande)
         val now = System.currentTimeMillis()
-        if (now - backAt[0] > 300L) { backAt[0] = now; confirm = !confirm }
+        if (now - backAt[0] > 300L) { backAt[0] = now; if (trimOpen && !confirm) trimOpen = false else confirm = !confirm }
     }
     fun cycleSpeed() {
         val opts = listOf(1f, 1.25f, 1.5f, 2f)
@@ -247,7 +250,8 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                 if (ev.key == Key.Back) {
                     if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) {
                         val now = System.currentTimeMillis()
-                        if (now - backAt[0] > 300L) { backAt[0] = now; confirm = !confirm }
+                        // Mode découpe : Retour le quitte (pas de demande d'arrêt).
+                        if (now - backAt[0] > 300L) { backAt[0] = now; if (trimOpen && !confirm) trimOpen = false else confirm = !confirm }
                     }
                     return@onPreviewKeyEvent true
                 }
@@ -279,7 +283,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                             // Haut : plus de rangée au-dessus de la barre (audio et découpe sont dans la rangée du bas).
                             Key.DirectionUp -> { poke(); true }
                             Key.DirectionDown -> {
-                                if (show) { try { btn.requestFocus() } catch (e: Exception) { } } else poke()
+                                if (show) { try { (if (trimOpen) trimReq else btn).requestFocus() } catch (e: Exception) { } } else poke()
                                 true
                             }
                             else -> false
@@ -306,7 +310,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
         if (err.isNotEmpty()) {
             Text(err, color = Th.text, fontSize = 18.sp, modifier = Modifier.align(Alignment.Center))
         }
-        if (show) {
+        if (show || trimOpen) {
             // En-tête : titre et chaîne
             // Fondu en haut (comme celui du bas) + picon de la chaîne devant le titre : lisible, et ne se confond plus avec l'image.
             Row(
@@ -333,6 +337,14 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Th.ovMid, 1f to Th.ovEnd))
                     .padding(start = 48.dp, end = 48.dp, top = 40.dp, bottom = 8.dp)
             ) {
+                if (trimOpen) {
+                    // Mode découpe : une ligne d'état au-dessus de la barre.
+                    Text(
+                        "Trim  ·  Start " + clockTxt(vs) + "  ·  End " + clockTxt(ve) + "  ·  the file is not changed",
+                        color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                }
+                if (!trimOpen) {
                 val frac = if (vdur > 0) (vpos.toFloat() / vdur).coerceIn(0f, 1f) else 0f
                 BoxWithConstraints(Modifier.fillMaxWidth().height(16.dp)) {
                     Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Th.barTrack))
@@ -348,6 +360,69 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     // Écoulé à gauche, durée totale à droite.
                     Text(clockTxt(vdur), color = Th.sub, fontSize = 13.sp)
                 }
+                } else {
+                    // Tout l'enregistrement : la plage gardée est vive, les parties coupées sont atténuées, [ et ] marquent début et fin.
+                    val total = dur.coerceAtLeast(1L)
+                    val fs = (vs.toFloat() / total).coerceIn(0f, 1f)
+                    val fe = (ve.toFloat() / total).coerceIn(0f, 1f)
+                    val fp = (pos.toFloat() / total).coerceIn(0f, 1f)
+                    BoxWithConstraints(Modifier.fillMaxWidth().height(22.dp)) {
+                        val w = maxWidth
+                        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Th.barTrack))
+                        Box(Modifier.align(Alignment.CenterStart).offset(x = w * fs).width(w * (fe - fs).coerceAtLeast(0f)).height(5.dp).background(RP_GOLD))
+                        // Crochets de début et de fin
+                        for ((f0, left) in listOf(fs to true, fe to false)) {
+                            Box(
+                                Modifier.align(Alignment.CenterStart).offset(x = w * f0 - (if (left) 0.dp else 8.dp)).size(8.dp, 20.dp)
+                            ) {
+                                Box(Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd).width(3.dp).fillMaxHeight().background(Th.text))
+                                Box(Modifier.align(if (left) Alignment.TopStart else Alignment.TopEnd).width(8.dp).height(3.dp).background(Th.text))
+                                Box(Modifier.align(if (left) Alignment.BottomStart else Alignment.BottomEnd).width(8.dp).height(3.dp).background(Th.text))
+                            }
+                        }
+                        Box(
+                            Modifier.align(Alignment.CenterStart).offset(x = (w * fp) - 7.dp).size(14.dp)
+                                .clip(CircleShape).background(if (rootFocused) Color.White else RP_GOLD)
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                        Text(clockTxt(pos), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.weight(1f))
+                        Text(clockTxt(dur), color = Th.sub, fontSize = 13.sp)
+                    }
+                }
+                if (trimOpen) {
+                    // Rangée de découpe : petites pastilles, la vidéo reste visible au-dessus.
+                    val trimmed = rec.trimIn > 0L || rec.trimOut > 0L
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp) {
+                                    try { root.requestFocus() } catch (e: Exception) { }
+                                    true
+                                } else false
+                            },
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RpPill("Set start", trimReq) {
+                            val cur = player.currentPosition
+                            val out = if (rec.trimOut in 1L..(cur + 1000L)) 0L else rec.trimOut
+                            Dvr.update(ctx, rec.id) { it.copy(trimIn = cur, trimOut = out) }
+                        }
+                        RpPill("Set end", null) {
+                            val cur = player.currentPosition
+                            if (cur > vs + 1000L) Dvr.update(ctx, rec.id) { it.copy(trimOut = cur) }
+                        }
+                        if (trimmed) RpPill("Clear", null) { Dvr.update(ctx, rec.id) { it.copy(trimIn = 0L, trimOut = 0L) } }
+                        RpPill("Done", null) {
+                            trimOpen = false
+                            // Retour au début de la plage gardée si on est en dehors.
+                            val p0 = player.currentPosition
+                            if (p0 < vs || p0 > ve) player.seekTo(vs)
+                        }
+                    }
+                } else
                 Row(
                     Modifier.fillMaxWidth().padding(top = 4.dp)
                         .onPreviewKeyEvent { ev ->
@@ -375,45 +450,14 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                         RpBtn(1, "60") { seekBy(60_000L) }
                     }
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
-                        RpBtn(9, "") { trimOpen = true; poke() }
+                        // Découpe : seulement pour les vrais enregistrements (pas le Replay, rien n'y serait gardé).
+                        if (rec.kind != "catchup") RpBtn(9, "") { trimOpen = true; poke() }
                         if (next != null) RpBtn(4, "") { onPick(next.id) }
                     }
                 }
             }
         }
         if (tracksOpen) TracksDialog(tracks, player) { tracksOpen = false }
-        if (trimOpen) {
-            val cur = player.currentPosition
-            val trimmed = rec.trimIn > 0L || rec.trimOut > 0L
-            PanelDialog(
-                "Trim", { trimOpen = false }, actions = { PButton("Close", { trimOpen = false }) },
-                side = PSide("Recording") { _ -> InfoSideCard(rec.title, listOf("Now  " + clockTxt(cur), "Start  " + clockTxt(vs), "End  " + clockTxt(ve), "The file itself is not changed")) }
-            ) {
-                item {
-                    PItem("Set start here", clockTxt(cur), {
-                        val out = if (rec.trimOut in 1L..(cur + 1000L)) 0L else rec.trimOut
-                        Dvr.update(ctx, rec.id) { it.copy(trimIn = cur, trimOut = out) }
-                        trimOpen = false
-                    }, autoFocus = true)
-                }
-                item {
-                    PItem("Set end here", clockTxt(cur), {
-                        if (cur > vs + 1000L) {
-                            Dvr.update(ctx, rec.id) { it.copy(trimOut = cur) }
-                            // On recule un peu pour voir la fin de la plage plutôt que de sauter à la suite
-                            player.seekTo((cur - 5000L).coerceAtLeast(vs))
-                        }
-                        trimOpen = false
-                    })
-                }
-                if (trimmed) item {
-                    PItem("Clear trim", "Play the whole recording", {
-                        Dvr.update(ctx, rec.id) { it.copy(trimIn = 0L, trimOut = 0L) }
-                        trimOpen = false
-                    })
-                }
-            }
-        }
         if (confirm) {
             // Même transparence que la boîte "Exit the app?" : pas de voile sur l'image.
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -441,12 +485,13 @@ private fun RpPill(label: String, req: FocusRequester?, onClick: () -> Unit) {
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }
             .clip(RoundedCornerShape(18.dp))
-            .background(if (f) RP_GOLD else Color(0x22FFFFFF))
+            .background(if (f) pillFill() else Color(0x22FFFFFF))
+            .then(if (f) Modifier.glassFrame(RoundedCornerShape(18.dp), width = 2.dp) else Modifier)
             .clickable { onClick() }
             .padding(horizontal = 16.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = if (f) Color(0xFF1A1A1A) else Th.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = if (f) pillInk() else Th.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
