@@ -112,11 +112,13 @@ private fun CtrlIcon(kind: Int, col: Color, modifier: Modifier = Modifier) {
                 }
             }
             6 -> {
-                // Langue : globe
-                val st = androidx.compose.ui.graphics.drawscope.Stroke(sw * 0.85f)
-                drawCircle(col, w * 0.45f, O(w / 2, h / 2), style = st)
-                drawOval(col, O(w * 0.3f, h * 0.05f), S(w * 0.4f, h * 0.9f), style = st)
-                drawLine(col, O(w * 0.06f, h / 2), O(w * 0.94f, h / 2), sw * 0.85f)
+                // Audio / sous-titres : bulle de dialogue avec deux lignes (comme le lecteur d'enregistrements)
+                val st = androidx.compose.ui.graphics.drawscope.Stroke(sw * 0.9f, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                drawRoundRect(col, O(w * 0.06f, h * 0.1f), S(w * 0.88f, h * 0.6f), androidx.compose.ui.geometry.CornerRadius(w * 0.16f), style = st)
+                val tail = androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.26f, h * 0.68f); lineTo(w * 0.2f, h * 0.92f); lineTo(w * 0.46f, h * 0.68f) }
+                drawPath(tail, col, style = st)
+                drawLine(col, O(w * 0.26f, h * 0.32f), O(w * 0.74f, h * 0.32f), sw * 0.9f, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(col, O(w * 0.26f, h * 0.49f), O(w * 0.6f, h * 0.49f), sw * 0.9f, androidx.compose.ui.graphics.StrokeCap.Round)
             }
             else -> {
                 val st = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
@@ -133,13 +135,12 @@ private fun CtrlIcon(kind: Int, col: Color, modifier: Modifier = Modifier) {
 private fun CtrlCircle(kind: Int, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.size(34.dp).clip(CircleShape)
-            .glass(CircleShape, if (selected) 1f else 0f)
-            .then(if (selected) Modifier.background(if (Th.light) Color(0x14000000) else Color(0x33FFFFFF)) else Modifier)
-            .then(if (selected) Modifier.border(2.dp, Th.sel, CircleShape) else Modifier)
+            // Sélection : pastille du thème + cadre verre (blanc plein en Contraste élevé), comme le reste de l'app.
+            .then(if (selected) Modifier.background(pillFill()).glassFrame(CircleShape, width = 2.dp) else Modifier.glass(CircleShape, 0f))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        CtrlIcon(kind, if (selected) Th.sel else Th.text)
+        CtrlIcon(kind, if (selected) pillInk() else Th.text)
     }
 }
 
@@ -202,7 +203,8 @@ fun MiniPlayer(
     ) {
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Th.ovMid, Th.ovEnd)))
+                // Fondu plus sombre : le bandeau défilant de la chaîne ne se mélange plus au texte.
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.30f to Th.bgBottom.copy(alpha = 0.62f), 0.65f to Th.bgBottom.copy(alpha = 0.88f), 1f to Th.bgBottom.copy(alpha = 0.97f)))
                 .padding(start = 24.dp, end = 28.dp, top = 60.dp, bottom = 0.dp)
         ) {
             // Même bloc d'info que le bandeau de zapping : vignette, numéro, chaîne, titre, heure + barre.

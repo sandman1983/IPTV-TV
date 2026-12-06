@@ -2298,8 +2298,9 @@ fun BottomInfo(
     val ev: Prog? = if (evIdx in ups.indices) ups[evIdx] else null
     val sp: Prog? = ev ?: p
     Column(
+        // Fondu plus sombre : le bandeau défilant de la chaîne ne se mélange plus au texte.
         Modifier.fillMaxWidth().background(
-            Brush.verticalGradient(listOf(Color.Transparent, Th.ovMid, Th.ovEnd))
+            Brush.verticalGradient(0f to Color.Transparent, 0.30f to Th.bgBottom.copy(alpha = 0.62f), 0.65f to Th.bgBottom.copy(alpha = 0.88f), 1f to Th.bgBottom.copy(alpha = 0.97f))
         )
     ) {
         Row(
@@ -2360,7 +2361,6 @@ fun BottomInfo(
                             Spacer(Modifier.width(6.dp))
                             if (subN > 0) Badge("SUB")
                             if (audioN > 1) Badge("AUDIO $audioN")
-                            if (codec.isNotBlank()) Badge(codec)
                             if (quality.isNotBlank()) Badge(quality)
                         }
                     }
@@ -2421,5 +2421,17 @@ fun friendlyError(e: androidx.media3.common.PlaybackException): String {
         androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED ->
             "Video format not supported by this TV"
         else -> "Playback error\n" + e.errorCodeName
+    }
+}
+
+// Remis : utilisé par Lens.kt.
+// Heure et date en haut à droite (son propre état, pour ne pas redessiner tout l'accueil chaque seconde).
+@Composable
+fun HeaderClock() {
+    var t by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { t = System.currentTimeMillis(); delay(1000) } }
+    Column(horizontalAlignment = Alignment.End) {
+        Text(hm(t), color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        Text(SimpleDateFormat("EEE dd MMM", Locale.ENGLISH).format(Date(t)), color = Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false)
     }
 }
