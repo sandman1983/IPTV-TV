@@ -1577,7 +1577,8 @@ fun Home(
             for (wait in listOf(1200L, 1300L, 1500L, 2000L)) {
                 delay(wait)
                 if (HomeNav.stamp != startStamp) break
-                if (!homeAny && HomeNav.cardId == startId) {
+                // Pas si le menu de gauche a la sélection (Gauche vient de l'ouvrir).
+                if (!homeAny && !RailNav.hasFocus && HomeNav.cardId == startId) {
                     HomeNav.cardId = HomeNav.NONE
                     try { (rowReqs.getOrNull(rn) ?: rowReqs.firstOrNull())?.requestFocus() } catch (e: Exception) { }
                 }
@@ -1746,7 +1747,7 @@ fun CardRow(
                 // Plusieurs essais, et surveillance : si quelque chose reprend le focus juste après, on le remet.
                 var t = 0
                 var okAt = -1
-                while (t < 45 && !userMoved) {
+                while (t < 45 && !userMoved && !RailNav.hasFocus) {
                     if (!kFocused) {
                         okAt = -1
                         try {

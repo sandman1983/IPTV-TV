@@ -680,7 +680,7 @@ fun EpgGrid(
     val scope = rememberCoroutineScope()
     // Colonne des chaînes : plus étroite quand on n'affiche que les logos.
     // Logos seuls : juste la place du logo et de l'icône replay (plus de grand vide avant les tuiles).
-    val lw = if (Th.guideCh == 2) (if (showNums) 124.dp else 96.dp) else LW
+    val lw = if (Th.guideCh == 2) (if (showNums) 136.dp else 108.dp) else LW
     val density = LocalDensity.current
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -957,9 +957,12 @@ fun EpgGrid(
                             Row(Modifier.fillMaxWidth().height(rowH)) {
                                 // Chaîne : numéro, logo et nom (voile doré sur la chaîne sélectionnée, lu au dessin).
                                 Row(
-                                    Modifier.width(lw).fillMaxHeight().padding(vertical = 3.dp).clip(RoundedCornerShape(9.dp))
+                                    // Marge à gauche : la case de la chaîne choisie ne touche plus le bord du menu.
+                                    Modifier.width(lw).fillMaxHeight().padding(start = 10.dp, top = 3.dp, bottom = 3.dp).clip(RoundedCornerShape(9.dp))
                                         .drawBehind { if (sel?.first?.id == ch.id) drawRect(G_GOLD.copy(alpha = 0.13f)) }
-                                        .padding(start = 8.dp, end = 6.dp),
+                                        .padding(start = 6.dp, end = 6.dp),
+                                    // Logos seuls : logo (et icône replay) centrés dans la case.
+                                    horizontalArrangement = if (Th.guideCh == 2 && !showNums) Arrangement.Center else Arrangement.Start,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     if (showNums) {

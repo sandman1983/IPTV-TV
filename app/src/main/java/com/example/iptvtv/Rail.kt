@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -48,10 +49,13 @@ object RailNav {
     var onCountry: () -> Unit = {}
     // Élément du menu à re-sélectionner au retour (ex. Recherche → Retour : la sélection revient sur Recherche).
     var back = ""
+    // Le menu a la sélection (l'accueil ne doit pas la lui reprendre).
+    var hasFocus = false
 }
 
 private class RailItem(val key: String, val label: String, val glyph: Int)
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit)? = null) {
     val fm = LocalFocusManager.current
@@ -75,6 +79,8 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
     val reqs = remember { HashMap<String, FocusRequester>() }
     fun req(k: String) = reqs.getOrPut(k) { FocusRequester() }
 
+    // Menu fermé avec l'écran : il n'a plus la sélection.
+    DisposableEffect(Unit) { onDispose { RailNav.hasFocus = false } }
     // Retour d'un écran ouvert depuis le menu : la sélection revient sur cet élément.
     LaunchedEffect(Unit) {
         val b = RailNav.back
@@ -98,7 +104,9 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
         Column(
             Modifier.fillMaxHeight().width(w)
                 .background(if (open) Th.header else Th.headerP)
-                .onFocusChanged { open = it.hasFocus }
+                .onFocusChanged { open = it.hasFocus; RailNav.hasFocus = it.hasFocus }
+                // En entrant dans le menu : la sélection va sur l'écran en cours (Accueil sur l'accueil), pas sur l'élément le plus proche.
+                .focusProperties { enter = { reqs[active] ?: FocusRequester.Default } }
                 .onPreviewKeyEvent {
                     // Retour (ou Droite) : on referme le menu et on revient sur l'écran.
                     if (it.key == Key.Back || it.key == Key.Escape) {
@@ -137,7 +145,8 @@ private fun RailRow(item: RailItem, active: Boolean, open: Boolean, req: FocusRe
         Row(
             Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(11.dp))
                 .background(if (solid) Th.focusBg else if (f) Th.selTint else Color.Transparent)
-                .then(if (f && !solid) Modifier.border(2.dp, Th.sel, RoundedCornerShape(11.dp)) else Modifier)
+                // Même sélecteur que le reste de l'app : fin cadre verre.
+                .then(if (f) Modifier.glassFrame(RoundedCornerShape(11.dp), width = 2.dp) else Modifier)
                 .focusRequester(req)
                 .onFocusChanged { f = it.isFocused }
                 .clickable { onClick() }
