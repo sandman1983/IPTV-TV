@@ -2189,7 +2189,10 @@ fun PlayerScreen(
                 onClose = { panel = false }
             ) }
         }
-        if (tracksOpen) TracksDialog(tracks, exo, PicMode.main, { m -> PicMode.setMain(ctx, c.id, m) }) { tracksOpen = false }
+        if (tracksOpen) {
+            val pctx = LocalContext.current
+            TracksDialog(tracks, exo, PicMode.main, { m -> PicMode.setMain(pctx, c.id, m) }) { tracksOpen = false }
+        }
         val ecp = editCatP
         if (ecp != null) CategoryEditor(ecp, all, cfg, onCfg) { editCatP = null; refocus++ }
         val ed = editId
