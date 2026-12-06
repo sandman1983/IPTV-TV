@@ -108,6 +108,42 @@ private fun SNavIcon(id: String, col: Color) {
     }
 }
 
+// Icônes au trait des outils (Move, Show / Hide), choisies d'après le libellé.
+@Composable
+private fun ToolIcon(label: String, col: Color) {
+    androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
+        val w = size.width
+        val sw = 1.8.dp.toPx()
+        val st = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        fun ln(x1: Float, y1: Float, x2: Float, y2: Float) =
+            drawLine(col, androidx.compose.ui.geometry.Offset(w * x1, w * y1), androidx.compose.ui.geometry.Offset(w * x2, w * y2), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+        fun rr(x: Float, y: Float, rw: Float, rh: Float) = drawRoundRect(
+            col, androidx.compose.ui.geometry.Offset(w * x, w * y), androidx.compose.ui.geometry.Size(w * rw, w * rh),
+            androidx.compose.ui.geometry.CornerRadius(w * 0.1f), style = st
+        )
+        fun up(y0: Float, y1: Float) { ln(0.5f, y1, 0.5f, y0); ln(0.28f, y0 + 0.22f, 0.5f, y0); ln(0.72f, y0 + 0.22f, 0.5f, y0) }
+        fun down(y0: Float, y1: Float) { ln(0.5f, y0, 0.5f, y1); ln(0.28f, y1 - 0.22f, 0.5f, y1); ln(0.72f, y1 - 0.22f, 0.5f, y1) }
+        fun eye() {
+            drawOval(col, androidx.compose.ui.geometry.Offset(w * 0.08f, w * 0.28f), androidx.compose.ui.geometry.Size(w * 0.84f, w * 0.44f), style = st)
+            drawCircle(col, w * 0.11f, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.5f))
+        }
+        val l = label.lowercase()
+        when {
+            l.startsWith("place") -> { ln(0.1f, 0.16f, 0.9f, 0.16f); ln(0.1f, 0.84f, 0.9f, 0.84f); ln(0.12f, 0.5f, 0.8f, 0.5f); ln(0.6f, 0.34f, 0.8f, 0.5f); ln(0.6f, 0.66f, 0.8f, 0.5f) }
+            l == "move up" -> up(0.14f, 0.86f)
+            l == "move down" -> down(0.14f, 0.86f)
+            l == "to top" -> { ln(0.18f, 0.12f, 0.82f, 0.12f); up(0.3f, 0.9f) }
+            l == "to bottom" -> { ln(0.18f, 0.88f, 0.82f, 0.88f); down(0.1f, 0.7f) }
+            l.startsWith("to category") -> { rr(0.08f, 0.3f, 0.84f, 0.56f); ln(0.08f, 0.16f, 0.4f, 0.16f); ln(0.4f, 0.16f, 0.48f, 0.3f) }
+            l.startsWith("hide") -> { eye(); ln(0.14f, 0.86f, 0.86f, 0.14f) }
+            l.startsWith("show") -> eye()
+            l.startsWith("select") -> { rr(0.12f, 0.12f, 0.76f, 0.76f); ln(0.3f, 0.52f, 0.45f, 0.66f); ln(0.45f, 0.66f, 0.72f, 0.36f) }
+            l.startsWith("clear") -> { rr(0.12f, 0.12f, 0.76f, 0.76f); ln(0.36f, 0.36f, 0.64f, 0.64f); ln(0.64f, 0.36f, 0.36f, 0.64f) }
+            else -> drawCircle(col, w * 0.12f, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.5f))
+        }
+    }
+}
+
 // Une section de la colonne de gauche : même sélection que les listes (blanche + cadre verre en Contraste élevé).
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
@@ -147,6 +183,7 @@ private fun SNavItem(id: String, label: String, active: Boolean, focusMe: Boolea
 
 // Panneaux d'édition (chaîne, catégorie, enregistrement) : même mise en page que les réglages,
 // la colonne de gauche montre ce qu'on modifie (carte) et, sur certaines pages, les outils.
+val LocalSideTool = androidx.compose.runtime.compositionLocalOf { false }
 class PSide(val label: String, val card: @Composable (compact: Boolean) -> Unit)
 val LocalPSide = androidx.compose.runtime.compositionLocalOf<PSide?> { null }
 
@@ -154,34 +191,13 @@ val LocalPSide = androidx.compose.runtime.compositionLocalOf<PSide?> { null }
 @Composable
 fun ChanSideCard(e: Channel, now: Prog?, compact: Boolean) {
     Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
-        Box(Modifier.size(66.dp, 44.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFF161C27)), contentAlignment = Alignment.Center) {
-            if (e.icon.isNotBlank()) AsyncImage(
-                model = e.icon, contentDescription = null, modifier = Modifier.size(54.dp, 34.dp),
-                contentScale = ContentScale.Fit, colorFilter = invFilter(e.invert)
-            )
-        }
+        // Logo seul (sans bloc de fond), puis nom et catégorie.
+        if (e.icon.isNotBlank()) AsyncImage(
+            model = e.icon, contentDescription = null, modifier = Modifier.size(84.dp, 52.dp),
+            contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, colorFilter = invFilter(e.invert)
+        )
         Text(niceName(e.name), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
         Text(e.cat, color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (!compact && now != null) SideProg(now)
-    }
-}
-
-// Programme : image 16:9, titre, horaire et barre de progression (si en cours).
-@Composable
-private fun SideProg(p: Prog) {
-    Spacer(Modifier.height(14.dp))
-    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) {
-        ArtBg()
-        if (p.icon.isNotBlank()) AsyncImage(model = p.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-    }
-    Text(p.title, color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-    Text(hm(p.start) + " – " + hm(p.stop), color = Th.sub, fontSize = 12.sp, maxLines = 1)
-    val t = System.currentTimeMillis()
-    if (p.stop > p.start && t in p.start until p.stop) {
-        val fr = ((t - p.start).toFloat() / (p.stop - p.start)).coerceIn(0f, 1f)
-        Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Th.text.copy(alpha = 0.18f))) {
-            Box(Modifier.fillMaxWidth(fr).fillMaxHeight().background(Th.sel))
-        }
     }
 }
 
@@ -291,17 +307,16 @@ fun PanelShell(
             // Deux colonnes : la vidéo reste visible à gauche et se fond dans le panneau.
             Box(Modifier.weight(1f).fillMaxHeight().background(Brush.horizontalGradient(0f to Color.Transparent, 0.55f to Th.guideBg.copy(alpha = 0.55f), 1f to Th.guideBg)))
             Column(Modifier.width(196.dp).fillMaxHeight().background(Th.guideBg).padding(start = 14.dp, end = 10.dp, top = 28.dp)) {
-                Text(if (snav != null) "Settings" else side!!.label, color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
+                Text(if (snav != null) "Settings" else if (toolsLeft) "Tools" else side!!.label, color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
                 if (snav != null) {
                     // Haut / Bas restent dans la colonne des sections.
                     Column(Modifier.focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up || d == androidx.compose.ui.focus.FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default } }) {
                         for ((id, lab) in SNAV_ITEMS) SNavItem(id, lab, snav.active == id, snav.focusNav) { snav.go(id) }
                     }
                 } else {
-                    // Ce qu'on modifie (carte réduite quand les outils sont là).
-                    side!!.card(toolsLeft)
+                    // Ce qu'on modifie ; sur les pages à outils (plusieurs éléments cochés), seulement les outils.
+                    if (!toolsLeft) side!!.card(false)
                     if (toolsLeft) {
-                        Box(Modifier.padding(start = 6.dp, top = 14.dp, bottom = 8.dp).fillMaxWidth().height(1.dp).background(Th.divider))
                         // Outils : Haut / Bas restent dans la colonne, Droite revient à la liste.
                         Column(
                             Modifier.weight(1f).fillMaxWidth()
@@ -310,8 +325,7 @@ fun PanelShell(
                                 .verticalScroll(androidx.compose.foundation.rememberScrollState())
                                 .padding(top = 2.dp)
                                 .padding(bottom = 18.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) { actions?.invoke(this) }
+                        ) { CompositionLocalProvider(LocalSideTool provides true) { actions?.invoke(this) } }
                     }
                 }
             }
@@ -563,6 +577,28 @@ fun PButton(label: String, onClick: () -> Unit, autoFocus: Boolean = false) {
             delay(120)
             try { fr.requestFocus() } catch (ex: Exception) { }
         }
+    }
+    // Outils de la colonne de gauche : même style que les sections des réglages (icône + texte, sans tuile).
+    if (LocalSideTool.current) {
+        val sh9 = RoundedCornerShape(9.dp)
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 2.dp).height(42.dp).clip(sh9)
+                .then(if (autoFocus) Modifier.focusRequester(fr) else Modifier)
+                .then(if (first && actSc != null) Modifier.focusRequester(actSc.req) else Modifier)
+                .background(if (f) (if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Color.Transparent)
+                .then(if (f) Modifier.glassFrame(sh9, width = 2.dp) else Modifier)
+                .onFocusChanged { f = it.isFocused }
+                .onPreviewKeyEvent { holdGuard(it) }
+                .clickable { onClick() }
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val ink = if (f) (if (Th.solidFocus) Th.focusText else Th.text) else Th.sub
+            ToolIcon(label, ink)
+            Spacer(Modifier.width(12.dp))
+            Text(label, color = ink, fontSize = 15.sp, fontWeight = if (f) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        return
     }
     // Deux colonnes : même sélection que les listes (cadre verre fin, blanc plein en Contraste élevé).
     val sh = RoundedCornerShape(if (two) 9.dp else 6.dp)
