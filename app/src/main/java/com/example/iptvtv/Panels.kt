@@ -856,9 +856,28 @@ fun PInput(label: String, value: String, onChange: (String) -> Unit, autoFocus: 
 // ---------------------------------------------------------------------------
 // Pistes audio et sous-titres (lecteur)
 // ---------------------------------------------------------------------------
+// Format de l'image : 0 Fit (tout l'image), 1 Zoom (agrandie sans déformer, bords coupés), 2 Fill (étirée).
+// Direct : retenu par chaîne ; enregistrements / replay : pour la lecture en cours.
+@OptIn(UnstableApi::class)
+object PicMode {
+    var main by mutableStateOf(0)
+    var rec by mutableStateOf(0)
+    fun load(ctx: android.content.Context, chId: Int) { main = ctx.getSharedPreferences("aspect", 0).getInt("ch_$chId", 0) }
+    fun setMain(ctx: android.content.Context, chId: Int, m: Int) {
+        main = m
+        ctx.getSharedPreferences("aspect", 0).edit().apply { if (m == 0) remove("ch_$chId") else putInt("ch_$chId", m) }.apply()
+    }
+    // Valeur pour PlayerView (AspectRatioFrameLayout) : FIT, ZOOM, FILL.
+    fun resize(m: Int): Int = when (m) {
+        1 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+        2 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
+        else -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+    }
+}
+
 @OptIn(UnstableApi::class)
 @Composable
-fun TracksDialog(tracks: Tracks, exo: ExoPlayer, onClose: () -> Unit) {
+fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> Unit = {}, onClose: () -> Unit) {
     val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
     val text = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
     val textOn = text.any { it.isSelected }
@@ -904,6 +923,10 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, onClose: () -> Unit) {
                     text.forEachIndexed { i, g ->
                         TrackPill(trackLabel(g.getTrackFormat(0), i + 1), g.isSelected, null) { pick(g) }
                     }
+                }
+                // Image : Fit / Zoom (sans déformer) / Fill (étirée).
+                if (pic >= 0) TrackRow("Picture") {
+                    listOf("Fit", "Zoom", "Fill").forEachIndexed { i, l -> TrackPill(l, pic == i, null) { onPic(i); onClose() } }
                 }
             }
         }

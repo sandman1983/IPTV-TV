@@ -111,13 +111,11 @@ private fun CtrlIcon(kind: Int, col: Color, modifier: Modifier = Modifier) {
                 }
             }
             6 -> {
-                // Audio / sous-titres : bulle de dialogue avec deux lignes (comme le lecteur d'enregistrements)
-                val st = androidx.compose.ui.graphics.drawscope.Stroke(sw * 0.9f, join = androidx.compose.ui.graphics.StrokeJoin.Round)
-                drawRoundRect(col, O(w * 0.06f, h * 0.1f), S(w * 0.88f, h * 0.6f), androidx.compose.ui.geometry.CornerRadius(w * 0.16f), style = st)
-                val tail = androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.26f, h * 0.68f); lineTo(w * 0.2f, h * 0.92f); lineTo(w * 0.46f, h * 0.68f) }
-                drawPath(tail, col, style = st)
-                drawLine(col, O(w * 0.26f, h * 0.32f), O(w * 0.74f, h * 0.32f), sw * 0.9f, androidx.compose.ui.graphics.StrokeCap.Round)
-                drawLine(col, O(w * 0.26f, h * 0.49f), O(w * 0.6f, h * 0.49f), sw * 0.9f, androidx.compose.ui.graphics.StrokeCap.Round)
+                // Options de lecture (audio, sous-titres, image) : trois réglettes avec curseurs
+                for ((y, x) in listOf(0.2f to 0.68f, 0.5f to 0.32f, 0.8f to 0.58f)) {
+                    drawLine(col, O(w * 0.06f, h * y), O(w * 0.94f, h * y), sw * 0.9f, androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawCircle(col, w * 0.12f, O(w * x, h * y))
+                }
             }
             else -> {
                 val st = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)

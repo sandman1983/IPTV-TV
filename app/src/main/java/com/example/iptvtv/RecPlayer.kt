@@ -307,7 +307,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     setErrorMessageProvider { _ -> android.util.Pair(0, "") }
                 }
             },
-            update = { it.player = player },
+            update = { it.player = player; it.resizeMode = PicMode.resize(PicMode.rec) },
             modifier = Modifier.fillMaxSize()
         )
         if (buffering && err.isEmpty()) {
@@ -473,7 +473,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                 }
             }
         }
-        if (tracksOpen) TracksDialog(tracks, player) { tracksOpen = false }
+        if (tracksOpen) TracksDialog(tracks, player, PicMode.rec, { PicMode.rec = it }) { tracksOpen = false }
         if (confirm) {
             // Même transparence que la boîte "Exit the app?" : pas de voile sur l'image.
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -601,16 +601,11 @@ private fun DrawScope.rpGlyph(kind: Int, col: Color) {
             drawArc(col, -50f, 100f, false, topLeft = Offset(0.38f * s, 0.14f * s), size = Size(0.62f * s, 0.72f * s), style = Stroke(s * 0.07f))
         }
         10 -> {
-            // Audio / sous-titres : bulle de dialogue avec deux lignes de texte
-            val st = Stroke(s * 0.08f, join = androidx.compose.ui.graphics.StrokeJoin.Round)
-            val b = Path().apply {
-                addRoundRect(androidx.compose.ui.geometry.RoundRect(0.06f * s, 0.1f * s, 0.94f * s, 0.7f * s, androidx.compose.ui.geometry.CornerRadius(0.16f * s)))
+            // Options de lecture (audio, sous-titres, image) : trois réglettes avec curseurs
+            for ((y, x) in listOf(0.2f to 0.68f, 0.5f to 0.32f, 0.8f to 0.58f)) {
+                drawLine(col, Offset(0.06f * s, y * s), Offset(0.94f * s, y * s), s * 0.08f, StrokeCap.Round)
+                drawCircle(col, 0.12f * s, Offset(x * s, y * s))
             }
-            drawPath(b, col, style = st)
-            val tail = Path().apply { moveTo(0.26f * s, 0.68f * s); lineTo(0.2f * s, 0.92f * s); lineTo(0.46f * s, 0.68f * s) }
-            drawPath(tail, col, style = st)
-            drawLine(col, Offset(0.26f * s, 0.32f * s), Offset(0.74f * s, 0.32f * s), s * 0.08f, StrokeCap.Round)
-            drawLine(col, Offset(0.26f * s, 0.49f * s), Offset(0.6f * s, 0.49f * s), s * 0.08f, StrokeCap.Round)
         }
         5 -> {
             drawLine(col, Offset(0.1f * s, 0.1f * s), Offset(0.9f * s, 0.9f * s), s * 0.14f, StrokeCap.Round)

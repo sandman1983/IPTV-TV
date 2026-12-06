@@ -918,6 +918,8 @@ fun App() {
             if (id != null) bg = all.firstOrNull { it.id == id }
         }
     }
+    // Format d'image retenu pour cette chaîne.
+    LaunchedEffect(bg?.id) { bg?.let { PicMode.load(ctx, it.id) } }
     LaunchedEffect(bg?.id, resumeTick) {
         // Pas de chaîne en direct pendant les enregistrements (ex. retour de l'écran d'accueil Android)
         val c = if (screen == "recs" || screen == "recplay" || screen == "catchplay") null else bg
@@ -1113,6 +1115,8 @@ fun App() {
                         }
                     }
                 },
+                // Format d'image de la chaîne (Fit / Zoom / Fill).
+                update = { it.resizeMode = PicMode.resize(PicMode.main) },
                 modifier = Modifier.fillMaxSize()
             )
             // Roue de chargement quand le flux attend des données (plein écran uniquement).
@@ -2185,7 +2189,7 @@ fun PlayerScreen(
                 onClose = { panel = false }
             ) }
         }
-        if (tracksOpen) TracksDialog(tracks, exo) { tracksOpen = false }
+        if (tracksOpen) TracksDialog(tracks, exo, PicMode.main, { m -> PicMode.setMain(ctx, c.id, m) }) { tracksOpen = false }
         val ecp = editCatP
         if (ecp != null) CategoryEditor(ecp, all, cfg, onCfg) { editCatP = null; refocus++ }
         val ed = editId
