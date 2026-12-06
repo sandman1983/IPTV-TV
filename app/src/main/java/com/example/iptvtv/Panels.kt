@@ -80,6 +80,7 @@ class SNav(
     val items: List<Pair<String, String>> = SNAV_ITEMS,
     val head: (@Composable () -> Unit)? = null,
     val focusId: String? = null,
+    val icons: Boolean = true,      // false : sections sans icône (ex. catégories)
     val go: (String) -> Unit
 )
 val LocalSNav = androidx.compose.runtime.compositionLocalOf<SNav?> { null }
@@ -110,6 +111,13 @@ private fun SNavIcon(id: String, col: Color) {
             }
             "dvr" -> { drawCircle(col, w * 0.42f, c0, style = st); drawCircle(col, w * 0.17f, c0) }
             "display" -> { rr(0.08f, 0.14f, 0.84f, 0.56f); ln(0.5f, 0.7f, 0.5f, 0.86f); ln(0.32f, 0.88f, 0.68f, 0.88f) }
+            // Audio / sous-titres
+            "audio" -> {
+                val p = androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.12f, w * 0.38f); lineTo(w * 0.3f, w * 0.38f); lineTo(w * 0.52f, w * 0.18f); lineTo(w * 0.52f, w * 0.82f); lineTo(w * 0.3f, w * 0.62f); lineTo(w * 0.12f, w * 0.62f); close() }
+                drawPath(p, col, style = st)
+                drawArc(col, -45f, 90f, false, androidx.compose.ui.geometry.Offset(w * 0.46f, w * 0.3f), androidx.compose.ui.geometry.Size(w * 0.4f, w * 0.4f), style = st)
+            }
+            "subs" -> { rr(0.08f, 0.2f, 0.84f, 0.6f); ln(0.22f, 0.44f, 0.5f, 0.44f); ln(0.58f, 0.44f, 0.78f, 0.44f); ln(0.22f, 0.6f, 0.4f, 0.6f); ln(0.48f, 0.6f, 0.78f, 0.6f) }
             // Panneaux chaîne / catégorie
             "find" -> { drawCircle(col, w * 0.28f, androidx.compose.ui.geometry.Offset(w * 0.42f, w * 0.42f), style = st); ln(0.62f, 0.62f, 0.88f, 0.88f) }
             "edit" -> { ln(0.2f, 0.8f, 0.76f, 0.24f); ln(0.12f, 0.88f, 0.2f, 0.8f); ln(0.66f, 0.14f, 0.86f, 0.34f); ln(0.14f, 0.92f, 0.9f, 0.92f) }
@@ -174,7 +182,7 @@ private fun ToolIcon(label: String, col: Color) {
 // Une section de la colonne de gauche : même sélection que les listes (blanche + cadre verre en Contraste élevé).
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun SNavItem(id: String, label: String, active: Boolean, focusMe: BooleanArray? = null, onClick: () -> Unit) {
+private fun SNavItem(id: String, label: String, active: Boolean, focusMe: BooleanArray? = null, icon: Boolean = true, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fr = remember { FocusRequester() }
     // À l'ouverture des réglages : le focus va sur la section (colonne de gauche), pas dans la liste.
@@ -201,8 +209,10 @@ private fun SNavItem(id: String, label: String, active: Boolean, focusMe: Boolea
         verticalAlignment = Alignment.CenterVertically
     ) {
         val ink = if (f) (if (Th.solidFocus) Th.focusText else Th.text) else if (active) Th.text else Th.sub
-        SNavIcon(id, ink)
-        Spacer(Modifier.width(12.dp))
+        if (icon) {
+            SNavIcon(id, ink)
+            Spacer(Modifier.width(12.dp))
+        }
         Text(
             label, color = ink,
             fontSize = 15.sp, fontWeight = if (active || f) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
@@ -230,6 +240,50 @@ fun ChanSideCard(e: Channel, now: Prog?, compact: Boolean) {
         )
         Text(niceName(e.name), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
         Text(e.cat, color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+// En-tête simple (titre jaune) pour la colonne de gauche.
+@Composable
+fun PanelHead(t: String) {
+    Text(t, color = Th.sel, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+}
+
+// Carte texte : un titre et quelques lignes atténuées (ex. Trim : Now / Start / End).
+@Composable
+fun InfoSideCard(title: String, lines: List<String>) {
+    Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
+        Text(title, color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        for (l in lines) Text(l, color = Th.sub, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+// Carte d'un enregistrement de la liste : image, chaîne, horaire, état.
+@Composable
+fun RecItemCard(r: Rec) {
+    Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) {
+            ArtBg()
+            if (r.thumb.isNotBlank()) AsyncImage(model = r.thumb, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Text(r.title, color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (r.logo.isNotBlank()) {
+                AsyncImage(model = r.logo, contentDescription = null, modifier = Modifier.size(34.dp, 22.dp), contentScale = ContentScale.Fit)
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(niceName(r.chName), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        val day = SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(r.start))
+        Text("$day · " + hm(r.start) + " – " + hm(r.stop), color = Th.sub, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+        val badge = when {
+            r.state == "recording" -> "REC" to Color(0xFFE53935)
+            r.state == "failed" -> "FAILED" to Color(0xFFE53935)
+            r.state == "scheduled" && r.kind == "rec" -> "SCHEDULED" to Th.sel
+            r.state == "scheduled" -> "REMINDER" to Th.sel
+            else -> null
+        }
+        if (badge != null) Row(Modifier.padding(top = 8.dp)) { SideBadge(badge.first, badge.second) }
     }
 }
 
@@ -371,8 +425,14 @@ fun PanelShell(
                 if (snav != null) {
                     // Haut / Bas restent dans la colonne des sections.
                     val fid = snav.focusId ?: snav.active
-                    Column(Modifier.focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up || d == androidx.compose.ui.focus.FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default } }) {
-                        for ((id, lab) in snav.items) SNavItem(id, lab, snav.active == id, if (id == fid) snav.focusNav else null) { snav.go(id) }
+                    // Défile si les sections sont nombreuses (ex. catégories du multiview).
+                    Column(
+                        Modifier.weight(1f, fill = false)
+                            .focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up || d == androidx.compose.ui.focus.FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default } }
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                            .padding(bottom = 18.dp)
+                    ) {
+                        for ((id, lab) in snav.items) SNavItem(id, lab, snav.active == id, if (id == fid) snav.focusNav else null, snav.icons) { snav.go(id) }
                     }
                 } else {
                     // Ce qu'on modifie ; sur les pages à outils (plusieurs éléments cochés), seulement les outils.
@@ -781,27 +841,34 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, onClose: () -> Unit) {
             .build()
         onClose()
     }
-    PanelDialog("Audio & subtitles", onClose, actions = { PButton("Close", onClose) }) {
-        item { PHeader("Audio") }
-        if (audio.isEmpty()) item { PInfo("Only one audio track") }
-        itemsIndexed(audio) { i, g ->
-            PRadio(trackLabel(g.getTrackFormat(0), i + 1), "", g.isSelected, { pick(g) }, autoFocus = i == 0)
-        }
-        item { PHeader("Subtitles") }
-        item {
-            PRadio(
-                "Off", "", !textOn,
-                {
-                    exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                        .build()
-                    onClose()
-                },
-                autoFocus = audio.isEmpty()
-            )
-        }
-        itemsIndexed(text) { i, g ->
-            PRadio(trackLabel(g.getTrackFormat(0), i + 1), "", g.isSelected, { pick(g) })
+    // Deux colonnes : sections Audio / Subtitles à gauche, pistes à droite (le focus va sur la piste choisie).
+    var page by remember { mutableStateOf("audio") }
+    val snav = SNav(page, booleanArrayOf(false), listOf("audio" to "Audio", "subs" to "Subtitles"), head = { PanelHead("Audio & subtitles") }) { page = it }
+    DarkZone()
+    PanelDialogHost(onClose) {
+        CompositionLocalProvider(LocalSNav provides snav) {
+            if (page == "audio") PanelShell("Audio", onClose, false) {
+                if (audio.isEmpty()) item { PInfo("Only one audio track") }
+                itemsIndexed(audio) { i, g ->
+                    PRadio(trackLabel(g.getTrackFormat(0), i + 1), "", g.isSelected, { pick(g) }, autoFocus = g.isSelected || (i == 0 && audio.none { it.isSelected }))
+                }
+            } else PanelShell("Subtitles", onClose, false) {
+                item {
+                    PRadio(
+                        "Off", "", !textOn,
+                        {
+                            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                                .build()
+                            onClose()
+                        },
+                        autoFocus = !textOn
+                    )
+                }
+                itemsIndexed(text) { i, g ->
+                    PRadio(trackLabel(g.getTrackFormat(0), i + 1), "", g.isSelected, { pick(g) }, autoFocus = g.isSelected)
+                }
+            }
         }
     }
 }

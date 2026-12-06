@@ -526,7 +526,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
         if (cur == null) {
             menu = null
         } else {
-            PanelDialog(cur.title, { menu = null }, actions = { PButton("Close", { menu = null }) }) {
+            PanelDialog("Options", { menu = null }, actions = { PButton("Close", { menu = null }) }, side = PSide("Recording") { _ -> RecItemCard(cur) }) {
                 if (cur.state == "done" && cur.path.isNotBlank()) {
                     item { PItem("Play", "", { menu = null; onAct("play", cur.id) }, autoFocus = true) }
                     if (Watch.get(ctx, cur.id) != null) item { PItem("Play from start", "", { Watch.clear(ctx, cur.id); menu = null; onAct("play", cur.id) }) }
@@ -553,7 +553,8 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
     val rn = ren
     if (rn != null) {
         PanelDialog(
-            "Rename recording", { ren = null },
+            "Rename", { ren = null },
+            side = PSide("Recording") { _ -> RecItemCard(rn) },
             actions = {
                 PButton("Save", {
                     val t = renText.trim()
@@ -662,16 +663,33 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
     }
     val pi = picking
     if (pi in 0..3) {
-        PanelDialog("Choose a channel", { picking = -1 }, actions = { PButton("Cancel", { picking = -1 }) }) {
-            if (slots[pi] != null) {
-                item { PItem("Remove this view", "", { slots[pi] = null; picking = -1 }, autoFocus = true) }
-            }
-            itemsIndexed(channels, key = { i, c -> "${c.id}_$i" }) { idx, c ->
-                PItem(
-                    "${idx + 1}   ${niceName(c.name)}", epg.now(c.epgId)?.title ?: c.cat,
-                    { slots[pi] = c; sel = pi; picking = -1 },
-                    autoFocus = idx == 0 && slots[pi] == null, icon = c.icon
-                )
+        // Deux colonnes : catégories à gauche (sans icône), chaînes de la catégorie à droite (picon + nom).
+        val mvCats = remember(channels) { channels.map { it.cat }.distinct() }
+        var mvCat by remember(pi) { mutableStateOf(slots[pi]?.cat?.takeIf { it in mvCats } ?: mvCats.firstOrNull().orEmpty()) }
+        val mvNav = SNav(mvCat, booleanArrayOf(false), mvCats.map { it to it }, head = { PanelHead("View ${pi + 1}") }, icons = false) { mvCat = it }
+        DarkZone()
+        PanelDialogHost({ picking = -1 }) {
+            CompositionLocalProvider(LocalSNav provides mvNav) {
+                val inCat = channels.filter { it.cat == mvCat }
+                val curId = slots[pi]?.id
+                // Nouvelle catégorie : liste remise en haut.
+                key(mvCat) {
+                PanelShell(
+                    mvCat, { picking = -1 }, false,
+                    scrollTo = (if (slots[pi] != null) 1 else 0) + inCat.indexOfFirst { it.id == curId }.coerceAtLeast(0)
+                ) {
+                    if (slots[pi] != null) {
+                        item { PItem("Remove this view", "", { slots[pi] = null; picking = -1 }, autoFocus = inCat.none { it.id == curId }) }
+                    }
+                    itemsIndexed(inCat, key = { i, c -> "${c.id}_$i" }) { idx, c ->
+                        PItem(
+                            niceName(c.name), epg.now(c.epgId)?.title.orEmpty(),
+                            { slots[pi] = c; sel = pi; picking = -1 },
+                            autoFocus = if (curId != null) c.id == curId else idx == 0, icon = c.icon
+                        )
+                    }
+                }
+                }
             }
         }
     }

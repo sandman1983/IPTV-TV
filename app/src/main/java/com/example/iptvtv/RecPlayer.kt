@@ -394,8 +394,10 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
         if (trimOpen) {
             val cur = player.currentPosition
             val trimmed = rec.trimIn > 0L || rec.trimOut > 0L
-            PanelDialog("Trim", { trimOpen = false }, actions = { PButton("Close", { trimOpen = false }) }) {
-                item { PInfo("Now " + clockTxt(cur) + "   ·   Start " + clockTxt(vs) + "   ·   End " + clockTxt(ve) + "   (the file itself is not changed)") }
+            PanelDialog(
+                "Trim", { trimOpen = false }, actions = { PButton("Close", { trimOpen = false }) },
+                side = PSide("Recording") { _ -> InfoSideCard(rec.title, listOf("Now  " + clockTxt(cur), "Start  " + clockTxt(vs), "End  " + clockTxt(ve), "The file itself is not changed")) }
+            ) {
                 item {
                     PItem("Set start here", clockTxt(cur), {
                         val out = if (rec.trimOut in 1L..(cur + 1000L)) 0L else rec.trimOut
