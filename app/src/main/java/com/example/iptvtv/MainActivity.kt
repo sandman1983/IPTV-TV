@@ -524,15 +524,20 @@ fun activityOf(c: Context): Activity? {
 }
 
 // Boîte de confirmation de sortie, en bas à droite.
+// La sélection reste enfermée dans la boîte (Haut / Bas ne déplacent plus les rangées de l'accueil derrière).
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun ExitBox(modifier: Modifier, onYes: () -> Unit, onNo: () -> Unit) {
     DarkZone()
     val fr = remember { FocusRequester() }
     LaunchedEffect(Unit) {
-        delay(100)
-        try { fr.requestFocus() } catch (ex: Exception) { }
+        // Plusieurs essais : la sélection doit arriver dans la boîte, sinon les flèches bougeraient l'accueil.
+        for (k in 0 until 5) {
+            delay(100)
+            try { fr.requestFocus(); break } catch (ex: Exception) { }
+        }
     }
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)) {
+    Column(modifier.focusProperties { exit = { FocusRequester.Cancel } }.focusGroup().clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)) {
         Text("Exit the app?", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -542,15 +547,19 @@ fun ExitBox(modifier: Modifier, onYes: () -> Unit, onNo: () -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun ReminderBox(r: Rec, modifier: Modifier, onWatch: () -> Unit, onClose: () -> Unit) {
     DarkZone()
     val fr = remember { FocusRequester() }
     LaunchedEffect(Unit) {
-        delay(100)
-        try { fr.requestFocus() } catch (ex: Exception) { }
+        for (k in 0 until 5) {
+            delay(100)
+            try { fr.requestFocus(); break } catch (ex: Exception) { }
+        }
     }
-    Column(modifier.width(360.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)) {
+    // Même chose que la boîte de sortie : la sélection reste dans la boîte.
+    Column(modifier.focusProperties { exit = { FocusRequester.Cancel } }.focusGroup().width(360.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)) {
         Text("Reminder", color = Th.sel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text(r.title, color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(r.chName + " · " + hm(r.start), color = MUTED, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
@@ -2070,6 +2079,9 @@ fun PlayerScreen(
                 false
             } else if (it.key == Key.Back || it.key == Key.Escape) {
                 false
+            } else if (it.key == Key.MediaRewind || it.key == Key.MediaFastForward || it.key == Key.MediaPlayPause || it.key == Key.MediaPlay || it.key == Key.MediaPause) {
+                // Plein écran : ⏪ ⏯ ⏩ ne font rien (le replay se pilote dans le mini lecteur) et n'affichent plus la barre d'info.
+                true
             } else if (it.key == Key.DirectionRight) {
                 if (evIdx < ups.size - 1) {
                     dir = 1
