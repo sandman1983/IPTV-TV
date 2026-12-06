@@ -592,7 +592,7 @@ fun App() {
     // Repris de la mémoire de l'app : si l'écran est recréé (retour avec le bouton Home), l'accueil s'affiche tout de suite.
     var channels by remember { mutableStateOf(AppMem.channels) }
     var epgRaw by remember { mutableStateOf(AppMem.epg ?: Epg(emptyMap())) }
-    SideEffect { AppMem.channels = channels; AppMem.epg = epgRaw; AppMem.lastSync = lastSync }
+    SideEffect { AppMem.channels = channels; AppMem.epg = epgRaw }
     // Décalage horaire du guide, réglé par chaîne (heure d'été / d'hiver).
     // Décalages et images choisies : calculés seulement quand le guide ou ces réglages changent
     // (pas à chaque rafraîchissement de 30 s, qui ne fait que recalculer "en cours").
@@ -606,6 +606,7 @@ fun App() {
     var screen by remember { mutableStateOf("") }
     var settingsPage by remember { mutableStateOf("") }
     var lastSync by remember { mutableStateOf(AppMem.lastSync) }
+    SideEffect { AppMem.lastSync = lastSync }
     var editCh by remember { mutableStateOf<Int?>(null) }
     var editCat by remember { mutableStateOf<String?>(null) }
     var exitAsk by remember { mutableStateOf(false) }
@@ -1167,7 +1168,16 @@ fun App() {
                     "search" -> screen = "search"
                     "settings" -> { settingsPage = ""; screen = "settings" }
                     // Quitter (menu de gauche) : l'app se ferme tout de suite.
-                    "exit" -> { exo.pause(); SplashState.done = false; activityOf(ctx)?.finishAndRemoveTask() }
+                    "exit" -> {
+                        // Sortie complète : l'écran se ferme puis l'app s'arrête vraiment (rien ne reste en mémoire,
+                        // le prochain lancement repart à zéro avec l'écran de démarrage).
+                        RailNav.back = ""
+                        try { exo.stop() } catch (e: Exception) { }
+                        SplashState.done = false
+                        AppMem.channels = emptyList(); AppMem.epg = null; AppMem.key = ""
+                        activityOf(ctx)?.finishAndRemoveTask()
+                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 400)
+                    }
                 }
             }
             when {
