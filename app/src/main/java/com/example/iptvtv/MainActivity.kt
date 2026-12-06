@@ -1585,6 +1585,19 @@ fun Home(
             }
         }
     }
+    // Retour sur l'accueil sans carte à restaurer (ex. lecteur lancé depuis la liste des chaînes) :
+    // si rien n'a la sélection, on la met sur la première carte. Sinon le premier appui (Gauche)
+    // servait seulement à "trouver" une sélection et descendait sur la première rangée au lieu d'ouvrir le menu.
+    // (Après le retour sur un élément du menu, à 350 ms : s'il a pris la sélection, on ne touche à rien.)
+    LaunchedEffect(Unit) {
+        if (restoreTitle.isEmpty()) {
+            for (wait in listOf(600L, 500L, 800L, 1200L)) {
+                delay(wait)
+                if (homeAny || RailNav.hasFocus) break
+                try { rowReqs.firstOrNull()?.requestFocus() } catch (e: Exception) { }
+            }
+        }
+    }
     var lastRow by remember { mutableStateOf(-1) }
     fun rowFocus(idx: Int) {
         val aligned = listState.firstVisibleItemIndex == idx && listState.firstVisibleItemScrollOffset == 0
