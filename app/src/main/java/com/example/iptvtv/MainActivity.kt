@@ -1154,7 +1154,31 @@ fun App() {
                     { screen = "" }
                 ) }
                 screen == "recs" -> CompositionLocalProvider(LocalThemed provides true) { RecordingsScreen(recs, all, epg, cfg.dvrUri, { a, i -> recAct(a, i) }) { screen = "" } }
-                screen == "catchplay" -> key(catchRec?.id) { RecPlayerScreen(exo, catchRec, emptyList(), { }) { screen = catchBack } }
+                screen == "catchplay" -> key(catchRec?.id) {
+                    // Programme suivant de la même chaîne (données du Replay + guide) : déjà diffusé = replay, en cours = direct.
+                    val cr = catchRec
+                    val nextAlt = remember(cr?.id) {
+                        val ch = if (cr == null) null else all.firstOrNull { it.id == cr.chId }
+                        if (cr == null || ch == null) null else {
+                            val progs = ReplayStore.get(ctx, ch.epgId) + (epg.progs[ch.epgId] ?: emptyList())
+                            val np = progs.filter { it.start > cr.start && it.start >= cr.stop - 60_000L }.minByOrNull { it.start }
+                            val now = System.currentTimeMillis()
+                            if (np == null || np.start > now) null
+                            else if (now < np.stop) Pair(Rec("live_${ch.id}", ch.id, ch.name, ch.url, np.title, np.start, np.stop, "catchup", "done", thumb = np.icon, logo = ch.icon), true)
+                            else Catchup.url(ch, np)?.let { u -> Pair(Rec("cu_${ch.id}_${np.start}", ch.id, ch.name, u, np.title, np.start, np.stop, "catchup", "done", path = u, thumb = np.icon, logo = ch.icon), false) }
+                        }
+                    }
+                    RecPlayerScreen(exo, catchRec, emptyList(), { }, nextAlt = nextAlt, onNextAlt = { r, live ->
+                        val ch = all.firstOrNull { it.id == r.chId }
+                        if (live) {
+                            if (ch != null) { play(ch); full = true; quietStart = false; miniStart = false; fromGuide = false; fromReplay = catchBack == "replay"; screen = "" }
+                        } else {
+                            // Le retour au Replay revient sur ce nouveau programme.
+                            ReplayState.chId = r.chId; ReplayState.progStart = r.start
+                            catchRec = r
+                        }
+                    }) { screen = catchBack }
+                }
                 screen == "replay" -> CompositionLocalProvider(LocalThemed provides true) {
                     ReplayScreen(if (rc.isEmpty()) shown else filterCountry(shown, rc, cfg), epg, { ch -> play(ch); full = true; quietStart = false; miniStart = false; fromGuide = false; fromReplay = true; screen = "" }, { ch, p ->
                         val u = Catchup.url(ch, p)

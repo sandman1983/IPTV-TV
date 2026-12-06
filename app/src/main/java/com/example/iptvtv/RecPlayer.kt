@@ -71,7 +71,12 @@ private fun clockTxt(ms: Long): String {
 // Lecteur dédié aux enregistrements : barre de progression, saut, vitesse, reprise, suivant
 // ---------------------------------------------------------------------------
 @Composable
-fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String) -> Unit, onBack: () -> Unit) {
+fun RecPlayerScreen(
+    main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String) -> Unit,
+    // Replay : le programme suivant de la chaîne (second = true s'il est en direct), et quoi faire pour le lancer.
+    nextAlt: Pair<Rec, Boolean>? = null, onNextAlt: (Rec, Boolean) -> Unit = { _, _ -> },
+    onBack: () -> Unit
+) {
     if (rec == null) {
         LaunchedEffect(Unit) { onBack() }
         return
@@ -105,6 +110,12 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     val idx = list.indexOfFirst { it.id == rec.id }
     val next = if (idx >= 0) list.getOrNull(idx + 1) else null
     val prev = if (idx > 0) list.getOrNull(idx - 1) else null
+    // Suivant affiché dans la carte : l'enregistrement suivant, sinon (Replay) le programme suivant de la chaîne.
+    val nx: Rec? = next ?: nextAlt?.first
+    val nxLive = next == null && nextAlt?.second == true
+    fun goNext() {
+        if (next != null) onPick(next.id) else nextAlt?.let { onNextAlt(it.first, it.second) }
+    }
 
     var show by remember { mutableStateOf(true) }
     var touch by remember { mutableStateOf(0) }
@@ -126,6 +137,15 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     val ve = if (trimNow.second > 0L && dur > 0L) minOf(trimNow.second, dur) else dur
     val vdur = (ve - vs).coerceAtLeast(0L)
     val vpos = (pos - vs).coerceIn(0L, vdur)
+    // Carte "Up next" (style Netflix) : les 30 dernières secondes, s'il y a un enregistrement suivant.
+    var nextOff by remember(rec.id) { mutableStateOf(false) }
+    val nextReq = remember { FocusRequester() }
+    val trimTopReq = remember { FocusRequester() }
+    // Replay : la fin compte à l'heure de fin du programme (le fournisseur ajoute souvent quelques minutes au flux).
+    val progLen = if (rec.kind == "catchup") (rec.stop - rec.start).coerceAtLeast(0L) else 0L
+    val endAt = if (progLen > 0L && (ve <= 0L || progLen < ve)) progLen else ve
+    val remain = if (dur > 0L || progLen > 0L) (endAt - pos) else Long.MAX_VALUE
+    val nextUi = nx != null && !nextOff && !trimOpen && !confirm && !tracksOpen && (dur > 0L || progLen > 0L) && pos > 0L && remain in 0L..30_000L
 
     fun poke() { show = true; touch++ }
     fun seekBy(d: Long) {
@@ -155,7 +175,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     ended[0] = true
                     val d = if (player.duration > 0) player.duration else 0L
                     if (d > 0) Watch.set(ctx, rec.id, d, d)
-                    if (next != null) onPick(next.id) else show = true
+                    if (nx != null && !nextOff) goNext() else show = true
                 }
             }
         })
@@ -182,9 +202,15 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                 ended[0] = true
                 player.pause()
                 Watch.set(ctx, rec.id, tve - tvs, tve - tvs)
-                if (next != null) onPick(next.id) else show = true
+                if (nx != null && !nextOff) goNext() else show = true
             }
             if (!trimOpen && tvs > 0L && pos < tvs - 1000L && !ended[0]) player.seekTo(tvs)
+            // Replay : à l'heure de fin du programme, on enchaîne sur le suivant (sauf si la carte a été fermée).
+            val pl = if (rec.kind == "catchup") (rec.stop - rec.start) else 0L
+            if (pl > 0L && nextAlt != null && !nextOff && !ended[0] && pos >= pl) {
+                ended[0] = true
+                goNext()
+            }
             n++
             if (n % 10 == 0 && (pos - tvs) > 5000L && (tve - tvs) > 0L && !ended[0]) Watch.set(ctx, rec.id, pos - tvs, tve - tvs)
             delay(400)
@@ -229,7 +255,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     BackHandler {
         // Ignore un second appui reçu quasi en même temps (doublon de la télécommande)
         val now = System.currentTimeMillis()
-        if (now - backAt[0] > 300L) { backAt[0] = now; if (trimOpen && !confirm) trimOpen = false else confirm = !confirm }
+        if (now - backAt[0] > 300L) { backAt[0] = now; if (trimOpen && !confirm) trimOpen = false else if (nextUi) { nextOff = true; try { root.requestFocus() } catch (e: Exception) { } } else confirm = !confirm }
     }
     fun cycleSpeed() {
         val opts = listOf(1f, 1.25f, 1.5f, 2f)
@@ -251,7 +277,8 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) {
                         val now = System.currentTimeMillis()
                         // Mode découpe : Retour le quitte (pas de demande d'arrêt).
-                        if (now - backAt[0] > 300L) { backAt[0] = now; if (trimOpen && !confirm) trimOpen = false else confirm = !confirm }
+                        // Carte "Up next" : Retour la ferme (et annule l'enchaînement automatique).
+                        if (now - backAt[0] > 300L) { backAt[0] = now; if (trimOpen && !confirm) trimOpen = false else if (nextUi) { nextOff = true; try { root.requestFocus() } catch (e: Exception) { } } else confirm = !confirm }
                     }
                     return@onPreviewKeyEvent true
                 }
@@ -281,7 +308,11 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                             Key.DirectionRight -> { seekBy(step); true }
                             Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { if (rep == 0) toggle(); true }
                             // Haut : plus de rangée au-dessus de la barre (audio et découpe sont dans la rangée du bas).
-                            Key.DirectionUp -> { poke(); true }
+                            // Haut : le bouton Trim à côté du titre (enregistrements seulement).
+                            Key.DirectionUp -> {
+                                if (show && !trimOpen && rec.kind != "catchup") { try { trimTopReq.requestFocus() } catch (e: Exception) { } }
+                                poke(); true
+                            }
                             Key.DirectionDown -> {
                                 if (show) { try { (if (trimOpen) trimReq else btn).requestFocus() } catch (e: Exception) { } } else poke()
                                 true
@@ -323,12 +354,25 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     ShadowLogo(rec.logo, false, Modifier.size(60.dp, 38.dp), halo = false)
                     Spacer(Modifier.width(14.dp))
                 }
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text(rec.title, color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         rec.chName + " · " + df.format(Date(rec.start)) + (if (rec.trimIn > 0L || rec.trimOut > 0L) " · Trimmed" else ""), color = Th.sub, fontSize = 13.sp,
                         modifier = Modifier.padding(top = 2.dp)
                     )
+                }
+                // Découpe : une action d'édition, à part des commandes de lecture (pas en Replay : rien n'y serait gardé).
+                if (rec.kind != "catchup" && !trimOpen) {
+                    Box(
+                        Modifier.onPreviewKeyEvent { ev ->
+                            if (ev.type != KeyEventType.KeyDown) false
+                            else when (ev.key) {
+                                Key.DirectionDown -> { try { root.requestFocus() } catch (e: Exception) { }; poke(); true }
+                                Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp -> { poke(); true }
+                                else -> { touch++; false }
+                            }
+                        }
+                    ) { RpPill("Trim", trimTopReq, icon = 9) { trimOpen = true; poke() } }
                 }
             }
             // Bas : barre de progression et boutons
@@ -438,22 +482,45 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                 ) {
                     // Bouton lecture exactement au centre, 2 sauts de chaque côté.
                     // À gauche : audio / sous-titres et vitesse ; à droite : découpe et suivant.
+                    // 2 boutons de chaque côté : [Audio] [−10]  ▶  [+10] [Vitesse]
+                    // (Gauche / Droite maintenus sur la barre accélèrent déjà les sauts à 30 s puis 60 s.)
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                         RpBtn(10, "", audioReq) { tracksOpen = true; poke() }
-                        RpBtn(6, (if (speed == speed.toInt().toFloat()) "${speed.toInt()}" else "$speed") + "x") { cycleSpeed() }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        RpBtn(0, "60") { seekBy(-60_000L) }
                         RpBtn(0, "10") { seekBy(-10_000L) }
                         RpBtn(if (playing) 3 else 2, "", btn, big = true) { toggle() }
                         RpBtn(1, "10") { seekBy(10_000L) }
-                        RpBtn(1, "60") { seekBy(60_000L) }
                     }
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
-                        // Découpe : seulement pour les vrais enregistrements (pas le Replay, rien n'y serait gardé).
-                        if (rec.kind != "catchup") RpBtn(9, "") { trimOpen = true; poke() }
-                        if (next != null) RpBtn(4, "") { onPick(next.id) }
+                        RpBtn(6, (if (speed == speed.toInt().toFloat()) "${speed.toInt()}" else "$speed") + "x") { cycleSpeed() }
                     }
+                }
+            }
+        }
+        // Carte "Up next" à droite, au-dessus de la barre : OK = lire maintenant, Retour = fermer (pas d'enchaînement).
+        if (nextUi && nx != null) {
+            LaunchedEffect(Unit) { delay(60); try { nextReq.requestFocus() } catch (e: Exception) { } }
+            Row(
+                Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = 150.dp)
+                    .clip(RoundedCornerShape(12.dp)).background(Th.guideBg.copy(alpha = 0.94f))
+                    .border(1.dp, Th.text.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                    .padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(128.dp, 72.dp).clip(RoundedCornerShape(8.dp))) {
+                    ArtBg()
+                    if (nx.thumb.isNotBlank()) coil.compose.AsyncImage(
+                        model = nx.thumb, contentDescription = null, modifier = Modifier.fillMaxSize(),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.widthIn(max = 240.dp)) {
+                    Text(if (nxLive) "ON NOW" else "UP NEXT", color = if (nxLive) Color(0xFFE5484D) else Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text(nx.title, color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                    Text((if (nxLive) "Live in " else "Starts in ") + (remain / 1000L).coerceAtLeast(0L) + " s", color = Th.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                    Box(Modifier.padding(top = 8.dp)) { RpPill(if (nxLive) "Watch live" else "Play now", nextReq, icon = 2) { goNext() } }
                 }
             }
         }
@@ -478,7 +545,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
 }
 
 @Composable
-private fun RpPill(label: String, req: FocusRequester?, onClick: () -> Unit) {
+private fun RpPill(label: String, req: FocusRequester?, icon: Int = -1, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     Box(
         Modifier
@@ -491,7 +558,14 @@ private fun RpPill(label: String, req: FocusRequester?, onClick: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = if (f) pillInk() else Th.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val ink = if (f) pillInk() else Th.text
+            if (icon >= 0) {
+                Canvas(Modifier.size(13.dp)) { rpGlyph(icon, ink) }
+                Spacer(Modifier.width(7.dp))
+            }
+            Text(label, color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
