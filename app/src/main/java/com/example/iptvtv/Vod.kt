@@ -484,7 +484,7 @@ private fun watchedVods(ctx: android.content.Context): List<Pair<String, Long>> 
     return out.sortedByDescending { it.second }
 }
 
-private const val ROW_MAX = 20
+private const val ROW_MAX = 50
 
 private fun buildVodRows(
     ctx: android.content.Context, k: Catalog, srcIds: Set<String>, country: String, cfg: Cfg,
@@ -718,26 +718,22 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
 
     val base = Th.bgBottom
     Box(Modifier.fillMaxSize().background(base)) {
-        // Fond : la grande image du film, en haut à droite, sous les voiles du thème.
-        if (backdrop.isNotBlank()) {
-            AsyncImage(
-                model = coil.request.ImageRequest.Builder(ctx).data(backdrop).crossfade(400).build(),
-                contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopEnd,
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.72f).align(Alignment.TopEnd)
-            )
+        // Grande image du film en haut à droite seulement (style Netflix), fondue vers la gauche et vers le bas.
+        Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.68f).fillMaxHeight(0.64f)) {
+            if (backdrop.isNotBlank()) {
+                AsyncImage(
+                    model = coil.request.ImageRequest.Builder(ctx).data(backdrop).crossfade(400).build(),
+                    contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base, 0.18f to base.copy(alpha = 0.85f), 0.42f to base.copy(alpha = 0.35f), 0.62f to Color.Transparent)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.25f), 0.12f to Color.Transparent, 0.62f to Color.Transparent, 0.86f to base.copy(alpha = 0.8f), 1f to base)))
         }
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.98f), 0.32f to base.copy(alpha = 0.91f), 0.51f to base.copy(alpha = 0.6f), 0.69f to base.copy(alpha = 0.22f), 0.87f to base.copy(alpha = 0.05f), 1f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().drawWithContent {
-            drawRect(Brush.radialGradient(
-                0f to base.copy(alpha = 0.60f), 0.45f to base.copy(alpha = 0.35f), 0.75f to base.copy(alpha = 0.10f), 1f to Color.Transparent,
-                center = androidx.compose.ui.geometry.Offset.Zero, radius = size.width * 0.67f
-            ))
-        })
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.35f), 0.16f to Color.Transparent, 0.42f to base.copy(alpha = 0.35f), 0.62f to base.copy(alpha = 0.93f), 1f to base)))
 
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
             // En-tête : titre, pays
-            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 0.dp), verticalAlignment = Alignment.CenterVertically) {
                 PillTitle(if (seeCat != null) (names[seeCat.key] ?: catLabel(seeCat.name)) else "Movies", nowMs)
                 if (seeCat != null) {
                     Text("  ·  ${seeFilms.size} movies", color = Th.sub, fontSize = 14.sp)
@@ -754,14 +750,14 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
             }
 
             // Fiche du film choisi
-            Box(Modifier.padding(start = 48.dp, top = 6.dp).width(460.dp).height(176.dp)) {
+            Box(Modifier.padding(start = 48.dp, top = 2.dp).width(470.dp).height(196.dp)) {
                 val v = foc
                 if (v != null) Column(Modifier.fillMaxSize().clipToBounds().wrapContentHeight(Alignment.Top, unbounded = true)) {
                     val i = if (infoFor == vodKey(v)) info else null
                     val year = i?.year?.ifBlank { null } ?: v.year
                     val rating = (i?.rating ?: v.rating).let { r -> r.toDoubleOrNull()?.let { if (it > 0) "%.1f".format(it) else "" } ?: "" }
                     val meta = listOfNotNull(year.ifBlank { null }, i?.genre?.split(",")?.take(2)?.joinToString(", ") { it.trim() }?.ifBlank { null }, i?.durMs?.let { durLabel(it) }?.ifBlank { null })
-                    TitleOrLogo(v.title, i?.logo ?: "", i != null)
+                    TitleOrLogo(v.title, i?.logo ?: "", i != null, 56.dp, 0.6f)
                     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (rating.isNotEmpty()) {
                             Text(
@@ -774,7 +770,14 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                         val (res, at) = remember(v, watchTick) { canResume(v) }
                         if (res) Text("   ▶ Resume at " + vClock(at), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
-                    if (i != null && i.plot.isNotBlank()) SlowDesc(i.plot, Modifier.padding(top = 6.dp).fillMaxWidth().height(58.dp))
+                    if (i != null && i.plot.isNotBlank()) Text(
+                        i.plot, color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    if (i != null && i.cast.isNotBlank()) Text(
+                        i.cast.split(",").map { it.trim() }.filter { it.isNotEmpty() }.take(3).joinToString(", "),
+                        color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)
+                    )
                 }
             }
 
@@ -825,7 +828,7 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                             )
                             LazyRow(
                                 state = rowState,
-                                modifier = Modifier.fillMaxWidth().height(186.dp),
+                                modifier = Modifier.fillMaxWidth().height(178.dp),
                                 contentPadding = PaddingValues(start = 48.dp, end = 120.dp, top = 14.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
@@ -1010,10 +1013,6 @@ private fun VCard(v: Vod, w: Triple<Long, Long, Long>?, req: FocusRequester, onL
                 }
             }
         }
-        Text(
-            v.title, color = if (f) Th.text else Th.text.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.Bold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)
-        )
     }
 }
 
