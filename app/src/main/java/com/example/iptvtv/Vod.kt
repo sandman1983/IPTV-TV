@@ -131,7 +131,7 @@ private object VodData {
     // Fiches gardées sur l'appareil : logos et images tout de suite, même après un redémarrage de l'app.
     private var diskLoaded = false
     private var dirty = 0
-    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_info2.json")
+    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_info3.json")
 
     fun cached(c: android.content.Context, k: String): VodInfo? {
         synchronized(infoCache) {
@@ -312,7 +312,7 @@ private object VodData {
         var logo = ""; var tid = ""; var nEps = 0; var status = ""
         val key = Tmdb.key(ctx)
         if (key.isNotBlank()) try {
-            val ap = "?language=en-US&append_to_response=images,credits&include_image_language=en,null"
+            val ap = "?language=en-US&append_to_response=images,credits&include_image_language=en,null,fr,es"
             var m: JSONObject? = null
             val tp = if (ser) "tv" else "movie"
             if (tmdb.isNotBlank() && tmdb != "0") m = tmdbGet(key, "$tp/$tmdb$ap")
@@ -340,8 +340,10 @@ private object VodData {
                 if (ls != null) {
                     val all = (0 until ls.length()).mapNotNull { ls.optJSONObject(it) }
                         .filter { it.optString("file_path").endsWith(".png", true) }
+                    // Anglais, puis sans texte, puis français / espagnol (beaucoup de films locaux n'ont que ceux-là).
                     val pick = all.firstOrNull { it.optString("iso_639_1") == "en" }
-                        ?: all.firstOrNull { it.isNull("iso_639_1") || it.optString("iso_639_1").isBlank() }
+                        ?: all.firstOrNull { it.isNull("iso_639_1") || it.optString("iso_639_1").isBlank() || it.optString("iso_639_1") == "null" }
+                        ?: all.firstOrNull { it.optString("iso_639_1") == "fr" || it.optString("iso_639_1") == "es" }
                         ?: all.firstOrNull()
                     if (pick != null) logo = "https://image.tmdb.org/t/p/w500" + pick.optString("file_path")
                 }
@@ -614,6 +616,54 @@ private object VodTmdb {
     }
 }
 
+// ---- Titres inconnus de TMDB : vérifiés en arrière-plan (une recherche par titre), mémorisés sur l'appareil, puis cachés ----
+private object VodKnown {
+    private val map = HashMap<String, Boolean>()
+    private var loaded = false
+    private var dirty = 0
+    var tick by mutableStateOf(0)            // change quand de nouveaux titres inconnus sont trouvés (les rangées se refont)
+    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_known.json")
+    private fun load(c: android.content.Context) {
+        if (loaded) return
+        loaded = true
+        try {
+            val f = file(c)
+            if (f.exists()) { val o = JSONObject(f.readText()); for (k in o.keys()) map[k] = o.optBoolean(k, true) }
+        } catch (e: Exception) { }
+    }
+    fun unknown(c: android.content.Context): Set<String> = synchronized(map) { load(c); map.filterValues { !it }.keys.toHashSet() }
+    fun checked(c: android.content.Context, k: String): Boolean = synchronized(map) { load(c); map.containsKey(k) }
+    fun save(c: android.content.Context) {
+        val o = JSONObject()
+        synchronized(map) { for ((k, v) in map) o.put(k, v); dirty = 0 }
+        try { file(c).writeText(o.toString()) } catch (e: Exception) { }
+    }
+    // true = TMDB le connaît. Le numéro TMDB envoyé par le fournisseur suffit (pas de requête).
+    suspend fun check(c: android.content.Context, v: Vod): Boolean = withContext(Dispatchers.IO) {
+        val k = vodKey(v)
+        synchronized(map) { load(c); map[k] }?.let { return@withContext it }
+        var ok = v.tmdb.isNotBlank() && v.tmdb != "0"
+        if (!ok) VodData.cached(c, k)?.let { if (it.tmdbId.isNotBlank()) ok = true }
+        if (!ok) {
+            val key = Tmdb.key(c)
+            if (key.isBlank()) return@withContext true
+            val ser = v.kind == "series"
+            val tp = if (ser) "tv" else "movie"
+            val q = URLEncoder.encode(v.title, "UTF-8")
+            fun found(yp: String): Boolean? = try {
+                VodData.tmdbGet(key, "search/$tp?query=$q&include_adult=false$yp")?.optJSONArray("results")?.let { it.length() > 0 }
+            } catch (e: Exception) { null }
+            // Avec l'année, puis sans (l'année du fournisseur est parfois fausse). Erreur réseau : on ne conclut rien.
+            val yp = if (v.year.isBlank()) "" else if (ser) "&first_air_date_year=${v.year}" else "&year=${v.year}"
+            val r1 = found(yp) ?: return@withContext true
+            ok = r1 || (yp.isNotEmpty() && (found("") ?: return@withContext true))
+        }
+        synchronized(map) { map[k] = ok; dirty++ }
+        if (dirty >= 20) save(c)
+        ok
+    }
+}
+
 // ---- Rapprochement TMDB ↔ fournisseur : numéro TMDB d'abord, sinon titre nettoyé + année ----
 private val RX_NONAL = Regex("[^a-z0-9]+")
 private val RX_MARKS = Regex("\\p{M}+")
@@ -682,22 +732,24 @@ private val SORT_LABELS = listOf("Newest", "Top rated", "A–Z")
 private fun buildVodRows(
     ctx: android.content.Context, k: Catalog, srcIds: Set<String>, country: String, cfg: Cfg,
     hidCats: Set<String>, hidVods: Map<String, String>, names: Map<String, String>, lists: Map<String, List<TItem>>, pins: Set<String>, cc: Map<String, String>,
-    kind: String
+    kind: String, unknown: Set<String>
 ): VRows {
     val catBy = k.cats.associateBy { it.key }
     val okCats = k.cats.filter { it.src in srcIds && it.key !in hidCats && (country.isEmpty() || vodCountry(it, cfg, cc) == country) }
     val okKeys = okCats.map { it.key }.toHashSet()
-    val films = k.films.filter { it.cat in okKeys && vodKey(it) !in hidVods }
+    // base : tout ce qui est visible ; films : sans les titres inconnus de TMDB (gardés seulement dans « Continuer »).
+    val base = k.films.filter { it.cat in okKeys && vodKey(it) !in hidVods }
+    val films = if (unknown.isEmpty()) base else base.filter { vodKey(it) !in unknown }
     fun is4k(v: Vod) = RX_4K.containsMatchIn(v.name) || RX_4K.containsMatchIn(catBy[v.cat]?.name ?: "")
     val byCat = films.groupBy { it.cat }.mapValues { (_, l) -> if (l.any { it.added > 0L }) l.sortedByDescending { it.added } else l }
     val rows = ArrayList<VRow>()
     // Reprendre
     val cont = if (kind == "series") {
         // Séries : celles dont un épisode a été regardé, la plus récente d'abord.
-        val byKey = films.associateBy { vodKey(it) }
+        val byKey = base.associateBy { vodKey(it) }
         SerLast.all(ctx).mapNotNull { byKey[it.first] }.take(ROW_MAX)
     } else {
-        val byRec = films.associateBy { vodRecId(it) }
+        val byRec = base.associateBy { vodRecId(it) }
         watchedVods(ctx).mapNotNull { byRec[it.first] }.take(ROW_MAX)
     }
     if (cont.isNotEmpty()) rows.add(VRow("continue", "Continue watching", cont, cont.size, null))
@@ -824,10 +876,11 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     var built by remember { mutableStateOf<VRows?>(null) }
     var watchTick by remember { mutableStateOf(0) }
     val ccMap = VodPrefs.cc
-    LaunchedEffect(catalog, lists, country, hidCats, hidVods, names, pins, ccMap, watchTick) {
+    val knownTick = VodKnown.tick
+    LaunchedEffect(catalog, lists, country, hidCats, hidVods, names, pins, ccMap, watchTick, knownTick) {
         val k = catalog ?: return@LaunchedEffect
         val l = lists ?: run { delay(4000); lists ?: emptyMap() }
-        built = withContext(Dispatchers.Default) { buildVodRows(ctx, k, srcIds, country, cfg, hidCats, hidVods, names, l, pins, ccMap, kind) }
+        built = withContext(Dispatchers.Default) { buildVodRows(ctx, k, srcIds, country, cfg, hidCats, hidVods, names, l, pins, ccMap, kind, VodKnown.unknown(ctx)) }
     }
     val rows = built?.rows.orEmpty()
     val allCats = built?.cats.orEmpty()
@@ -841,6 +894,23 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     var gridKey by remember { mutableStateOf(browseKey) }
     LaunchedEffect(browseKey) { if (gridKey.isNotEmpty() && gridKey != browseKey) delay(260); gridKey = browseKey }
     val gridFilms = remember(built, gridKey, sortMode) { sortFilms(built?.byCat?.get(gridKey).orEmpty(), sortMode) }
+    // Vérification en arrière-plan : les films des rangées (et de la catégorie ouverte) encore jamais vérifiés.
+    // Les inconnus de TMDB disparaissent dès qu'ils sont trouvés ; chaque film n'est vérifié qu'une fois.
+    LaunchedEffect(built?.rows, gridFilms) {
+        val todo = (built?.rows.orEmpty().filter { it.key != "continue" }.flatMap { it.films } + gridFilms.take(150))
+            .distinctBy { vodKey(it) }.filter { !VodKnown.checked(ctx, vodKey(it)) }
+        if (todo.isEmpty()) return@LaunchedEffect
+        delay(1500)
+        // Les rangées ne sont refaites que toutes les 15 vérifications (pas à chaque titre).
+        var found = 0
+        for ((n, v) in todo.withIndex()) {
+            if (!VodKnown.check(ctx, v)) found++
+            if (found > 0 && (n + 1) % 15 == 0) { found = 0; VodKnown.tick++ }
+            delay(60)
+        }
+        if (found > 0) VodKnown.tick++
+        withContext(Dispatchers.IO) { VodKnown.save(ctx) }
+    }
 
     // Sélection
     var foc by remember { mutableStateOf<Vod?>(null) }
@@ -1145,7 +1215,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                                 contentPadding = PaddingValues(start = 48.dp, end = 120.dp, top = 14.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                itemsIndexed(row.films, key = { i, v -> "${v.src}_${v.id}_$i" }) { i, v ->
+                                itemsIndexed(row.films, key = { _, v -> vodKey(v) }) { i, v ->
                                     val w = remember(v, watchTick) { Watch.get(ctx, vodRecId(v)) }
                                     val rk = "${row.key}#$i"
                                     VCard(v, w, reqFor(rk), { lastFocus[0] = rk; menuRowCat = row.cat; vodMenu = v }, {
