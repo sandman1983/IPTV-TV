@@ -679,9 +679,9 @@ fun PItem(
 }
 
 @Composable
-fun PSwitch(title: String, sub: String, on: Boolean, onToggle: () -> Unit, autoFocus: Boolean = false) {
+fun PSwitch(title: String, sub: String, on: Boolean, onToggle: () -> Unit, autoFocus: Boolean = false, onLong: (() -> Unit)? = null) {
     PItem(
-        title, sub, onToggle, autoFocus = autoFocus,
+        title, sub, onToggle, autoFocus = autoFocus, onLong = onLong,
         trailing = { f ->
             // Sur la sélection blanche (High Contrast) : piste sombre pour rester visible.
             val dark = f && Th.solidFocus
@@ -1508,6 +1508,7 @@ fun SettingsHub(
     val navFocus = remember { booleanArrayOf(startPage.isEmpty()) }
     var themeKeep by remember { mutableStateOf(-1) }
     var chFoc by remember { mutableStateOf(-1) }
+    var moving by remember { mutableStateOf("") }   // Menu : élément en cours de déplacement
     var msg by remember { mutableStateOf("") }
     var logoMsg by remember { mutableStateOf("") }
     var logoBusy by remember { mutableStateOf(false) }
@@ -2206,6 +2207,10 @@ fun SettingsHub(
                     { epgIn = Tmdb.key(ctx); page = "tmdb_key" })
             }
             item {
+                val shown = RailPrefs.ALL.count { it !in RailPrefs.hidden }
+                PItem("Menu", "Choose and order the pages in the left menu · $shown of ${RailPrefs.ALL.size} shown", { moving = ""; page = "menus" })
+            }
+            item {
                 // 3 présentations : liste (Up next en lignes), liste (Up next en vignettes), cartes horizontales.
                 PItem("Channel selection", CHSEL_NAMES[chSelMode()], { page = "pick_chsel" })
             }
@@ -2226,6 +2231,44 @@ fun SettingsHub(
                     { onCfg(cfg.copy(showNums = !cfg.showNums)) }
                 )
             }
+        }
+        // Menu de gauche : OK affiche / cache ; appui long sur OK = déplacer (Haut / Bas, puis OK).
+        "menus" -> PanelShell(
+            "Menu", { if (moving.isNotEmpty()) moving = "" else page = "display" },
+            actions = { PButton("Done", { moving = ""; page = "display" }) },
+            follow = RailPrefs.order, followIndex = if (moving.isEmpty()) -1 else RailPrefs.order.indexOf(moving) + 2
+        ) {
+            item { PInfo("OK: show or hide. Long press OK to move a page, then Up / Down and OK to drop it. Home, Settings and Exit always stay.") }
+            item { PItem("Home", "Always shown, always first", { }) }
+            itemsIndexed(RailPrefs.order, key = { _, k -> k }) { i, k ->
+                val on = k !in RailPrefs.hidden
+                val mv = moving == k
+                // armed : le relâchement de l'appui long qui lance le déplacement ne doit pas le terminer.
+                val armed = remember(k) { booleanArrayOf(false) }
+                Box(Modifier.onPreviewKeyEvent {
+                    if (!mv) { armed[0] = false; false }
+                    else when (it.key) {
+                        Key.DirectionUp -> { if (it.type == KeyEventType.KeyDown) RailPrefs.move(ctx, k, -1); true }
+                        Key.DirectionDown -> { if (it.type == KeyEventType.KeyDown) RailPrefs.move(ctx, k, 1); true }
+                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                            if (it.type == KeyEventType.KeyDown) armed[0] = true
+                            else if (armed[0]) { armed[0] = false; moving = "" }
+                            true
+                        }
+                        else -> false
+                    }
+                }) {
+                    PSwitch(
+                        (if (mv) "↕  " else "${i + 1}.  ") + (RailPrefs.LABELS[k] ?: k),
+                        if (mv) "Moving: Up / Down, then OK" else if (on) "Shown" else "Hidden",
+                        on, { if (mv) moving = "" else RailPrefs.toggle(ctx, k) },
+                        autoFocus = i == 0, onLong = { moving = k }
+                    )
+                }
+            }
+            item { PSwitch("Country button", "Above Settings", RailPrefs.country, { RailPrefs.toggleCountry(ctx) }) }
+            item { PItem("Settings and Exit", "Always shown at the bottom", { }) }
+            item { PItem("Reset menu", "All pages shown, original order", { moving = ""; RailPrefs.reset(ctx) }) }
         }
         "pick_gch" -> PickList(
             "Guide channels", listOf(0 to GCH_NAMES[0], 1 to GCH_NAMES[1], 2 to GCH_NAMES[2]), Th.guideCh.coerceIn(0, 2),

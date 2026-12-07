@@ -57,6 +57,39 @@ object RailNav {
 
 private class RailItem(val key: String, val label: String, val glyph: Int)
 
+// Menus visibles et leur ordre (Réglages > Affichage > Menu). Accueil, Réglages et Quitter sont toujours là.
+object RailPrefs {
+    val ALL = listOf("guide", "replay", "vod", "recs", "multi", "search")
+    val LABELS = mapOf("guide" to "Guide", "replay" to "Replay", "vod" to "Movies & Series", "recs" to "Recordings", "multi" to "Multiview", "search" to "Search")
+    val GLYPHS = mapOf("guide" to 1, "replay" to 4, "vod" to 14, "recs" to 2, "multi" to 3, "search" to 10)
+    var order by mutableStateOf(ALL)
+    var hidden by mutableStateOf(setOf<String>())
+    var country by mutableStateOf(true)
+    private var loaded = false
+    private fun sp(c: android.content.Context) = c.getSharedPreferences("rail", 0)
+    fun load(c: android.content.Context) {
+        if (loaded) return
+        loaded = true
+        val p = sp(c)
+        val o = p.getString("order", "")!!.split(",").filter { it in ALL }
+        order = o + ALL.filter { it !in o }          // nouveaux menus ajoutés à la fin
+        hidden = p.getString("hidden", "")!!.split(",").filter { it in ALL }.toSet()
+        country = p.getBoolean("country", true)
+    }
+    private fun save(c: android.content.Context) {
+        sp(c).edit().putString("order", order.joinToString(",")).putString("hidden", hidden.joinToString(",")).putBoolean("country", country).apply()
+    }
+    fun toggle(c: android.content.Context, k: String) { hidden = if (k in hidden) hidden - k else hidden + k; save(c) }
+    fun toggleCountry(c: android.content.Context) { country = !country; save(c) }
+    fun move(c: android.content.Context, k: String, d: Int) {
+        val i = order.indexOf(k); val j = i + d
+        if (i < 0 || j < 0 || j >= order.size) return
+        order = order.toMutableList().also { val t = it[i]; it[i] = it[j]; it[j] = t }
+        save(c)
+    }
+    fun reset(c: android.content.Context) { order = ALL; hidden = emptySet(); country = true; save(c) }
+}
+
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit)? = null) {
@@ -64,19 +97,22 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
     var open by remember { mutableStateOf(false) }
     val w by animateDpAsState(if (open) RAIL_OPEN else RAIL_W, label = "railw")
     val dim by animateFloatAsState(if (open) 1f else 0f, label = "raildim")
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    remember { RailPrefs.load(ctx); 0 }
     val cName = countryName ?: RailNav.countryName
     val cAct = onCountry ?: RailNav.onCountry
     val top = buildList {
         add(RailItem("home", "Home", 0))
-        add(RailItem("guide", "Guide", 1))
-        if (RailNav.hasReplay) add(RailItem("replay", "Replay", 4))
-        if (RailNav.hasVod) add(RailItem("vod", "Movies & Series", 14))
-        add(RailItem("recs", "Recordings", 2))
-        add(RailItem("multi", "Multiview", 3))
-        add(RailItem("search", "Search", 10))
+        // Ordre et visibilité choisis dans les réglages ; Replay / Films seulement s'ils existent.
+        for (k in RailPrefs.order) {
+            if (k in RailPrefs.hidden) continue
+            if (k == "replay" && !RailNav.hasReplay) continue
+            if (k == "vod" && !RailNav.hasVod) continue
+            add(RailItem(k, RailPrefs.LABELS[k] ?: k, RailPrefs.GLYPHS[k] ?: 0))
+        }
     }
     val bottom = buildList {
-        if (cName.isNotBlank()) add(RailItem("country", cName, 12))
+        if (cName.isNotBlank() && RailPrefs.country) add(RailItem("country", cName, 12))
         add(RailItem("settings", "Settings", 11))
         // Quitter l'app (sans confirmation) : remplace la double pression sur Retour.
         add(RailItem("exit", "Exit", 13))
@@ -122,9 +158,9 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
                     } else false
                 }
                 // Marge du bas un peu plus grande : l'heure n'est jamais coupée par le bord de l'écran.
-                .padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 26.dp)
+                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 16.dp)
         ) {
-            Row(Modifier.padding(start = 6.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(start = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 EliteLogo(Modifier.size(40.dp))
                 if (open) Text("Elite TV", color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp))
             }
@@ -132,7 +168,7 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
             Spacer(Modifier.weight(1f))
             // En bas : le pays, puis sous un séparateur les réglages et Quitter.
             for (ri in bottom.filter { it.key == "country" }) RailRow(ri, false, open, req(ri.key)) { pick(ri.key) }
-            Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).fillMaxWidth().height(1.dp).background(Th.text.copy(alpha = 0.16f)))
+            Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp).fillMaxWidth().height(1.dp).background(Th.text.copy(alpha = 0.16f)))
             for (ri in bottom.filter { it.key != "country" }) RailRow(ri, false, open, req(ri.key)) { pick(ri.key) }
         }
     }
@@ -147,12 +183,12 @@ private fun RailRow(item: RailItem, active: Boolean, open: Boolean, req: FocusRe
         f -> Th.sel
         else -> Th.sub
     }
-    Box(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
         // Page en cours : petit trait à gauche
         // Page en cours : seulement ce petit trait (pas de fond).
         if (active && !f) Box(Modifier.align(Alignment.CenterStart).offset(x = (-14).dp).width(4.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(Th.sel))
         Row(
-            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(11.dp))
+            Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(11.dp))
                 .background(if (solid) Th.focusBg else if (f) Th.selTint else Color.Transparent)
                 // Même sélecteur que le reste de l'app : fin cadre verre.
                 .then(if (f) Modifier.glassFrame(RoundedCornerShape(11.dp), width = 2.dp) else Modifier)
