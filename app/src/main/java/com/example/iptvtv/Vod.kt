@@ -131,7 +131,7 @@ private object VodData {
     // Fiches gardées sur l'appareil : logos et images tout de suite, même après un redémarrage de l'app.
     private var diskLoaded = false
     private var dirty = 0
-    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_info3.json")
+    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_info4.json")
 
     fun cached(c: android.content.Context, k: String): VodInfo? {
         synchronized(infoCache) {
@@ -329,12 +329,13 @@ private object VodData {
                 if (cast.isBlank()) m.optJSONObject("credits")?.optJSONArray("cast")?.let { a -> cast = (0 until minOf(3, a.length())).mapNotNull { a.optJSONObject(it)?.optString("name") }.joinToString(", ") }
                 val bp = m.optString("backdrop_path")
                 if (back.isBlank() && bp.isNotBlank() && bp != "null") back = "https://image.tmdb.org/t/p/w1280$bp"
-                if (plot.isBlank()) plot = m.optString("overview").trim()
+                // Une seule langue partout : le résumé anglais de TMDB remplace celui du fournisseur (souvent en français ou espagnol).
+                m.optString("overview").trim().let { if (it.isNotBlank()) plot = it }
                 if (year.isBlank()) year = m.optString(if (ser) "first_air_date" else "release_date").take(4)
                 if (dur <= 0L && !ser) dur = m.optLong("runtime", 0L) * 60000L
                 if (ser && seasons <= 0) seasons = m.optInt("number_of_seasons", 0)
                 if (rating.isBlank() || rating == "0") m.optDouble("vote_average", 0.0).let { if (it > 0) rating = "%.1f".format(it) }
-                if (genre.isBlank()) m.optJSONArray("genres")?.let { g -> genre = (0 until g.length()).mapNotNull { g.optJSONObject(it)?.optString("name") }.joinToString(", ") }
+                m.optJSONArray("genres")?.let { g -> (0 until g.length()).mapNotNull { g.optJSONObject(it)?.optString("name") }.joinToString(", ").let { if (it.isNotBlank()) genre = it } }
                 // Logo : anglais d'abord, puis sans texte, puis n'importe lequel (PNG seulement : les SVG ne s'affichent pas).
                 val ls = m.optJSONObject("images")?.optJSONArray("logos")
                 if (ls != null) {
@@ -1482,7 +1483,7 @@ private fun DetailPage(
                                 val e = eps[i]
                                 val x = remember(e.id, watchTick) { w(e) }
                                 val m = meta[season]?.get(e.num)
-                                EpCard(e, m?.still?.ifBlank { null } ?: sharpImg(e.img), x, rq(if (e.id == target?.id) "ep#t" else "ep#$i").also { if (i == 0) rowReqs["ep#0"] = it },
+                                EpCard(e, m?.name?.ifBlank { null } ?: e.title, m?.still?.ifBlank { null } ?: sharpImg(e.img), x, rq(if (e.id == target?.id) "ep#t" else "ep#$i").also { if (i == 0) rowReqs["ep#0"] = it },
                                     onFocused = { focEp = e; focSim = null; scope.launch { try { rs.animateScrollToItem(i) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex } } },
                                     onLong = { onPlayEp(v, e, true) }) { onPlayEp(v, e, !part(x)) }
                             }
@@ -1540,11 +1541,12 @@ private fun DetailPage(
                     when {
                         e != null && view == "eps" -> {
                             val m = meta[e.season]?.get(e.num)
-                            val title = e.title.ifBlank { m?.name.orEmpty() }.let { t -> if (t.isBlank() || t.contains(v.title, true)) (m?.name ?: t) else t }
+                            // Titre et résumé des épisodes : ceux de TMDB (anglais) d'abord, ceux du fournisseur sinon.
+                            val title = m?.name?.ifBlank { null } ?: e.title
                             Text("S${"%02d".format(e.season)}E${"%02d".format(e.num)}  " + title, color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val dur = if (e.durMs > 0L) e.durMs else (m?.runtime ?: 0) * 60000L
                             Text(listOfNotNull(durLabel(dur).ifBlank { null }, m?.air?.let { airLabel(it) }?.ifBlank { null }).joinToString(" · "), color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-                            Text(e.plot.ifBlank { m?.plot.orEmpty() }, color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                            Text(m?.plot?.ifBlank { null } ?: e.plot, color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                         }
                         sx != null && view == "similar" -> {
                             val i = simInfo
@@ -1652,7 +1654,7 @@ private fun DIcon(kind: String, col: Color) {
 
 // Épisode : image 16:9, badge "E06", barre de progression, ✓ si vu.
 @Composable
-private fun EpCard(e: Ep, img: String, w: Triple<Long, Long, Long>?, req: FocusRequester, onFocused: () -> Unit, onLong: () -> Unit, onClick: () -> Unit) {
+private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long>?, req: FocusRequester, onFocused: () -> Unit, onLong: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
     val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.06f else 1f, label = "ep")
@@ -1685,7 +1687,7 @@ private fun EpCard(e: Ep, img: String, w: Triple<Long, Long, Long>?, req: FocusR
     }
     // Titre de l'épisode : seulement sous l'épisode sélectionné (la rangée reste nette).
     Text(
-        if (f) e.title.ifBlank { "Episode ${e.num}" } else "", color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+        if (f) title.ifBlank { "Episode ${e.num}" } else "", color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp, start = 2.dp)
     )
     }
