@@ -763,11 +763,12 @@ private fun vClock(ms: Long): String {
 }
 
 @Composable
-fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () -> Unit) {
-    // Films / Séries : chaque onglet a sa propre page (catalogue, rangées, catégories).
-    var kind by remember { mutableStateOf(VodState.kind) }
+fun VodScreen(kind: String, srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () -> Unit) {
+    // Films et Séries : deux entrées du menu ; chacune a sa propre page (catalogue, rangées, catégories).
+    // Passage de l'une à l'autre : on repart de leur page principale.
+    if (VodState.kind != kind) { VodState.kind = kind; VodState.mode = "home"; VodState.rowKey = ""; VodState.vodId = 0; VodState.cat = ""; VodState.detailKey = "" }
     key(kind) {
-        VodPage(kind, { k -> VodState.kind = k; VodState.mode = "home"; VodState.rowKey = ""; VodState.vodId = 0; VodState.cat = ""; kind = k }, srcs, cfg, onPlay, onBack)
+        VodPage(kind, { }, srcs, cfg, onPlay, onBack)
     }
 }
 
@@ -999,7 +1000,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
             // En-tête : titre, puis la barre : pays | Films | Catégories (+ tri en vue Catégories)
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                PillTitle("On demand", nowMs)
+                PillTitle(if (ser) "Series" else "Movies", nowMs)
                 Spacer(Modifier.width(18.dp))
                 PillBar {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1007,9 +1008,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             HeadPill(countryLabel(country), false, globe = true) { cycleCountry() }
                             PillDivider()
                         }
-                        HeadPill("Movies", !ser) { if (ser) onKind("movie") else if (mode != "home") openHome() }
-                        HeadPill("Series", ser) { if (!ser) onKind("series") else if (mode != "home") openHome() }
-                        PillDivider()
+                        // Page principale / Catégories (Films et Séries sont deux entrées du menu de gauche).
+                        HeadPill("Home", mode == "home") { if (mode != "home") openHome() }
                         HeadPill("Categories", mode == "cats") { if (mode != "cats") openCats() }
                         if (mode == "cats") {
                             PillDivider()
@@ -1172,7 +1172,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 }
             }
         }
-        SideRail("vod", if (countries.size > 1) countryLabel(country) else "", cycleCountry)
+        SideRail(if (ser) "series" else "movies", if (countries.size > 1) countryLabel(country) else "", cycleCountry)
         }
 
         // ---- Fenêtres (appui long sur OK) ----

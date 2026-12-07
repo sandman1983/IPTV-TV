@@ -1139,7 +1139,8 @@ fun App() {
                     "home" -> { full = false; fromGuide = false; fromReplay = false; screen = "" }
                     "guide" -> screen = "guide"
                     "replay" -> { replayCountry = null; screen = "replay" }
-                    "vod" -> screen = "vod"
+                    "movies", "vod" -> screen = "movies"
+                    "series" -> screen = "series"
                     "recs" -> screen = "recs"
                     "multi" -> screen = "multi"
                     "search" -> screen = "search"
@@ -1169,8 +1170,10 @@ fun App() {
                     { screen = "" }
                 ) }
                 screen == "recs" -> CompositionLocalProvider(LocalThemed provides true) { RecordingsScreen(recs, all, epg, cfg.dvrUri, { a, i -> recAct(a, i) }) { screen = "" } }
-                screen == "vod" -> CompositionLocalProvider(LocalThemed provides true) {
-                    VodScreen(sources.filter { it.enabled && it.type == "xtream" }, cfg, { r -> catchRec = r; catchBack = "vod"; screen = "catchplay" }) { screen = "" }
+                screen == "movies" || screen == "series" || screen == "vod" -> CompositionLocalProvider(LocalThemed provides true) {
+                    // Films et Séries : deux entrées du menu, même écran.
+                    val vk = if (screen == "series") "series" else "movie"
+                    VodScreen(vk, sources.filter { it.enabled && it.type == "xtream" }, cfg, { r -> catchRec = r; catchBack = screen; screen = "catchplay" }) { screen = "" }
                 }
                 screen == "catchplay" -> key(catchRec?.id) { RecPlayerScreen(exo, catchRec, emptyList(), { }) { screen = catchBack } }
                 screen == "replay" -> CompositionLocalProvider(LocalThemed provides true) {

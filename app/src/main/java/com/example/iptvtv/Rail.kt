@@ -59,9 +59,9 @@ private class RailItem(val key: String, val label: String, val glyph: Int)
 
 // Menus visibles et leur ordre (Réglages > Affichage > Menu). Accueil, Réglages et Quitter sont toujours là.
 object RailPrefs {
-    val ALL = listOf("guide", "replay", "vod", "recs", "multi", "search")
-    val LABELS = mapOf("guide" to "Guide", "replay" to "Replay", "vod" to "Movies & Series", "recs" to "Recordings", "multi" to "Multiview", "search" to "Search")
-    val GLYPHS = mapOf("guide" to 1, "replay" to 4, "vod" to 14, "recs" to 2, "multi" to 3, "search" to 10)
+    val ALL = listOf("guide", "replay", "movies", "series", "recs", "multi", "search")
+    val LABELS = mapOf("guide" to "Guide", "replay" to "Replay", "movies" to "Movies", "series" to "Series", "recs" to "Recordings", "multi" to "Multiview", "search" to "Search")
+    val GLYPHS = mapOf("guide" to 1, "replay" to 4, "movies" to 14, "series" to 15, "recs" to 2, "multi" to 3, "search" to 10)
     var order by mutableStateOf(ALL)
     var hidden by mutableStateOf(setOf<String>())
     var country by mutableStateOf(true)
@@ -71,9 +71,10 @@ object RailPrefs {
         if (loaded) return
         loaded = true
         val p = sp(c)
-        val o = p.getString("order", "")!!.split(",").filter { it in ALL }
+        // Ancienne entrée unique "vod" : remplacée par Films puis Séries, au même endroit.
+        val o = p.getString("order", "")!!.split(",").flatMap { if (it == "vod") listOf("movies", "series") else listOf(it) }.filter { it in ALL }.distinct()
         order = o + ALL.filter { it !in o }          // nouveaux menus ajoutés à la fin
-        hidden = p.getString("hidden", "")!!.split(",").filter { it in ALL }.toSet()
+        hidden = p.getString("hidden", "")!!.split(",").flatMap { if (it == "vod") listOf("movies", "series") else listOf(it) }.filter { it in ALL }.toSet()
         country = p.getBoolean("country", true)
     }
     private fun save(c: android.content.Context) {
@@ -107,7 +108,7 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
         for (k in RailPrefs.order) {
             if (k in RailPrefs.hidden) continue
             if (k == "replay" && !RailNav.hasReplay) continue
-            if (k == "vod" && !RailNav.hasVod) continue
+            if ((k == "movies" || k == "series") && !RailNav.hasVod) continue
             add(RailItem(k, RailPrefs.LABELS[k] ?: k, RailPrefs.GLYPHS[k] ?: 0))
         }
     }
@@ -228,6 +229,16 @@ private fun RailGlyph(kind: Int, col: Color) {
                     val ca = Math.cos(a).toFloat(); val sa = Math.sin(a).toFloat()
                     drawLine(col, Offset(c0.x + ca * w * 0.34f, c0.y + sa * w * 0.34f), Offset(c0.x + ca * w * 0.49f, c0.y + sa * w * 0.49f), w * 0.19f, StrokeCap.Butt)
                 }
+            }
+            15 -> {
+                // Séries : écran avec une pile d'épisodes derrière
+                val r = w * 0.08f
+                drawRoundRect(col, Offset(w * 0.08f, w * 0.30f), androidx.compose.ui.geometry.Size(w * 0.84f, w * 0.56f), androidx.compose.ui.geometry.CornerRadius(r, r), style = Stroke(sw))
+                drawLine(col, Offset(w * 0.18f, w * 0.18f), Offset(w * 0.82f, w * 0.18f), sw, StrokeCap.Round)
+                drawLine(col, Offset(w * 0.28f, w * 0.07f), Offset(w * 0.72f, w * 0.07f), sw, StrokeCap.Round)
+                drawPath(androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.42f, w * 0.46f); lineTo(w * 0.62f, w * 0.58f); lineTo(w * 0.42f, w * 0.70f); close()
+                }, col)
             }
             14 -> {
                 // Films : clap de cinéma
