@@ -122,9 +122,10 @@ object VodPrefs {
         j.put("wt", JSONArray(watched.toList()))
         sp(c).edit().putString("j", j.toString()).apply()
     }
-    fun hideCat(c: android.content.Context, k: String, on: Boolean) { hidCats = if (on) hidCats + k else hidCats - k; save(c) }
-    fun hideVod(c: android.content.Context, v: Vod, on: Boolean) { hidVods = if (on) hidVods + (vodKey(v) to v.title) else hidVods - vodKey(v); save(c) }
-    fun showVod(c: android.content.Context, k: String) { hidVods = hidVods - k; save(c) }
+    // Caché : retiré aussi du catalogue gardé sur l'appareil. Ré-affiché : la liste est rechargée pour le retrouver.
+    fun hideCat(c: android.content.Context, k: String, on: Boolean) { hidCats = if (on) hidCats + k else hidCats - k; save(c); if (on) VodCatalog.prune(c) else VodCatalog.reload() }
+    fun hideVod(c: android.content.Context, v: Vod, on: Boolean) { hidVods = if (on) hidVods + (vodKey(v) to v.title) else hidVods - vodKey(v); save(c); if (on) VodCatalog.prune(c) else VodCatalog.reload() }
+    fun showVod(c: android.content.Context, k: String) { hidVods = hidVods - k; save(c); VodCatalog.reload() }
     fun pin(c: android.content.Context, k: String, on: Boolean) { pins = if (on) pins + k else pins - k; save(c) }
     fun setSort(c: android.content.Context, m: Int) { sort = m; save(c) }
     fun setPoster(c: android.content.Context, k: String, u: String) { posterOv = if (u.isBlank()) posterOv - k else posterOv + (k to u); save(c) }
@@ -440,6 +441,30 @@ private object VodCatalog {
         } catch (e: Exception) { }
     }
 
+    // Titres et catégories cachés : jamais gardés (fichier plus petit, ouverture plus rapide).
+    private fun strip(l: List<Vod>): List<Vod> {
+        val hc = VodPrefs.hidCats; val hv = VodPrefs.hidVods
+        return if (hc.isEmpty() && hv.isEmpty()) l else l.filter { it.cat !in hc && vodKey(it) !in hv }
+    }
+    fun prune(c: android.content.Context) {
+        Thread {
+            for (kind in mem.keys.toList()) {
+                val k = mem[kind] ?: continue
+                val f = strip(k.films)
+                if (f.size == k.films.size) continue
+                val n = Catalog(k.ts, k.cats, f)
+                mem[kind] = n
+                save(c, kind, n)
+            }
+        }.start()
+    }
+    // Un titre ou une catégorie ré-affiché : la liste est téléchargée à nouveau tout de suite.
+    var reloadTick by androidx.compose.runtime.mutableStateOf(0)
+    fun reload() {
+        for (kind in mem.keys.toList()) mem[kind]?.let { mem[kind] = Catalog(0L, it.cats, it.films) }
+        reloadTick++
+    }
+
     // Toute la liste en une fois (lue en flux : certains comptes ont des dizaines de milliers de films).
     suspend fun fetch(c: android.content.Context, srcs: List<Source>, kind: String): Catalog? = withContext(Dispatchers.IO) {
         val ser = kind == "series"
@@ -485,10 +510,52 @@ private object VodCatalog {
             ok = true
         } catch (e: Exception) { }
         if (!ok || films.isEmpty()) return@withContext null
-        val k = Catalog(System.currentTimeMillis(), cats, films)
+        val k = Catalog(System.currentTimeMillis(), cats, strip(films))
         mem[kind] = k
         save(c, kind, k)
         k
+    }
+}
+
+// ---- Page principale prête : les rangées gardées sur l'appareil, affichées avant même la lecture du catalogue ----
+private object VodSnap {
+    private const val VER = 1
+    private fun file(c: android.content.Context, kind: String, country: String) = java.io.File(c.filesDir, "snap_${if (kind == "series") "ser" else "vod"}_${country.ifEmpty { "all" }}.gz")
+    fun save(c: android.content.Context, kind: String, country: String, rows: List<VRow>) {
+        try {
+            val tmp = java.io.File(c.filesDir, "snap_${kind}.tmp")
+            java.io.DataOutputStream(java.util.zip.GZIPOutputStream(tmp.outputStream().buffered(65536))).use { o ->
+                o.writeInt(VER); o.writeInt(rows.size)
+                for (r in rows) {
+                    o.writeUTF(r.key); o.writeUTF(r.title); o.writeInt(r.total)
+                    val ct = r.cat
+                    o.writeBoolean(ct != null)
+                    if (ct != null) { o.writeUTF(ct.key); o.writeUTF(ct.src); o.writeUTF(ct.id); o.writeUTF(ct.name.take(500)) }
+                    o.writeInt(r.films.size)
+                    for (v in r.films) {
+                        o.writeUTF(v.src); o.writeInt(v.id); o.writeUTF(v.name.take(500)); o.writeUTF(v.title.take(500)); o.writeUTF(v.year.take(4))
+                        o.writeUTF(v.icon.take(1000)); o.writeUTF(v.rating.take(20)); o.writeUTF(v.ext.take(10)); o.writeLong(v.added)
+                        o.writeUTF(v.tmdb.take(20)); o.writeUTF(v.cat)
+                    }
+                }
+            }
+            tmp.renameTo(file(c, kind, country))
+        } catch (e: Exception) { }
+    }
+    fun load(c: android.content.Context, kind: String, country: String): List<VRow>? {
+        val f = file(c, kind, country)
+        if (!f.exists()) return null
+        return try { java.io.DataInputStream(java.util.zip.GZIPInputStream(f.inputStream().buffered(65536))).use { i ->
+            if (i.readInt() != VER) return null
+            List(i.readInt()) {
+                val key = i.readUTF(); val title = i.readUTF(); val total = i.readInt()
+                val ct = if (i.readBoolean()) VodCat(i.readUTF(), i.readUTF(), i.readUTF(), i.readUTF()) else null
+                val films = List(i.readInt()) {
+                    Vod(i.readUTF(), i.readInt(), i.readUTF(), i.readUTF(), i.readUTF(), i.readUTF(), i.readUTF(), i.readUTF(), i.readLong(), i.readUTF(), i.readUTF(), kind)
+                }
+                VRow(key, title, films, total, ct)
+            }
+        } } catch (e: Exception) { null }
     }
 }
 
@@ -862,9 +929,9 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     // 1. Le catalogue : celui de l'appareil tout de suite, puis renouvelé s'il a plus d'un jour.
     var catalog by remember { mutableStateOf(VodCatalog.mem[kind]) }
     var loadErr by remember { mutableStateOf(false) }
-    LaunchedEffect(srcIds) {
+    LaunchedEffect(srcIds, VodCatalog.reloadTick) {
         if (catalog == null) catalog = withContext(Dispatchers.IO) { VodCatalog.disk(ctx, kind) }
-        val c = catalog
+        val c = VodCatalog.mem[kind] ?: catalog
         if (c == null || System.currentTimeMillis() - c.ts > VodCatalog.DAY || c.cats.none { it.src in srcIds }) {
             val f = VodCatalog.fetch(ctx, srcs, kind)
             if (f != null) catalog = f else if (catalog == null) loadErr = true
@@ -898,13 +965,23 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     val pins = VodPrefs.pins
     val sortMode = VodPrefs.sort
     var built by remember { mutableStateOf<VRows?>(null) }
+    var fullBuilt by remember { mutableStateOf(false) }   // faux tant que seule la page gardée est affichée
     var watchTick by remember { mutableStateOf(0) }
     val ccMap = VodPrefs.cc
     val knownTick = VodKnown.tick
     LaunchedEffect(catalog, lists, country, hidCats, hidVods, names, pins, ccMap, watchTick, knownTick) {
         val k = catalog ?: return@LaunchedEffect
         val l = lists ?: run { delay(4000); lists ?: emptyMap() }
-        built = withContext(Dispatchers.Default) { buildVodRows(ctx, k, srcIds, country, cfg, hidCats, hidVods, names, l, pins, ccMap, kind, VodKnown.unknown(ctx)) }
+        val b = withContext(Dispatchers.Default) { buildVodRows(ctx, k, srcIds, country, cfg, hidCats, hidVods, names, l, pins, ccMap, kind, VodKnown.unknown(ctx)) }
+        built = b; fullBuilt = true
+        val cc0 = country
+        Thread { VodSnap.save(ctx, kind, cc0, b.rows) }.start()
+    }
+    // En attendant : la page principale gardée de la dernière fois, tout de suite.
+    LaunchedEffect(Unit) {
+        if (built != null) return@LaunchedEffect
+        val snap = withContext(Dispatchers.IO) { VodSnap.load(ctx, kind, VodState.country ?: cfg.country) ?: VodSnap.load(ctx, kind, "") }
+        if (built == null && snap != null && snap.isNotEmpty()) built = VRows(snap, emptyMap(), emptyList())
     }
     val rows = built?.rows.orEmpty()
     val allCats = built?.cats.orEmpty()
@@ -1100,12 +1177,16 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     val anyMenu = picker != null || vodMenu != null || catMenu != null || renCat != null || hiddenList.isNotEmpty() || detailStack.isNotEmpty() || searchOpen
     // Titre caché : quand les rangées sont refaites, la sélection va sur le voisin (même place, ou celui d'avant en fin de rangée).
     var refocus by remember { mutableStateOf("") }
+    val refocusFrom = remember { arrayOfNulls<VRows>(1) }   // les rangées d'avant le retrait : on attend qu'elles soient refaites
     // Réessaie quelques fois : la grille / la rangée met un moment à se refaire après le retrait du titre.
     LaunchedEffect(refocus, anyMenu) {
         val k = refocus
         if (k.isEmpty() || anyMenu) return@LaunchedEffect
         val base = k.substringBeforeLast('#'); val i = k.substringAfterLast('#').toIntOrNull() ?: 0
-        delay(200)
+        // Sinon la sélection se posait sur le titre caché, encore affiché, puis disparaissait avec lui.
+        for (w in 0 until 60) { if (built !== refocusFrom[0]) break; delay(50) }
+        refocusFrom[0] = null
+        delay(60)
         repeat(8) {
             val n = when (base) { "grid" -> gridFilms.size; else -> rows.firstOrNull { it.key == base }?.films?.size ?: -1 }
             if (n == 0) { refocus = ""; afterMenu = true; return@LaunchedEffect }
@@ -1223,11 +1304,13 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             }
 
             when {
-                catalog == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                catalog == null && built == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     if (loadErr) Text("Couldn't load your $what. Check your connection.", color = Th.sub, fontSize = 16.sp)
                     else VLoading("Loading your $what… the first time can take a little while")
                 }
                 built == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { VLoading("") }
+                // Catégories et recherche : attendent la liste complète (quelques secondes au plus).
+                !fullBuilt && mode != "home" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { VLoading("") }
 
                 // ---- Recherche : champ + grille de résultats ----
                 mode == "search" -> Column(Modifier.fillMaxSize()) {
@@ -1347,24 +1430,21 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             gridFilms.forEachIndexed { i, x -> val c = sWords(x.title).firstOrNull()?.firstOrNull()?.let { if (it.isLetter()) it.uppercaseChar() else '#' } ?: '#'; if (c !in m) m[c] = i }
                             m
                         }
-                        // Une seule colonne, sans défilement : la hauteur des lettres s'adapte pour que les 27 tiennent.
+                        // Une seule colonne fixe (sans défilement : la 1re lettre n'est plus coupée).
                         val letters = listOf('#') + ('A'..'Z')
-                        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.width(30.dp).fillMaxHeight().padding(top = 16.dp, bottom = 8.dp, end = 6.dp)) {
-                            val lh = (maxHeight / letters.size).coerceAtMost(17.dp)
-                            Column(Modifier.fillMaxWidth()) {
-                                for (ch in letters) {
-                                    val at = firstOf[ch]
-                                    var lf by remember { mutableStateOf(false) }
-                                    Box(
-                                        Modifier.fillMaxWidth().height(lh).clip(RoundedCornerShape(5.dp))
-                                            .background(if (lf) btnBg(true) else Color.Transparent)
-                                            .then(if (at != null) Modifier.onFocusChanged { fs ->
-                                                lf = fs.isFocused
-                                                if (fs.isFocused) scope.launch { try { gridState.scrollToItem(at - at % 4) } catch (e: Exception) { } }
-                                            }.clickable { try { reqFor("grid#$at").requestFocus() } catch (e: Exception) { } } else Modifier),
-                                        contentAlignment = Alignment.Center
-                                    ) { Text(ch.toString(), color = if (at == null) Th.sub.copy(alpha = 0.35f) else if (lf) btnInk(true) else Th.sub, fontSize = if (lh < 15.dp) 10.sp else 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
-                                }
+                        Column(Modifier.width(30.dp).fillMaxHeight().padding(top = 6.dp, end = 6.dp)) {
+                            for (ch in letters) {
+                                val at = firstOf[ch]
+                                var lf by remember { mutableStateOf(false) }
+                                Box(
+                                    Modifier.fillMaxWidth().height(16.dp).clip(RoundedCornerShape(5.dp))
+                                        .background(if (lf) btnBg(true) else Color.Transparent)
+                                        .then(if (at != null) Modifier.onFocusChanged { fs ->
+                                            lf = fs.isFocused
+                                            if (fs.isFocused) scope.launch { try { gridState.scrollToItem(at - at % 4) } catch (e: Exception) { } }
+                                        }.clickable { try { reqFor("grid#$at").requestFocus() } catch (e: Exception) { } } else Modifier),
+                                    contentAlignment = Alignment.Center
+                                ) { Text(ch.toString(), color = if (at == null) Th.sub.copy(alpha = 0.35f) else if (lf) btnInk(true) else Th.text.copy(alpha = 0.8f), fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
                             }
                         }
                     }
@@ -1463,7 +1543,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                         watchTick++; close()
                     }, leading = { f -> VMenuIcon(if (on) "unwatched" else "watched", f) })
                 }
-                item { PItem(if (ser) "Hide this series" else "Hide this movie", "", { refocus = lastFocus[0]; VodPrefs.hideVod(ctx, vm, true); vodMenu = null }, leading = { f -> VMenuIcon("hide", f) }) }
+                item { PItem(if (ser) "Hide this series" else "Hide this movie", "", { refocusFrom[0] = built; refocus = lastFocus[0]; VodPrefs.hideVod(ctx, vm, true); vodMenu = null }, leading = { f -> VMenuIcon("hide", f) }) }
                 if (rc != null) item { PItem("Remove this row", "", { VodPrefs.pin(ctx, rc.key, false); lastFocus[0] = ""; close() }, leading = { f -> VMenuIcon("remove", f) }) }
                 if (VodPrefs.hidVods.isNotEmpty()) item { PItem("Hidden titles (${VodPrefs.hidVods.size})", "", { hiddenList = "vods"; vodMenu = null }, leading = { f -> VMenuIcon("list", f) }) }
             }
@@ -2615,7 +2695,7 @@ private fun VCard(v: Vod, w: Triple<Long, Long, Long>?, req: FocusRequester, onL
                 v.title, color = Th.text.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 4,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.Center).padding(10.dp)
             )
-            val img = VodPrefs.posterOv[vodKey(v)] ?: v.icon
+            val img = lightPoster(VodPrefs.posterOv[vodKey(v)] ?: v.icon)
             if (img.isNotBlank()) {
                 AsyncImage(model = img, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
@@ -2720,3 +2800,8 @@ private fun VMenuIcon(kind: String, f: Boolean) {
         }
     }
 }
+
+
+// Affiches TMDB : taille w342, nette à la taille des cartes et bien plus légère que « original » ou w500.
+private val RX_TMDB_SIZE = Regex("(image\\.tmdb\\.org/t/p/)[^/]+/")
+private fun lightPoster(u: String): String = if (u.contains("image.tmdb.org/t/p/")) RX_TMDB_SIZE.replaceFirst(u, "$1w342/") else u
