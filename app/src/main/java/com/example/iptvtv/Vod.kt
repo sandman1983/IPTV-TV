@@ -131,7 +131,7 @@ private object VodData {
     // Fiches gardées sur l'appareil : logos et images tout de suite, même après un redémarrage de l'app.
     private var diskLoaded = false
     private var dirty = 0
-    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_info4.json")
+    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_info5.json")
 
     fun cached(c: android.content.Context, k: String): VodInfo? {
         synchronized(infoCache) {
@@ -332,7 +332,8 @@ private object VodData {
                 // Une seule langue partout : le résumé anglais de TMDB remplace celui du fournisseur (souvent en français ou espagnol).
                 m.optString("overview").trim().let { if (it.isNotBlank()) plot = it }
                 if (year.isBlank()) year = m.optString(if (ser) "first_air_date" else "release_date").take(4)
-                if (dur <= 0L && !ser) dur = m.optLong("runtime", 0L) * 60000L
+                // Durée du fournisseur absente ou aberrante (ex. « 2 min » pour un film) : celle de TMDB.
+                if (!ser && dur < 10 * 60000L) m.optLong("runtime", 0L).let { if (it > 0) dur = it * 60000L }
                 if (ser && seasons <= 0) seasons = m.optInt("number_of_seasons", 0)
                 if (rating.isBlank() || rating == "0") m.optDouble("vote_average", 0.0).let { if (it > 0) rating = "%.1f".format(it) }
                 m.optJSONArray("genres")?.let { g -> (0 until g.length()).mapNotNull { g.optJSONObject(it)?.optString("name") }.joinToString(", ").let { if (it.isNotBlank()) genre = it } }
@@ -907,16 +908,20 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     val gridFilms = remember(built, gridKey, sortMode) { sortFilms(built?.byCat?.get(gridKey).orEmpty(), sortMode) }
     // Recherche : dans le pays choisi (ou partout avec « tous les pays »), sans les titres cachés.
     var query by remember { mutableStateOf(VodState.query) }
+    var typing by remember { mutableStateOf(false) }      // le champ de recherche a la sélection (clavier ouvert)
     LaunchedEffect(query) { VodState.query = query }
     var results by remember { mutableStateOf<List<Vod>>(emptyList()) }
+    // Mots des titres préparés une fois (accents enlevés, articles "the / la / le / el…" ignorés).
+    val index = remember(built) { arrayOfNulls<List<Pair<Vod, List<String>>>>(1) }
     LaunchedEffect(query, built) {
-        val q = vnorm(query)
-        if (q.length < 2) { results = emptyList(); return@LaunchedEffect }
-        delay(300)
-        val all = built?.byCat?.values?.flatten().orEmpty()
+        val qw = sWords(query)
+        if (qw.isEmpty() || query.trim().length < 2) { results = emptyList(); return@LaunchedEffect }
+        delay(250)
         results = withContext(Dispatchers.Default) {
-            val hit = all.filter { vnorm(it.title).contains(q) }.distinctBy { vodKey(it) }
-            (hit.filter { vnorm(it.title).startsWith(q) } + hit.filter { !vnorm(it.title).startsWith(q) }).take(200)
+            val ix = index[0] ?: built?.byCat?.values?.flatten().orEmpty().distinctBy { vodKey(it) }.map { it to sWords(it.title) }.also { index[0] = it }
+            ix.mapNotNull { (v, tw) -> sScore(qw, tw).let { if (it < 0) null else Triple(v, it, tw.size) } }
+                .sortedWith(compareByDescending<Triple<Vod, Int, Int>> { it.second }.thenBy { it.third }.thenBy { it.first.title })
+                .take(200).map { it.first }
         }
     }
     // Vérification en arrière-plan : les films des rangées (et de la catégorie ouverte) encore jamais vérifiés.
@@ -1135,8 +1140,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 }
             }
 
-            // Fiche du film choisi
-            Box(Modifier.padding(start = 48.dp, top = 2.dp).width(470.dp).height(196.dp)) {
+            // Fiche du film choisi (cachée pendant la saisie : le clavier prend le bas de l'écran, les résultats montent sous le champ)
+            if (!(mode == "search" && (typing || results.isEmpty()))) Box(Modifier.padding(start = 48.dp, top = 2.dp).width(470.dp).height(196.dp)) {
                 val v = foc
                 if (v != null) Column(Modifier.fillMaxSize().clipToBounds().wrapContentHeight(Alignment.Top, unbounded = true)) {
                     val i = if (infoFor == vodKey(v)) info else null
@@ -1181,13 +1186,13 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 // ---- Recherche : champ + grille de résultats ----
                 mode == "search" -> Column(Modifier.fillMaxSize()) {
                     VSearchField(query, { query = it }, reqFor("search"), if (ser) "Search series" else "Search movies",
-                        Modifier.padding(start = 48.dp, top = 6.dp).width(420.dp))
+                        Modifier.padding(start = 48.dp, top = 6.dp).width(420.dp), onFocus = { typing = it })
                     if (query.trim().length >= 2 && results.isEmpty())
                         Text("No results" + (if (country.isNotEmpty()) " in " + countryLabel(country) else ""), color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(start = 52.dp, top = 16.dp))
                     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
                         columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(6),
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 40.dp, end = 40.dp, top = 18.dp, bottom = 60.dp),
+                        contentPadding = PaddingValues(start = 40.dp, end = 40.dp, top = 12.dp, bottom = 60.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         items(results.size, key = { vodKey(results[it]) }) { ri ->
@@ -1282,8 +1287,10 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             }
                             LazyRow(
                                 state = rowState,
-                                modifier = Modifier.fillMaxWidth().height(206.dp),
-                                contentPadding = PaddingValues(start = 48.dp, end = 120.dp, top = 14.dp),
+                                // Rangée coupée 40 dp après le bord : l'affiche précédente ne dépasse plus à gauche
+                                // (8 dp gardés pour l'agrandissement de l'affiche choisie).
+                                modifier = Modifier.padding(start = 40.dp).fillMaxWidth().height(206.dp),
+                                contentPadding = PaddingValues(start = 8.dp, end = 120.dp, top = 14.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 itemsIndexed(row.films, key = { _, v -> vodKey(v) }) { i, v ->
@@ -1665,6 +1672,47 @@ private fun btnBg(f: Boolean): Color = if (f) (if (Th.solidFocus) Th.focusBg els
                                      else Th.text.copy(alpha = 0.08f)
 private fun btnInk(f: Boolean): Color = if (f && Th.solidFocus) Th.focusText else Th.text
 
+// ---- Recherche tolérante : mots dans n'importe quel ordre, début de mot suffit, articles ignorés, une faute de frappe permise ----
+private val STOP_W = setOf("the", "a", "an", "la", "le", "les", "l", "el", "los", "las", "lo", "un", "une", "des", "de", "du", "del", "of", "y", "et", "and", "o", "os", "as", "der", "die", "das")
+private val RX_WSPLIT = Regex("[^a-z0-9]+")
+private fun sWords(s: String): List<String> =
+    RX_WSPLIT.split(RX_MARKS.replace(java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD), ""))
+        .filter { it.isNotEmpty() && it !in STOP_W }
+// Une lettre de différence au plus (ajout, oubli ou erreur).
+private fun near1(a: String, b: String): Boolean {
+    if (kotlin.math.abs(a.length - b.length) > 1) return false
+    var i = 0; var j = 0; var d = 0
+    while (i < a.length && j < b.length) {
+        if (a[i] == b[j]) { i++; j++; continue }
+        if (++d > 1) return false
+        when { a.length > b.length -> i++; a.length < b.length -> j++; else -> { i++; j++ } }
+    }
+    return d + (a.length - i) + (b.length - j) <= 1
+}
+// Score d'un titre (mots tw) pour la recherche (mots qw) ; -1 = pas trouvé.
+private fun sScore(qw: List<String>, tw: List<String>): Int {
+    if (tw.isEmpty()) return -1
+    var sc = 0
+    for ((n, q) in qw.withIndex()) {
+        val last = n == qw.lastIndex              // le dernier mot peut être en cours de frappe
+        var best = -1
+        for (t in tw) {
+            val v = when {
+                t == q -> 4
+                t.startsWith(q) -> if (last) 3 else 2
+                q.length >= 4 && (near1(q, t) || (t.length > q.length && near1(q, t.take(q.length)))) -> 1
+                q.length >= 3 && t.contains(q) -> 1
+                else -> -1
+            }
+            if (v > best) best = v
+        }
+        if (best < 0) return -1
+        sc += best
+    }
+    if (tw.first().startsWith(qw.first())) sc += 3     // titre qui commence par le premier mot : en tête
+    return sc
+}
+
 // Premier genre seulement ("Action & Adventure / Sci-Fi" → "Action & Adventure").
 private fun firstGenre(g: String?): String? = g?.split(',', '/')?.firstOrNull()?.trim()?.ifBlank { null }
 
@@ -1843,7 +1891,7 @@ private fun SeriesPanel(v: Vod, s: Source?, onPlay: (Ep, Boolean) -> Unit, onClo
 
 // Champ de recherche (verre, loupe) : OK ouvre le clavier (ou le micro de la télécommande) ; Bas descend dans les résultats.
 @Composable
-private fun VSearchField(value: String, onChange: (String) -> Unit, req: FocusRequester, hint: String, modifier: Modifier) {
+private fun VSearchField(value: String, onChange: (String) -> Unit, req: FocusRequester, hint: String, modifier: Modifier, onFocus: (Boolean) -> Unit = {}) {
     var f by remember { mutableStateOf(false) }
     val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val fm = androidx.compose.ui.platform.LocalFocusManager.current
@@ -1853,7 +1901,7 @@ private fun VSearchField(value: String, onChange: (String) -> Unit, req: FocusRe
         textStyle = androidx.compose.ui.text.TextStyle(color = Th.text, fontSize = 16.sp),
         cursorBrush = androidx.compose.ui.graphics.SolidColor(Th.text),
         modifier = modifier.focusRequester(req)
-            .onFocusChanged { f = it.isFocused; if (!it.isFocused) kb?.hide() }
+            .onFocusChanged { f = it.isFocused; onFocus(it.isFocused); if (!it.isFocused) kb?.hide() }
             .onPreviewKeyEvent { ev ->
                 if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionDown || ev.key == Key.DirectionUp)) {
                     kb?.hide()
