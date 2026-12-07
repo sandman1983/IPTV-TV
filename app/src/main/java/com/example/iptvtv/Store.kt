@@ -268,7 +268,8 @@ fun countryLabel(c: String): String = when (c) {
     else -> "Other"
 }
 
-private val UK_W = setOf("UK", "GB", "GBR", "BRITAIN", "ENGLAND", "SCOTLAND", "WALES")
+// EN / ENG / ENGLISH / US : films et séries en anglais (VOD) rangés avec le Royaume-Uni.
+private val UK_W = setOf("UK", "GB", "GBR", "BRITAIN", "ENGLAND", "SCOTLAND", "WALES", "EN", "ENG", "ENGLISH", "US", "USA")
 private val ES_W = setOf("ES", "ESP", "SPAIN", "ESPANA", "ESPAÑA", "ESPANOL", "ESPAÑOL")
 private val FR_W = setOf("FR", "FRA", "FRANCE", "FRANCAIS", "FRANÇAIS")
 private val BE_W = setOf("BE", "BEL", "BELGIUM", "BELGIQUE", "BELGIE", "BELGIË", "BELGICA", "BELGIEN")

@@ -65,6 +65,7 @@ object VodPrefs {
     var hidVods by mutableStateOf(mapOf<String, String>())   // clé du film → titre (pour la liste des films cachés)
     var names by mutableStateOf(mapOf<String, String>())
     var pins by mutableStateOf(setOf<String>())     // catégories affichées en rangée sur la page principale
+    var cc by mutableStateOf(mapOf<String, String>())  // pays choisi à la main pour une catégorie de films
     var sort by mutableStateOf(0)                   // 0 = plus récents, 1 = mieux notés, 2 = A–Z
     private var loaded = false
     private fun sp(c: android.content.Context) = c.getSharedPreferences("vod", 0)
@@ -79,6 +80,7 @@ object VodPrefs {
             j.optJSONObject("nm")?.let { o -> names = o.keys().asSequence().associateWith { o.optString(it) } }
             j.optJSONArray("pn")?.let { a -> pins = (0 until a.length()).map { a.optString(it) }.toSet() }
             sort = j.optInt("so", 0)
+            j.optJSONObject("cc")?.let { o -> cc = o.keys().asSequence().associateWith { o.optString(it) } }
         } catch (e: Exception) { }
     }
     private fun save(c: android.content.Context) {
@@ -88,6 +90,7 @@ object VodPrefs {
         j.put("nm", JSONObject(names as Map<*, *>))
         j.put("pn", JSONArray(pins.toList()))
         j.put("so", sort)
+        j.put("cc", JSONObject(cc as Map<*, *>))
         sp(c).edit().putString("j", j.toString()).apply()
     }
     fun hideCat(c: android.content.Context, k: String, on: Boolean) { hidCats = if (on) hidCats + k else hidCats - k; save(c) }
@@ -95,6 +98,7 @@ object VodPrefs {
     fun showVod(c: android.content.Context, k: String) { hidVods = hidVods - k; save(c) }
     fun pin(c: android.content.Context, k: String, on: Boolean) { pins = if (on) pins + k else pins - k; save(c) }
     fun setSort(c: android.content.Context, m: Int) { sort = m; save(c) }
+    fun setCountry(c: android.content.Context, k: String, code: String) { cc = if (code.isEmpty()) cc - k else cc + (k to code); save(c) }
     fun rename(c: android.content.Context, k: String, n: String) { names = if (n.isBlank()) names - k else names + (k to n.trim()); save(c) }
 }
 
@@ -492,6 +496,9 @@ private fun watchedVods(ctx: android.content.Context): List<Pair<String, Long>> 
     return out.sortedByDescending { it.second }
 }
 
+// Pays d'une catégorie de films : celui choisi à la main, sinon celui détecté dans son nom.
+private fun vodCountry(c: VodCat, cfg: Cfg, cc: Map<String, String>): String = cc[c.key] ?: countryOf(c.name, cfg)
+
 private const val ROW_MAX = 60
 
 private fun sortFilms(l: List<Vod>, m: Int): List<Vod> = when (m) {
@@ -503,10 +510,10 @@ private val SORT_LABELS = listOf("Newest", "Top rated", "A–Z")
 
 private fun buildVodRows(
     ctx: android.content.Context, k: Catalog, srcIds: Set<String>, country: String, cfg: Cfg,
-    hidCats: Set<String>, hidVods: Map<String, String>, names: Map<String, String>, lists: Map<String, List<TItem>>, pins: Set<String>
+    hidCats: Set<String>, hidVods: Map<String, String>, names: Map<String, String>, lists: Map<String, List<TItem>>, pins: Set<String>, cc: Map<String, String>
 ): VRows {
     val catBy = k.cats.associateBy { it.key }
-    val okCats = k.cats.filter { it.src in srcIds && it.key !in hidCats && (country.isEmpty() || countryOf(it.name, cfg) == country) }
+    val okCats = k.cats.filter { it.src in srcIds && it.key !in hidCats && (country.isEmpty() || vodCountry(it, cfg, cc) == country) }
     val okKeys = okCats.map { it.key }.toHashSet()
     val films = k.films.filter { it.cat in okKeys && vodKey(it) !in hidVods }
     fun is4k(v: Vod) = RX_4K.containsMatchIn(v.name) || RX_4K.containsMatchIn(catBy[v.cat]?.name ?: "")
@@ -602,8 +609,8 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
     LaunchedEffect(Unit) { lists = try { VodLists.get(ctx) } catch (e: Exception) { emptyMap() } }
 
     // Pays : seulement ceux qui ont des films.
-    val countries = remember(catalog, cfg.catCountry) {
-        val has = catalog?.cats.orEmpty().filter { it.src in srcIds }.map { countryOf(it.name, cfg) }.toHashSet()
+    val countries = remember(catalog, cfg.catCountry, VodPrefs.cc) {
+        val has = catalog?.cats.orEmpty().filter { it.src in srcIds }.map { vodCountry(it, cfg, VodPrefs.cc) }.toHashSet()
         COUNTRY_CODES.filter { it in has }
     }
     var country by remember { mutableStateOf(VodState.country ?: "") }
@@ -626,10 +633,11 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
     val sortMode = VodPrefs.sort
     var built by remember { mutableStateOf<VRows?>(null) }
     var watchTick by remember { mutableStateOf(0) }
-    LaunchedEffect(catalog, lists, country, hidCats, hidVods, names, pins, watchTick) {
+    val ccMap = VodPrefs.cc
+    LaunchedEffect(catalog, lists, country, hidCats, hidVods, names, pins, ccMap, watchTick) {
         val k = catalog ?: return@LaunchedEffect
         val l = lists ?: run { delay(4000); lists ?: emptyMap() }
-        built = withContext(Dispatchers.Default) { buildVodRows(ctx, k, srcIds, country, cfg, hidCats, hidVods, names, l, pins) }
+        built = withContext(Dispatchers.Default) { buildVodRows(ctx, k, srcIds, country, cfg, hidCats, hidVods, names, l, pins, ccMap) }
     }
     val rows = built?.rows.orEmpty()
     val allCats = built?.cats.orEmpty()
@@ -703,6 +711,23 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
     }
 
     val colState = rememberLazyListState()
+    val rowStates = remember { HashMap<String, androidx.compose.foundation.lazy.LazyListState>() }
+    var moving by remember { mutableStateOf(false) }
+    // Change de rangée : la rangée cible repart du début, monte en haut de la zone (la suivante dépasse en bas), puis reçoit la sélection.
+    fun goRow(t: Int) {
+        val r = rows.getOrNull(t) ?: return
+        if (moving) return
+        moving = true
+        scope.launch {
+            try {
+                focRowKey = r.key
+                try { rowStates[r.key]?.scrollToItem(0) } catch (e: Exception) { }
+                try { colState.animateScrollToItem(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                delay(16)
+                try { reqFor("${r.key}#0").requestFocus() } catch (e: Exception) { }
+            } finally { moving = false }
+        }
+    }
     val catListState = rememberLazyListState()
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     // Arrivée (ou retour du lecteur) : la sélection va sur le film relancé, sinon sur la 1re affiche.
@@ -876,14 +901,24 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                     contentPadding = PaddingValues(bottom = 200.dp)
                 ) {
                     itemsIndexed(rows, key = { _, r -> r.key }) { ri, row ->
-                        Column {
+                        // Haut / Bas : la rangée voisine monte en haut de la zone et repart de sa 1re affiche.
+                        Column(Modifier.onPreviewKeyEvent {
+                            if (it.type != KeyEventType.KeyDown) false
+                            else when (it.key) {
+                                Key.DirectionDown -> { if (ri < rows.lastIndex) goRow(ri + 1); true }
+                                Key.DirectionUp -> if (ri > 0) { goRow(ri - 1); true } else false
+                                else -> false
+                            }
+                        }) {
                             Text(
                                 row.title, color = if (focRowKey == row.key) Th.text else Th.sub, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 48.dp, top = 6.dp)
                             )
-                            val rowState = rememberLazyListState(
-                                initialFirstVisibleItemIndex = if (row.key == VodState.rowKey) (row.films.indexOfFirst { it.id == VodState.vodId && it.src == VodState.src } - 1).coerceAtLeast(0) else 0
-                            )
+                            val rowState = rowStates.getOrPut(row.key) {
+                                androidx.compose.foundation.lazy.LazyListState(
+                                    if (row.key == VodState.rowKey) row.films.indexOfFirst { it.id == VodState.vodId && it.src == VodState.src }.coerceAtLeast(0) else 0
+                                )
+                            }
                             LazyRow(
                                 state = rowState,
                                 modifier = Modifier.fillMaxWidth().height(178.dp),
@@ -899,7 +934,8 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                                             try { colState.animateScrollToItem(ri) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                                         }
                                         scope.launch {
-                                            try { rowState.animateScrollToItem((i - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                                            // L'affiche choisie reste collée à gauche : pas d'affiche coupée à gauche, seulement à droite.
+                                            try { rowState.animateScrollToItem(i) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                                         }
                                     }) { val (r, _) = canResume(v); play(v, !r) }
                                 }
@@ -938,8 +974,18 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
             val close = { catMenu = null; afterMenu = true }
             val label = names[cm.key] ?: catLabel(cm.name)
             val pinned = cm.key in pins
-            PanelDialog("Options", close, actions = { PButton("Close", close) }, side = PSide("Category") { _ -> VodSideCard("", label, countryLabel(countryOf(cm.name, cfg))) }) {
+            PanelDialog("Options", close, actions = { PButton("Close", close) }, side = PSide("Category") { _ -> VodSideCard("", label, countryLabel(vodCountry(cm, cfg, ccMap))) }) {
                 item { PItem(if (pinned) "Remove from main page" else "Show on main page", if (pinned) "" else "As a row under Trending, Popular…", { VodPrefs.pin(ctx, cm.key, !pinned); close() }, autoFocus = true) }
+                item {
+                    // Pays : OK passe au suivant (Auto = d'après le nom). La catégorie quitte la liste si elle change de pays.
+                    val manual = ccMap[cm.key]
+                    val auto = countryOf(cm.name, cfg)
+                    val order = listOf("") + COUNTRY_CODES
+                    PItem("Country", if (manual == null) "Auto · " + countryLabel(auto) else countryLabel(manual), {
+                        val next = order[(order.indexOf(manual ?: "").coerceAtLeast(0) + 1) % order.size]
+                        VodPrefs.setCountry(ctx, cm.key, next)
+                    })
+                }
                 item { PItem("Rename", "", { renText = label; renCat = cm; catMenu = null }) }
                 if (names.containsKey(cm.key)) item { PItem("Original name", cm.name, { VodPrefs.rename(ctx, cm.key, ""); close() }) }
                 item { PItem("Hide this category", "", { VodPrefs.hideCat(ctx, cm.key, true); VodPrefs.pin(ctx, cm.key, false); lastFocus[0] = ""; close() }) }
@@ -978,7 +1024,7 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
             ) {
                 if (isCats) items(hc.size) { i ->
                     val c = hc[i]
-                    PItem(VodPrefs.names[c.key] ?: catLabel(c.name), countryLabel(countryOf(c.name, cfg)), { VodPrefs.hideCat(ctx, c.key, false) }, autoFocus = i == 0)
+                    PItem(VodPrefs.names[c.key] ?: catLabel(c.name), countryLabel(vodCountry(c, cfg, ccMap)), { VodPrefs.hideCat(ctx, c.key, false) }, autoFocus = i == 0)
                 } else items(hv.size) { i ->
                     val e = hv[i]
                     PItem(e.value, "", { VodPrefs.showVod(ctx, e.key) }, autoFocus = i == 0)
