@@ -1360,39 +1360,52 @@ private fun DetailPage(
     val movieResumable = !ser && part(Watch.get(ctx, vodRecId(v)))
 
     Box(Modifier.fillMaxSize().background(base)) {
+        // Grande image : vive seulement en haut à droite (comme la page Films), sombre derrière le texte et les boutons.
         val bd = info?.backdrop.orEmpty().ifBlank { v.icon }
-        if (bd.isNotBlank()) AsyncImage(
-            model = coil.request.ImageRequest.Builder(ctx).data(bd).crossfade(300).build(),
-            contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
-        )
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.55f), 0.4f to base.copy(alpha = 0.45f), 0.62f to base.copy(alpha = 0.82f), 1f to base.copy(alpha = 0.96f))))
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.75f), 0.45f to base.copy(alpha = 0.25f), 1f to Color.Transparent)))
+        Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.74f).fillMaxHeight(0.72f)) {
+            if (bd.isNotBlank()) AsyncImage(
+                model = coil.request.ImageRequest.Builder(ctx).data(bd).crossfade(300).build(),
+                contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize()
+            )
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base, 0.2f to base.copy(alpha = 0.85f), 0.45f to base.copy(alpha = 0.4f), 0.7f to base.copy(alpha = 0.12f), 1f to Color.Transparent)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.3f), 0.15f to base.copy(alpha = 0.1f), 0.55f to base.copy(alpha = 0.35f), 0.85f to base.copy(alpha = 0.88f), 1f to base)))
+        }
 
-        Column(Modifier.fillMaxSize().padding(start = 64.dp, top = 22.dp, end = 24.dp)) {
-            // ---------- Haut ----------
-            Box(Modifier.fillMaxWidth().height(256.dp)) {
-                when (view) {
-                    "eps" -> Column {
-                        // Saisons : la saison change quand la pilule est sélectionnée.
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+        var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+        LaunchedEffect(Unit) { while (true) { delay(30000); nowMs = System.currentTimeMillis() } }
+        Column(Modifier.fillMaxSize().padding(start = 48.dp, top = 10.dp, end = 24.dp)) {
+            // En-tête : nom + heure, puis les saisons dans la barre verre (comme les autres écrans).
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.widthIn(max = 380.dp)) { PillTitle(v.title, nowMs) }
+                if (ser && seasons.isNotEmpty()) {
+                    Spacer(Modifier.width(18.dp))
+                    PillBar {
+                        LazyRow {
                             items(seasons.size) { si ->
                                 val sn = seasons[si]
                                 val allDone = d?.eps?.get(sn).orEmpty().let { l -> l.isNotEmpty() && l.all { done(w(it)) } }
                                 var pf by remember { mutableStateOf(false) }
                                 Box(
-                                    Modifier.focusRequester(rq("season#$sn"))
-                                        .onFocusChanged { pf = it.isFocused; if (it.isFocused && season != sn) season = sn }
+                                    Modifier.padding(horizontal = 2.dp).focusRequester(rq("season#$sn"))
+                                        .onFocusChanged { pf = it.isFocused; if (it.isFocused && season != sn) { season = sn; view = "eps" } }
                                         .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { try { rq("ep#0").requestFocus() } catch (e: Exception) { } }
-                                ) { PillTab((if (allDone) "✓ " else "") + "Season $sn", sn == season, pf, hPad = 12.dp) }
+                                ) { PillTab((if (allDone) "✓ " else "") + "Season $sn", sn == season, pf, hPad = 11.dp) }
                             }
                         }
+                    }
+                }
+            }
+            // ---------- Haut ----------
+            Box(Modifier.fillMaxWidth().height(214.dp).padding(top = 8.dp)) {
+                when (view) {
+                    "eps" -> Column {
                         val eps = d?.eps?.get(season).orEmpty()
                         val rs = rememberLazyListState()
                         val ti = eps.indexOfFirst { it.id == target?.id }
                         LaunchedEffect(season, d) { if (ti > 0) try { rs.scrollToItem(ti) } catch (e: Exception) { } else try { rs.scrollToItem(0) } catch (e: Exception) { } }
                         LazyRow(
-                            state = rs, modifier = Modifier.fillMaxWidth().height(186.dp),
-                            contentPadding = PaddingValues(top = 16.dp, end = 120.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            state = rs, modifier = Modifier.fillMaxWidth().height(206.dp),
+                            contentPadding = PaddingValues(top = 10.dp, end = 120.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             if (d == null) item { Text("Loading episodes…", color = Th.sub, fontSize = 15.sp, modifier = Modifier.padding(top = 30.dp)) }
                             items(eps.size, key = { eps[it].id }) { i ->
@@ -1441,13 +1454,14 @@ private fun DetailPage(
             }
 
             // ---------- Bas : boutons à gauche, fiche à droite ----------
-            Row(Modifier.fillMaxWidth().weight(1f).padding(top = 14.dp)) {
-                Column(Modifier.width(270.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DBtn("▶  $mainLabel", mainReq, true, { focEp = null; focSim = null }) { mainAct() }
-                    if (movieResumable) DBtn("Play from start", null, false, { focEp = null; focSim = null }) { onPlayMovie(v, true) }
-                    if (ser) DBtn("Episodes", null, false, { focEp = null; focSim = null }) { showView("eps", if (target != null && target.season == season) "ep#t" else "ep#0") }
-                    DBtn("Cast & Crew", null, false, { focEp = null; focSim = null }) { showView("cast", "cast#0") }
-                    DBtn("Similar titles", null, false, { focEp = null; focSim = null }) { showView("similar", "sim#0") }
+            Row(Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp)) {
+                Column(Modifier.width(250.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val clear = { focEp = null; focSim = null }
+                    DBtn(mainLabel, "play", mainReq, clear) { mainAct() }
+                    if (movieResumable) DBtn("Play from start", "restart", null, clear) { onPlayMovie(v, true) }
+                    if (ser) DBtn("Episodes", "list", null, clear) { showView("eps", if (target != null && target.season == season) "ep#t" else "ep#0") }
+                    DBtn("Cast & Crew", "people", null, clear) { showView("cast", "cast#0") }
+                    DBtn("Similar titles", "grid", null, clear) { showView("similar", "sim#0") }
                 }
                 Spacer(Modifier.width(28.dp))
                 Column(Modifier.weight(1f).clipToBounds()) {
@@ -1488,8 +1502,8 @@ private fun InfoMeta(v: Vod, i: VodInfo?) {
     val rating = (i?.rating ?: v.rating).replace(',', '.').toDoubleOrNull()?.let { if (it > 0) "%.1f".format(it) else "" } ?: ""
     val parts = if (v.kind == "series") listOfNotNull(
         i?.status?.ifBlank { null }, i?.seasons?.let { if (it > 0) (if (it == 1) "1 season" else "$it seasons") else null },
-        i?.eps?.let { if (it > 0) "$it episodes" else null }, (i?.year ?: v.year).ifBlank { null }, i?.genre?.split(",")?.firstOrNull()?.trim()?.ifBlank { null }
-    ) else listOfNotNull((i?.year ?: v.year).ifBlank { null }, i?.genre?.split(",")?.take(2)?.joinToString(", ") { it.trim() }?.ifBlank { null }, i?.durMs?.let { durLabel(it) }?.ifBlank { null })
+        i?.eps?.let { if (it > 0) "$it episodes" else null }, (i?.year ?: v.year).ifBlank { null }, firstGenre(i?.genre)
+    ) else listOfNotNull((i?.year ?: v.year).ifBlank { null }, firstGenre(i?.genre), i?.durMs?.let { durLabel(it) }?.ifBlank { null })
     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (rating.isNotEmpty()) {
             Text("★ $rating", color = Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
@@ -1504,27 +1518,66 @@ private fun InfoMeta(v: Vod, i: VodInfo?) {
 private val RX_TMDB_SIZE = Regex("(image\\.tmdb\\.org/t/p/)(w\\d+|original)/")
 private fun sharpImg(u: String): String = if (u.contains("image.tmdb.org")) RX_TMDB_SIZE.replace(u) { it.groupValues[1] + "w780/" } else u
 
+// Sélection des boutons : Original = cadre verre + fond clair transparent, texte blanc ; Contraste élevé = blanc plein.
+private fun btnBg(f: Boolean): Color = if (f) (if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x18000000) else Color(0x26FFFFFF))
+                                     else Th.text.copy(alpha = 0.08f)
+private fun btnInk(f: Boolean): Color = if (f && Th.solidFocus) Th.focusText else Th.text
+
+// Premier genre seulement ("Action & Adventure / Sci-Fi" → "Action & Adventure").
+private fun firstGenre(g: String?): String? = g?.split(',', '/')?.firstOrNull()?.trim()?.ifBlank { null }
+
 // "2026-11-18" → "Nov 18, 2026"
 private fun airLabel(s: String): String = try {
     java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.ENGLISH).format(java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(s)!!)
 } catch (e: Exception) { s }
 
-// Bouton large de la page de détail (même style verre que les autres boutons).
+// Bouton de la page de détail : icône + texte à gauche, sélection verre (comme les panneaux).
 @Composable
-private fun DBtn(label: String, req: FocusRequester?, primary: Boolean, onFocused: () -> Unit, onClick: () -> Unit) {
+private fun DBtn(label: String, icon: String, req: FocusRequester?, onFocused: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val sh = RoundedCornerShape(12.dp)
-    val bg = if (f) (if (Th.solidFocus) Th.focusBg else Th.text) else Th.text.copy(alpha = if (primary) 0.2f else 0.12f)
-    val ink = if (f) (if (Th.solidFocus) Th.focusText else Th.bgBottom.copy(alpha = 1f)) else Th.text
-    Box(
+    val ink = btnInk(f)
+    Row(
         Modifier.fillMaxWidth().then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
-            .clip(sh).background(bg)
-            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
+            .clip(sh).background(btnBg(f))
+            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
-    ) { Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        DIcon(icon, ink)
+        Spacer(Modifier.width(12.dp))
+        Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+// Petites icônes au trait des boutons : play, restart, list, people, grid.
+@Composable
+private fun DIcon(kind: String, col: Color) {
+    androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val sw = 1.8.dp.toPx()
+        val st = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        fun ln(x1: Float, y1: Float, x2: Float, y2: Float) = drawLine(col, androidx.compose.ui.geometry.Offset(w * x1, w * y1), androidx.compose.ui.geometry.Offset(w * x2, w * y2), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+        when (kind) {
+            "play" -> drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.22f, w * 0.1f); lineTo(w * 0.9f, w * 0.5f); lineTo(w * 0.22f, w * 0.9f); close() }, col)
+            "restart" -> {
+                drawArc(col, -60f, 300f, false, androidx.compose.ui.geometry.Offset(w * 0.12f, w * 0.12f), androidx.compose.ui.geometry.Size(w * 0.76f, w * 0.76f), style = st)
+                ln(0.72f, 0.06f, 0.72f, 0.28f); ln(0.72f, 0.28f, 0.5f, 0.28f)
+            }
+            "list" -> { ln(0.1f, 0.22f, 0.9f, 0.22f); ln(0.1f, 0.5f, 0.9f, 0.5f); ln(0.1f, 0.78f, 0.9f, 0.78f) }
+            "people" -> {
+                drawCircle(col, w * 0.17f, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.3f), style = st)
+                drawArc(col, 180f, 180f, false, androidx.compose.ui.geometry.Offset(w * 0.16f, w * 0.58f), androidx.compose.ui.geometry.Size(w * 0.68f, w * 0.6f), style = st)
+            }
+            else -> {
+                val r = androidx.compose.ui.geometry.CornerRadius(w * 0.06f)
+                for ((x, y) in listOf(0.08f to 0.08f, 0.56f to 0.08f, 0.08f to 0.56f, 0.56f to 0.56f))
+                    drawRoundRect(col, androidx.compose.ui.geometry.Offset(w * x, w * y), androidx.compose.ui.geometry.Size(w * 0.36f, w * 0.36f), r, style = st)
+            }
+        }
+    }
 }
 
 // Épisode : image 16:9, badge "E06", barre de progression, ✓ si vu.
@@ -1535,8 +1588,9 @@ private fun EpCard(e: Ep, img: String, w: Triple<Long, Long, Long>?, req: FocusR
     val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.06f else 1f, label = "ep")
     val sh = RoundedCornerShape(10.dp)
     val done = w != null && w.second > 0L && w.first >= w.second * 0.95
+    Column(Modifier.width(240.dp)) {
     Box(
-        Modifier.width(216.dp).aspectRatio(16f / 9f)
+        Modifier.fillMaxWidth().aspectRatio(16f / 9f)
             .graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f) }
             .onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
             .focusRequester(req)
@@ -1554,10 +1608,16 @@ private fun EpCard(e: Ep, img: String, w: Triple<Long, Long, Long>?, req: FocusR
             modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(5.dp)).background(Color(0x99000000)).padding(horizontal = 6.dp, vertical = 2.dp)
         )
         if (w != null && w.second > 0L && w.first > 5000L && !done) {
-            Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 6.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x66FFFFFF))) {
+            Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 6.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x55000000))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth((w.first.toFloat() / w.second).coerceIn(0f, 1f)).background(Th.sel))
             }
         }
+    }
+    // Titre de l'épisode : seulement sous l'épisode sélectionné (la rangée reste nette).
+    Text(
+        if (f) e.title.ifBlank { "Episode ${e.num}" } else "", color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp, start = 2.dp)
+    )
     }
 }
 
@@ -1713,13 +1773,13 @@ private fun catLabel(n: String): String {
 private fun VBtn(label: String, req: FocusRequester?, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val sh = RoundedCornerShape(16.dp)
-    val bg = if (f) (if (Th.solidFocus) Th.focusBg else Th.text) else Th.text.copy(alpha = 0.14f)
-    val ink = if (f) (if (Th.solidFocus) Th.focusText else Th.bgBottom.copy(alpha = 1f)) else Th.text
+    val bg = btnBg(f)
+    val ink = btnInk(f)
     Row(
         Modifier.then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }
             .clip(sh).background(bg)
-            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
+            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
             .clickable { onClick() }
             .padding(horizontal = 13.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
