@@ -1228,7 +1228,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 }
 
                 // ---- Vue Catégories : liste A–Z à gauche, grille d'affiches à droite ----
-                mode == "cats" -> Row(Modifier.fillMaxSize()) {
+                mode == "cats" -> Row(Modifier.fillMaxSize().padding(bottom = 30.dp)) {
                     // Liste en boucle : Bas sur la dernière catégorie revient à la première (et Haut sur la première va à la dernière).
                     androidx.compose.foundation.lazy.LazyColumn(
                         state = catListState,
@@ -1288,7 +1288,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                                 VCard(v, w, reqFor(gk), { lastFocus[0] = gk; menuRowCat = null; vodMenu = v }, {
                                     foc = v; focList = gridFilms; lastFocus[0] = gk
                                     val pad = with(dens) { 14.dp.roundToPx() }
-                                    scope.launch { try { gridState.animateScrollToItem(gi - gi % 4, -pad) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                    scope.launch { delay(80); try { gridState.animateScrollToItem(gi - gi % 4, -pad) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                                 }) { openItem(v) }
                             }
                         }
@@ -1300,21 +1300,28 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             gridFilms.forEachIndexed { i, x -> val c = sWords(x.title).firstOrNull()?.firstOrNull()?.let { if (it.isLetter()) it.uppercaseChar() else '#' } ?: '#'; if (c !in m) m[c] = i }
                             m
                         }
-                        androidx.compose.foundation.lazy.LazyColumn(Modifier.width(30.dp).fillMaxHeight().padding(end = 6.dp), contentPadding = PaddingValues(top = 14.dp, bottom = 40.dp)) {
-                            val letters = listOf('#') + ('A'..'Z')
-                            items(letters.size) { li ->
-                                val ch = letters[li]
-                                val at = firstOf[ch]
-                                var lf by remember { mutableStateOf(false) }
-                                Box(
-                                    Modifier.fillMaxWidth().height(17.dp).clip(RoundedCornerShape(5.dp))
-                                        .background(if (lf) btnBg(true) else Color.Transparent)
-                                        .then(if (at != null) Modifier.onFocusChanged { fs ->
-                                            lf = fs.isFocused
-                                            if (fs.isFocused) scope.launch { try { gridState.scrollToItem(at - at % 4) } catch (e: Exception) { } }
-                                        }.clickable { try { reqFor("grid#$at").requestFocus() } catch (e: Exception) { } } else Modifier),
-                                    contentAlignment = Alignment.Center
-                                ) { Text(ch.toString(), color = if (at == null) Th.sub.copy(alpha = 0.35f) else if (lf) btnInk(true) else Th.sub, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                        // Deux colonnes de lettres ; les lignes se partagent la hauteur : tout tient toujours à l'écran.
+                        val letters = listOf('#') + ('A'..'Z')
+                        Column(Modifier.width(52.dp).fillMaxHeight().padding(top = 14.dp, bottom = 10.dp, end = 6.dp)) {
+                            for (r in 0 until (letters.size + 1) / 2) {
+                                Row(Modifier.fillMaxWidth().weight(1f)) {
+                                    for (cI in 0..1) {
+                                        val li = r * 2 + cI
+                                        if (li >= letters.size) { Spacer(Modifier.weight(1f)); continue }
+                                        val ch = letters[li]
+                                        val at = firstOf[ch]
+                                        var lf by remember { mutableStateOf(false) }
+                                        Box(
+                                            Modifier.weight(1f).fillMaxHeight().padding(1.dp).clip(RoundedCornerShape(5.dp))
+                                                .background(if (lf) btnBg(true) else Color.Transparent)
+                                                .then(if (at != null) Modifier.onFocusChanged { fs ->
+                                                    lf = fs.isFocused
+                                                    if (fs.isFocused) scope.launch { try { gridState.scrollToItem(at - at % 4) } catch (e: Exception) { } }
+                                                }.clickable { try { reqFor("grid#$at").requestFocus() } catch (e: Exception) { } } else Modifier),
+                                            contentAlignment = Alignment.Center
+                                        ) { Text(ch.toString(), color = if (at == null) Th.sub.copy(alpha = 0.35f) else if (lf) btnInk(true) else Th.sub, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1399,25 +1406,23 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             val rc = menuRowCat
             PanelDialog("Options", close, actions = { PButton("Close", close) }, side = PSide(if (ser) "Series" else "Movie") { _ -> VodSideCard(vm.icon, vm.title, vm.year) }) {
                 val k = vodKey(vm)
-                item { PItem("View details", if (ser && sLast != null) "Last watched: S${sLast.second} · E${sLast.third}" else "", { vodMenu = null; openItem(vm) }, autoFocus = true) }
-                if (!ser) item { PItem(if (res) "Resume" else "Play", "", { vodMenu = null; play(vm, !res) }) }
-                if (res) item { PItem("Play from start", "", { vodMenu = null; play(vm, true) }) }
-                if (res || sLast != null) item { PItem("Clear progress", "Also removes it from Continue watching", {
+                item { PItem("View details", "", { vodMenu = null; openItem(vm) }, autoFocus = true, leading = { f -> VMenuIcon("info", f) }) }
+                if (!ser) item { PItem(if (res) "Resume" else "Play", "", { vodMenu = null; play(vm, !res) }, leading = { f -> VMenuIcon("play", f) }) }
+                if (res) item { PItem("Play from start", "", { vodMenu = null; play(vm, true) }, leading = { f -> VMenuIcon("restart", f) }) }
+                if (res || sLast != null) item { PItem("Clear progress", "", {
                     Watch.clear(ctx, vodRecId(vm)); SerLast.clear(ctx, k); watchTick++; close()
-                }) }
+                }, leading = { f -> VMenuIcon("clear", f) }) }
                 item {
                     val on = k in VodPrefs.watched
-                    PItem(if (on) "Mark as unwatched" else "Mark as watched", if (on) "" else "Shows an eye on the poster", {
+                    PItem(if (on) "Mark as unwatched" else "Mark as watched", "", {
                         VodPrefs.setWatched(ctx, k, !on)
                         if (!on) { Watch.clear(ctx, vodRecId(vm)); SerLast.clear(ctx, k) }
                         watchTick++; close()
-                    })
+                    }, leading = { f -> VMenuIcon(if (on) "unwatched" else "watched", f) })
                 }
-                item { PItem("Change poster", if (VodPrefs.posterOv.containsKey(k)) "Custom" else "", { vodMenu = null; picker = Pair(vm, "poster") }) }
-                item { PItem("Change background", if (VodPrefs.backOv.containsKey(k)) "Custom" else "", { vodMenu = null; picker = Pair(vm, "back") }) }
-                item { PItem(if (ser) "Hide this series" else "Hide this movie", "Show it again from Hidden titles", { refocus = lastFocus[0]; VodPrefs.hideVod(ctx, vm, true); vodMenu = null }) }
-                if (rc != null) item { PItem("Remove this row from the main page", names[rc.key] ?: catLabel(rc.name), { VodPrefs.pin(ctx, rc.key, false); lastFocus[0] = ""; close() }) }
-                if (VodPrefs.hidVods.isNotEmpty()) item { PItem("Hidden titles", "${VodPrefs.hidVods.size}", { hiddenList = "vods"; vodMenu = null }) }
+                item { PItem(if (ser) "Hide this series" else "Hide this movie", "", { refocus = lastFocus[0]; VodPrefs.hideVod(ctx, vm, true); vodMenu = null }, leading = { f -> VMenuIcon("hide", f) }) }
+                if (rc != null) item { PItem("Remove this row", "", { VodPrefs.pin(ctx, rc.key, false); lastFocus[0] = ""; close() }, leading = { f -> VMenuIcon("remove", f) }) }
+                if (VodPrefs.hidVods.isNotEmpty()) item { PItem("Hidden titles (${VodPrefs.hidVods.size})", "", { hiddenList = "vods"; vodMenu = null }, leading = { f -> VMenuIcon("list", f) }) }
             }
         }
         val cm = catMenu
@@ -2267,7 +2272,7 @@ private fun SearchPage(
                             VCard(v, w, rq(k), { lastFocus[0] = k; onLongPoster(v) }, {
                                 lastFocus[0] = k
                                 val pad = with(sdens) { 14.dp.roundToPx() }
-                                sscope.launch { try { sgs.animateScrollToItem(i - i % 4, -pad) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                sscope.launch { delay(80); try { sgs.animateScrollToItem(i - i % 4, -pad) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                             }) {
                                 if (typed) { VodRecent.add(ctx, kind, query); recents = VodRecent.get(ctx, kind) }
                                 onOpen(v)
@@ -2432,7 +2437,7 @@ private fun PickTile(ratio: Float, url: String, label: String, req: FocusRequest
 private fun HeadPill(label: String, selected: Boolean, globe: Boolean = false, onClick: () -> Unit) {
     // Sélection verre (comme les boutons) : la pastille pleine et dorée était trop vive ici.
     var f by remember { mutableStateOf(false) }
-    val sh = RoundedCornerShape(50)
+    val sh = RoundedCornerShape(9.dp)
     val ink = if (f) btnInk(true) else if (selected) Th.text else Th.text.copy(alpha = 0.72f)
     Box(
         Modifier.padding(horizontal = 2.dp)
@@ -2625,5 +2630,43 @@ private fun VodSideCard(img: String, title: String, sub: String) {
         }
         Text(title, color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
         if (sub.isNotBlank()) Text(sub, color = Th.sub, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+
+// Petites icônes du menu Options (dessinées, même couleur que le texte de la ligne).
+@Composable
+private fun VMenuIcon(kind: String, f: Boolean) {
+    val col = if (f) (if (Th.solidFocus) Th.focusText else Th.text) else Th.text.copy(alpha = 0.85f)
+    androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
+        val w = size.width
+        val sw = 1.8.dp.toPx()
+        val st = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        fun o(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(w * x, w * y)
+        fun ln(x1: Float, y1: Float, x2: Float, y2: Float) = drawLine(col, o(x1, y1), o(x2, y2), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+        fun eye() {
+            drawOval(col, o(0.08f, 0.28f), androidx.compose.ui.geometry.Size(w * 0.84f, w * 0.44f), style = st)
+            drawCircle(col, w * 0.11f, o(0.5f, 0.5f))
+        }
+        when (kind) {
+            "info" -> { drawCircle(col, w * 0.42f, o(0.5f, 0.5f), style = st); ln(0.5f, 0.45f, 0.5f, 0.72f); drawCircle(col, w * 0.06f, o(0.5f, 0.3f)) }
+            "play" -> {
+                val p = androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.28f, w * 0.16f); lineTo(w * 0.84f, w * 0.5f); lineTo(w * 0.28f, w * 0.84f); close() }
+                drawPath(p, col)
+            }
+            "restart" -> {
+                drawArc(col, -60f, 290f, false, o(0.16f, 0.16f), androidx.compose.ui.geometry.Size(w * 0.68f, w * 0.68f), style = st)
+                ln(0.67f, 0.2f, 0.72f, 0.4f); ln(0.67f, 0.2f, 0.48f, 0.26f)
+            }
+            "clear" -> {
+                drawRoundRect(col, o(0.12f, 0.12f), androidx.compose.ui.geometry.Size(w * 0.76f, w * 0.76f), androidx.compose.ui.geometry.CornerRadius(w * 0.1f), style = st)
+                ln(0.36f, 0.36f, 0.64f, 0.64f); ln(0.64f, 0.36f, 0.36f, 0.64f)
+            }
+            "watched" -> eye()
+            "unwatched", "hide" -> { eye(); ln(0.14f, 0.86f, 0.86f, 0.14f) }
+            "remove" -> { drawCircle(col, w * 0.42f, o(0.5f, 0.5f), style = st); ln(0.3f, 0.5f, 0.7f, 0.5f) }
+            "list" -> { ln(0.12f, 0.25f, 0.88f, 0.25f); ln(0.12f, 0.5f, 0.88f, 0.5f); ln(0.12f, 0.75f, 0.88f, 0.75f) }
+            else -> drawCircle(col, w * 0.12f, o(0.5f, 0.5f))
+        }
     }
 }
