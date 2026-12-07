@@ -94,7 +94,42 @@ private object VodData {
     var catsCache: Pair<Long, List<VodCat>>? = null
     val streamsCache = HashMap<String, Pair<Long, List<Vod>>>()
     val infoCache = object : LinkedHashMap<String, VodInfo>(64, 0.75f, true) {
-        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, VodInfo>?) = size > 300
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, VodInfo>?) = size > 600
+    }
+    // Fiches gardées sur l'appareil : logos et images tout de suite, même après un redémarrage de l'app.
+    private var diskLoaded = false
+    private var dirty = 0
+    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_info.json")
+
+    fun cached(c: android.content.Context, k: String): VodInfo? {
+        synchronized(infoCache) {
+            if (!diskLoaded) {
+                diskLoaded = true
+                try {
+                    val f = file(c)
+                    if (f.exists()) {
+                        val o = JSONObject(f.readText())
+                        for (key in o.keys()) {
+                            val x = o.optJSONObject(key) ?: continue
+                            infoCache[key] = VodInfo(x.optString("p"), x.optString("g"), x.optString("y"), x.optLong("d"),
+                                x.optString("r"), x.optString("b"), x.optString("dr"), x.optString("c"), x.optString("l"))
+                        }
+                    }
+                } catch (e: Exception) { }
+            }
+            return infoCache[k]
+        }
+    }
+
+    fun flush(c: android.content.Context) { if (dirty > 0) { dirty = 0; saveDisk(c) } }
+
+    private fun saveDisk(c: android.content.Context) {
+        val o = JSONObject()
+        synchronized(infoCache) {
+            for ((k, v) in infoCache) o.put(k, JSONObject().put("p", v.plot.take(800)).put("g", v.genre).put("y", v.year).put("d", v.durMs)
+                .put("r", v.rating).put("b", v.backdrop).put("dr", v.director).put("c", v.cast.take(200)).put("l", v.logo))
+        }
+        try { file(c).writeText(o.toString()) } catch (e: Exception) { }
     }
     private const val TTL = 30 * 60000L
 
@@ -161,7 +196,7 @@ private object VodData {
     // Fiche du film : celle du fournisseur, complétée par TMDB (grande image, résumé) si elle manque.
     suspend fun info(ctx: android.content.Context, s: Source, v: Vod): VodInfo = withContext(Dispatchers.IO) {
         val k = "${v.src}:${v.id}"
-        synchronized(infoCache) { infoCache[k] }?.let { return@withContext it }
+        cached(ctx, k)?.let { return@withContext it }
         var plot = ""; var genre = ""; var year = v.year; var dur = 0L; var rating = v.rating
         var back = ""; var dir = ""; var cast = ""; var tmdb = v.tmdb
         try {
@@ -220,7 +255,9 @@ private object VodData {
             }
         } catch (e: Exception) { }
         val r = VodInfo(plot, genre, year, dur, rating, back, dir, cast, logo)
-        synchronized(infoCache) { infoCache[k] = r }
+        synchronized(infoCache) { infoCache[k] = r; dirty++ }
+        // Écrit sur l'appareil toutes les 5 nouvelles fiches (et pas à chaque fois).
+        if (dirty >= 5) { dirty = 0; saveDisk(ctx) }
         r
     }
 
@@ -339,10 +376,23 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
     LaunchedEffect(foc?.src, foc?.id) {
         val v = foc ?: return@LaunchedEffect
         val k = "${v.src}:${v.id}"
-        if (infoFor != k) info = null
-        delay(350)
-        val s = srcOf(v.src) ?: return@LaunchedEffect
-        info = VodData.info(ctx, s, v); infoFor = k
+        // Déjà connue (mémoire ou disque) : tout de suite. Sinon : court arrêt, puis TMDB.
+        val known = VodData.cached(ctx, k)
+        if (known != null) { info = known; infoFor = k }
+        else {
+            if (infoFor != k) info = null
+            delay(350)
+            val s = srcOf(v.src) ?: return@LaunchedEffect
+            info = VodData.info(ctx, s, v); infoFor = k
+        }
+        // Les voisins sont préparés en silence : en allant à droite, la fiche est souvent déjà prête.
+        val idx = shown.indexOfFirst { it.src == v.src && it.id == v.id }
+        for (n in listOf(idx + 1, idx + 2, idx + 3, idx - 1)) {
+            val nv = shown.getOrNull(n) ?: continue
+            if (VodData.cached(ctx, vodKey(nv)) != null) continue
+            val ns = srcOf(nv.src) ?: continue
+            try { VodData.info(ctx, ns, nv) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+        }
     }
     // Garde la dernière grande image tant que la suivante charge (pas de fond qui clignote).
     var backdrop by remember { mutableStateOf("") }
@@ -374,6 +424,8 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
         } else focIdx = 0
     }
     BackHandler { if (!ribbonFocus && shown.isNotEmpty()) focusRibbon() else onBack() }
+    // En quittant l'écran : les dernières fiches sont écrites sur l'appareil.
+    DisposableEffect(Unit) { onDispose { Thread { VodData.flush(ctx) }.start() } }
     // Fenêtre fermée : la sélection revient sur l'affiche ou sur la catégorie.
     val anyMenu = vodMenu != null || catMenu != null || renCat != null || hiddenList.isNotEmpty()
     LaunchedEffect(anyMenu, shown, cats) {
@@ -487,7 +539,9 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                         val year = i?.year?.ifBlank { null } ?: foc.year
                         val rating = (i?.rating ?: foc.rating).let { r -> r.toDoubleOrNull()?.let { if (it > 0) "%.1f".format(it) else "" } ?: "" }
                         val meta = listOfNotNull(year.ifBlank { null }, i?.genre?.split(",")?.take(2)?.joinToString(", ") { it.trim() }?.ifBlank { null }, i?.durMs?.let { durLabel(it) }?.ifBlank { null })
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        // Logo du titre (TMDB) en haut ; rien pendant le chargement (pas de texte qui se change en logo).
+                        TitleOrLogo(foc.title, i?.logo ?: "", i != null)
+                        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (rating.isNotEmpty()) {
                                 Text(
                                     "★ $rating", color = Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
@@ -497,15 +551,7 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                             }
                             Text(meta.joinToString(" · "), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        // Logo du titre (TMDB) à la place du texte quand il existe.
-                        TitleOrLogo(foc.title, i?.logo ?: "")
-                        when {
-                            i == null -> Text("Loading…", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-                            i.plot.isNotBlank() -> SlowDesc(i.plot, Modifier.padding(top = 6.dp).fillMaxWidth().height(76.dp))
-                        }
-                        if (i != null && i.director.isNotBlank()) {
-                            Text("Director: " + i.director, color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                        }
+                        if (i != null && i.plot.isNotBlank()) SlowDesc(i.plot, Modifier.padding(top = 6.dp).fillMaxWidth().height(76.dp))
                     } else {
                         Text(if (films == null) "Loading…" else "No movies in this category.", color = Th.sub, fontSize = 16.sp)
                     }
@@ -538,7 +584,7 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                     val rowState = rememberLazyListState(initialFirstVisibleItemIndex = (targetIdx - 1).coerceAtLeast(0))
                     LazyRow(
                         state = rowState,
-                        modifier = Modifier.fillMaxWidth().height(262.dp)
+                        modifier = Modifier.fillMaxWidth().height(214.dp)
                             .onFocusChanged { ribbonFocus = it.hasFocus }
                             .onPreviewKeyEvent {
                                 if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionUp) {
@@ -546,8 +592,8 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                                     true
                                 } else false
                             },
-                        contentPadding = PaddingValues(start = 48.dp, end = 120.dp, top = 26.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        contentPadding = PaddingValues(start = 48.dp, end = 120.dp, top = 22.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         itemsIndexed(shown, key = { i, v -> "${v.src}_${v.id}_$i" }) { i, v ->
                             val w = remember(v.src, v.id, btnTick) { Watch.get(ctx, vodRecId(v)) }
@@ -563,7 +609,7 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                 }
                 Spacer(Modifier.height(14.dp))
             } else if (films == null && sel != null) {
-                Box(Modifier.fillMaxWidth().height(262.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(214.dp), contentAlignment = Alignment.Center) {
                     Text("Loading…", color = Th.sub, fontSize = 15.sp)
                 }
             }
@@ -674,7 +720,7 @@ private fun VCard(v: Vod, w: Triple<Long, Long, Long>?, req: FocusRequester, onL
     val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.1f else 1f, label = "vcard")
     val sh = RoundedCornerShape(10.dp)
     Column(
-        Modifier.width(124.dp).graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
+        Modifier.width(96.dp).graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
             .onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
             .focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
@@ -700,25 +746,27 @@ private fun VCard(v: Vod, w: Triple<Long, Long, Long>?, req: FocusRequester, onL
             }
         }
         Text(
-            v.title, color = if (f) Th.text else Th.text.copy(alpha = 0.8f), fontSize = 13.sp, fontWeight = FontWeight.Bold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)
+            v.title, color = if (f) Th.text else Th.text.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)
         )
     }
 }
 
 // Titre du film : son logo (TMDB) quand il existe, avec un fin contour d'ombre ; sinon le texte.
+// Tant que la fiche n'est pas prête : un espace vide de la même hauteur (rien ne saute).
 @Composable
-private fun TitleOrLogo(title: String, logo: String) {
+private fun TitleOrLogo(title: String, logo: String, ready: Boolean) {
     var failed by remember(logo) { mutableStateOf(false) }
+    if (!ready) { Spacer(Modifier.padding(top = 6.dp).height(48.dp)); return }
     if (logo.isBlank() || failed) {
         Text(
             title, color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
-            lineHeight = 26.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)
+            lineHeight = 26.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)
         )
         return
     }
-    Box(Modifier.padding(top = 10.dp, bottom = 2.dp).fillMaxWidth(0.82f).height(66.dp)) {
-        val d = 1.3.dp
+    Box(Modifier.padding(top = 6.dp).fillMaxWidth(0.62f).height(48.dp)) {
+        val d = 1.dp
         val shade = androidx.compose.ui.graphics.ColorFilter.tint(Color(0x990E1116))
         for ((dx, dy) in listOf(-1f to 0f, 1f to 0f, 0f to -1f, 0f to 1f, -0.7f to -0.7f, 0.7f to 0.7f, -0.7f to 0.7f, 0.7f to -0.7f)) {
             AsyncImage(
