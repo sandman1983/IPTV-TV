@@ -51,10 +51,10 @@ data class VodCat(val key: String, val src: String, val id: String, val name: St
 data class Vod(val src: String, val id: Int, val name: String, val title: String, val year: String,
                val icon: String, val rating: String, val ext: String, val added: Long, val tmdb: String, val cat: String = "", val kind: String = "movie")
 data class VodInfo(val plot: String, val genre: String, val year: String, val durMs: Long,
-                   val rating: String, val backdrop: String, val director: String, val cast: String, val logo: String = "", val seasons: Int = 0)
+                   val rating: String, val backdrop: String, val director: String, val cast: String, val logo: String = "", val seasons: Int = 0, val tmdbId: String = "", val eps: Int = 0, val status: String = "")
 
 // Dernière sélection gardée (retour du lecteur au même endroit).
-object VodState { var cat = ""; var vodId = 0; var src = ""; var country: String? = null; var rowKey = ""; var seeAll: String? = null; var mode = "home"; var kind = "movie" }
+object VodState { var cat = ""; var vodId = 0; var src = ""; var country: String? = null; var rowKey = ""; var seeAll: String? = null; var mode = "home"; var kind = "movie"; var detailKey = "" }
 
 fun vodRecId(v: Vod) = "vod_${v.src}_${v.id}"
 fun vodKey(v: Vod) = if (v.kind == "series") "S:${v.src}:${v.id}" else "${v.src}:${v.id}"
@@ -131,7 +131,7 @@ private object VodData {
     // Fiches gardées sur l'appareil : logos et images tout de suite, même après un redémarrage de l'app.
     private var diskLoaded = false
     private var dirty = 0
-    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_info.json")
+    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_info2.json")
 
     fun cached(c: android.content.Context, k: String): VodInfo? {
         synchronized(infoCache) {
@@ -144,7 +144,7 @@ private object VodData {
                         for (key in o.keys()) {
                             val x = o.optJSONObject(key) ?: continue
                             infoCache[key] = VodInfo(x.optString("p"), x.optString("g"), x.optString("y"), x.optLong("d"),
-                                x.optString("r"), x.optString("b"), x.optString("dr"), x.optString("c"), x.optString("l"), x.optInt("sn"))
+                                x.optString("r"), x.optString("b"), x.optString("dr"), x.optString("c"), x.optString("l"), x.optInt("sn"), x.optString("ti"), x.optInt("ne"), x.optString("st"))
                         }
                     }
                 } catch (e: Exception) { }
@@ -159,7 +159,7 @@ private object VodData {
         val o = JSONObject()
         synchronized(infoCache) {
             for ((k, v) in infoCache) o.put(k, JSONObject().put("p", v.plot.take(800)).put("g", v.genre).put("y", v.year).put("d", v.durMs)
-                .put("r", v.rating).put("b", v.backdrop).put("dr", v.director).put("c", v.cast.take(200)).put("l", v.logo).put("sn", v.seasons))
+                .put("r", v.rating).put("b", v.backdrop).put("dr", v.director).put("c", v.cast.take(200)).put("l", v.logo).put("sn", v.seasons).put("ti", v.tmdbId).put("ne", v.eps).put("st", v.status))
         }
         try { file(c).writeText(o.toString()) } catch (e: Exception) { }
     }
@@ -309,10 +309,10 @@ private object VodData {
             }
         } catch (e: Exception) { }
         // TMDB : le logo du titre, et la grande image / le résumé s'ils manquent.
-        var logo = ""
+        var logo = ""; var tid = ""; var nEps = 0; var status = ""
         val key = Tmdb.key(ctx)
         if (key.isNotBlank()) try {
-            val ap = "?language=en-US&append_to_response=images&include_image_language=en,null"
+            val ap = "?language=en-US&append_to_response=images,credits&include_image_language=en,null"
             var m: JSONObject? = null
             val tp = if (ser) "tv" else "movie"
             if (tmdb.isNotBlank() && tmdb != "0") m = tmdbGet(key, "$tp/$tmdb$ap")
@@ -324,6 +324,9 @@ private object VodData {
                 if (id > 0) m = tmdbGet(key, "$tp/$id$ap")
             }
             if (m != null) {
+                tid = m.optInt("id", 0).let { if (it > 0) it.toString() else "" }
+                if (ser) { nEps = m.optInt("number_of_episodes", 0); status = m.optString("status").let { if (it == "Returning Series") "Returning" else it } }
+                if (cast.isBlank()) m.optJSONObject("credits")?.optJSONArray("cast")?.let { a -> cast = (0 until minOf(3, a.length())).mapNotNull { a.optJSONObject(it)?.optString("name") }.joinToString(", ") }
                 val bp = m.optString("backdrop_path")
                 if (back.isBlank() && bp.isNotBlank() && bp != "null") back = "https://image.tmdb.org/t/p/w1280$bp"
                 if (plot.isBlank()) plot = m.optString("overview").trim()
@@ -344,7 +347,7 @@ private object VodData {
                 }
             }
         } catch (e: Exception) { }
-        val r = VodInfo(plot, genre, year, dur, rating, back, dir, cast, logo, seasons)
+        val r = VodInfo(plot, genre, year, dur, rating, back, dir, cast, logo, seasons, tid, nEps, status)
         synchronized(infoCache) { infoCache[k] = r; dirty++ }
         // Écrit sur l'appareil toutes les 5 nouvelles fiches (et pas à chaque fois).
         if (dirty >= 5) { dirty = 0; saveDisk(ctx) }
@@ -524,6 +527,90 @@ private object VodLists {
             file(c, kind).writeText(JSONObject().put("ts", now).put("l", l).toString())
         } catch (e: Exception) { }
         m
+    }
+}
+
+// ---- Page de détail : distribution, titres similaires, images des épisodes (TMDB, gardés en mémoire) ----
+class CastP(val name: String, val role: String, val eps: Int, val photo: String)
+class EpMeta(val still: String, val air: String, val plot: String, val name: String, val runtime: Int)
+
+private object VodTmdb {
+    private val castC = HashMap<String, List<CastP>>()
+    private val simC = HashMap<String, List<TItem>>()
+    private val seaC = HashMap<String, Map<Int, EpMeta>>()
+
+    suspend fun cast(c: android.content.Context, kind: String, id: String): List<CastP> = withContext(Dispatchers.IO) {
+        val k = "$kind:$id"
+        synchronized(castC) { castC[k] }?.let { return@withContext it }
+        val key = Tmdb.key(c)
+        if (key.isBlank() || id.isBlank()) return@withContext emptyList()
+        val out = ArrayList<CastP>()
+        try {
+            val ser = kind == "series"
+            val j = VodData.tmdbGet(key, if (ser) "tv/$id/aggregate_credits?language=en-US" else "movie/$id/credits?language=en-US")
+            val a = j?.optJSONArray("cast")
+            if (a != null) for (i in 0 until minOf(30, a.length())) {
+                val o = a.optJSONObject(i) ?: continue
+                val role = if (ser) o.optJSONArray("roles")?.optJSONObject(0)?.optString("character").orEmpty() else o.optString("character")
+                val pp = o.optString("profile_path")
+                out.add(CastP(o.optString("name"), role, if (ser) o.optInt("total_episode_count", 0) else 0,
+                    if (pp.isNotBlank() && pp != "null") "https://image.tmdb.org/t/p/w185$pp" else ""))
+            }
+            // Réalisation / création : ajoutés à la fin.
+            val crew = j?.optJSONArray("crew")
+            if (crew != null) for (i in 0 until crew.length()) {
+                val o = crew.optJSONObject(i) ?: continue
+                val job = if (ser) o.optJSONArray("jobs")?.optJSONObject(0)?.optString("job").orEmpty() else o.optString("job")
+                if (job != "Director" && job != "Creator" && job != "Executive Producer") continue
+                if (ser && job == "Executive Producer") continue
+                val pp = o.optString("profile_path")
+                if (out.none { it.name == o.optString("name") && it.role == job })
+                    out.add(CastP(o.optString("name"), job, 0, if (pp.isNotBlank() && pp != "null") "https://image.tmdb.org/t/p/w185$pp" else ""))
+                if (out.size >= 36) break
+            }
+        } catch (e: Exception) { }
+        synchronized(castC) { castC[k] = out }
+        out
+    }
+
+    suspend fun similar(c: android.content.Context, kind: String, id: String): List<TItem> = withContext(Dispatchers.IO) {
+        val k = "$kind:$id"
+        synchronized(simC) { simC[k] }?.let { return@withContext it }
+        val key = Tmdb.key(c)
+        if (key.isBlank() || id.isBlank()) return@withContext emptyList()
+        val ser = kind == "series"
+        val tp = if (ser) "tv" else "movie"
+        val out = ArrayList<TItem>()
+        for (path in listOf("recommendations", "similar")) for (page in 1..2) try {
+            val a = VodData.tmdbGet(key, "$tp/$id/$path?language=en-US&page=$page")?.optJSONArray("results") ?: break
+            for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                val t = if (ser) TItem(o.optString("id"), o.optString("name"), o.optString("original_name"), o.optString("first_air_date").take(4))
+                        else TItem(o.optString("id"), o.optString("title"), o.optString("original_title"), o.optString("release_date").take(4))
+                if (out.none { it.id == t.id }) out.add(t)
+            }
+        } catch (e: Exception) { }
+        synchronized(simC) { simC[k] = out }
+        out
+    }
+
+    suspend fun season(c: android.content.Context, id: String, n: Int): Map<Int, EpMeta> = withContext(Dispatchers.IO) {
+        val k = "$id:$n"
+        synchronized(seaC) { seaC[k] }?.let { return@withContext it }
+        val key = Tmdb.key(c)
+        if (key.isBlank() || id.isBlank()) return@withContext emptyMap()
+        val out = HashMap<Int, EpMeta>()
+        try {
+            val a = VodData.tmdbGet(key, "tv/$id/season/$n?language=en-US")?.optJSONArray("episodes")
+            if (a != null) for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                val sp = o.optString("still_path")
+                out[o.optInt("episode_number")] = EpMeta(if (sp.isNotBlank() && sp != "null") "https://image.tmdb.org/t/p/w300$sp" else "",
+                    o.optString("air_date"), o.optString("overview"), o.optString("name"), o.optInt("runtime", 0))
+            }
+        } catch (e: Exception) { }
+        synchronized(seaC) { seaC[k] = out }
+        out
     }
 }
 
@@ -808,12 +895,15 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         onPlay(Rec(id, 0, sub.ifBlank { "Movie" }, url, v.title, 0L, i?.durMs ?: 0L, "vod", "done", path = url, thumb = i?.backdrop ?: v.icon, logo = "", note = i?.logo ?: ""))
     }
     // Série : ouvre le panneau saisons / épisodes. Film : lecture (reprise si commencé).
-    var serOpen by remember { mutableStateOf<Vod?>(null) }
-    fun openItem(v: Vod) {
-        if (v.kind == "series") { serOpen = v; return }
-        val w = Watch.get(ctx, vodRecId(v))
-        val r = w != null && w.first > 5000L && w.second > 0L && w.first < w.second * 0.95
-        play(v, !r)
+    // OK sur une affiche : la page de détail (pile : "Titres similaires" ouvre une autre page, Retour revient).
+    var detailStack by remember { mutableStateOf(listOf<Vod>()) }
+    fun openItem(v: Vod) { detailStack = detailStack + v; VodState.detailKey = vodKey(v) }
+    val idxHolder = remember(catalog) { arrayOfNulls<VodIndex>(1) }
+    // Retour du lecteur : la page de détail se rouvre.
+    LaunchedEffect(catalog) {
+        val k = VodState.detailKey
+        val c = catalog
+        if (k.isNotEmpty() && detailStack.isEmpty() && c != null) c.films.firstOrNull { vodKey(it) == k }?.let { detailStack = listOf(it) }
     }
     fun playEp(v: Vod, e: Ep, fromStart: Boolean) {
         val s = srcOf(v.src) ?: return
@@ -877,7 +967,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     fun openCats() { VodState.vodId = 0; mode = "cats"; VodState.mode = "cats"; placed = false }
     fun openHome() { VodState.vodId = 0; VodState.rowKey = ""; mode = "home"; VodState.mode = "home"; placed = false }
     // Fenêtre fermée : la sélection revient où elle était.
-    val anyMenu = vodMenu != null || catMenu != null || renCat != null || hiddenList.isNotEmpty()
+    val anyMenu = vodMenu != null || catMenu != null || renCat != null || hiddenList.isNotEmpty() || detailStack.isNotEmpty()
     LaunchedEffect(anyMenu, rows, allCats) {
         if (anyMenu || !afterMenu) return@LaunchedEffect
         afterMenu = false
@@ -904,6 +994,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.25f), 0.12f to Color.Transparent, 0.62f to Color.Transparent, 0.86f to base.copy(alpha = 0.8f), 1f to base)))
         }
 
+        // Page de détail ouverte : l'écran dessous n'est pas dessiné (la sélection ne peut pas s'y perdre).
+        if (detailStack.isEmpty()) {
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
             // En-tête : titre, puis la barre : pays | Films | Catégories (+ tri en vue Catégories)
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1081,6 +1173,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             }
         }
         SideRail("vod", if (countries.size > 1) countryLabel(country) else "", cycleCountry)
+        }
 
         // ---- Fenêtres (appui long sur OK) ----
         val vm = vodMenu
@@ -1091,7 +1184,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             val rc = menuRowCat
             PanelDialog("Options", close, actions = { PButton("Close", close) }, side = PSide(if (ser) "Series" else "Movie") { _ -> VodSideCard(vm.icon, vm.title, vm.year) }) {
                 if (ser) {
-                    item { PItem("Seasons and episodes", if (sLast != null) "Last watched: S${sLast.second} · E${sLast.third}" else "", { vodMenu = null; serOpen = vm }, autoFocus = true) }
+                    item { PItem("Seasons and episodes", if (sLast != null) "Last watched: S${sLast.second} · E${sLast.third}" else "", { vodMenu = null; openItem(vm) }, autoFocus = true) }
                     if (sLast != null) item { PItem("Remove from Continue watching", "", { SerLast.clear(ctx, vodKey(vm)); watchTick++; close() }) }
                 } else
                 item { PItem(if (res) "Resume" else "Play", "", { vodMenu = null; play(vm, !res) }, autoFocus = true) }
@@ -1127,8 +1220,18 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             }
         }
         // ---- Saisons et épisodes ----
-        val so = serOpen
-        if (so != null) SeriesPanel(so, srcOf(so.src), { e, fs -> serOpen = null; playEp(so, e, fs) }) { serOpen = null; afterMenu = true }
+        val dv = detailStack.lastOrNull()
+        if (dv != null) key(vodKey(dv)) {
+            DetailPage(
+                dv, srcOf(dv.src), catalog?.films.orEmpty(), hidVods, idxHolder, watchTick,
+                onPlayMovie = { m, fs -> play(m, fs) }, onPlayEp = { sv, e, fs -> playEp(sv, e, fs) },
+                onOpen = { x -> openItem(x) }
+            ) {
+                detailStack = detailStack.dropLast(1)
+                VodState.detailKey = detailStack.lastOrNull()?.let { vodKey(it) } ?: ""
+                if (detailStack.isEmpty()) afterMenu = true
+            }
+        }
         val rnc = renCat
         if (rnc != null) {
             val close = { renCat = null; afterMenu = true }
@@ -1167,6 +1270,312 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 }
             }
         }
+    }
+}
+
+// ---- Page de détail (film ou série) : image en fond, épisodes / distribution / similaires en haut, boutons et fiche en bas ----
+@Composable
+private fun DetailPage(
+    v: Vod, src: Source?, films: List<Vod>, hidden: Map<String, String>, idxHolder: Array<VodIndex?>, watchTick: Int,
+    onPlayMovie: (Vod, Boolean) -> Unit, onPlayEp: (Vod, Ep, Boolean) -> Unit, onOpen: (Vod) -> Unit, onBack: () -> Unit
+) {
+    val ctx = LocalContext.current
+    val ser = v.kind == "series"
+    val base = Th.bgBottom
+    BackHandler { onBack() }
+
+    var info by remember(v) { mutableStateOf(VodData.cached(ctx, vodKey(v))) }
+    LaunchedEffect(v) { if (info == null && src != null) info = VodData.info(ctx, src, v) }
+    val tid = info?.tmdbId.orEmpty()
+
+    // Épisodes (sans les « spéciaux » de la saison 0)
+    var data by remember(v) { mutableStateOf(if (ser) synchronized(VodData.serCache) { VodData.serCache[vodKey(v)] } else null) }
+    LaunchedEffect(v) { if (ser && data == null && src != null) data = VodData.series(src, v) }
+    val d = data
+    val seasons = d?.seasons.orEmpty().filter { it > 0 }
+    fun w(e: Ep) = Watch.get(ctx, epRecId(v.src, e))
+    fun done(x: Triple<Long, Long, Long>?) = x != null && x.second > 0L && x.first >= x.second * 0.95
+    fun part(x: Triple<Long, Long, Long>?) = x != null && x.first > 5000L && !done(x)
+    val all = remember(d) { seasons.flatMap { d?.eps?.get(it).orEmpty() } }
+    // Épisode à reprendre : le dernier regardé, ou le suivant s'il est fini.
+    val target: Ep? = remember(d, watchTick) {
+        val last = SerLast.get(ctx, vodKey(v))
+        val li = if (last != null) all.indexOfFirst { it.id == last.first } else -1
+        if (li < 0) all.firstOrNull() else { val e = all[li]; if (done(w(e))) all.getOrNull(li + 1) ?: e else e }
+    }
+    var season by remember(v, d) { mutableStateOf(target?.season ?: seasons.firstOrNull() ?: 1) }
+    var meta by remember(v) { mutableStateOf(mapOf<Int, Map<Int, EpMeta>>()) }
+    LaunchedEffect(season, tid) { if (ser && tid.isNotBlank() && !meta.containsKey(season)) { val m = VodTmdb.season(ctx, tid, season); meta = meta + (season to m) } }
+
+    // Vue du haut : épisodes (séries), distribution, similaires ; "info" = grand logo (films)
+    var view by remember(v) { mutableStateOf(if (ser) "eps" else "info") }
+    var focEp by remember(v) { mutableStateOf<Ep?>(null) }
+    var focSim by remember(v) { mutableStateOf<Vod?>(null) }
+    var simInfo by remember(v) { mutableStateOf<VodInfo?>(null) }
+    var cast by remember(v) { mutableStateOf<List<CastP>?>(null) }
+    var sims by remember(v) { mutableStateOf<List<Vod>?>(null) }
+    LaunchedEffect(view, tid) {
+        if (view == "cast" && cast == null) cast = if (tid.isBlank()) emptyList() else VodTmdb.cast(ctx, v.kind, tid)
+        if (view == "similar" && sims == null) {
+            if (tid.isBlank()) { sims = emptyList(); return@LaunchedEffect }
+            val l = VodTmdb.similar(ctx, v.kind, tid)
+            sims = withContext(Dispatchers.Default) {
+                val idx = idxHolder[0] ?: VodIndex(films).also { idxHolder[0] = it }
+                l.mapNotNull { t -> idx.find(t).firstOrNull { vodKey(it) !in hidden } }
+                    .filter { !(it.src == v.src && it.id == v.id) }.distinctBy { vnorm(it.title) }.take(40)
+            }
+        }
+    }
+    LaunchedEffect(focSim) {
+        val x = focSim ?: return@LaunchedEffect
+        simInfo = VodData.cached(ctx, vodKey(x))
+        if (simInfo == null) { delay(300); src?.let { simInfo = VodData.info(ctx, it, x) } }
+    }
+
+    val mainReq = remember(v) { FocusRequester() }
+    val rowReqs = remember(v) { HashMap<String, FocusRequester>() }
+    fun rq(k: String) = rowReqs.getOrPut(k) { FocusRequester() }
+    LaunchedEffect(v) { delay(150); try { mainReq.requestFocus() } catch (e: Exception) { } }
+    val scope = rememberCoroutineScope()
+    fun showView(nv: String, first: String) {
+        view = nv
+        scope.launch { delay(180); try { rq(first).requestFocus() } catch (e: Exception) { } }
+    }
+
+    // Bouton principal
+    val (mainLabel, mainAct) = if (ser) {
+        val t = target
+        if (t == null) Pair(if (d == null) "Loading episodes…" else "No episodes", {})
+        else {
+            val x = w(t)
+            val lbl = if (part(x)) "Resume S${"%02d".format(t.season)}E${"%02d".format(t.num)} · ${((x!!.second - x.first) / 60000L).coerceAtLeast(1L)} min left"
+                      else "Play S${"%02d".format(t.season)}E${"%02d".format(t.num)}"
+            Pair(lbl, { onPlayEp(v, t, !part(x)) })
+        }
+    } else {
+        val x = Watch.get(ctx, vodRecId(v))
+        if (part(x)) Pair("Resume · ${((x!!.second - x.first) / 60000L).coerceAtLeast(1L)} min left", { onPlayMovie(v, false) })
+        else Pair("Play", { onPlayMovie(v, true) })
+    }
+    val movieResumable = !ser && part(Watch.get(ctx, vodRecId(v)))
+
+    Box(Modifier.fillMaxSize().background(base)) {
+        val bd = info?.backdrop.orEmpty().ifBlank { v.icon }
+        if (bd.isNotBlank()) AsyncImage(
+            model = coil.request.ImageRequest.Builder(ctx).data(bd).crossfade(300).build(),
+            contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+        )
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.55f), 0.4f to base.copy(alpha = 0.45f), 0.62f to base.copy(alpha = 0.82f), 1f to base.copy(alpha = 0.96f))))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.75f), 0.45f to base.copy(alpha = 0.25f), 1f to Color.Transparent)))
+
+        Column(Modifier.fillMaxSize().padding(start = 64.dp, top = 22.dp, end = 24.dp)) {
+            // ---------- Haut ----------
+            Box(Modifier.fillMaxWidth().height(256.dp)) {
+                when (view) {
+                    "eps" -> Column {
+                        // Saisons : la saison change quand la pilule est sélectionnée.
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                            items(seasons.size) { si ->
+                                val sn = seasons[si]
+                                val allDone = d?.eps?.get(sn).orEmpty().let { l -> l.isNotEmpty() && l.all { done(w(it)) } }
+                                var pf by remember { mutableStateOf(false) }
+                                Box(
+                                    Modifier.focusRequester(rq("season#$sn"))
+                                        .onFocusChanged { pf = it.isFocused; if (it.isFocused && season != sn) season = sn }
+                                        .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { try { rq("ep#0").requestFocus() } catch (e: Exception) { } }
+                                ) { PillTab((if (allDone) "✓ " else "") + "Season $sn", sn == season, pf, hPad = 12.dp) }
+                            }
+                        }
+                        val eps = d?.eps?.get(season).orEmpty()
+                        val rs = rememberLazyListState()
+                        val ti = eps.indexOfFirst { it.id == target?.id }
+                        LaunchedEffect(season, d) { if (ti > 0) try { rs.scrollToItem(ti) } catch (e: Exception) { } else try { rs.scrollToItem(0) } catch (e: Exception) { } }
+                        LazyRow(
+                            state = rs, modifier = Modifier.fillMaxWidth().height(186.dp),
+                            contentPadding = PaddingValues(top = 16.dp, end = 120.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            if (d == null) item { Text("Loading episodes…", color = Th.sub, fontSize = 15.sp, modifier = Modifier.padding(top = 30.dp)) }
+                            items(eps.size, key = { eps[it].id }) { i ->
+                                val e = eps[i]
+                                val x = remember(e.id, watchTick) { w(e) }
+                                val m = meta[season]?.get(e.num)
+                                EpCard(e, e.img.ifBlank { m?.still.orEmpty() }, x, rq(if (e.id == target?.id) "ep#t" else "ep#$i").also { if (i == 0) rowReqs["ep#0"] = it },
+                                    onFocused = { focEp = e; focSim = null; scope.launch { try { rs.animateScrollToItem(i) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex } } },
+                                    onLong = { onPlayEp(v, e, true) }) { onPlayEp(v, e, !part(x)) }
+                            }
+                        }
+                    }
+                    "cast" -> Column {
+                        Text("Cast & Crew", color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        val l = cast
+                        if (l == null) Text("Loading…", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 20.dp))
+                        else if (l.isEmpty()) Text("No cast information found.", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 20.dp))
+                        else LazyRow(contentPadding = PaddingValues(top = 12.dp, end = 120.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            items(l.size) { i -> CastCard(l[i], rq("cast#$i")) { focEp = null; focSim = null } }
+                        }
+                    }
+                    "similar" -> Column {
+                        Text("Similar titles", color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        val l = sims
+                        if (l == null) Text("Loading…", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 20.dp))
+                        else if (l.isEmpty()) Text("None of the similar titles are available from your provider.", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 20.dp))
+                        else {
+                            val rs = rememberLazyListState()
+                            LazyRow(state = rs, contentPadding = PaddingValues(top = 22.dp, end = 120.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                items(l.size, key = { vodKey(l[it]) }) { i ->
+                                    val x = l[i]
+                                    VCard(x, null, rq("sim#$i"), {}, {
+                                        focSim = x; focEp = null
+                                        scope.launch { try { rs.animateScrollToItem(i) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex } }
+                                    }) { onOpen(x) }
+                                }
+                            }
+                        }
+                    }
+                    else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
+                        // Film : grand logo
+                        val i = info
+                        if (i != null) TitleOrLogo(v.title, i.logo, true, 96.dp, 0.5f)
+                    }
+                }
+            }
+
+            // ---------- Bas : boutons à gauche, fiche à droite ----------
+            Row(Modifier.fillMaxWidth().weight(1f).padding(top = 14.dp)) {
+                Column(Modifier.width(270.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DBtn("▶  $mainLabel", mainReq, true, { focEp = null; focSim = null }) { mainAct() }
+                    if (movieResumable) DBtn("Play from start", null, false, { focEp = null; focSim = null }) { onPlayMovie(v, true) }
+                    if (ser) DBtn("Episodes", null, false, { focEp = null; focSim = null }) { showView("eps", if (target != null && target.season == season) "ep#t" else "ep#0") }
+                    DBtn("Cast & Crew", null, false, { focEp = null; focSim = null }) { showView("cast", "cast#0") }
+                    DBtn("Similar titles", null, false, { focEp = null; focSim = null }) { showView("similar", "sim#0") }
+                }
+                Spacer(Modifier.width(28.dp))
+                Column(Modifier.weight(1f).clipToBounds()) {
+                    val e = focEp
+                    val sx = focSim
+                    when {
+                        e != null && view == "eps" -> {
+                            val m = meta[e.season]?.get(e.num)
+                            val title = e.title.ifBlank { m?.name.orEmpty() }.let { t -> if (t.isBlank() || t.contains(v.title, true)) (m?.name ?: t) else t }
+                            Text("S${"%02d".format(e.season)}E${"%02d".format(e.num)}  " + title, color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val dur = if (e.durMs > 0L) e.durMs else (m?.runtime ?: 0) * 60000L
+                            Text(listOfNotNull(durLabel(dur).ifBlank { null }, m?.air?.let { airLabel(it) }?.ifBlank { null }).joinToString(" · "), color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                            Text(e.plot.ifBlank { m?.plot.orEmpty() }, color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                        }
+                        sx != null && view == "similar" -> {
+                            val i = simInfo
+                            TitleOrLogo(sx.title, i?.logo.orEmpty(), i != null, 52.dp, 0.6f)
+                            InfoMeta(sx, i)
+                            if (i != null) Text(i.plot, color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        }
+                        else -> {
+                            val i = info
+                            if (view != "info") TitleOrLogo(v.title, i?.logo.orEmpty(), i != null, 52.dp, 0.6f)
+                            InfoMeta(v, i)
+                            if (i != null && i.plot.isNotBlank()) Text(i.plot, color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = if (view == "info") 6 else 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                            if (i != null && i.cast.isNotBlank()) Text(i.cast.split(",").map { it.trim() }.filter { it.isNotEmpty() }.take(3).joinToString(", "), color = Th.sub, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Ligne d'infos : ★ note · année · genre · durée (film) / état · saisons · épisodes (série)
+@Composable
+private fun InfoMeta(v: Vod, i: VodInfo?) {
+    val rating = (i?.rating ?: v.rating).replace(',', '.').toDoubleOrNull()?.let { if (it > 0) "%.1f".format(it) else "" } ?: ""
+    val parts = if (v.kind == "series") listOfNotNull(
+        i?.status?.ifBlank { null }, i?.seasons?.let { if (it > 0) (if (it == 1) "1 season" else "$it seasons") else null },
+        i?.eps?.let { if (it > 0) "$it episodes" else null }, (i?.year ?: v.year).ifBlank { null }, i?.genre?.split(",")?.firstOrNull()?.trim()?.ifBlank { null }
+    ) else listOfNotNull((i?.year ?: v.year).ifBlank { null }, i?.genre?.split(",")?.take(2)?.joinToString(", ") { it.trim() }?.ifBlank { null }, i?.durMs?.let { durLabel(it) }?.ifBlank { null })
+    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (rating.isNotEmpty()) {
+            Text("★ $rating", color = Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Th.sel.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 3.dp))
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(parts.joinToString(" · "), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+// "2026-11-18" → "Nov 18, 2026"
+private fun airLabel(s: String): String = try {
+    java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.ENGLISH).format(java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(s)!!)
+} catch (e: Exception) { s }
+
+// Bouton large de la page de détail (même style verre que les autres boutons).
+@Composable
+private fun DBtn(label: String, req: FocusRequester?, primary: Boolean, onFocused: () -> Unit, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val sh = RoundedCornerShape(12.dp)
+    val bg = if (f) (if (Th.solidFocus) Th.focusBg else Th.text) else Th.text.copy(alpha = if (primary) 0.2f else 0.12f)
+    val ink = if (f) (if (Th.solidFocus) Th.focusText else Th.bgBottom.copy(alpha = 1f)) else Th.text
+    Box(
+        Modifier.fillMaxWidth().then(if (req != null) Modifier.focusRequester(req) else Modifier)
+            .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
+            .clip(sh).background(bg)
+            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) { Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+}
+
+// Épisode : image 16:9, badge "E06", barre de progression, ✓ si vu.
+@Composable
+private fun EpCard(e: Ep, img: String, w: Triple<Long, Long, Long>?, req: FocusRequester, onFocused: () -> Unit, onLong: () -> Unit, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val fired = remember { booleanArrayOf(true) }
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.06f else 1f, label = "ep")
+    val sh = RoundedCornerShape(10.dp)
+    val done = w != null && w.second > 0L && w.first >= w.second * 0.95
+    Box(
+        Modifier.width(216.dp).aspectRatio(16f / 9f)
+            .graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f) }
+            .onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
+            .focusRequester(req)
+            .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
+            .clickable { onClick() }
+            .clip(sh)
+            .then(if (f) Modifier.glassFrame(sh) else Modifier.glassEdge(sh))
+    ) {
+        ArtBg()
+        Text("Episode ${e.num}", color = Th.text.copy(alpha = 0.6f), fontSize = 13.sp, modifier = Modifier.align(Alignment.Center))
+        if (img.isNotBlank()) AsyncImage(model = img, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (!f) Box(Modifier.fillMaxSize().background(Color(0x33000000)))
+        Text(
+            (if (done) "✓ " else "") + "E${"%02d".format(e.num)}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(5.dp)).background(Color(0x99000000)).padding(horizontal = 6.dp, vertical = 2.dp)
+        )
+        if (w != null && w.second > 0L && w.first > 5000L && !done) {
+            Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 6.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x66FFFFFF))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth((w.first.toFloat() / w.second).coerceIn(0f, 1f)).background(Th.sel))
+            }
+        }
+    }
+}
+
+// Personne : photo, nom, rôle, nombre d'épisodes.
+@Composable
+private fun CastCard(p: CastP, req: FocusRequester, onFocused: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.06f else 1f, label = "cast")
+    val sh = RoundedCornerShape(10.dp)
+    Column(
+        Modifier.width(112.dp).graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f) }
+            .focusRequester(req).onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }.clickable { },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(sh).then(if (f) Modifier.glassFrame(sh) else Modifier.glassEdge(sh))) {
+            ArtBg()
+            Text(p.name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""), color = Th.text.copy(alpha = 0.6f), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
+            if (p.photo.isNotBlank()) AsyncImage(model = p.photo, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Text(p.name, color = Th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        if (p.role.isNotBlank()) Text(p.role, color = Th.sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (p.eps > 0) Text(if (p.eps == 1) "1 episode" else "${p.eps} episodes", color = Th.sub, fontSize = 11.sp, maxLines = 1)
     }
 }
 
