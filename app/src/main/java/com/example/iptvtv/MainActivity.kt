@@ -1337,10 +1337,14 @@ fun App() {
 class HomeRow(val header: Boolean, val title: String, val chans: List<Channel>)
 
 // Catégorie des chaînes d'événements (nom "Events", majuscules ignorées).
-fun isEventsCat(cat: String): Boolean = cat.trim().equals("events", true) || niceName(cat).trim().equals("events", true)
+// Le caractère invisible ajouté aux catégories de même nom dans un autre pays (ex. « Events » en France) est ignoré.
+fun isEventsCat(cat: String): Boolean {
+    val c = cat.replace("\u200B", "")
+    return c.trim().equals("events", true) || niceName(c).trim().equals("events", true)
+}
 
 // Textes de remplissage connus (espagnol, français, anglais).
-private val FILLER_RX = Regex("por determinar|sin emisi[oó]n|fin de emisi[oó]n|pr[oó]ximamente|no event|no hay evento|^\\s*termin[ée]\\b|^\\s*finalizado|^\\s*ended\\b|^\\s*full.?time\\b", RegexOption.IGNORE_CASE)
+private val FILLER_RX = Regex("por determinar|sin emisi[oó]n|fin de emisi[oó]n|pr[oó]ximamente|no event|no hay evento|^\\s*termin[ée]\\b|^\\s*finalizado|^\\s*ended\\b|^\\s*full.?time\\b|le plus grand des spectacles|^\\s*bein sports\\s*$|pas d'?\\s*[ée]v[ée]nement|aucun [ée]v[ée]nement|fin des programmes|vivez en direct les [ée]v[èée]nements|programmes? [àa] venir|[ée]v[èée]nements? [àa] venir|retrouvez (tous )?vos [ée]v[èée]nements", RegexOption.IGNORE_CASE)
 
 // Vrai événement maintenant ? Un titre répété juste avant ou juste après sur la même chaîne = remplissage.
 fun isRealEvent(epg: Epg, c: Channel): Boolean {
@@ -1859,9 +1863,9 @@ fun ChannelCard(
                 if (p != null) {
                     Bar(
                         fracOf(p, System.currentTimeMillis()),
-                        // Carte choisie : la barre remonte à l'intérieur du cadre verre (il ne la cache plus).
+                        // Carte choisie : la barre se pose juste sur le bord intérieur du cadre verre (collée, mais pas cachée).
                         Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                            .then(if (f) Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp) else Modifier),
+                            .then(if (f) Modifier.padding(start = 2.5.dp, end = 2.5.dp, bottom = 2.5.dp) else Modifier),
                         6.dp
                     )
                 }
