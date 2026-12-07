@@ -734,8 +734,10 @@ fun App() {
     LaunchedEffect(screen) { applyPlayerPrefs(ctx, exo) }
     // Pendant les enregistrements, la chaîne en direct est arrêtée ; elle redémarre à la sortie (sauf si une lecture d'enregistrement l'a arrêtée)
     val wasRecs = remember { booleanArrayOf(false) }
-    LaunchedEffect(screen) {
-        if (screen == "recs" || screen == "recplay" || screen == "catchplay") {
+    // Films / Séries aussi (sauf si « son en arrière-plan » est activé) : l'écran cache la chaîne,
+    // elle ne garderait que le son et une connexion au fournisseur ; elle reprend en revenant.
+    LaunchedEffect(screen, cfg.bgSound) {
+        if (liveOff(screen, cfg.bgSound)) {
             wasRecs[0] = true
             try { exo.stop() } catch (e: Exception) { }
         } else if (wasRecs[0]) {
@@ -922,7 +924,7 @@ fun App() {
     LaunchedEffect(bg?.id) { bg?.let { PicMode.load(ctx, it.id) } }
     LaunchedEffect(bg?.id, resumeTick) {
         // Pas de chaîne en direct pendant les enregistrements (ex. retour de l'écran d'accueil Android)
-        val c = if (screen == "recs" || screen == "recplay" || screen == "catchplay") null else bg
+        val c = if (liveOff(screen, cfg.bgSound)) null else bg
         if (c != null) {
             resetTracks(exo)
             retries[0] = 0
@@ -2474,3 +2476,8 @@ private fun TsGlyph(kind: Int, col: Color, modifier: Modifier) {
         }
     }
 }
+
+// Écrans pendant lesquels la chaîne en direct est arrêtée (elle reprend à la sortie).
+fun liveOff(screen: String, bgSound: Boolean): Boolean =
+    screen == "recs" || screen == "recplay" || screen == "catchplay" ||
+    (!bgSound && (screen == "movies" || screen == "series" || screen == "vod"))
