@@ -70,7 +70,7 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
         add(RailItem("home", "Home", 0))
         add(RailItem("guide", "Guide", 1))
         if (RailNav.hasReplay) add(RailItem("replay", "Replay", 4))
-        if (RailNav.hasVod) add(RailItem("vod", "Movies", 14))
+        if (RailNav.hasVod) add(RailItem("vod", "Movies & Series", 14))
         add(RailItem("recs", "Recordings", 2))
         add(RailItem("multi", "Multiview", 3))
         add(RailItem("search", "Search", 10))
