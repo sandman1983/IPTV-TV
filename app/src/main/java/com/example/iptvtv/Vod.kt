@@ -2803,5 +2803,5 @@ private fun VMenuIcon(kind: String, f: Boolean) {
 
 
 // Affiches TMDB : taille w342, nette à la taille des cartes et bien plus légère que « original » ou w500.
-private val RX_TMDB_SIZE = Regex("(image\\.tmdb\\.org/t/p/)[^/]+/")
-private fun lightPoster(u: String): String = if (u.contains("image.tmdb.org/t/p/")) RX_TMDB_SIZE.replaceFirst(u, "$1w342/") else u
+private val RX_TMDB_POSTER = Regex("(image\\.tmdb\\.org/t/p/)[^/]+/")
+private fun lightPoster(u: String): String = if (u.contains("image.tmdb.org/t/p/")) RX_TMDB_POSTER.replaceFirst(u, "$1w342/") else u
