@@ -1347,6 +1347,7 @@ fun CategoryEditor(
     var text by remember { mutableStateOf("") }
     var cur by remember { mutableStateOf(cat) }
     val picked = remember { mutableStateListOf<String>() }
+    var catPlacing by remember { mutableStateOf(false) }   // Move : choisir la catégorie sous laquelle placer les cochées
     val cats = remember(all) { all.map { it.cat }.distinct() }
     val visCats = remember(all) { all.filter { !it.hidden }.map { it.cat }.distinct() }
     val catShown = remember(all) { all.groupBy { it.cat }.mapValues { e -> e.value.any { !it.hidden } } }
@@ -1354,7 +1355,7 @@ fun CategoryEditor(
     fun back() {
         when (page) {
             "rename" -> page = "edit"
-            "move" -> { navAt = "move"; navFocus[0] = true; page = "edit" }
+            "move" -> if (catPlacing) catPlacing = false else { navAt = "move"; navFocus[0] = true; page = "edit" }
             else -> onClose()
         }
     }
@@ -1448,12 +1449,29 @@ fun CategoryEditor(
             ) {
                 item { PInput("Category name", text, { text = it }, autoFocus = true) }
             }
-            "move" -> PanelShell(
+            // Place under… : liste des autres catégories ; OK sur l'une = les cochées passent juste dessous.
+            "move" -> if (catPlacing) {
+                val rest = visCats.filter { it !in picked }
+                val firstTick = visCats.indexOfFirst { it in picked }
+                val anchor = if (firstTick > 0) visCats.take(firstTick).lastOrNull { it !in picked } else null
+                PanelShell(
+                    "Place ${picked.size} categor${if (picked.size == 1) "y" else "ies"} under…", { catPlacing = false }, false,
+                    scrollTo = 2 + rest.indexOf(anchor).coerceAtLeast(-1),
+                    actions = { PButton("Cancel", { catPlacing = false }) }
+                ) {
+                    item { PInfo("Go to the category you want them under, then press OK. Back = cancel.") }
+                    item { PItem("At the top", "", { onCfg(placeCatsAfter(cfg, all, picked.toSet(), null)); catPlacing = false }, autoFocus = anchor == null) }
+                    items(rest, key = { it }) { c ->
+                        PItem(c, "Place the ${picked.size} ticked here, under this one", { onCfg(placeCatsAfter(cfg, all, picked.toSet(), c)); catPlacing = false }, autoFocus = c == anchor)
+                    }
+                }
+            } else PanelShell(
                 "Move categories", { back() }, false,
                 scrollTo = 1 + visCats.indexOf(cur).coerceAtLeast(0),
                 follow = cfg.order, followIndex = visCats.indexOfFirst { it in picked }.let { if (it >= 0) it + 1 else -1 },
                 sideTools = true,
                 actions = {
+                    PButton("Place under…", { if (picked.isEmpty()) picked.add(cur); catPlacing = true })
                     PButton("Move up", { onCfg(moveCats(cfg, all, picked.toSet(), -1)) })
                     PButton("Move down", { onCfg(moveCats(cfg, all, picked.toSet(), 1)) })
                     PButton("To top", { onCfg(moveCatsEdge(cfg, all, picked.toSet(), true)) })

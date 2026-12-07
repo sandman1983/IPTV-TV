@@ -443,6 +443,17 @@ fun moveCats(g: Cfg, all: List<Channel>, cats: Set<String>, dir: Int): Cfg {
     return rebuildOrder(g, all, names, v)
 }
 
+// Place les catégories cochées juste sous une autre (after = null : tout en haut), dans l'ordre où elles étaient.
+fun placeCatsAfter(g: Cfg, all: List<Channel>, cats: Set<String>, after: String?): Cfg {
+    val names = all.map { it.cat }.distinct()
+    val by = all.groupBy { it.cat }
+    val v = names.filter { n -> by[n]?.any { !it.hidden } == true }
+    val moved = v.filter { it in cats }
+    val rest = v.filter { it !in cats }
+    val at = if (after == null) -1 else rest.indexOf(after)
+    return rebuildOrder(g, all, names, rest.take(at + 1) + moved + rest.drop(at + 1))
+}
+
 fun moveCatsEdge(g: Cfg, all: List<Channel>, cats: Set<String>, top: Boolean): Cfg {
     val names = all.map { it.cat }.distinct()
     val by = all.groupBy { it.cat }
