@@ -605,7 +605,7 @@ private object VodTmdb {
             if (a != null) for (i in 0 until a.length()) {
                 val o = a.optJSONObject(i) ?: continue
                 val sp = o.optString("still_path")
-                out[o.optInt("episode_number")] = EpMeta(if (sp.isNotBlank() && sp != "null") "https://image.tmdb.org/t/p/w300$sp" else "",
+                out[o.optInt("episode_number")] = EpMeta(if (sp.isNotBlank() && sp != "null") "https://image.tmdb.org/t/p/w780$sp" else "",
                     o.optString("air_date"), o.optString("overview"), o.optString("name"), o.optInt("runtime", 0))
             }
         } catch (e: Exception) { }
@@ -1399,7 +1399,7 @@ private fun DetailPage(
                                 val e = eps[i]
                                 val x = remember(e.id, watchTick) { w(e) }
                                 val m = meta[season]?.get(e.num)
-                                EpCard(e, e.img.ifBlank { m?.still.orEmpty() }, x, rq(if (e.id == target?.id) "ep#t" else "ep#$i").also { if (i == 0) rowReqs["ep#0"] = it },
+                                EpCard(e, m?.still?.ifBlank { null } ?: sharpImg(e.img), x, rq(if (e.id == target?.id) "ep#t" else "ep#$i").also { if (i == 0) rowReqs["ep#0"] = it },
                                     onFocused = { focEp = e; focSim = null; scope.launch { try { rs.animateScrollToItem(i) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex } } },
                                     onLong = { onPlayEp(v, e, true) }) { onPlayEp(v, e, !part(x)) }
                             }
@@ -1499,6 +1499,10 @@ private fun InfoMeta(v: Vod, i: VodInfo?) {
         Text(parts.joinToString(" · "), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+// Image du fournisseur souvent en petite taille : si elle vient de TMDB, on prend la version 780 px.
+private val RX_TMDB_SIZE = Regex("(image\\.tmdb\\.org/t/p/)(w\\d+|original)/")
+private fun sharpImg(u: String): String = if (u.contains("image.tmdb.org")) RX_TMDB_SIZE.replace(u) { it.groupValues[1] + "w780/" } else u
 
 // "2026-11-18" → "Nov 18, 2026"
 private fun airLabel(s: String): String = try {
