@@ -87,6 +87,9 @@ object VodPrefs {
     var pins by mutableStateOf(setOf<String>())     // catégories affichées en rangée sur la page principale
     var cc by mutableStateOf(mapOf<String, String>())  // pays choisi à la main pour une catégorie de films
     var sort by mutableStateOf(0)                   // 0 = plus récents, 1 = mieux notés, 2 = A–Z
+    var posterOv by mutableStateOf(mapOf<String, String>())   // affiche choisie à la main
+    var backOv by mutableStateOf(mapOf<String, String>())     // grande image choisie à la main
+    var watched by mutableStateOf(setOf<String>())            // marqués « vus »
     private var loaded = false
     private fun sp(c: android.content.Context) = c.getSharedPreferences("vod", 0)
 
@@ -101,6 +104,9 @@ object VodPrefs {
             j.optJSONArray("pn")?.let { a -> pins = (0 until a.length()).map { a.optString(it) }.toSet() }
             sort = j.optInt("so", 0)
             j.optJSONObject("cc")?.let { o -> cc = o.keys().asSequence().associateWith { o.optString(it) } }
+            j.optJSONObject("po")?.let { o -> posterOv = o.keys().asSequence().associateWith { o.optString(it) } }
+            j.optJSONObject("bo")?.let { o -> backOv = o.keys().asSequence().associateWith { o.optString(it) } }
+            j.optJSONArray("wt")?.let { a -> watched = (0 until a.length()).map { a.optString(it) }.toSet() }
         } catch (e: Exception) { }
     }
     private fun save(c: android.content.Context) {
@@ -111,6 +117,9 @@ object VodPrefs {
         j.put("pn", JSONArray(pins.toList()))
         j.put("so", sort)
         j.put("cc", JSONObject(cc as Map<*, *>))
+        j.put("po", JSONObject(posterOv as Map<*, *>))
+        j.put("bo", JSONObject(backOv as Map<*, *>))
+        j.put("wt", JSONArray(watched.toList()))
         sp(c).edit().putString("j", j.toString()).apply()
     }
     fun hideCat(c: android.content.Context, k: String, on: Boolean) { hidCats = if (on) hidCats + k else hidCats - k; save(c) }
@@ -118,6 +127,9 @@ object VodPrefs {
     fun showVod(c: android.content.Context, k: String) { hidVods = hidVods - k; save(c) }
     fun pin(c: android.content.Context, k: String, on: Boolean) { pins = if (on) pins + k else pins - k; save(c) }
     fun setSort(c: android.content.Context, m: Int) { sort = m; save(c) }
+    fun setPoster(c: android.content.Context, k: String, u: String) { posterOv = if (u.isBlank()) posterOv - k else posterOv + (k to u); save(c) }
+    fun setBack(c: android.content.Context, k: String, u: String) { backOv = if (u.isBlank()) backOv - k else backOv + (k to u); save(c) }
+    fun setWatched(c: android.content.Context, k: String, on: Boolean) { watched = if (on) watched + k else watched - k; save(c) }
     fun setCountry(c: android.content.Context, k: String, code: String) { cc = if (code.isEmpty()) cc - k else cc + (k to code); save(c) }
     fun rename(c: android.content.Context, k: String, n: String) { names = if (n.isBlank()) names - k else names + (k to n.trim()); save(c) }
 }
@@ -973,7 +985,10 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         }
     }
     var backdrop by remember { mutableStateOf("") }
-    LaunchedEffect(info) { info?.backdrop?.let { if (it.isNotBlank()) backdrop = it } }
+    LaunchedEffect(info, foc, VodPrefs.backOv) {
+        val ov = foc?.let { VodPrefs.backOv[vodKey(it)] }
+        if (!ov.isNullOrBlank()) backdrop = ov else info?.backdrop?.let { if (it.isNotBlank()) backdrop = it }
+    }
 
     // Menus
     var vodMenu by remember { mutableStateOf<Vod?>(null) }
@@ -1077,7 +1092,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     fun openSearch() { searchOpen = true; VodState.search = true }
     fun openHome() { VodState.vodId = 0; VodState.rowKey = ""; mode = "home"; VodState.mode = "home"; placed = false }
     // Fenêtre fermée : la sélection revient où elle était.
-    val anyMenu = vodMenu != null || catMenu != null || renCat != null || hiddenList.isNotEmpty() || detailStack.isNotEmpty() || searchOpen
+    var picker by remember { mutableStateOf<Pair<Vod, String>?>(null) }   // choix d'affiche / de grande image
+    val anyMenu = picker != null || vodMenu != null || catMenu != null || renCat != null || hiddenList.isNotEmpty() || detailStack.isNotEmpty() || searchOpen
     // Titre caché : quand les rangées sont refaites, la sélection va sur le voisin (même place, ou celui d'avant en fin de rangée).
     var refocus by remember { mutableStateOf("") }
     LaunchedEffect(built) {
@@ -1118,7 +1134,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         }
 
         // Page de détail ou recherche ouverte : l'écran dessous n'est pas dessiné (la sélection ne peut pas s'y perdre).
-        if (detailStack.isEmpty() && !searchOpen) {
+        if (detailStack.isEmpty() && !searchOpen && picker == null) {
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
             // En-tête : titre, puis la barre : pays | Films | Catégories (+ tri en vue Catégories)
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1181,9 +1197,10 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
 
             when {
                 catalog == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(if (loadErr) "Couldn't load your $what. Check your connection." else "Loading your $what… (the first time can take a little while)", color = Th.sub, fontSize = 16.sp)
+                    if (loadErr) Text("Couldn't load your $what. Check your connection.", color = Th.sub, fontSize = 16.sp)
+                    else VLoading("Loading your $what… the first time can take a little while")
                 }
-                built == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Loading…", color = Th.sub, fontSize = 16.sp) }
+                built == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { VLoading("") }
 
                 // ---- Recherche : champ + grille de résultats ----
                 mode == "search" -> Column(Modifier.fillMaxSize()) {
@@ -1212,10 +1229,26 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
 
                 // ---- Vue Catégories : liste A–Z à gauche, grille d'affiches à droite ----
                 mode == "cats" -> Row(Modifier.fillMaxSize()) {
+                    // Liste en boucle : Bas sur la dernière catégorie revient à la première (et Haut sur la première va à la dernière).
                     androidx.compose.foundation.lazy.LazyColumn(
                         state = catListState,
-                        modifier = Modifier.width(240.dp).fillMaxHeight(),
-                        contentPadding = PaddingValues(start = 40.dp, top = 10.dp, bottom = 60.dp, end = 8.dp),
+                        modifier = Modifier.width(240.dp).fillMaxHeight().onPreviewKeyEvent { ev ->
+                            if (ev.type != KeyEventType.KeyDown || allCats.isEmpty()) return@onPreviewKeyEvent false
+                            val ci = allCats.indexOfFirst { "cat#${it.key}" == lastFocus[0] }
+                            val to = when {
+                                ev.key == Key.DirectionDown && ci == allCats.lastIndex -> 0
+                                ev.key == Key.DirectionUp && ci == 0 -> allCats.lastIndex
+                                else -> -1
+                            }
+                            if (to < 0) false else {
+                                scope.launch {
+                                    try { catListState.scrollToItem(to) } catch (e: Exception) { }
+                                    delay(60); try { reqFor("cat#${allCats[to].key}").requestFocus() } catch (e: Exception) { }
+                                }
+                                true
+                            }
+                        },
+                        contentPadding = PaddingValues(start = 40.dp, top = 10.dp, bottom = 140.dp, end = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         if (allCats.isEmpty()) item {
@@ -1236,12 +1269,16 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             ) { try { reqFor("grid#0").requestFocus() } catch (e: Exception) { } }
                         }
                     }
+                    val dens = androidx.compose.ui.platform.LocalDensity.current
+                    // Grille : 4 par ligne avec un espace (l'agrandissement ne chevauche plus la voisine) ;
+                    // la ligne choisie monte en haut, la suivante dépasse en bas.
                     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
                         state = gridState,
-                        columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(5),
+                        columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),
                         modifier = Modifier.weight(1f).fillMaxHeight(),
-                        contentPadding = PaddingValues(start = 8.dp, end = 40.dp, top = 18.dp, bottom = 60.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        contentPadding = PaddingValues(start = 8.dp, end = if (sortMode == 2) 8.dp else 40.dp, top = 18.dp, bottom = 400.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         items(gridFilms.size, key = { "${gridFilms[it].src}_${gridFilms[it].id}" }) { gi ->
                             val v = gridFilms[gi]
@@ -1250,7 +1287,34 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             Box(contentAlignment = Alignment.Center) {
                                 VCard(v, w, reqFor(gk), { lastFocus[0] = gk; menuRowCat = null; vodMenu = v }, {
                                     foc = v; focList = gridFilms; lastFocus[0] = gk
+                                    val pad = with(dens) { 14.dp.roundToPx() }
+                                    scope.launch { try { gridState.animateScrollToItem(gi - gi % 4, -pad) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                                 }) { openItem(v) }
+                            }
+                        }
+                    }
+                    // A–Z : lettres à droite ; sélectionner une lettre amène la grille au premier titre de cette lettre.
+                    if (sortMode == 2 && gridFilms.isNotEmpty()) {
+                        val firstOf = remember(gridFilms) {
+                            val m = HashMap<Char, Int>()
+                            gridFilms.forEachIndexed { i, x -> val c = sWords(x.title).firstOrNull()?.firstOrNull()?.let { if (it.isLetter()) it.uppercaseChar() else '#' } ?: '#'; if (c !in m) m[c] = i }
+                            m
+                        }
+                        androidx.compose.foundation.lazy.LazyColumn(Modifier.width(30.dp).fillMaxHeight().padding(end = 6.dp), contentPadding = PaddingValues(top = 14.dp, bottom = 40.dp)) {
+                            val letters = listOf('#') + ('A'..'Z')
+                            items(letters.size) { li ->
+                                val ch = letters[li]
+                                val at = firstOf[ch]
+                                var lf by remember { mutableStateOf(false) }
+                                Box(
+                                    Modifier.fillMaxWidth().height(17.dp).clip(RoundedCornerShape(5.dp))
+                                        .background(if (lf) btnBg(true) else Color.Transparent)
+                                        .then(if (at != null) Modifier.onFocusChanged { fs ->
+                                            lf = fs.isFocused
+                                            if (fs.isFocused) scope.launch { try { gridState.scrollToItem(at - at % 4) } catch (e: Exception) { } }
+                                        }.clickable { try { reqFor("grid#$at").requestFocus() } catch (e: Exception) { } } else Modifier),
+                                    contentAlignment = Alignment.Center
+                                ) { Text(ch.toString(), color = if (at == null) Th.sub.copy(alpha = 0.35f) else if (lf) btnInk(true) else Th.sub, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                             }
                         }
                     }
@@ -1292,7 +1356,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                                 // Rangée coupée 40 dp après le bord : l'affiche précédente ne dépasse plus à gauche
                                 // (8 dp gardés pour l'agrandissement de l'affiche choisie).
                                 modifier = Modifier.padding(start = 40.dp).fillMaxWidth().height(206.dp),
-                                contentPadding = PaddingValues(start = 8.dp, end = 120.dp, top = 14.dp),
+                                // Grande marge à droite : même la dernière affiche peut se caler à gauche (jamais d'affiche coupée à gauche).
+                                contentPadding = PaddingValues(start = 8.dp, end = 760.dp, top = 14.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 itemsIndexed(row.films, key = { _, v -> vodKey(v) }) { i, v ->
@@ -1333,13 +1398,23 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             val sLast = remember(vm) { if (vm.kind == "series") SerLast.get(ctx, vodKey(vm)) else null }
             val rc = menuRowCat
             PanelDialog("Options", close, actions = { PButton("Close", close) }, side = PSide(if (ser) "Series" else "Movie") { _ -> VodSideCard(vm.icon, vm.title, vm.year) }) {
-                if (ser) {
-                    item { PItem("Seasons and episodes", if (sLast != null) "Last watched: S${sLast.second} · E${sLast.third}" else "", { vodMenu = null; openItem(vm) }, autoFocus = true) }
-                    if (sLast != null) item { PItem("Remove from Continue watching", "", { SerLast.clear(ctx, vodKey(vm)); watchTick++; close() }) }
-                } else
-                item { PItem(if (res) "Resume" else "Play", "", { vodMenu = null; play(vm, !res) }, autoFocus = true) }
+                val k = vodKey(vm)
+                item { PItem("View details", if (ser && sLast != null) "Last watched: S${sLast.second} · E${sLast.third}" else "", { vodMenu = null; openItem(vm) }, autoFocus = true) }
+                if (!ser) item { PItem(if (res) "Resume" else "Play", "", { vodMenu = null; play(vm, !res) }) }
                 if (res) item { PItem("Play from start", "", { vodMenu = null; play(vm, true) }) }
-                if (res) item { PItem("Remove from Continue watching", "", { Watch.clear(ctx, vodRecId(vm)); watchTick++; close() }) }
+                if (res || sLast != null) item { PItem("Clear progress", "Also removes it from Continue watching", {
+                    Watch.clear(ctx, vodRecId(vm)); SerLast.clear(ctx, k); watchTick++; close()
+                }) }
+                item {
+                    val on = k in VodPrefs.watched
+                    PItem(if (on) "Mark as unwatched" else "Mark as watched", if (on) "" else "Shows an eye on the poster", {
+                        VodPrefs.setWatched(ctx, k, !on)
+                        if (!on) { Watch.clear(ctx, vodRecId(vm)); SerLast.clear(ctx, k) }
+                        watchTick++; close()
+                    })
+                }
+                item { PItem("Change poster", if (VodPrefs.posterOv.containsKey(k)) "Custom" else "", { vodMenu = null; picker = Pair(vm, "poster") }) }
+                item { PItem("Change background", if (VodPrefs.backOv.containsKey(k)) "Custom" else "", { vodMenu = null; picker = Pair(vm, "back") }) }
                 item { PItem(if (ser) "Hide this series" else "Hide this movie", "Show it again from Hidden titles", { refocus = lastFocus[0]; VodPrefs.hideVod(ctx, vm, true); vodMenu = null }) }
                 if (rc != null) item { PItem("Remove this row from the main page", names[rc.key] ?: catLabel(rc.name), { VodPrefs.pin(ctx, rc.key, false); lastFocus[0] = ""; close() }) }
                 if (VodPrefs.hidVods.isNotEmpty()) item { PItem("Hidden titles", "${VodPrefs.hidVods.size}", { hiddenList = "vods"; vodMenu = null }) }
@@ -1371,7 +1446,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         }
         // ---- Saisons et épisodes ----
         // ---- Page de recherche ----
-        if (searchOpen && detailStack.isEmpty()) SearchPage(
+        if (searchOpen && detailStack.isEmpty() && picker == null) SearchPage(
             kind, query, { query = it }, results,
             rows.firstOrNull { it.key == "trending" }?.films ?: rows.firstOrNull { it.key == "new" }?.films.orEmpty(),
             built?.byCat?.values?.flatten().orEmpty(), idxHolder, hidVods, watchTick,
@@ -1393,6 +1468,9 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 if (detailStack.isEmpty()) afterMenu = true
             }
         }
+        // ---- Choisir une autre affiche / grande image (TMDB) ----
+        val pk = picker
+        if (pk != null) ImagePicker(pk.first, pk.second, srcOf(pk.first.src)) { picker = null; afterMenu = true }
         val rnc = renCat
         if (rnc != null) {
             val close = { renCat = null; afterMenu = true }
@@ -1536,7 +1614,7 @@ private fun DetailPage(
 
     Box(Modifier.fillMaxSize().background(base)) {
         // Grande image : vive seulement en haut à droite (comme la page Films), sombre derrière le texte et les boutons.
-        val bd = info?.backdrop.orEmpty().ifBlank { v.icon }
+        val bd = VodPrefs.backOv[vodKey(v)] ?: info?.backdrop.orEmpty().ifBlank { VodPrefs.posterOv[vodKey(v)] ?: v.icon }
         Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.74f).fillMaxHeight(0.72f)) {
             if (bd.isNotBlank()) AsyncImage(
                 model = coil.request.ImageRequest.Builder(ctx).data(bd).crossfade(300).build(),
@@ -1592,7 +1670,7 @@ private fun DetailPage(
                             state = rs, modifier = Modifier.fillMaxWidth().height(206.dp),
                             contentPadding = PaddingValues(top = 10.dp, end = 120.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            if (d == null) item { Text("Loading episodes…", color = Th.sub, fontSize = 15.sp, modifier = Modifier.padding(top = 30.dp)) }
+                            if (d == null) item { Box(Modifier.padding(top = 40.dp, start = 40.dp)) { VLoading("") } }
                             items(eps.size, key = { eps[it].id }) { i ->
                                 val e = eps[i]
                                 val x = remember(e.id, watchTick) { w(e) }
@@ -1606,7 +1684,7 @@ private fun DetailPage(
                     "cast" -> Column {
                         Text("Cast & Crew", color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         val l = cast
-                        if (l == null) Text("Loading…", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 20.dp))
+                        if (l == null) Box(Modifier.padding(top = 40.dp, start = 40.dp)) { VLoading("") }
                         else if (l.isEmpty()) Text("No cast information found.", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 20.dp))
                         else LazyRow(contentPadding = PaddingValues(top = 12.dp, end = 120.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             items(l.size) { i -> CastCard(l[i], rq("cast#$i")) { focEp = null; focSim = null } }
@@ -1615,7 +1693,7 @@ private fun DetailPage(
                     "similar" -> Column {
                         Text("Similar titles", color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         val l = sims
-                        if (l == null) Text("Loading…", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 20.dp))
+                        if (l == null) Box(Modifier.padding(top = 40.dp, start = 40.dp)) { VLoading("") }
                         else if (l.isEmpty()) Text("None of the similar titles are available from your provider.", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 20.dp))
                         else {
                             val rs = rememberLazyListState()
@@ -2167,21 +2245,30 @@ private fun SearchPage(
                 }
                 when {
                     typed && shown.isEmpty() -> Text("No results" + (if (countryName.isNotBlank()) " in $countryName" else ""), color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
-                    genre != null && genreList == null -> Text("Loading…", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
+                    genre != null && genreList == null -> Box(Modifier.padding(top = 30.dp, start = 30.dp)) { VLoading("") }
                     genre != null && shown.isEmpty() -> Text("None of the popular ${genre!!.second.lowercase()} titles are available from your provider.", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
                 }
+                val sgs = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+                val sscope = rememberCoroutineScope()
+                val sdens = androidx.compose.ui.platform.LocalDensity.current
                 androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(5),
+                    state = sgs,
+                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 14.dp, bottom = 60.dp, end = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    contentPadding = PaddingValues(top = 14.dp, bottom = 400.dp, end = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     items(shown.size, key = { vodKey(shown[it]) }) { i ->
                         val v = shown[i]
                         val w = remember(v, watchTick) { Watch.get(ctx, vodRecId(v)) }
                         val k = "sres#$i"
                         Box(contentAlignment = Alignment.Center) {
-                            VCard(v, w, rq(k), { lastFocus[0] = k; onLongPoster(v) }, { lastFocus[0] = k }) {
+                            VCard(v, w, rq(k), { lastFocus[0] = k; onLongPoster(v) }, {
+                                lastFocus[0] = k
+                                val pad = with(sdens) { 14.dp.roundToPx() }
+                                sscope.launch { try { sgs.animateScrollToItem(i - i % 4, -pad) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                            }) {
                                 if (typed) { VodRecent.add(ctx, kind, query); recents = VodRecent.get(ctx, kind) }
                                 onOpen(v)
                             }
@@ -2243,15 +2330,127 @@ private fun VSearchField(value: String, onChange: (String) -> Unit, req: FocusRe
     )
 }
 
+// Chargement : un cercle qui tourne (couleur du thème), avec un petit texte éventuel.
+@Composable
+private fun VLoading(text: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        androidx.compose.material3.CircularProgressIndicator(color = Th.sel, strokeWidth = 3.dp, modifier = Modifier.size(34.dp))
+        if (text.isNotBlank()) Text(text, color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp))
+    }
+}
+
+// Petit œil (titre marqué « vu »).
+@Composable
+private fun EyeIcon(col: Color) {
+    androidx.compose.foundation.Canvas(Modifier.size(14.dp)) {
+        val w = size.width; val sw = 1.5.dp.toPx()
+        drawPath(androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.04f, w * 0.5f); quadraticBezierTo(w * 0.5f, w * 0.05f, w * 0.96f, w * 0.5f); quadraticBezierTo(w * 0.5f, w * 0.95f, w * 0.04f, w * 0.5f); close()
+        }, col, style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+        drawCircle(col, w * 0.15f, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.5f))
+    }
+}
+
+// Choisir une autre affiche ou une autre grande image parmi celles de TMDB (anglais, français, espagnol, sans texte).
+@Composable
+private fun ImagePicker(v: Vod, type: String, src: Source?, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val base = Th.bgBottom
+    val poster = type == "poster"
+    val k = vodKey(v)
+    BackHandler { onClose() }
+    var imgs by remember(v, type) { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(v, type) {
+        imgs = withContext(Dispatchers.IO) {
+            try {
+                val key = Tmdb.key(ctx)
+                var id = VodData.cached(ctx, k)?.tmdbId.orEmpty()
+                if (id.isBlank() && src != null) id = VodData.info(ctx, src, v).tmdbId
+                if (key.isBlank() || id.isBlank()) emptyList()
+                else {
+                    val tp = if (v.kind == "series") "tv" else "movie"
+                    val a = VodData.tmdbGet(key, "$tp/$id/images?include_image_language=en,null,fr,es")?.optJSONArray(if (poster) "posters" else "backdrops")
+                    if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("file_path") }.filter { it.isNotBlank() }.distinct().take(48)
+                }
+            } catch (e: Exception) { emptyList() }
+        }
+    }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(imgs != null) { if (imgs != null) { delay(120); try { first.requestFocus() } catch (e: Exception) { } } }
+    Box(Modifier.fillMaxSize().background(base)) {
+        Column(Modifier.fillMaxSize().padding(start = 48.dp, top = 22.dp, end = 32.dp)) {
+            Text(if (poster) "Choose a poster" else "Choose a background", color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            Text(v.title, color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp, bottom = 14.dp))
+            val l = imgs
+            when {
+                l == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { VLoading("") }
+                else -> androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(if (poster) 6 else 4),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 60.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // 1re case : revenir à l'image d'origine
+                    item {
+                        PickTile(if (poster) 2f / 3f else 16f / 9f, "", "Original", first) {
+                            if (poster) VodPrefs.setPoster(ctx, k, "") else VodPrefs.setBack(ctx, k, ""); onClose()
+                        }
+                    }
+                    if (l.isEmpty()) item { Text("No other pictures found on TMDB.", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 20.dp)) }
+                    items(l.size) { i ->
+                        val fp = l[i]
+                        PickTile(if (poster) 2f / 3f else 16f / 9f, "https://image.tmdb.org/t/p/" + (if (poster) "w342" else "w780") + fp, "", null) {
+                            if (poster) VodPrefs.setPoster(ctx, k, "https://image.tmdb.org/t/p/w500$fp") else VodPrefs.setBack(ctx, k, "https://image.tmdb.org/t/p/w1280$fp")
+                            onClose()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickTile(ratio: Float, url: String, label: String, req: FocusRequester?, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.05f else 1f, label = "pick")
+    val sh = RoundedCornerShape(10.dp)
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(ratio).graphicsLayer { scaleX = sc; scaleY = sc }
+            .then(if (req != null) Modifier.focusRequester(req) else Modifier)
+            .onFocusChanged { f = it.isFocused }.clickable { onClick() }
+            .clip(sh).then(if (f) Modifier.glassFrame(sh) else Modifier.glassEdge(sh)),
+        contentAlignment = Alignment.Center
+    ) {
+        ArtBg()
+        if (url.isNotBlank()) AsyncImage(model = url, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (label.isNotBlank()) Text(label, color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
 // Onglet de la barre du haut (même pilule que le Replay et le Guide).
 @Composable
 private fun HeadPill(label: String, selected: Boolean, globe: Boolean = false, onClick: () -> Unit) {
+    // Sélection verre (comme les boutons) : la pastille pleine et dorée était trop vive ici.
     var f by remember { mutableStateOf(false) }
+    val sh = RoundedCornerShape(50)
+    val ink = if (f) btnInk(true) else if (selected) Th.text else Th.text.copy(alpha = 0.72f)
     Box(
         Modifier.padding(horizontal = 2.dp)
             .onFocusChanged { f = it.isFocused }
+            .clip(sh).background(if (f) btnBg(true) else Color.Transparent)
+            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
             .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onClick() }
-    ) { PillTab(label, selected, f, globe = globe, hPad = 11.dp) }
+            .padding(start = 11.dp, end = 11.dp, top = 3.dp, bottom = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (globe) { GlobeIcon(ink, Modifier.size(15.dp)); Spacer(Modifier.width(7.dp)) }
+                Text(label, color = ink, fontSize = 15.sp, maxLines = 1, softWrap = false, fontWeight = if (f || selected) FontWeight.ExtraBold else FontWeight.Medium)
+            }
+            Box(Modifier.padding(top = 2.dp).width(24.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (selected) ink else Color.Transparent))
+        }
+    }
 }
 
 // Ligne de la liste des catégories : nom + nombre de films ; épinglée = petit point.
@@ -2285,7 +2484,7 @@ private fun CatItem(label: String, count: Int, selected: Boolean, pinned: Boolea
 @Composable
 private fun SeeAllTile(total: Int, req: FocusRequester, onFocused: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.1f else 1f, label = "vall")
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.05f else 1f, label = "vall")
     val sh = RoundedCornerShape(10.dp)
     Column(
         Modifier.width(112.dp).graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
@@ -2343,7 +2542,7 @@ private fun VBtn(label: String, req: FocusRequester?, onClick: () -> Unit) {
 private fun VCard(v: Vod, w: Triple<Long, Long, Long>?, req: FocusRequester, onLong: () -> Unit, onFocused: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
-    val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.1f else 1f, label = "vcard")
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.05f else 1f, label = "vcard")
     val sh = RoundedCornerShape(10.dp)
     Column(
         Modifier.width(112.dp).graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
@@ -2361,14 +2560,22 @@ private fun VCard(v: Vod, w: Triple<Long, Long, Long>?, req: FocusRequester, onL
                 v.title, color = Th.text.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 4,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.Center).padding(10.dp)
             )
-            if (v.icon.isNotBlank()) {
-                AsyncImage(model = v.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            val img = VodPrefs.posterOv[vodKey(v)] ?: v.icon
+            if (img.isNotBlank()) {
+                AsyncImage(model = img, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
             if (!f) Box(Modifier.fillMaxSize().background(Color(0x33000000)))
-            // Barre de progression à l'intérieur de l'affiche (le cadre de sélection ne la cache plus).
-            if (w != null && w.second > 0L && w.first > 0L) {
-                Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 8.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x88000000))) {
+            // Barre de progression : au ras du bas ; affiche choisie : posée sur le bord intérieur du cadre (comme les cartes de l'accueil).
+            if (w != null && w.second > 0L && w.first > 0L && vodKey(v) !in VodPrefs.watched) {
+                Box(Modifier.align(Alignment.BottomStart).then(if (f) Modifier.padding(start = 2.5.dp, end = 2.5.dp, bottom = 2.5.dp) else Modifier)
+                    .fillMaxWidth().height(4.dp).background(Color(0x88000000))) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth((w.first.toFloat() / w.second).coerceIn(0f, 1f)).background(Th.sel))
+                }
+            }
+            // Vu : petit œil en haut à droite
+            if (vodKey(v) in VodPrefs.watched) {
+                Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).clip(RoundedCornerShape(50)).background(Color(0xAA000000)), contentAlignment = Alignment.Center) {
+                    EyeIcon(Color.White)
                 }
             }
         }
