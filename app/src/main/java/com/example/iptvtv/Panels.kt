@@ -1437,7 +1437,10 @@ fun CategoryEditor(
                 actions = {
                     PButton("Save", {
                         val v = text.trim()
-                        if (v.isNotBlank()) onCfg(withCountry(cfg.copy(cats = (cfg.cats + v).distinct()), v))
+                        if (v.isNotBlank()) {
+                            val n = newCatName(cfg, v, all.map { it.cat })
+                            onCfg(withCountry(cfg.copy(cats = (cfg.cats + n).distinct()), n))
+                        }
                         onClose()
                     })
                     PButton("Cancel", { back() })
@@ -2054,8 +2057,9 @@ fun SettingsHub(
                 PButton("Save", {
                     val v = catIn.trim()
                     if (v.isNotBlank()) {
-                        onCfg(cfg.copy(cats = (cfg.cats + v).distinct()))
-                        selCat = v
+                        val n = newCatName(cfg, v, all.map { it.cat })
+                        onCfg(withCountry(cfg.copy(cats = (cfg.cats + n).distinct()), n))
+                        selCat = n
                     }
                     page = "channels"
                 })

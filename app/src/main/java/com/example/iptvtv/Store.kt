@@ -310,6 +310,17 @@ fun countriesPresent(chs: List<Channel>, g: Cfg): List<String> {
     return COUNTRY_CODES.filter { it in has }
 }
 
+// Nouvelle catégorie : si le même nom existe déjà dans un AUTRE pays (ex. « Events » en Espagne, créée ici en France),
+// on crée une catégorie distincte au nom identique à l'écran (un caractère invisible la différencie).
+// Sans ça, les deux pays partageaient la même catégorie et elle passait d'un pays à l'autre.
+fun newCatName(g: Cfg, name: String, existing: Collection<String>): String {
+    if (g.country.isEmpty()) return name
+    val have = existing.toHashSet().apply { addAll(g.cats) }
+    var n = name
+    while (n in have && countryOf(n, g) != g.country) n += "\u200B"
+    return n
+}
+
 // Une catégorie créée pendant qu'un pays est choisi rejoint ce pays.
 fun withCountry(g: Cfg, name: String): Cfg =
     if (g.country.isNotEmpty() && countryOf(name, g) != g.country) g.copy(catCountry = g.catCountry + (name to g.country)) else g
