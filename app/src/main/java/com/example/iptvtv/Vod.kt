@@ -54,7 +54,7 @@ data class VodInfo(val plot: String, val genre: String, val year: String, val du
                    val rating: String, val backdrop: String, val director: String, val cast: String, val logo: String = "", val seasons: Int = 0, val tmdbId: String = "", val eps: Int = 0, val status: String = "")
 
 // Dernière sélection gardée (retour du lecteur au même endroit).
-object VodState { var cat = ""; var vodId = 0; var src = ""; var country: String? = null; var rowKey = ""; var seeAll: String? = null; var mode = "home"; var kind = "movie"; var detailKey = ""; var query = "" }
+object VodState { var cat = ""; var vodId = 0; var src = ""; var country: String? = null; var rowKey = ""; var seeAll: String? = null; var mode = "home"; var kind = "movie"; var detailKey = ""; var query = ""; var search = false }
 
 fun vodRecId(v: Vod) = "vod_${v.src}_${v.id}"
 fun vodKey(v: Vod) = if (v.kind == "series") "S:${v.src}:${v.id}" else "${v.src}:${v.id}"
@@ -999,6 +999,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     // OK sur une affiche : la page de détail (pile : "Titres similaires" ouvre une autre page, Retour revient).
     var detailStack by remember { mutableStateOf(listOf<Vod>()) }
     fun openItem(v: Vod) { detailStack = detailStack + v; VodState.detailKey = vodKey(v) }
+    var searchOpen by remember { mutableStateOf(VodState.search) }
     val idxHolder = remember(catalog) { arrayOfNulls<VodIndex>(1) }
     // Retour du lecteur : la page de détail se rouvre.
     LaunchedEffect(catalog) {
@@ -1072,10 +1073,11 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         try { reqFor("${rows[ri].key}#$ii").requestFocus() } catch (e: Exception) { }
     }
     fun openCats() { VodState.vodId = 0; mode = "cats"; VodState.mode = "cats"; placed = false }
-    fun openSearch() { mode = "search"; VodState.mode = "search"; scope.launch { delay(150); try { reqFor("search").requestFocus() } catch (e: Exception) { } } }
+    // Recherche : sa propre page plein écran (clavier intégré), ouverte par la pilule « Search ».
+    fun openSearch() { searchOpen = true; VodState.search = true }
     fun openHome() { VodState.vodId = 0; VodState.rowKey = ""; mode = "home"; VodState.mode = "home"; placed = false }
     // Fenêtre fermée : la sélection revient où elle était.
-    val anyMenu = vodMenu != null || catMenu != null || renCat != null || hiddenList.isNotEmpty() || detailStack.isNotEmpty()
+    val anyMenu = vodMenu != null || catMenu != null || renCat != null || hiddenList.isNotEmpty() || detailStack.isNotEmpty() || searchOpen
     // Titre caché : quand les rangées sont refaites, la sélection va sur le voisin (même place, ou celui d'avant en fin de rangée).
     var refocus by remember { mutableStateOf("") }
     LaunchedEffect(built) {
@@ -1115,8 +1117,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.25f), 0.12f to Color.Transparent, 0.62f to Color.Transparent, 0.86f to base.copy(alpha = 0.8f), 1f to base)))
         }
 
-        // Page de détail ouverte : l'écran dessous n'est pas dessiné (la sélection ne peut pas s'y perdre).
-        if (detailStack.isEmpty()) {
+        // Page de détail ou recherche ouverte : l'écran dessous n'est pas dessiné (la sélection ne peut pas s'y perdre).
+        if (detailStack.isEmpty() && !searchOpen) {
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
             // En-tête : titre, puis la barre : pays | Films | Catégories (+ tri en vue Catégories)
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1368,6 +1370,14 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             }
         }
         // ---- Saisons et épisodes ----
+        // ---- Page de recherche ----
+        if (searchOpen && detailStack.isEmpty()) SearchPage(
+            kind, query, { query = it }, results,
+            rows.firstOrNull { it.key == "trending" }?.films ?: rows.firstOrNull { it.key == "new" }?.films.orEmpty(),
+            built?.byCat?.values?.flatten().orEmpty(), idxHolder, hidVods, watchTick,
+            if (country.isNotEmpty()) countryLabel(country) else "", reqs, lastFocus,
+            onOpen = { v -> openItem(v) }, onLongPoster = { v -> menuRowCat = null; vodMenu = v }
+        ) { searchOpen = false; VodState.search = false; query = ""; lastFocus[0] = ""; afterMenu = true }
         val dv = detailStack.lastOrNull()
         if (dv != null) key(vodKey(dv)) {
             DetailPage(
@@ -1884,6 +1894,247 @@ private fun SeriesPanel(v: Vod, s: Source?, onPlay: (Ep, Boolean) -> Unit, onClo
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+// ---- Page de recherche : clavier à gauche (avec micro), genres dessous ; texte, recherches récentes et résultats à droite ----
+private val MOVIE_GENRES = listOf(28 to "Action", 12 to "Adventure", 16 to "Animation", 35 to "Comedy", 80 to "Crime", 99 to "Documentary",
+    18 to "Drama", 10751 to "Family", 14 to "Fantasy", 36 to "History", 27 to "Horror", 10402 to "Music", 9648 to "Mystery",
+    10749 to "Romance", 878 to "Science Fiction", 53 to "Thriller", 10752 to "War", 37 to "Western")
+private val TV_GENRES = listOf(10759 to "Action & Adventure", 16 to "Animation", 35 to "Comedy", 80 to "Crime", 99 to "Documentary",
+    18 to "Drama", 10751 to "Family", 10762 to "Kids", 9648 to "Mystery", 10764 to "Reality", 10765 to "Sci-Fi & Fantasy",
+    10768 to "War & Politics", 37 to "Western")
+
+// Titres populaires d'un genre (TMDB), gardés en mémoire.
+private object VodGenres {
+    private val c = HashMap<String, List<TItem>>()
+    suspend fun get(ctx: android.content.Context, kind: String, id: Int): List<TItem> = withContext(Dispatchers.IO) {
+        val k = "$kind:$id"
+        synchronized(c) { c[k] }?.let { return@withContext it }
+        val key = Tmdb.key(ctx)
+        if (key.isBlank()) return@withContext emptyList()
+        val ser = kind == "series"
+        val out = ArrayList<TItem>()
+        for (page in 1..5) try {
+            val a = VodData.tmdbGet(key, "discover/${if (ser) "tv" else "movie"}?with_genres=$id&sort_by=popularity.desc&language=en-US&page=$page")?.optJSONArray("results") ?: break
+            for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                out.add(if (ser) TItem(o.optString("id"), o.optString("name"), o.optString("original_name"), o.optString("first_air_date").take(4))
+                        else TItem(o.optString("id"), o.optString("title"), o.optString("original_title"), o.optString("release_date").take(4)))
+            }
+        } catch (e: Exception) { break }
+        synchronized(c) { c[k] = out }
+        out
+    }
+}
+
+// Recherches récentes (5 au plus, par onglet).
+object VodRecent {
+    private fun sp(c: android.content.Context) = c.getSharedPreferences("vod_recent", 0)
+    fun get(c: android.content.Context, kind: String): List<String> = sp(c).getString(kind, "")!!.split("\n").filter { it.isNotBlank() }
+    fun add(c: android.content.Context, kind: String, q: String) {
+        val t = q.trim(); if (t.length < 2) return
+        val l = (listOf(t) + get(c, kind).filter { !it.equals(t, true) }).take(5)
+        sp(c).edit().putString(kind, l.joinToString("\n")).apply()
+    }
+    fun remove(c: android.content.Context, kind: String, q: String) {
+        sp(c).edit().putString(kind, get(c, kind).filter { it != q }.joinToString("\n")).apply()
+    }
+}
+
+// Touche du clavier : même verre que les boutons ; appui long possible (effacer tout).
+@Composable
+private fun KeyBtn(label: String, w: androidx.compose.ui.unit.Dp, req: FocusRequester? = null, icon: String = "", onLong: (() -> Unit)? = null, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val fired = remember { booleanArrayOf(true) }
+    val sh = RoundedCornerShape(9.dp)
+    val ink = btnInk(f)
+    Box(
+        Modifier.width(w).height(38.dp)
+            .then(if (onLong != null) Modifier.onPreviewKeyEvent { okLong(it, fired, onClick, onLong) } else Modifier)
+            .then(if (req != null) Modifier.focusRequester(req) else Modifier)
+            .onFocusChanged { f = it.isFocused }
+            .clip(sh).background(btnBg(f))
+            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        when (icon) {
+            "mic" -> androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
+                val s = size.width; val sw = 1.8.dp.toPx()
+                drawRoundRect(ink, androidx.compose.ui.geometry.Offset(s * 0.34f, s * 0.04f), androidx.compose.ui.geometry.Size(s * 0.32f, s * 0.56f), androidx.compose.ui.geometry.CornerRadius(s * 0.16f))
+                drawArc(ink, 0f, 180f, false, androidx.compose.ui.geometry.Offset(s * 0.18f, s * 0.26f), androidx.compose.ui.geometry.Size(s * 0.64f, s * 0.5f), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+                drawLine(ink, androidx.compose.ui.geometry.Offset(s * 0.5f, s * 0.76f), androidx.compose.ui.geometry.Offset(s * 0.5f, s * 0.96f), sw)
+            }
+            "del" -> androidx.compose.foundation.Canvas(Modifier.size(18.dp)) {
+                val s = size.width; val sw = 1.6.dp.toPx()
+                drawPath(androidx.compose.ui.graphics.Path().apply {
+                    moveTo(s * 0.32f, s * 0.2f); lineTo(s * 0.94f, s * 0.2f); lineTo(s * 0.94f, s * 0.8f); lineTo(s * 0.32f, s * 0.8f); lineTo(s * 0.06f, s * 0.5f); close()
+                }, ink, style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+                drawLine(ink, androidx.compose.ui.geometry.Offset(s * 0.5f, s * 0.36f), androidx.compose.ui.geometry.Offset(s * 0.78f, s * 0.64f), sw)
+                drawLine(ink, androidx.compose.ui.geometry.Offset(s * 0.78f, s * 0.36f), androidx.compose.ui.geometry.Offset(s * 0.5f, s * 0.64f), sw)
+            }
+            else -> Text(label, color = ink, fontSize = 15.sp, fontWeight = if (f) FontWeight.Bold else FontWeight.Normal)
+        }
+    }
+}
+
+// Petite pilule (recherches récentes) : OK = relancer ; appui long = proposer de l'effacer.
+@Composable
+private fun RecentPill(text: String, onClick: () -> Unit, onLong: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val fired = remember { booleanArrayOf(true) }
+    val sh = RoundedCornerShape(12.dp)
+    Box(
+        Modifier.onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
+            .onFocusChanged { f = it.isFocused }
+            .clip(sh).background(btnBg(f))
+            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    ) { Text(text, color = btnInk(f), fontSize = 14.sp, maxLines = 1) }
+}
+
+@Composable
+private fun SearchPage(
+    kind: String, query: String, onQuery: (String) -> Unit, results: List<Vod>, trending: List<Vod>, films: List<Vod>,
+    idxHolder: Array<VodIndex?>, hidden: Map<String, String>, watchTick: Int, countryName: String,
+    reqs: HashMap<String, FocusRequester>, lastFocus: Array<String>, onOpen: (Vod) -> Unit, onLongPoster: (Vod) -> Unit, onBack: () -> Unit
+) {
+    val ctx = LocalContext.current
+    val ser = kind == "series"
+    val base = Th.bgBottom
+    BackHandler { onBack() }
+    fun rq(k: String) = reqs.getOrPut(k) { FocusRequester() }
+
+    // Micro : la recherche vocale d'Android (télécommande de la Shield).
+    val mic = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        val t = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!t.isNullOrBlank()) onQuery(t)
+    }
+    fun listen() {
+        try {
+            mic.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, if (ser) "Say a series title" else "Say a movie title"))
+        } catch (e: Exception) { android.widget.Toast.makeText(ctx, "Voice search isn't available on this device", android.widget.Toast.LENGTH_SHORT).show() }
+    }
+
+    var recents by remember { mutableStateOf(VodRecent.get(ctx, kind)) }
+    var askRemove by remember { mutableStateOf("") }
+    var genre by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    var genreList by remember { mutableStateOf<List<Vod>?>(null) }
+    LaunchedEffect(genre) {
+        val g = genre ?: return@LaunchedEffect
+        genreList = null
+        val l = VodGenres.get(ctx, kind, g.first)
+        genreList = withContext(Dispatchers.Default) {
+            val idx = idxHolder[0] ?: VodIndex(films).also { idxHolder[0] = it }
+            l.mapNotNull { t -> idx.find(t).firstOrNull { vodKey(it) !in hidden } }.distinctBy { vnorm(it.title) }
+        }
+    }
+    val typed = query.trim().length >= 2
+    val (title, shown) = when {
+        typed -> Pair("Results", results)
+        genre != null -> Pair(genre!!.second, genreList.orEmpty())
+        else -> Pair("Trending", trending)
+    }
+    LaunchedEffect(Unit) { delay(150); try { (reqs[lastFocus[0]] ?: rq("key#a")).requestFocus() } catch (e: Exception) { try { rq("key#a").requestFocus() } catch (e2: Exception) { } } }
+
+    Box(Modifier.fillMaxSize().background(base)) {
+        Row(Modifier.fillMaxSize().padding(start = 40.dp, top = 22.dp, end = 24.dp)) {
+            // ---------- Clavier + genres ----------
+            Column(Modifier.width(290.dp).fillMaxHeight()) {
+                val keys = ('a'..'z').map { it.toString() } + ('1'..'9').map { it.toString() } + listOf("0")
+                for (r in keys.chunked(6)) Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (k in r) KeyBtn(k, 42.dp, rq("key#$k")) { onQuery(query + k); genre = null }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    KeyBtn("", 42.dp, rq("key#mic"), icon = "mic") { genre = null; listen() }
+                    KeyBtn("space", 138.dp, rq("key#space")) { if (query.isNotEmpty() && !query.endsWith(" ")) onQuery("$query ") }
+                    // ⌫ : une lettre ; appui long : tout effacer
+                    KeyBtn("", 90.dp, rq("key#del"), icon = "del", onLong = { onQuery("") }) { if (query.isNotEmpty()) onQuery(query.dropLast(1)) }
+                }
+                Text("Genres", color = Th.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp, start = 4.dp))
+                val gl = if (ser) TV_GENRES else MOVIE_GENRES
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 30.dp)) {
+                    items(gl.size) { gi ->
+                        val g = gl[gi]
+                        var gf by remember { mutableStateOf(false) }
+                        val sh = RoundedCornerShape(9.dp)
+                        Text(
+                            g.second, color = if (gf && Th.solidFocus) Th.focusText else if (gf || genre?.first == g.first) Th.text else Th.sub,
+                            fontSize = 15.sp, fontWeight = if (gf || genre?.first == g.first) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier.fillMaxWidth().onFocusChanged { gf = it.isFocused }
+                                .clip(sh).background(if (gf) btnBg(true) else Color.Transparent)
+                                .then(if (gf) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
+                                .clickable { genre = g; onQuery("") }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(28.dp))
+            // ---------- Texte, récentes, résultats ----------
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.width(260.dp).clip(RoundedCornerShape(12.dp)).background(Th.text.copy(alpha = 0.08f))
+                            .glassEdge(RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Text(if (query.isEmpty()) (if (ser) "Search series" else "Search movies") else "$query▏", color = if (query.isEmpty()) Th.sub else Th.text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (recents.isNotEmpty()) {
+                        Spacer(Modifier.width(16.dp))
+                        Text("Recent", color = Th.sub, fontSize = 13.sp)
+                        Spacer(Modifier.width(8.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(recents.size) { i ->
+                                val q = recents[i]
+                                RecentPill(q, { genre = null; onQuery(q) }, { askRemove = q })
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.padding(top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(width = 4.dp, height = 18.dp).clip(RoundedCornerShape(2.dp)).background(Th.sel))
+                    Spacer(Modifier.width(10.dp))
+                    Text(title, color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    if (countryName.isNotBlank()) Text("  ·  $countryName", color = Th.sub, fontSize = 13.sp)
+                }
+                when {
+                    typed && shown.isEmpty() -> Text("No results" + (if (countryName.isNotBlank()) " in $countryName" else ""), color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
+                    genre != null && genreList == null -> Text("Loading…", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
+                    genre != null && shown.isEmpty() -> Text("None of the popular ${genre!!.second.lowercase()} titles are available from your provider.", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
+                }
+                androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(5),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 14.dp, bottom = 60.dp, end = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    items(shown.size, key = { vodKey(shown[it]) }) { i ->
+                        val v = shown[i]
+                        val w = remember(v, watchTick) { Watch.get(ctx, vodRecId(v)) }
+                        val k = "sres#$i"
+                        Box(contentAlignment = Alignment.Center) {
+                            VCard(v, w, rq(k), { lastFocus[0] = k; onLongPoster(v) }, { lastFocus[0] = k }) {
+                                if (typed) { VodRecent.add(ctx, kind, query); recents = VodRecent.get(ctx, kind) }
+                                onOpen(v)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Effacer une recherche récente ?
+        if (askRemove.isNotEmpty()) {
+            val close = { askRemove = "" }
+            PanelDialog("Search history", close, actions = { PButton("Cancel", close) }) {
+                item { PItem("Remove \"$askRemove\" from history", "", { VodRecent.remove(ctx, kind, askRemove); recents = VodRecent.get(ctx, kind); askRemove = "" }, autoFocus = true) }
+                item { PItem("Keep it", "", close) }
             }
         }
     }
