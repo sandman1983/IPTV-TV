@@ -333,7 +333,9 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     Spacer(Modifier.width(14.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(rec.title, color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // Film : le logo du titre (TMDB) s'il existe, sinon le texte.
+                    if (rec.kind == "vod" && rec.note.startsWith("http")) TitleOrLogo(rec.title, rec.note, true, 44.dp, 0.5f)
+                    else Text(rec.title, color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         (if (rec.kind == "vod") rec.chName else rec.chName + " · " + df.format(Date(rec.start))) + (if (rec.trimIn > 0L || rec.trimOut > 0L) " · Trimmed" else ""), color = Th.sub, fontSize = 13.sp,
                         modifier = Modifier.padding(top = 2.dp)

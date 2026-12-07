@@ -440,10 +440,10 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
         val id = vodRecId(v)
         if (fromStart) Watch.clear(ctx, id)
         VodState.cat = selKey; VodState.vodId = v.id; VodState.src = v.src
-        val i = if (infoFor == "${v.src}:${v.id}") info else null
+        val i = (if (infoFor == "${v.src}:${v.id}") info else null) ?: VodData.cached(ctx, vodKey(v))
         val url = "${s.host}/movie/${s.user}/${s.pass}/${v.id}.${v.ext}"
         val sub = listOfNotNull(i?.year?.ifBlank { null } ?: v.year.ifBlank { null }, i?.genre?.ifBlank { null }).joinToString(" · ")
-        onPlay(Rec(id, 0, sub.ifBlank { "Movie" }, url, v.title, 0L, i?.durMs ?: 0L, "vod", "done", path = url, thumb = i?.backdrop ?: v.icon, logo = ""))
+        onPlay(Rec(id, 0, sub.ifBlank { "Movie" }, url, v.title, 0L, i?.durMs ?: 0L, "vod", "done", path = url, thumb = i?.backdrop ?: v.icon, logo = "", note = i?.logo ?: ""))
     }
 
     val base = Th.bgBottom
@@ -755,9 +755,9 @@ private fun VCard(v: Vod, w: Triple<Long, Long, Long>?, req: FocusRequester, onL
 // Titre du film : son logo (TMDB) quand il existe, avec un fin contour d'ombre ; sinon le texte.
 // Tant que la fiche n'est pas prête : un espace vide de la même hauteur (rien ne saute).
 @Composable
-private fun TitleOrLogo(title: String, logo: String, ready: Boolean) {
+fun TitleOrLogo(title: String, logo: String, ready: Boolean, h: androidx.compose.ui.unit.Dp = 48.dp, frac: Float = 0.62f) {
     var failed by remember(logo) { mutableStateOf(false) }
-    if (!ready) { Spacer(Modifier.padding(top = 6.dp).height(48.dp)); return }
+    if (!ready) { Spacer(Modifier.padding(top = 6.dp).height(h)); return }
     if (logo.isBlank() || failed) {
         Text(
             title, color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
@@ -765,7 +765,7 @@ private fun TitleOrLogo(title: String, logo: String, ready: Boolean) {
         )
         return
     }
-    Box(Modifier.padding(top = 6.dp).fillMaxWidth(0.62f).height(48.dp)) {
+    Box(Modifier.padding(top = 6.dp).fillMaxWidth(frac).height(h)) {
         val d = 1.dp
         val shade = androidx.compose.ui.graphics.ColorFilter.tint(Color(0x990E1116))
         for ((dx, dy) in listOf(-1f to 0f, 1f to 0f, 0f to -1f, 0f to 1f, -0.7f to -0.7f, 0.7f to 0.7f, -0.7f to 0.7f, 0.7f to -0.7f)) {
