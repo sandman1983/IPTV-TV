@@ -1521,6 +1521,10 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         }
 
         // ---- Fenêtres (appui long sur OK) ----
+        // Fondu en bas de l'écran (page principale et Catégories) : la rangée qui dépasse se fond dans le fond.
+        if (detailStack.isEmpty() && !searchOpen && picker == null && mode != "search")
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(80.dp)
+                .background(Brush.verticalGradient(0f to Color.Transparent, 1f to base)))
         val vm = vodMenu
         if (vm != null) {
             val close = { vodMenu = null; afterMenu = true }
@@ -1533,18 +1537,29 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 if (!ser) item { PItem(if (res) "Resume" else "Play", "", { vodMenu = null; play(vm, !res) }, leading = { f -> VMenuIcon("play", f) }) }
                 if (res) item { PItem("Play from start", "", { vodMenu = null; play(vm, true) }, leading = { f -> VMenuIcon("restart", f) }) }
                 if (res || sLast != null) item { PItem("Clear progress", "", {
-                    Watch.clear(ctx, vodRecId(vm)); SerLast.clear(ctx, k); watchTick++; close()
+                    // Le titre quitte « Continuer » : la sélection va sur son voisin.
+                    refocusFrom[0] = built; refocus = lastFocus[0]; vodMenu = null
+                    Watch.clear(ctx, vodRecId(vm)); SerLast.clear(ctx, k); watchTick++
                 }, leading = { f -> VMenuIcon("clear", f) }) }
                 item {
                     val on = k in VodPrefs.watched
                     PItem(if (on) "Mark as unwatched" else "Mark as watched", "", {
                         VodPrefs.setWatched(ctx, k, !on)
                         if (!on) { Watch.clear(ctx, vodRecId(vm)); SerLast.clear(ctx, k) }
-                        watchTick++; close()
+                        refocusFrom[0] = built; refocus = lastFocus[0]; vodMenu = null
+                        watchTick++
                     }, leading = { f -> VMenuIcon(if (on) "unwatched" else "watched", f) })
                 }
                 item { PItem(if (ser) "Hide this series" else "Hide this movie", "", { refocusFrom[0] = built; refocus = lastFocus[0]; VodPrefs.hideVod(ctx, vm, true); vodMenu = null }, leading = { f -> VMenuIcon("hide", f) }) }
-                if (rc != null) item { PItem("Remove this row", "", { VodPrefs.pin(ctx, rc.key, false); lastFocus[0] = ""; close() }, leading = { f -> VMenuIcon("remove", f) }) }
+                if (rc != null) item { PItem("Remove this row", "", {
+                    // Rangée retirée : la sélection va sur la 1re affiche de la rangée suivante (ou de celle d'avant).
+                    val ri = rows.indexOfFirst { it.key == "cat_" + rc.key }
+                    val nb = rows.getOrNull(ri + 1) ?: rows.getOrNull(ri - 1)
+                    VodPrefs.pin(ctx, rc.key, false)
+                    lastFocus[0] = if (nb != null) "${nb.key}#0" else ""
+                    if (nb != null) { focRowKey = nb.key; scope.launch { try { rowStates[nb.key]?.scrollToItem(0) } catch (e: Exception) { } } }
+                    close()
+                }, leading = { f -> VMenuIcon("remove", f) }) }
                 if (VodPrefs.hidVods.isNotEmpty()) item { PItem("Hidden titles (${VodPrefs.hidVods.size})", "", { hiddenList = "vods"; vodMenu = null }, leading = { f -> VMenuIcon("list", f) }) }
             }
         }
@@ -2412,6 +2427,9 @@ private fun SearchPage(
                 }
             }
         }
+        // Fondu en bas : la rangée suivante se fond dans le fond au lieu d'être coupée net.
+        Box(Modifier.align(Alignment.BottomEnd).padding(start = 290.dp).fillMaxWidth().height(80.dp)
+            .background(Brush.verticalGradient(0f to Color.Transparent, 1f to base)))
         // Effacer une recherche récente ?
         if (askRemove.isNotEmpty()) {
             val close = { askRemove = "" }
