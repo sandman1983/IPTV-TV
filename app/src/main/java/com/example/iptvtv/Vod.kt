@@ -436,7 +436,7 @@ private val RX_NONAL = Regex("[^a-z0-9]+")
 private val RX_MARKS = Regex("\\p{M}+")
 private val RX_4K = Regex("\\b(4K|UHD|2160P?)\\b", RegexOption.IGNORE_CASE)
 
-private fun norm(s: String): String {
+private fun vnorm(s: String): String {
     val n = RX_MARKS.replace(java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD), "")
     return RX_NONAL.replace(n, " ").trim().removePrefix("the ").replace(" ", "")
 }
@@ -448,7 +448,7 @@ private class VodIndex(films: List<Vod>) {
     init {
         for (v in films) {
             if (v.tmdb.isNotBlank() && v.tmdb != "0") byTmdb.getOrPut(v.tmdb) { ArrayList() }.add(v)
-            val t = norm(v.title)
+            val t = vnorm(v.title)
             if (t.isEmpty()) continue
             if (v.year.isNotBlank()) byTY.getOrPut("$t|${v.year}") { ArrayList() }.add(v)
             byT.getOrPut(t) { ArrayList() }.add(v)
@@ -456,7 +456,7 @@ private class VodIndex(films: List<Vod>) {
     }
     fun find(t: TItem): List<Vod> {
         byTmdb[t.id]?.let { return it }
-        val a = norm(t.title); val b = norm(t.orig)
+        val a = vnorm(t.title); val b = vnorm(t.orig)
         byTY["$a|${t.year}"]?.let { return it }
         if (b.isNotEmpty()) byTY["$b|${t.year}"]?.let { return it }
         // Sans année dans le nom du fournisseur : même titre, année absente ou à un an près.
@@ -486,7 +486,7 @@ private fun watchedVods(ctx: android.content.Context): List<Pair<String, Long>> 
 
 private const val ROW_MAX = 20
 
-private fun buildRows(
+private fun buildVodRows(
     ctx: android.content.Context, k: Catalog, srcIds: Set<String>, country: String, cfg: Cfg,
     hidCats: Set<String>, hidVods: Map<String, String>, names: Map<String, String>, lists: Map<String, List<TItem>>
 ): VRows {
@@ -506,22 +506,22 @@ private fun buildRows(
     fun pick(c: List<Vod>, want4k: Boolean): Vod? = if (want4k) c.firstOrNull { is4k(it) } else (c.firstOrNull { !is4k(it) } ?: c.firstOrNull())
     for ((lk, label) in listOf("trending" to "Trending this week", "popular" to "Popular", "top" to "Top rated")) {
         val l = lists[lk] ?: continue
-        val r = l.mapNotNull { pick(idx.find(it), false) }.distinctBy { norm(it.title) }.take(ROW_MAX)
+        val r = l.mapNotNull { pick(idx.find(it), false) }.distinctBy { vnorm(it.title) }.take(ROW_MAX)
         if (r.size >= 4) rows.add(VRow(lk, label, r, r.size, null))
     }
     // 4K : d'abord les films des listes TMDB qui existent en 4K, puis les derniers 4K ajoutés.
     val all = VodLists.PATHS.flatMap { lists[it.first].orEmpty() }
     val k4 = ArrayList<Vod>()
-    for (t in all) { if (k4.size >= ROW_MAX) break; pick(idx.find(t), true)?.let { v -> if (k4.none { norm(it.title) == norm(v.title) }) k4.add(v) } }
+    for (t in all) { if (k4.size >= ROW_MAX) break; pick(idx.find(t), true)?.let { v -> if (k4.none { vnorm(it.title) == vnorm(v.title) }) k4.add(v) } }
     if (k4.size < ROW_MAX) for (v in films.filter { is4k(it) }.sortedByDescending { it.added }) {
         if (k4.size >= ROW_MAX) break
-        if (k4.none { norm(it.title) == norm(v.title) }) k4.add(v)
+        if (k4.none { vnorm(it.title) == vnorm(v.title) }) k4.add(v)
     }
     if (k4.size >= 4) rows.add(VRow("4k", "4K", k4, k4.size, null))
     // Derniers ajouts chez le fournisseur
     if (films.any { it.added > 0L }) {
         val seen = HashSet<String>()
-        val r = films.sortedByDescending { it.added }.asSequence().filter { seen.add(norm(it.title)) }.take(ROW_MAX).toList()
+        val r = films.sortedByDescending { it.added }.asSequence().filter { seen.add(vnorm(it.title)) }.take(ROW_MAX).toList()
         if (r.isNotEmpty()) rows.add(VRow("new", "Recently added", r, r.size, null))
     }
     // Les catégories du fournisseur, dans son ordre.
@@ -609,7 +609,7 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
     LaunchedEffect(catalog, lists, country, hidCats, hidVods, names, watchTick) {
         val k = catalog ?: return@LaunchedEffect
         val l = lists ?: run { delay(4000); lists ?: emptyMap() }
-        built = withContext(Dispatchers.Default) { buildRows(ctx, k, srcIds, country, cfg, hidCats, hidVods, names, l) }
+        built = withContext(Dispatchers.Default) { buildVodRows(ctx, k, srcIds, country, cfg, hidCats, hidVods, names, l) }
     }
     val rows = built?.rows.orEmpty()
 
