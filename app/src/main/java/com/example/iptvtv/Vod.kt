@@ -54,7 +54,7 @@ data class VodInfo(val plot: String, val genre: String, val year: String, val du
                    val rating: String, val backdrop: String, val director: String, val cast: String, val logo: String = "")
 
 // Dernière sélection gardée (retour du lecteur au même endroit).
-object VodState { var cat = ""; var vodId = 0; var src = ""; var country: String? = null; var rowKey = ""; var seeAll: String? = null }
+object VodState { var cat = ""; var vodId = 0; var src = ""; var country: String? = null; var rowKey = ""; var seeAll: String? = null; var mode = "home" }
 
 fun vodRecId(v: Vod) = "vod_${v.src}_${v.id}"
 fun vodKey(v: Vod) = "${v.src}:${v.id}"
@@ -64,6 +64,8 @@ object VodPrefs {
     var hidCats by mutableStateOf(setOf<String>())
     var hidVods by mutableStateOf(mapOf<String, String>())   // clé du film → titre (pour la liste des films cachés)
     var names by mutableStateOf(mapOf<String, String>())
+    var pins by mutableStateOf(setOf<String>())     // catégories affichées en rangée sur la page principale
+    var sort by mutableStateOf(0)                   // 0 = plus récents, 1 = mieux notés, 2 = A–Z
     private var loaded = false
     private fun sp(c: android.content.Context) = c.getSharedPreferences("vod", 0)
 
@@ -75,6 +77,8 @@ object VodPrefs {
             j.optJSONArray("hc")?.let { a -> hidCats = (0 until a.length()).map { a.optString(it) }.toSet() }
             j.optJSONObject("hv")?.let { o -> hidVods = o.keys().asSequence().associateWith { o.optString(it) } }
             j.optJSONObject("nm")?.let { o -> names = o.keys().asSequence().associateWith { o.optString(it) } }
+            j.optJSONArray("pn")?.let { a -> pins = (0 until a.length()).map { a.optString(it) }.toSet() }
+            sort = j.optInt("so", 0)
         } catch (e: Exception) { }
     }
     private fun save(c: android.content.Context) {
@@ -82,11 +86,15 @@ object VodPrefs {
         j.put("hc", JSONArray(hidCats.toList()))
         j.put("hv", JSONObject(hidVods as Map<*, *>))
         j.put("nm", JSONObject(names as Map<*, *>))
+        j.put("pn", JSONArray(pins.toList()))
+        j.put("so", sort)
         sp(c).edit().putString("j", j.toString()).apply()
     }
     fun hideCat(c: android.content.Context, k: String, on: Boolean) { hidCats = if (on) hidCats + k else hidCats - k; save(c) }
     fun hideVod(c: android.content.Context, v: Vod, on: Boolean) { hidVods = if (on) hidVods + (vodKey(v) to v.title) else hidVods - vodKey(v); save(c) }
     fun showVod(c: android.content.Context, k: String) { hidVods = hidVods - k; save(c) }
+    fun pin(c: android.content.Context, k: String, on: Boolean) { pins = if (on) pins + k else pins - k; save(c) }
+    fun setSort(c: android.content.Context, m: Int) { sort = m; save(c) }
     fun rename(c: android.content.Context, k: String, n: String) { names = if (n.isBlank()) names - k else names + (k to n.trim()); save(c) }
 }
 
@@ -387,7 +395,7 @@ private class TItem(val id: String, val title: String, val orig: String, val yea
 private object VodLists {
     var mem: Pair<Long, Map<String, List<TItem>>>? = null
     private const val TTL = 12 * 3600000L
-    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_tmdb_lists.json")
+    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_tmdb_lists2.json")
     val PATHS = listOf("trending" to "trending/movie/week", "popular" to "movie/popular", "top" to "movie/top_rated")
 
     suspend fun get(c: android.content.Context): Map<String, List<TItem>> = withContext(Dispatchers.IO) {
@@ -411,7 +419,7 @@ private object VodLists {
         val m = HashMap<String, List<TItem>>()
         for ((k, path) in PATHS) {
             val l = ArrayList<TItem>()
-            for (page in 1..3) try {
+            for (page in 1..5) try {
                 val res = VodData.tmdbGet(key, "$path?language=en-US&page=$page")?.optJSONArray("results") ?: break
                 for (i in 0 until res.length()) {
                     val o = res.optJSONObject(i) ?: continue
@@ -469,7 +477,7 @@ private class VodIndex(films: List<Vod>) {
 
 // Une rangée de l'écran : tendances, 4K, ou une catégorie du fournisseur (cat non nul : "Tout voir", renommer, cacher).
 private class VRow(val key: String, val title: String, val films: List<Vod>, val total: Int, val cat: VodCat?)
-private class VRows(val rows: List<VRow>, val byCat: Map<String, List<Vod>>)
+private class VRows(val rows: List<VRow>, val byCat: Map<String, List<Vod>>, val cats: List<VodCat>)
 
 private fun watchedVods(ctx: android.content.Context): List<Pair<String, Long>> {
     val out = ArrayList<Pair<String, Long>>()
@@ -484,11 +492,18 @@ private fun watchedVods(ctx: android.content.Context): List<Pair<String, Long>> 
     return out.sortedByDescending { it.second }
 }
 
-private const val ROW_MAX = 50
+private const val ROW_MAX = 60
+
+private fun sortFilms(l: List<Vod>, m: Int): List<Vod> = when (m) {
+    1 -> l.sortedByDescending { it.rating.replace(',', '.').toDoubleOrNull() ?: -1.0 }
+    2 -> l.sortedBy { it.title.lowercase() }
+    else -> l
+}
+private val SORT_LABELS = listOf("Newest", "Top rated", "A–Z")
 
 private fun buildVodRows(
     ctx: android.content.Context, k: Catalog, srcIds: Set<String>, country: String, cfg: Cfg,
-    hidCats: Set<String>, hidVods: Map<String, String>, names: Map<String, String>, lists: Map<String, List<TItem>>
+    hidCats: Set<String>, hidVods: Map<String, String>, names: Map<String, String>, lists: Map<String, List<TItem>>, pins: Set<String>
 ): VRows {
     val catBy = k.cats.associateBy { it.key }
     val okCats = k.cats.filter { it.src in srcIds && it.key !in hidCats && (country.isEmpty() || countryOf(it.name, cfg) == country) }
@@ -524,13 +539,16 @@ private fun buildVodRows(
         val r = films.sortedByDescending { it.added }.asSequence().filter { seen.add(vnorm(it.title)) }.take(ROW_MAX).toList()
         if (r.isNotEmpty()) rows.add(VRow("new", "Recently added", r, r.size, null))
     }
-    // Les catégories du fournisseur, dans son ordre.
+    // Catégories épinglées par l'utilisateur : en rangées sous les rangées fixes.
     for (c in okCats) {
+        if (c.key !in pins) continue
         val l = byCat[c.key] ?: continue
         if (l.isEmpty()) continue
         rows.add(VRow("cat_" + c.key, names[c.key] ?: catLabel(c.name), l.take(ROW_MAX), l.size, c))
     }
-    return VRows(rows, byCat)
+    // Toutes les catégories (pour la vue Catégories), de A à Z.
+    val cats = okCats.filter { byCat[it.key]?.isNotEmpty() == true }.sortedBy { (names[it.key] ?: catLabel(it.name)).lowercase() }
+    return VRows(rows, byCat, cats)
 }
 
 // "FR - Inception (2010) [4K]" → ("Inception", "2010")
@@ -579,7 +597,7 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
             if (f != null) catalog = f else if (catalog == null) loadErr = true
         }
     }
-    // 2. Les listes TMDB (en même temps).
+    // 2. Les listes TMDB.
     var lists by remember { mutableStateOf<Map<String, List<TItem>>?>(VodLists.mem?.second) }
     LaunchedEffect(Unit) { lists = try { VodLists.get(ctx) } catch (e: Exception) { emptyMap() } }
 
@@ -600,28 +618,35 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
         VodState.country = country
     }
 
-    // 3. Les rangées (calculées hors de l'écran : des milliers de films).
+    // 3. Rangées et catégories (calculées hors de l'écran : des milliers de films).
     val hidCats = VodPrefs.hidCats
     val hidVods = VodPrefs.hidVods
     val names = VodPrefs.names
+    val pins = VodPrefs.pins
+    val sortMode = VodPrefs.sort
     var built by remember { mutableStateOf<VRows?>(null) }
     var watchTick by remember { mutableStateOf(0) }
-    LaunchedEffect(catalog, lists, country, hidCats, hidVods, names, watchTick) {
+    LaunchedEffect(catalog, lists, country, hidCats, hidVods, names, pins, watchTick) {
         val k = catalog ?: return@LaunchedEffect
         val l = lists ?: run { delay(4000); lists ?: emptyMap() }
-        built = withContext(Dispatchers.Default) { buildVodRows(ctx, k, srcIds, country, cfg, hidCats, hidVods, names, l) }
+        built = withContext(Dispatchers.Default) { buildVodRows(ctx, k, srcIds, country, cfg, hidCats, hidVods, names, l, pins) }
     }
     val rows = built?.rows.orEmpty()
+    val allCats = built?.cats.orEmpty()
 
-    // "Tout voir" : la catégorie entière en grille.
-    var seeAll by remember { mutableStateOf(VodState.seeAll) }
-    val seeCat = seeAll?.let { k -> catalog?.cats?.firstOrNull { it.key == k } }
-    val seeFilms = seeAll?.let { built?.byCat?.get(it) }.orEmpty()
+    // Vue : page principale ("home") ou Catégories ("cats").
+    var mode by remember { mutableStateOf(VodState.mode) }
+    var browseKey by remember { mutableStateOf(VodState.cat) }
+    if (allCats.isNotEmpty() && allCats.none { it.key == browseKey }) browseKey = allCats.first().key
+    val browseCat = allCats.firstOrNull { it.key == browseKey }
+    // La grille suit la catégorie choisie, avec un petit délai (on peut descendre vite dans la liste).
+    var gridKey by remember { mutableStateOf(browseKey) }
+    LaunchedEffect(browseKey) { if (gridKey.isNotEmpty() && gridKey != browseKey) delay(260); gridKey = browseKey }
+    val gridFilms = remember(built, gridKey, sortMode) { sortFilms(built?.byCat?.get(gridKey).orEmpty(), sortMode) }
 
     // Sélection
     var foc by remember { mutableStateOf<Vod?>(null) }
     var focList by remember { mutableStateOf<List<Vod>>(emptyList()) }
-    var focCat by remember { mutableStateOf<VodCat?>(null) }
     var focRowKey by remember { mutableStateOf(VodState.rowKey) }
     val reqs = remember { HashMap<String, FocusRequester>() }
     fun reqFor(k: String) = reqs.getOrPut(k) { FocusRequester() }
@@ -654,7 +679,8 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
 
     // Menus
     var vodMenu by remember { mutableStateOf<Vod?>(null) }
-    var menuCat by remember { mutableStateOf<VodCat?>(null) }
+    var menuRowCat by remember { mutableStateOf<VodCat?>(null) }
+    var catMenu by remember { mutableStateOf<VodCat?>(null) }
     var renCat by remember { mutableStateOf<VodCat?>(null) }
     var renText by remember { mutableStateOf("") }
     var hiddenList by remember { mutableStateOf("") }
@@ -665,7 +691,7 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
         val s = srcOf(v.src) ?: return
         val id = vodRecId(v)
         if (fromStart) Watch.clear(ctx, id)
-        VodState.vodId = v.id; VodState.src = v.src; VodState.rowKey = focRowKey; VodState.seeAll = seeAll
+        VodState.vodId = v.id; VodState.src = v.src; VodState.rowKey = focRowKey; VodState.mode = mode; VodState.cat = browseKey
         val i = (if (infoFor == vodKey(v)) info else null) ?: VodData.cached(ctx, vodKey(v))
         val url = "${s.host}/movie/${s.user}/${s.pass}/${v.id}.${v.ext}"
         val sub = listOfNotNull(i?.year?.ifBlank { null } ?: v.year.ifBlank { null }, i?.genre?.ifBlank { null }).joinToString(" · ")
@@ -676,17 +702,25 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
         return Pair(w != null && w.first > 5000L && w.second > 0L && w.first < w.second * 0.95, w?.first ?: 0L)
     }
 
-    // Arrivée (ou retour du lecteur) : la sélection va sur le film relancé, sinon sur la 1re affiche.
     val colState = rememberLazyListState()
+    val catListState = rememberLazyListState()
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    // Arrivée (ou retour du lecteur) : la sélection va sur le film relancé, sinon sur la 1re affiche.
     var placed by remember { mutableStateOf(false) }
-    LaunchedEffect(rows.isNotEmpty(), seeAll) {
-        if (rows.isEmpty() || placed) return@LaunchedEffect
+    LaunchedEffect(built != null, mode) {
+        val b = built ?: return@LaunchedEffect
+        if (placed) return@LaunchedEffect
         placed = true
-        if (seeAll != null && seeFilms.isNotEmpty()) {
-            val gi = seeFilms.indexOfFirst { it.id == VodState.vodId && it.src == VodState.src }.coerceAtLeast(0)
-            delay(150); try { reqFor("grid#$gi").requestFocus() } catch (e: Exception) { }
+        if (mode == "cats") {
+            val ci = b.cats.indexOfFirst { it.key == browseKey }.coerceAtLeast(0)
+            try { catListState.scrollToItem((ci - 3).coerceAtLeast(0)) } catch (e: Exception) { }
+            val gi = gridFilms.indexOfFirst { it.id == VodState.vodId && it.src == VodState.src }
+            delay(200)
+            if (gi >= 0) { try { gridState.scrollToItem(gi) } catch (e: Exception) { }; delay(80); try { reqFor("grid#$gi").requestFocus() } catch (e: Exception) { } }
+            else try { reqFor("cat#$browseKey").requestFocus() } catch (e: Exception) { }
             return@LaunchedEffect
         }
+        if (rows.isEmpty()) return@LaunchedEffect
         val ri = rows.indexOfFirst { it.key == VodState.rowKey }.let { if (it < 0) 0 else it }
         val ii = rows[ri].films.indexOfFirst { it.id == VodState.vodId && it.src == VodState.src }.coerceAtLeast(0)
         focRowKey = rows[ri].key
@@ -694,26 +728,19 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
         delay(180)
         try { reqFor("${rows[ri].key}#$ii").requestFocus() } catch (e: Exception) { }
     }
-    // Fenêtre fermée : la sélection revient sur l'affiche.
-    val anyMenu = vodMenu != null || renCat != null || hiddenList.isNotEmpty()
-    LaunchedEffect(anyMenu, rows) {
+    fun openCats() { VodState.vodId = 0; mode = "cats"; VodState.mode = "cats"; placed = false }
+    fun openHome() { VodState.vodId = 0; VodState.rowKey = ""; mode = "home"; VodState.mode = "home"; placed = false }
+    // Fenêtre fermée : la sélection revient où elle était.
+    val anyMenu = vodMenu != null || catMenu != null || renCat != null || hiddenList.isNotEmpty()
+    LaunchedEffect(anyMenu, rows, allCats) {
         if (anyMenu || !afterMenu) return@LaunchedEffect
         afterMenu = false
         delay(150)
-        try { reqs[lastFocus[0]]?.requestFocus() ?: reqFor("${rows.firstOrNull()?.key}#0").requestFocus() } catch (e: Exception) {
-            try { reqFor(if (seeAll != null) "grid#0" else "${rows.firstOrNull()?.key}#0").requestFocus() } catch (e2: Exception) { }
+        try { reqs[lastFocus[0]]?.requestFocus() ?: throw IllegalStateException() } catch (e: Exception) {
+            try { reqFor(if (mode == "cats") "cat#$browseKey" else "${rows.firstOrNull()?.key}#0").requestFocus() } catch (e2: Exception) { }
         }
     }
-    BackHandler {
-        if (seeAll != null) {
-            val back = seeAll
-            seeAll = null; VodState.seeAll = null
-            scope.launch {
-                val ri = rows.indexOfFirst { it.cat?.key == back }
-                if (ri >= 0) { try { colState.scrollToItem(ri) } catch (e: Exception) { }; delay(150); try { reqFor("${rows[ri].key}#all").requestFocus() } catch (e: Exception) { } }
-            }
-        } else onBack()
-    }
+    BackHandler { if (mode == "cats") openHome() else onBack() }
     DisposableEffect(Unit) { onDispose { Thread { VodData.flush(ctx) }.start() } }
 
     val base = Th.bgBottom
@@ -732,20 +759,23 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
         }
 
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
-            // En-tête : titre, pays
-            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 0.dp), verticalAlignment = Alignment.CenterVertically) {
-                PillTitle(if (seeCat != null) (names[seeCat.key] ?: catLabel(seeCat.name)) else "Movies", nowMs)
-                if (seeCat != null) {
-                    Text("  ·  ${seeFilms.size} movies", color = Th.sub, fontSize = 14.sp)
-                }
+            // En-tête : titre, puis la barre : pays | Films | Catégories (+ tri en vue Catégories)
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                PillTitle("On demand", nowMs)
                 Spacer(Modifier.width(18.dp))
-                if (countries.size > 1 && seeAll == null) PillBar {
-                    var gf by remember { mutableStateOf(false) }
-                    Box(
-                        Modifier.padding(horizontal = 2.dp)
-                            .onFocusChanged { gf = it.isFocused }
-                            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { cycleCountry() }
-                    ) { PillTab(countryLabel(country), false, gf, globe = true, hPad = 11.dp) }
+                PillBar {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (countries.size > 1) {
+                            HeadPill(countryLabel(country), false, globe = true) { cycleCountry() }
+                            PillDivider()
+                        }
+                        HeadPill("Movies", mode == "home") { if (mode != "home") openHome() }
+                        HeadPill("Categories", mode == "cats") { if (mode != "cats") openCats() }
+                        if (mode == "cats") {
+                            PillDivider()
+                            HeadPill("Sort: " + SORT_LABELS[sortMode.coerceIn(0, 2)], false) { VodPrefs.setSort(ctx, (sortMode + 1) % 3) }
+                        }
+                    }
                 }
             }
 
@@ -755,7 +785,7 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                 if (v != null) Column(Modifier.fillMaxSize().clipToBounds().wrapContentHeight(Alignment.Top, unbounded = true)) {
                     val i = if (infoFor == vodKey(v)) info else null
                     val year = i?.year?.ifBlank { null } ?: v.year
-                    val rating = (i?.rating ?: v.rating).let { r -> r.toDoubleOrNull()?.let { if (it > 0) "%.1f".format(it) else "" } ?: "" }
+                    val rating = (i?.rating ?: v.rating).replace(',', '.').let { r -> r.toDoubleOrNull()?.let { if (it > 0) "%.1f".format(it) else "" } ?: "" }
                     val meta = listOfNotNull(year.ifBlank { null }, i?.genre?.split(",")?.take(2)?.joinToString(", ") { it.trim() }?.ifBlank { null }, i?.durMs?.let { durLabel(it) }?.ifBlank { null })
                     TitleOrLogo(v.title, i?.logo ?: "", i != null, 56.dp, 0.6f)
                     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -786,31 +816,60 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                     Text(if (loadErr) "Couldn't load your movies. Check your connection." else "Loading your movies… (the first time can take a little while)", color = Th.sub, fontSize = 16.sp)
                 }
                 built == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Loading…", color = Th.sub, fontSize = 16.sp) }
-                rows.isEmpty() -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Text("No movies to show here.", color = Th.sub, fontSize = 18.sp)
-                    if (VodPrefs.hidCats.isNotEmpty()) {
-                        Spacer(Modifier.height(14.dp))
-                        val r = remember { FocusRequester() }
-                        LaunchedEffect(Unit) { delay(150); try { r.requestFocus() } catch (e: Exception) { } }
-                        VBtn("Hidden categories", r) { hiddenList = "cats" }
-                    }
-                }
-                // "Tout voir" : grille, 7 affiches par ligne, défilement vers le bas.
-                seeAll != null -> androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(7),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 18.dp, bottom = 40.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(seeFilms.size, key = { "${seeFilms[it].src}_${seeFilms[it].id}" }) { gi ->
-                        val v = seeFilms[gi]
-                        val w = remember(v, watchTick) { Watch.get(ctx, vodRecId(v)) }
-                        Box(contentAlignment = Alignment.Center) {
-                            VCard(v, w, reqFor("grid#$gi"), { lastFocus[0] = "grid#$gi"; menuCat = seeCat; vodMenu = v }, {
-                                foc = v; focList = seeFilms; focCat = seeCat; lastFocus[0] = "grid#$gi"
-                            }) { val (r, _) = canResume(v); play(v, !r) }
+
+                // ---- Vue Catégories : liste A–Z à gauche, grille d'affiches à droite ----
+                mode == "cats" -> Row(Modifier.fillMaxSize()) {
+                    androidx.compose.foundation.lazy.LazyColumn(
+                        state = catListState,
+                        modifier = Modifier.width(240.dp).fillMaxHeight(),
+                        contentPadding = PaddingValues(start = 40.dp, top = 10.dp, bottom = 60.dp, end = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (allCats.isEmpty()) item {
+                            Text("No categories to show.", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(8.dp))
+                            if (VodPrefs.hidCats.isNotEmpty()) {
+                                val r = remember { FocusRequester() }
+                                LaunchedEffect(Unit) { delay(150); try { r.requestFocus() } catch (e: Exception) { } }
+                                VBtn("Hidden categories", r) { hiddenList = "cats" }
+                            }
+                        }
+                        items(allCats.size, key = { allCats[it].key }) { ci ->
+                            val c = allCats[ci]
+                            val rk = "cat#${c.key}"
+                            CatItem(
+                                names[c.key] ?: catLabel(c.name), built?.byCat?.get(c.key)?.size ?: 0, c.key == browseKey, c.key in pins, reqFor(rk),
+                                onFocused = { browseKey = c.key; VodState.cat = c.key; lastFocus[0] = rk },
+                                onLong = { lastFocus[0] = rk; catMenu = c }
+                            ) { try { reqFor("grid#0").requestFocus() } catch (e: Exception) { } }
                         }
                     }
+                    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                        state = gridState,
+                        columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(5),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        contentPadding = PaddingValues(start = 8.dp, end = 40.dp, top = 18.dp, bottom = 60.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        items(gridFilms.size, key = { "${gridFilms[it].src}_${gridFilms[it].id}" }) { gi ->
+                            val v = gridFilms[gi]
+                            val w = remember(v, watchTick) { Watch.get(ctx, vodRecId(v)) }
+                            val gk = "grid#$gi"
+                            Box(contentAlignment = Alignment.Center) {
+                                VCard(v, w, reqFor(gk), { lastFocus[0] = gk; menuRowCat = null; vodMenu = v }, {
+                                    foc = v; focList = gridFilms; lastFocus[0] = gk
+                                }) { val (r, _) = canResume(v); play(v, !r) }
+                            }
+                        }
+                    }
+                }
+
+                // ---- Page principale : quelques rangées fixes (+ catégories épinglées) ----
+                rows.isEmpty() -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text("Nothing here yet. Open Categories to browse all your movies.", color = Th.sub, fontSize = 16.sp)
+                    Spacer(Modifier.height(14.dp))
+                    val r = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { delay(150); try { r.requestFocus() } catch (e: Exception) { } }
+                    VBtn("Categories", r) { openCats() }
                 }
                 else -> androidx.compose.foundation.lazy.LazyColumn(
                     state = colState, modifier = Modifier.fillMaxSize(),
@@ -819,8 +878,7 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                     itemsIndexed(rows, key = { _, r -> r.key }) { ri, row ->
                         Column {
                             Text(
-                                row.title + (if (row.cat != null && row.total > row.films.size) "  ·  ${row.total}" else ""),
-                                color = if (focRowKey == row.key) Th.text else Th.sub, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                                row.title, color = if (focRowKey == row.key) Th.text else Th.sub, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 48.dp, top = 6.dp)
                             )
                             val rowState = rememberLazyListState(
@@ -835,8 +893,8 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                                 itemsIndexed(row.films, key = { i, v -> "${v.src}_${v.id}_$i" }) { i, v ->
                                     val w = remember(v, watchTick) { Watch.get(ctx, vodRecId(v)) }
                                     val rk = "${row.key}#$i"
-                                    VCard(v, w, reqFor(rk), { lastFocus[0] = rk; menuCat = row.cat; vodMenu = v }, {
-                                        foc = v; focList = row.films; focCat = row.cat; focRowKey = row.key; lastFocus[0] = rk
+                                    VCard(v, w, reqFor(rk), { lastFocus[0] = rk; menuRowCat = row.cat; vodMenu = v }, {
+                                        foc = v; focList = row.films; focRowKey = row.key; lastFocus[0] = rk
                                         scope.launch {
                                             try { colState.animateScrollToItem(ri) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                                         }
@@ -845,12 +903,11 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                                         }
                                     }) { val (r, _) = canResume(v); play(v, !r) }
                                 }
-                                // Tout voir
+                                // Rangée épinglée plus longue que 50 : la suite dans la vue Catégories.
                                 val c = row.cat
                                 if (c != null && row.total > row.films.size) item(key = "all") {
                                     SeeAllTile(row.total, reqFor("${row.key}#all"), { focRowKey = row.key; lastFocus[0] = "${row.key}#all" }) {
-                                        VodState.vodId = 0
-                                        seeAll = c.key; VodState.seeAll = c.key; placed = false
+                                        browseKey = c.key; VodState.cat = c.key; openCats()
                                     }
                                 }
                             }
@@ -866,32 +923,40 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
         if (vm != null) {
             val close = { vodMenu = null; afterMenu = true }
             val (res, _) = remember(vm) { canResume(vm) }
-            val mc = menuCat
+            val rc = menuRowCat
             PanelDialog("Options", close, actions = { PButton("Close", close) }, side = PSide("Movie") { _ -> VodSideCard(vm.icon, vm.title, vm.year) }) {
                 item { PItem(if (res) "Resume" else "Play", "", { vodMenu = null; play(vm, !res) }, autoFocus = true) }
                 if (res) item { PItem("Play from start", "", { vodMenu = null; play(vm, true) }) }
                 if (res) item { PItem("Remove from Continue watching", "", { Watch.clear(ctx, vodRecId(vm)); watchTick++; close() }) }
                 item { PItem("Hide this movie", "Show it again from Hidden movies", { VodPrefs.hideVod(ctx, vm, true); close() }) }
-                if (mc != null) {
-                    val label = names[mc.key] ?: catLabel(mc.name)
-                    item { PItem("Rename category", label, { renText = label; renCat = mc; vodMenu = null }) }
-                    if (names.containsKey(mc.key)) item { PItem("Original category name", mc.name, { VodPrefs.rename(ctx, mc.key, ""); close() }) }
-                    item { PItem("Hide category", label, { VodPrefs.hideCat(ctx, mc.key, true); if (seeAll == mc.key) { seeAll = null; VodState.seeAll = null }; lastFocus[0] = ""; close() }) }
-                }
-                if (VodPrefs.hidCats.isNotEmpty()) item { PItem("Hidden categories", "${VodPrefs.hidCats.size}", { hiddenList = "cats"; vodMenu = null }) }
+                if (rc != null) item { PItem("Remove this row from the main page", names[rc.key] ?: catLabel(rc.name), { VodPrefs.pin(ctx, rc.key, false); lastFocus[0] = ""; close() }) }
                 if (VodPrefs.hidVods.isNotEmpty()) item { PItem("Hidden movies", "${VodPrefs.hidVods.size}", { hiddenList = "vods"; vodMenu = null }) }
             }
         }
-        val rc = renCat
-        if (rc != null) {
+        val cm = catMenu
+        if (cm != null) {
+            val close = { catMenu = null; afterMenu = true }
+            val label = names[cm.key] ?: catLabel(cm.name)
+            val pinned = cm.key in pins
+            PanelDialog("Options", close, actions = { PButton("Close", close) }, side = PSide("Category") { _ -> VodSideCard("", label, countryLabel(countryOf(cm.name, cfg))) }) {
+                item { PItem(if (pinned) "Remove from main page" else "Show on main page", if (pinned) "" else "As a row under Trending, Popular…", { VodPrefs.pin(ctx, cm.key, !pinned); close() }, autoFocus = true) }
+                item { PItem("Rename", "", { renText = label; renCat = cm; catMenu = null }) }
+                if (names.containsKey(cm.key)) item { PItem("Original name", cm.name, { VodPrefs.rename(ctx, cm.key, ""); close() }) }
+                item { PItem("Hide this category", "", { VodPrefs.hideCat(ctx, cm.key, true); VodPrefs.pin(ctx, cm.key, false); lastFocus[0] = ""; close() }) }
+                if (VodPrefs.hidCats.isNotEmpty()) item { PItem("Hidden categories", "${VodPrefs.hidCats.size}", { hiddenList = "cats"; catMenu = null }) }
+                if (VodPrefs.hidVods.isNotEmpty()) item { PItem("Hidden movies", "${VodPrefs.hidVods.size}", { hiddenList = "vods"; catMenu = null }) }
+            }
+        }
+        val rnc = renCat
+        if (rnc != null) {
             val close = { renCat = null; afterMenu = true }
             PanelDialog(
                 "Rename", close,
-                side = PSide("Category") { _ -> VodSideCard("", rc.name, "Original name") },
+                side = PSide("Category") { _ -> VodSideCard("", rnc.name, "Original name") },
                 actions = {
                     PButton("Save", {
                         val t = renText.trim()
-                        VodPrefs.rename(ctx, rc.key, if (t == catLabel(rc.name)) "" else t)
+                        VodPrefs.rename(ctx, rnc.key, if (t == catLabel(rnc.name)) "" else t)
                         close()
                     })
                     PButton("Cancel", close)
@@ -920,6 +985,44 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                 }
             }
         }
+    }
+}
+
+// Onglet de la barre du haut (même pilule que le Replay et le Guide).
+@Composable
+private fun HeadPill(label: String, selected: Boolean, globe: Boolean = false, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    Box(
+        Modifier.padding(horizontal = 2.dp)
+            .onFocusChanged { f = it.isFocused }
+            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onClick() }
+    ) { PillTab(label, selected, f, globe = globe, hPad = 11.dp) }
+}
+
+// Ligne de la liste des catégories : nom + nombre de films ; épinglée = petit point.
+@Composable
+private fun CatItem(label: String, count: Int, selected: Boolean, pinned: Boolean, req: FocusRequester, onFocused: () -> Unit, onLong: () -> Unit, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val fired = remember { booleanArrayOf(true) }
+    val sh = RoundedCornerShape(10.dp)
+    val ink = if (f && Th.solidFocus) Th.focusText else if (f || selected) Th.text else Th.sub
+    Row(
+        Modifier.fillMaxWidth()
+            .onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
+            .focusRequester(req)
+            .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
+            .clip(sh)
+            .background(if (f) (if (Th.solidFocus) Th.focusBg else Th.text.copy(alpha = 0.12f)) else Color.Transparent)
+            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (selected && !f) Box(Modifier.size(width = 3.dp, height = 14.dp).clip(RoundedCornerShape(2.dp)).background(Th.sel))
+        if (selected && !f) Spacer(Modifier.width(8.dp))
+        Text(label, color = ink, fontSize = 14.sp, fontWeight = if (f || selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (pinned) Text("●", color = if (f && Th.solidFocus) Th.focusText else Th.sel, fontSize = 8.sp, modifier = Modifier.padding(horizontal = 6.dp))
+        Text("$count", color = if (f && Th.solidFocus) Th.focusSub else Th.sub, fontSize = 12.sp)
     }
 }
 
