@@ -1150,7 +1150,19 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 PillTitle(if (ser) "Series" else "Movies", nowMs)
                 Spacer(Modifier.width(18.dp))
                 PillBar {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Bas depuis la barre : toujours la 1re affiche de la 1re rangée (ou la catégorie en cours).
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.onPreviewKeyEvent { ev ->
+                        if (ev.type != KeyEventType.KeyDown || ev.key != Key.DirectionDown) false
+                        else if (mode == "home" && rows.isNotEmpty()) { goRow(0); true }
+                        else if (mode == "cats" && allCats.isNotEmpty()) {
+                            val ci = allCats.indexOfFirst { it.key == browseKey }.coerceAtLeast(0)
+                            scope.launch {
+                                try { catListState.scrollToItem((ci - 3).coerceAtLeast(0)) } catch (e: Exception) { }
+                                delay(40); try { reqFor("cat#${allCats[ci].key}").requestFocus() } catch (e: Exception) { }
+                            }
+                            true
+                        } else false
+                    }) {
                         if (countries.size > 1) {
                             HeadPill(countryLabel(country), false, globe = true) { cycleCountry() }
                             PillDivider()
@@ -1284,7 +1296,27 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
                         state = gridState,
                         columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        modifier = Modifier.weight(1f).fillMaxHeight().onPreviewKeyEvent { ev ->
+                            if (ev.type != KeyEventType.KeyDown || (ev.key != Key.DirectionDown && ev.key != Key.DirectionUp)) return@onPreviewKeyEvent false
+                            val gi = lastFocus[0].removePrefix("grid#").toIntOrNull() ?: return@onPreviewKeyEvent false
+                            if (!lastFocus[0].startsWith("grid#")) return@onPreviewKeyEvent false
+                            val n = gridFilms.size
+                            val t = if (ev.key == Key.DirectionDown) {
+                                if (gi / 4 >= (n - 1) / 4) return@onPreviewKeyEvent true
+                                (gi + 4).coerceAtMost(n - 1)
+                            } else {
+                                if (gi < 4) return@onPreviewKeyEvent false
+                                gi - 4
+                            }
+                            scope.launch {
+                                try { gridState.scrollToItem(t - t % 4) } catch (e: Exception) { }
+                                for (k in 0 until 6) {
+                                    delay(16)
+                                    try { reqFor("grid#$t").requestFocus(); break } catch (e: Exception) { }
+                                }
+                            }
+                            true
+                        },
                         contentPadding = PaddingValues(start = 8.dp, end = if (sortMode == 2) 8.dp else 40.dp, top = 18.dp, bottom = 400.dp),
                         verticalArrangement = Arrangement.spacedBy(18.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -1297,7 +1329,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                                 VCard(v, w, reqFor(gk), { lastFocus[0] = gk; menuRowCat = null; vodMenu = v }, {
                                     foc = v; focList = gridFilms; lastFocus[0] = gk
                                     val pad = with(dens) { 14.dp.roundToPx() }
-                                    scope.launch { delay(80); try { gridState.animateScrollToItem(gi - gi % 4, -pad) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                    scope.launch { delay(80); try { if (gridState.firstVisibleItemIndex != gi - gi % 4) gridState.animateScrollToItem(gi - gi % 4) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                                 }) { openItem(v) }
                             }
                         }
@@ -1309,27 +1341,23 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             gridFilms.forEachIndexed { i, x -> val c = sWords(x.title).firstOrNull()?.firstOrNull()?.let { if (it.isLetter()) it.uppercaseChar() else '#' } ?: '#'; if (c !in m) m[c] = i }
                             m
                         }
-                        // Deux colonnes de lettres ; les lignes se partagent la hauteur : tout tient toujours à l'écran.
+                        // Une seule colonne, sans défilement : la hauteur des lettres s'adapte pour que les 27 tiennent.
                         val letters = listOf('#') + ('A'..'Z')
-                        Column(Modifier.width(52.dp).fillMaxHeight().padding(top = 14.dp, bottom = 10.dp, end = 6.dp)) {
-                            for (r in 0 until (letters.size + 1) / 2) {
-                                Row(Modifier.fillMaxWidth().weight(1f)) {
-                                    for (cI in 0..1) {
-                                        val li = r * 2 + cI
-                                        if (li >= letters.size) { Spacer(Modifier.weight(1f)); continue }
-                                        val ch = letters[li]
-                                        val at = firstOf[ch]
-                                        var lf by remember { mutableStateOf(false) }
-                                        Box(
-                                            Modifier.weight(1f).fillMaxHeight().padding(1.dp).clip(RoundedCornerShape(5.dp))
-                                                .background(if (lf) btnBg(true) else Color.Transparent)
-                                                .then(if (at != null) Modifier.onFocusChanged { fs ->
-                                                    lf = fs.isFocused
-                                                    if (fs.isFocused) scope.launch { try { gridState.scrollToItem(at - at % 4) } catch (e: Exception) { } }
-                                                }.clickable { try { reqFor("grid#$at").requestFocus() } catch (e: Exception) { } } else Modifier),
-                                            contentAlignment = Alignment.Center
-                                        ) { Text(ch.toString(), color = if (at == null) Th.sub.copy(alpha = 0.35f) else if (lf) btnInk(true) else Th.sub, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
-                                    }
+                        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.width(30.dp).fillMaxHeight().padding(top = 16.dp, bottom = 8.dp, end = 6.dp)) {
+                            val lh = (maxHeight / letters.size).coerceAtMost(17.dp)
+                            Column(Modifier.fillMaxWidth()) {
+                                for (ch in letters) {
+                                    val at = firstOf[ch]
+                                    var lf by remember { mutableStateOf(false) }
+                                    Box(
+                                        Modifier.fillMaxWidth().height(lh).clip(RoundedCornerShape(5.dp))
+                                            .background(if (lf) btnBg(true) else Color.Transparent)
+                                            .then(if (at != null) Modifier.onFocusChanged { fs ->
+                                                lf = fs.isFocused
+                                                if (fs.isFocused) scope.launch { try { gridState.scrollToItem(at - at % 4) } catch (e: Exception) { } }
+                                            }.clickable { try { reqFor("grid#$at").requestFocus() } catch (e: Exception) { } } else Modifier),
+                                        contentAlignment = Alignment.Center
+                                    ) { Text(ch.toString(), color = if (at == null) Th.sub.copy(alpha = 0.35f) else if (lf) btnInk(true) else Th.sub, fontSize = if (lh < 15.dp) 10.sp else 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
                                 }
                             }
                         }
@@ -1453,7 +1481,14 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 }
                 item { PItem("Rename", "", { renText = label; renCat = cm; catMenu = null }) }
                 if (names.containsKey(cm.key)) item { PItem("Original name", cm.name, { VodPrefs.rename(ctx, cm.key, ""); close() }) }
-                item { PItem("Hide this category", "", { VodPrefs.hideCat(ctx, cm.key, true); VodPrefs.pin(ctx, cm.key, false); lastFocus[0] = ""; close() }) }
+                item { PItem("Hide this category", "", {
+                    // La sélection va sur la catégorie qui prend sa place (ou celle d'avant si c'était la dernière).
+                    val ci = allCats.indexOfFirst { it.key == cm.key }
+                    val nb = allCats.getOrNull(ci + 1) ?: allCats.getOrNull(ci - 1)
+                    VodPrefs.hideCat(ctx, cm.key, true); VodPrefs.pin(ctx, cm.key, false)
+                    if (nb != null) { browseKey = nb.key; VodState.cat = nb.key; lastFocus[0] = "cat#${nb.key}" } else lastFocus[0] = ""
+                    close()
+                }) }
                 if (VodPrefs.hidCats.isNotEmpty()) item { PItem("Hidden categories", "${VodPrefs.hidCats.size}", { hiddenList = "cats"; catMenu = null }) }
                 if (VodPrefs.hidVods.isNotEmpty()) item { PItem("Hidden titles", "${VodPrefs.hidVods.size}", { hiddenList = "vods"; catMenu = null }) }
             }
