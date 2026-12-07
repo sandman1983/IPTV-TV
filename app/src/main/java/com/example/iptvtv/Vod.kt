@@ -49,12 +49,12 @@ import java.net.URLEncoder
 
 data class VodCat(val key: String, val src: String, val id: String, val name: String)
 data class Vod(val src: String, val id: Int, val name: String, val title: String, val year: String,
-               val icon: String, val rating: String, val ext: String, val added: Long, val tmdb: String)
+               val icon: String, val rating: String, val ext: String, val added: Long, val tmdb: String, val cat: String = "")
 data class VodInfo(val plot: String, val genre: String, val year: String, val durMs: Long,
                    val rating: String, val backdrop: String, val director: String, val cast: String, val logo: String = "")
 
 // Dernière sélection gardée (retour du lecteur au même endroit).
-object VodState { var cat = ""; var vodId = 0; var src = ""; var country: String? = null }
+object VodState { var cat = ""; var vodId = 0; var src = ""; var country: String? = null; var rowKey = ""; var seeAll: String? = null }
 
 fun vodRecId(v: Vod) = "vod_${v.src}_${v.id}"
 fun vodKey(v: Vod) = "${v.src}:${v.id}"
@@ -261,7 +261,7 @@ private object VodData {
         r
     }
 
-    private fun tmdbGet(key: String, path: String): JSONObject? {
+    fun tmdbGet(key: String, path: String): JSONObject? {
         val bearer = key.length > 40
         val sep = if (path.contains('?')) "&" else "?"
         val c = URL("https://api.themoviedb.org/3/" + path + (if (bearer) "" else sep + "api_key=" + URLEncoder.encode(key, "UTF-8"))).openConnection() as HttpURLConnection
@@ -280,6 +280,257 @@ private object VodData {
             else -> (s.filter { it.isDigit() }.toLongOrNull() ?: 0L) * 60000L
         }
     }
+}
+
+// ---- Catalogue complet : tous les films du fournisseur, gardé sur l'appareil, renouvelé une fois par jour ----
+private class Catalog(val ts: Long, val cats: List<VodCat>, val films: List<Vod>)
+
+private object VodCatalog {
+    var mem: Catalog? = null
+    const val DAY = 24 * 3600000L
+    private const val VER = 1
+    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_catalog.gz")
+
+    fun disk(c: android.content.Context): Catalog? {
+        mem?.let { return it }
+        return try {
+            val f = file(c)
+            if (!f.exists()) return null
+            java.io.DataInputStream(java.util.zip.GZIPInputStream(f.inputStream().buffered(65536))).use { i ->
+                if (i.readInt() != VER) return null
+                val ts = i.readLong()
+                val cats = ArrayList<VodCat>()
+                repeat(i.readInt()) { cats.add(VodCat(i.readUTF(), i.readUTF(), i.readUTF(), i.readUTF())) }
+                val n = i.readInt()
+                val films = ArrayList<Vod>(n)
+                repeat(n) {
+                    val src = i.readUTF(); val id = i.readInt(); val name = i.readUTF(); val icon = i.readUTF(); val rating = i.readUTF()
+                    val ext = i.readUTF(); val added = i.readLong(); val tmdb = i.readUTF(); val year = i.readUTF(); val cat = i.readUTF()
+                    val (t, y) = cleanTitle(name)
+                    films.add(Vod(src, id, name, t, year.ifBlank { y }, icon, rating, ext, added, tmdb, cat))
+                }
+                Catalog(ts, cats, films).also { mem = it }
+            }
+        } catch (e: Exception) { null }
+    }
+
+    private fun save(c: android.content.Context, k: Catalog) {
+        try {
+            val tmp = java.io.File(c.filesDir, "vod_catalog.tmp")
+            java.io.DataOutputStream(java.util.zip.GZIPOutputStream(tmp.outputStream().buffered(65536))).use { o ->
+                o.writeInt(VER); o.writeLong(k.ts)
+                o.writeInt(k.cats.size)
+                for (x in k.cats) { o.writeUTF(x.key); o.writeUTF(x.src); o.writeUTF(x.id); o.writeUTF(x.name.take(500)) }
+                o.writeInt(k.films.size)
+                for (v in k.films) {
+                    o.writeUTF(v.src); o.writeInt(v.id); o.writeUTF(v.name.take(500)); o.writeUTF(v.icon.take(1000)); o.writeUTF(v.rating.take(20))
+                    o.writeUTF(v.ext.take(10)); o.writeLong(v.added); o.writeUTF(v.tmdb.take(20)); o.writeUTF(v.year.take(4)); o.writeUTF(v.cat)
+                }
+            }
+            tmp.renameTo(file(c))
+        } catch (e: Exception) { }
+    }
+
+    // Toute la liste en une fois (lue en flux : certains comptes ont des dizaines de milliers de films).
+    suspend fun fetch(c: android.content.Context, srcs: List<Source>): Catalog? = withContext(Dispatchers.IO) {
+        VodData.catsCache = null
+        val cats = VodData.cats(srcs)
+        val films = ArrayList<Vod>()
+        var ok = false
+        for (s in srcs) try {
+            val u = "${s.host}/player_api.php?username=${s.user}&password=${s.pass}&action=get_vod_streams"
+            android.util.JsonReader(java.io.InputStreamReader(openUrl(u, s.userAgent), Charsets.UTF_8).buffered(65536)).use { r ->
+                fun scalar(): String = when (r.peek()) {
+                    android.util.JsonToken.NULL -> { r.nextNull(); "" }
+                    android.util.JsonToken.STRING, android.util.JsonToken.NUMBER -> r.nextString()
+                    android.util.JsonToken.BOOLEAN -> r.nextBoolean().toString()
+                    else -> { r.skipValue(); "" }
+                }
+                r.beginArray()
+                while (r.hasNext()) {
+                    var id = ""; var name = ""; var icon = ""; var rating = ""; var ext = ""; var added = ""; var tmdb = ""; var year = ""; var cat = ""
+                    r.beginObject()
+                    while (r.hasNext()) {
+                        when (r.nextName()) {
+                            "stream_id" -> id = scalar()
+                            "name" -> name = scalar()
+                            "stream_icon" -> icon = scalar()
+                            "rating" -> rating = scalar()
+                            "container_extension" -> ext = scalar()
+                            "added" -> added = scalar()
+                            "tmdb", "tmdb_id" -> tmdb = scalar()
+                            "year" -> year = scalar()
+                            "category_id" -> cat = scalar()
+                            else -> r.skipValue()
+                        }
+                    }
+                    r.endObject()
+                    val n = id.toIntOrNull() ?: continue
+                    val (t, y) = cleanTitle(name)
+                    films.add(Vod(s.id, n, name, t, year.take(4).ifBlank { y }, icon, rating, ext.ifBlank { "mp4" }, added.toLongOrNull() ?: 0L, tmdb, "${s.id}|$cat"))
+                }
+                r.endArray()
+            }
+            ok = true
+        } catch (e: Exception) { }
+        if (!ok || films.isEmpty()) return@withContext null
+        val k = Catalog(System.currentTimeMillis(), cats, films)
+        mem = k
+        save(c, k)
+        k
+    }
+}
+
+// ---- Listes TMDB (tendances, populaires, mieux notés), gardées 12 h ----
+private class TItem(val id: String, val title: String, val orig: String, val year: String)
+
+private object VodLists {
+    var mem: Pair<Long, Map<String, List<TItem>>>? = null
+    private const val TTL = 12 * 3600000L
+    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_tmdb_lists.json")
+    val PATHS = listOf("trending" to "trending/movie/week", "popular" to "movie/popular", "top" to "movie/top_rated")
+
+    suspend fun get(c: android.content.Context): Map<String, List<TItem>> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        mem?.let { if (now - it.first < TTL) return@withContext it.second }
+        var old: Pair<Long, Map<String, List<TItem>>>? = null
+        try {
+            val f = file(c)
+            if (f.exists()) {
+                val o = JSONObject(f.readText())
+                val m = HashMap<String, List<TItem>>()
+                o.optJSONObject("l")?.let { l ->
+                    for (k in l.keys()) { val a = l.optJSONArray(k) ?: continue; m[k] = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { TItem(it.optString("i"), it.optString("t"), it.optString("o"), it.optString("y")) } }
+                }
+                old = Pair(o.optLong("ts"), m)
+                if (now - o.optLong("ts") < TTL && m.isNotEmpty()) { mem = old; return@withContext m }
+            }
+        } catch (e: Exception) { }
+        val key = Tmdb.key(c)
+        if (key.isBlank()) return@withContext old?.second ?: emptyMap()
+        val m = HashMap<String, List<TItem>>()
+        for ((k, path) in PATHS) {
+            val l = ArrayList<TItem>()
+            for (page in 1..3) try {
+                val res = VodData.tmdbGet(key, "$path?language=en-US&page=$page")?.optJSONArray("results") ?: break
+                for (i in 0 until res.length()) {
+                    val o = res.optJSONObject(i) ?: continue
+                    l.add(TItem(o.optString("id"), o.optString("title"), o.optString("original_title"), o.optString("release_date").take(4)))
+                }
+            } catch (e: Exception) { break }
+            if (l.isNotEmpty()) m[k] = l
+        }
+        if (m.isEmpty()) return@withContext old?.second ?: emptyMap()
+        mem = Pair(now, m)
+        try {
+            val l = JSONObject()
+            for ((k, v) in m) l.put(k, JSONArray(v.map { JSONObject().put("i", it.id).put("t", it.title).put("o", it.orig).put("y", it.year) }))
+            file(c).writeText(JSONObject().put("ts", now).put("l", l).toString())
+        } catch (e: Exception) { }
+        m
+    }
+}
+
+// ---- Rapprochement TMDB ↔ fournisseur : numéro TMDB d'abord, sinon titre nettoyé + année ----
+private val RX_NONAL = Regex("[^a-z0-9]+")
+private val RX_MARKS = Regex("\\p{M}+")
+private val RX_4K = Regex("\\b(4K|UHD|2160P?)\\b", RegexOption.IGNORE_CASE)
+
+private fun norm(s: String): String {
+    val n = RX_MARKS.replace(java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD), "")
+    return RX_NONAL.replace(n, " ").trim().removePrefix("the ").replace(" ", "")
+}
+
+private class VodIndex(films: List<Vod>) {
+    val byTmdb = HashMap<String, MutableList<Vod>>()
+    val byTY = HashMap<String, MutableList<Vod>>()
+    val byT = HashMap<String, MutableList<Vod>>()
+    init {
+        for (v in films) {
+            if (v.tmdb.isNotBlank() && v.tmdb != "0") byTmdb.getOrPut(v.tmdb) { ArrayList() }.add(v)
+            val t = norm(v.title)
+            if (t.isEmpty()) continue
+            if (v.year.isNotBlank()) byTY.getOrPut("$t|${v.year}") { ArrayList() }.add(v)
+            byT.getOrPut(t) { ArrayList() }.add(v)
+        }
+    }
+    fun find(t: TItem): List<Vod> {
+        byTmdb[t.id]?.let { return it }
+        val a = norm(t.title); val b = norm(t.orig)
+        byTY["$a|${t.year}"]?.let { return it }
+        if (b.isNotEmpty()) byTY["$b|${t.year}"]?.let { return it }
+        // Sans année dans le nom du fournisseur : même titre, année absente ou à un an près.
+        val y = t.year.toIntOrNull()
+        val c = (byT[a].orEmpty() + (if (b != a) byT[b].orEmpty() else emptyList()))
+            .filter { v -> v.year.isBlank() || (y != null && kotlin.math.abs((v.year.toIntOrNull() ?: 0) - y) <= 1) }
+        return c
+    }
+}
+
+// Une rangée de l'écran : tendances, 4K, ou une catégorie du fournisseur (cat non nul : "Tout voir", renommer, cacher).
+private class VRow(val key: String, val title: String, val films: List<Vod>, val total: Int, val cat: VodCat?)
+private class VRows(val rows: List<VRow>, val byCat: Map<String, List<Vod>>)
+
+private fun watchedVods(ctx: android.content.Context): List<Pair<String, Long>> {
+    val out = ArrayList<Pair<String, Long>>()
+    try {
+        for ((k, v) in ctx.getSharedPreferences("watch", 0).all) {
+            if (!k.startsWith("vod_") || v !is String) continue
+            val p = v.split("|"); if (p.size < 3) continue
+            val pos = p[0].toLongOrNull() ?: 0L; val dur = p[1].toLongOrNull() ?: 0L; val ts = p[2].toLongOrNull() ?: 0L
+            if (pos > 5000L && dur > 0L && pos < dur * 0.95) out.add(k to ts)
+        }
+    } catch (e: Exception) { }
+    return out.sortedByDescending { it.second }
+}
+
+private const val ROW_MAX = 20
+
+private fun buildRows(
+    ctx: android.content.Context, k: Catalog, srcIds: Set<String>, country: String, cfg: Cfg,
+    hidCats: Set<String>, hidVods: Map<String, String>, names: Map<String, String>, lists: Map<String, List<TItem>>
+): VRows {
+    val catBy = k.cats.associateBy { it.key }
+    val okCats = k.cats.filter { it.src in srcIds && it.key !in hidCats && (country.isEmpty() || countryOf(it.name, cfg) == country) }
+    val okKeys = okCats.map { it.key }.toHashSet()
+    val films = k.films.filter { it.cat in okKeys && vodKey(it) !in hidVods }
+    fun is4k(v: Vod) = RX_4K.containsMatchIn(v.name) || RX_4K.containsMatchIn(catBy[v.cat]?.name ?: "")
+    val byCat = films.groupBy { it.cat }.mapValues { (_, l) -> if (l.any { it.added > 0L }) l.sortedByDescending { it.added } else l }
+    val rows = ArrayList<VRow>()
+    // Reprendre
+    val byRec = films.associateBy { vodRecId(it) }
+    val cont = watchedVods(ctx).mapNotNull { byRec[it.first] }.take(ROW_MAX)
+    if (cont.isNotEmpty()) rows.add(VRow("continue", "Continue watching", cont, cont.size, null))
+    // Listes TMDB, avec seulement les films que le fournisseur a.
+    val idx = VodIndex(films)
+    fun pick(c: List<Vod>, want4k: Boolean): Vod? = if (want4k) c.firstOrNull { is4k(it) } else (c.firstOrNull { !is4k(it) } ?: c.firstOrNull())
+    for ((lk, label) in listOf("trending" to "Trending this week", "popular" to "Popular", "top" to "Top rated")) {
+        val l = lists[lk] ?: continue
+        val r = l.mapNotNull { pick(idx.find(it), false) }.distinctBy { norm(it.title) }.take(ROW_MAX)
+        if (r.size >= 4) rows.add(VRow(lk, label, r, r.size, null))
+    }
+    // 4K : d'abord les films des listes TMDB qui existent en 4K, puis les derniers 4K ajoutés.
+    val all = VodLists.PATHS.flatMap { lists[it.first].orEmpty() }
+    val k4 = ArrayList<Vod>()
+    for (t in all) { if (k4.size >= ROW_MAX) break; pick(idx.find(t), true)?.let { v -> if (k4.none { norm(it.title) == norm(v.title) }) k4.add(v) } }
+    if (k4.size < ROW_MAX) for (v in films.filter { is4k(it) }.sortedByDescending { it.added }) {
+        if (k4.size >= ROW_MAX) break
+        if (k4.none { norm(it.title) == norm(v.title) }) k4.add(v)
+    }
+    if (k4.size >= 4) rows.add(VRow("4k", "4K", k4, k4.size, null))
+    // Derniers ajouts chez le fournisseur
+    if (films.any { it.added > 0L }) {
+        val seen = HashSet<String>()
+        val r = films.sortedByDescending { it.added }.asSequence().filter { seen.add(norm(it.title)) }.take(ROW_MAX).toList()
+        if (r.isNotEmpty()) rows.add(VRow("new", "Recently added", r, r.size, null))
+    }
+    // Les catégories du fournisseur, dans son ordre.
+    for (c in okCats) {
+        val l = byCat[c.key] ?: continue
+        if (l.isEmpty()) continue
+        rows.add(VRow("cat_" + c.key, names[c.key] ?: catLabel(c.name), l.take(ROW_MAX), l.size, c))
+    }
+    return VRows(rows, byCat)
 }
 
 // "FR - Inception (2010) [4K]" → ("Inception", "2010")
@@ -315,23 +566,33 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
     val scope = rememberCoroutineScope()
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30000); nowMs = System.currentTimeMillis() } }
+    val srcIds = remember(srcs) { srcs.map { it.id }.toSet() }
 
-    var allCats by remember { mutableStateOf<List<VodCat>?>(null) }
-    LaunchedEffect(srcs) { allCats = VodData.cats(srcs) }
+    // 1. Le catalogue : celui de l'appareil tout de suite, puis renouvelé s'il a plus d'un jour.
+    var catalog by remember { mutableStateOf(VodCatalog.mem) }
+    var loadErr by remember { mutableStateOf(false) }
+    LaunchedEffect(srcIds) {
+        if (catalog == null) catalog = withContext(Dispatchers.IO) { VodCatalog.disk(ctx) }
+        val c = catalog
+        if (c == null || System.currentTimeMillis() - c.ts > VodCatalog.DAY || c.cats.none { it.src in srcIds }) {
+            val f = VodCatalog.fetch(ctx, srcs)
+            if (f != null) catalog = f else if (catalog == null) loadErr = true
+        }
+    }
+    // 2. Les listes TMDB (en même temps).
+    var lists by remember { mutableStateOf<Map<String, List<TItem>>?>(VodLists.mem?.second) }
+    LaunchedEffect(Unit) { lists = try { VodLists.get(ctx) } catch (e: Exception) { emptyMap() } }
 
-    // Pays : comme le Replay, seulement ceux qui ont des films.
-    val countries = remember(allCats, cfg.catCountry) {
-        val has = allCats.orEmpty().map { countryOf(it.name, cfg) }.toHashSet()
+    // Pays : seulement ceux qui ont des films.
+    val countries = remember(catalog, cfg.catCountry) {
+        val has = catalog?.cats.orEmpty().filter { it.src in srcIds }.map { countryOf(it.name, cfg) }.toHashSet()
         COUNTRY_CODES.filter { it in has }
     }
     var country by remember { mutableStateOf(VodState.country ?: "") }
     LaunchedEffect(countries) {
+        if (countries.isEmpty()) return@LaunchedEffect
         if (VodState.country == null) { country = if (cfg.country in countries) cfg.country else ""; VodState.country = country }
         else if (country.isNotEmpty() && country !in countries) country = ""
-    }
-    val hidCats = VodPrefs.hidCats
-    val cats = remember(allCats, country, cfg.catCountry, hidCats) {
-        allCats.orEmpty().filter { it.key !in hidCats && (country.isEmpty() || countryOf(it.name, cfg) == country) }
     }
     val cycleCountry = {
         val l = listOf("") + countries
@@ -339,44 +600,39 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
         VodState.country = country
     }
 
-    var selKey by remember { mutableStateOf(VodState.cat) }
-    if (cats.isNotEmpty() && cats.none { it.key == selKey }) selKey = cats.first().key
-    val sel = cats.firstOrNull { it.key == selKey }
-    val srcOf = { id: String -> srcs.firstOrNull { it.id == id } }
-
-    var films by remember { mutableStateOf<List<Vod>?>(null) }
-    LaunchedEffect(selKey, cats.isNotEmpty()) {
-        films = null
-        val c = sel ?: return@LaunchedEffect
-        val s = srcOf(c.src) ?: run { films = emptyList(); return@LaunchedEffect }
-        delay(120)
-        films = VodData.streams(s, c)
-    }
+    // 3. Les rangées (calculées hors de l'écran : des milliers de films).
+    val hidCats = VodPrefs.hidCats
     val hidVods = VodPrefs.hidVods
-    val shown = remember(films, hidVods) { films.orEmpty().filter { vodKey(it) !in hidVods } }
-    // Menus (appui long sur OK) : film, catégorie, renommer, listes des éléments cachés.
-    var vodMenu by remember { mutableStateOf<Vod?>(null) }
-    var catMenu by remember { mutableStateOf<VodCat?>(null) }
-    var renCat by remember { mutableStateOf<VodCat?>(null) }
-    var renText by remember { mutableStateOf("") }
-    var hiddenList by remember { mutableStateOf("") }
-    var afterMenu by remember { mutableStateOf("") }
-    val cardReqs = remember(shown) { List(shown.size) { FocusRequester() } }
-    var restore by remember { mutableStateOf(VodState.vodId) }
-    val targetIdx = remember(shown) {
-        val ri = if (restore != 0) shown.indexOfFirst { it.id == restore } else -1
-        if (ri >= 0) ri else 0
+    val names = VodPrefs.names
+    var built by remember { mutableStateOf<VRows?>(null) }
+    var watchTick by remember { mutableStateOf(0) }
+    LaunchedEffect(catalog, lists, country, hidCats, hidVods, names, watchTick) {
+        val k = catalog ?: return@LaunchedEffect
+        val l = lists ?: run { delay(4000); lists ?: emptyMap() }
+        built = withContext(Dispatchers.Default) { buildRows(ctx, k, srcIds, country, cfg, hidCats, hidVods, names, l) }
     }
-    var focIdx by remember { mutableStateOf(-1) }
-    val foc = shown.getOrNull(focIdx) ?: shown.getOrNull(targetIdx)
+    val rows = built?.rows.orEmpty()
 
-    // Fiche du film choisi (après un court arrêt sur l'affiche : on ne charge pas en défilant).
+    // "Tout voir" : la catégorie entière en grille.
+    var seeAll by remember { mutableStateOf(VodState.seeAll) }
+    val seeCat = seeAll?.let { k -> catalog?.cats?.firstOrNull { it.key == k } }
+    val seeFilms = seeAll?.let { built?.byCat?.get(it) }.orEmpty()
+
+    // Sélection
+    var foc by remember { mutableStateOf<Vod?>(null) }
+    var focList by remember { mutableStateOf<List<Vod>>(emptyList()) }
+    var focCat by remember { mutableStateOf<VodCat?>(null) }
+    var focRowKey by remember { mutableStateOf(VodState.rowKey) }
+    val reqs = remember { HashMap<String, FocusRequester>() }
+    fun reqFor(k: String) = reqs.getOrPut(k) { FocusRequester() }
+
+    // Fiche du film choisi : tout de suite si elle est connue, sinon après un court arrêt ; les voisins sont préparés.
     var info by remember { mutableStateOf<VodInfo?>(null) }
     var infoFor by remember { mutableStateOf("") }
+    val srcOf = { id: String -> srcs.firstOrNull { it.id == id } }
     LaunchedEffect(foc?.src, foc?.id) {
         val v = foc ?: return@LaunchedEffect
-        val k = "${v.src}:${v.id}"
-        // Déjà connue (mémoire ou disque) : tout de suite. Sinon : court arrêt, puis TMDB.
+        val k = vodKey(v)
         val known = VodData.cached(ctx, k)
         if (known != null) { info = known; infoFor = k }
         else {
@@ -385,139 +641,150 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
             val s = srcOf(v.src) ?: return@LaunchedEffect
             info = VodData.info(ctx, s, v); infoFor = k
         }
-        // Les voisins sont préparés en silence : en allant à droite, la fiche est souvent déjà prête.
-        val idx = shown.indexOfFirst { it.src == v.src && it.id == v.id }
+        val idx = focList.indexOfFirst { it.src == v.src && it.id == v.id }
         for (n in listOf(idx + 1, idx + 2, idx + 3, idx - 1)) {
-            val nv = shown.getOrNull(n) ?: continue
+            val nv = focList.getOrNull(n) ?: continue
             if (VodData.cached(ctx, vodKey(nv)) != null) continue
             val ns = srcOf(nv.src) ?: continue
             try { VodData.info(ctx, ns, nv) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
         }
     }
-    // Garde la dernière grande image tant que la suivante charge (pas de fond qui clignote).
     var backdrop by remember { mutableStateOf("") }
     LaunchedEffect(info) { info?.backdrop?.let { if (it.isNotBlank()) backdrop = it } }
 
-    val chipReqs = remember(cats) { List(cats.size) { FocusRequester() } }
-    val coOff = if (countries.size > 1) 1 else 0
-    val chipState = rememberLazyListState(initialFirstVisibleItemIndex = (cats.indexOfFirst { it.key == selKey } - 1 + coOff).coerceAtLeast(0))
-    var ribbonFocus by remember { mutableStateOf(false) }
-    var chipsFocus by remember { mutableStateOf(false) }
-    var firstOpen by remember { mutableStateOf(true) }
-    val btnReq = remember { FocusRequester() }
-    var btnTick by remember { mutableStateOf(0) }
-
-    fun focusChip() { try { chipReqs.getOrNull(cats.indexOfFirst { it.key == selKey })?.requestFocus() } catch (e: Exception) { } }
-    fun focusRibbon() {
-        val i = (if (focIdx >= 0) focIdx else targetIdx).coerceIn(0, (shown.size - 1).coerceAtLeast(0))
-        try { cardReqs.getOrNull(i)?.requestFocus() } catch (e: Exception) { }
-    }
-    // Ouverture / retour du lecteur : la sélection va sur l'affiche. Changement de catégorie : elle reste sur l'onglet.
-    LaunchedEffect(selKey, films != null) {
-        if (films == null) return@LaunchedEffect
-        if (shown.isEmpty()) { delay(150); focusChip(); return@LaunchedEffect }
-        if (firstOpen || restore != 0) {
-            firstOpen = false; restore = 0
-            focIdx = targetIdx
-            delay(120)
-            try { cardReqs[targetIdx].requestFocus() } catch (e: Exception) { }
-        } else focIdx = 0
-    }
-    BackHandler { if (!ribbonFocus && shown.isNotEmpty()) focusRibbon() else onBack() }
-    // En quittant l'écran : les dernières fiches sont écrites sur l'appareil.
-    DisposableEffect(Unit) { onDispose { Thread { VodData.flush(ctx) }.start() } }
-    // Fenêtre fermée : la sélection revient sur l'affiche ou sur la catégorie.
-    val anyMenu = vodMenu != null || catMenu != null || renCat != null || hiddenList.isNotEmpty()
-    LaunchedEffect(anyMenu, shown, cats) {
-        if (anyMenu || afterMenu.isEmpty()) return@LaunchedEffect
-        delay(150)
-        if (afterMenu == "card" && shown.isNotEmpty()) focusRibbon() else focusChip()
-        afterMenu = ""
-    }
+    // Menus
+    var vodMenu by remember { mutableStateOf<Vod?>(null) }
+    var menuCat by remember { mutableStateOf<VodCat?>(null) }
+    var renCat by remember { mutableStateOf<VodCat?>(null) }
+    var renText by remember { mutableStateOf("") }
+    var hiddenList by remember { mutableStateOf("") }
+    var afterMenu by remember { mutableStateOf(false) }
+    val lastFocus = remember { arrayOf("") }
 
     fun play(v: Vod, fromStart: Boolean) {
         val s = srcOf(v.src) ?: return
         val id = vodRecId(v)
         if (fromStart) Watch.clear(ctx, id)
-        VodState.cat = selKey; VodState.vodId = v.id; VodState.src = v.src
-        val i = (if (infoFor == "${v.src}:${v.id}") info else null) ?: VodData.cached(ctx, vodKey(v))
+        VodState.vodId = v.id; VodState.src = v.src; VodState.rowKey = focRowKey; VodState.seeAll = seeAll
+        val i = (if (infoFor == vodKey(v)) info else null) ?: VodData.cached(ctx, vodKey(v))
         val url = "${s.host}/movie/${s.user}/${s.pass}/${v.id}.${v.ext}"
         val sub = listOfNotNull(i?.year?.ifBlank { null } ?: v.year.ifBlank { null }, i?.genre?.ifBlank { null }).joinToString(" · ")
         onPlay(Rec(id, 0, sub.ifBlank { "Movie" }, url, v.title, 0L, i?.durMs ?: 0L, "vod", "done", path = url, thumb = i?.backdrop ?: v.icon, logo = "", note = i?.logo ?: ""))
     }
+    fun canResume(v: Vod): Pair<Boolean, Long> {
+        val w = Watch.get(ctx, vodRecId(v))
+        return Pair(w != null && w.first > 5000L && w.second > 0L && w.first < w.second * 0.95, w?.first ?: 0L)
+    }
+
+    // Arrivée (ou retour du lecteur) : la sélection va sur le film relancé, sinon sur la 1re affiche.
+    val colState = rememberLazyListState()
+    var placed by remember { mutableStateOf(false) }
+    LaunchedEffect(rows.isNotEmpty(), seeAll) {
+        if (rows.isEmpty() || placed) return@LaunchedEffect
+        placed = true
+        if (seeAll != null && seeFilms.isNotEmpty()) {
+            val gi = seeFilms.indexOfFirst { it.id == VodState.vodId && it.src == VodState.src }.coerceAtLeast(0)
+            delay(150); try { reqFor("grid#$gi").requestFocus() } catch (e: Exception) { }
+            return@LaunchedEffect
+        }
+        val ri = rows.indexOfFirst { it.key == VodState.rowKey }.let { if (it < 0) 0 else it }
+        val ii = rows[ri].films.indexOfFirst { it.id == VodState.vodId && it.src == VodState.src }.coerceAtLeast(0)
+        focRowKey = rows[ri].key
+        try { colState.scrollToItem(ri) } catch (e: Exception) { }
+        delay(180)
+        try { reqFor("${rows[ri].key}#$ii").requestFocus() } catch (e: Exception) { }
+    }
+    // Fenêtre fermée : la sélection revient sur l'affiche.
+    val anyMenu = vodMenu != null || renCat != null || hiddenList.isNotEmpty()
+    LaunchedEffect(anyMenu, rows) {
+        if (anyMenu || !afterMenu) return@LaunchedEffect
+        afterMenu = false
+        delay(150)
+        try { reqs[lastFocus[0]]?.requestFocus() ?: reqFor("${rows.firstOrNull()?.key}#0").requestFocus() } catch (e: Exception) {
+            try { reqFor(if (seeAll != null) "grid#0" else "${rows.firstOrNull()?.key}#0").requestFocus() } catch (e2: Exception) { }
+        }
+    }
+    BackHandler {
+        if (seeAll != null) {
+            val back = seeAll
+            seeAll = null; VodState.seeAll = null
+            scope.launch {
+                val ri = rows.indexOfFirst { it.cat?.key == back }
+                if (ri >= 0) { try { colState.scrollToItem(ri) } catch (e: Exception) { }; delay(150); try { reqFor("${rows[ri].key}#all").requestFocus() } catch (e: Exception) { } }
+            }
+        } else onBack()
+    }
+    DisposableEffect(Unit) { onDispose { Thread { VodData.flush(ctx) }.start() } }
 
     val base = Th.bgBottom
     Box(Modifier.fillMaxSize().background(base)) {
-        // 1. Fond : la grande image du film (TMDB), à droite, sous les mêmes voiles que le Replay.
+        // Fond : la grande image du film, en haut à droite, sous les voiles du thème.
         if (backdrop.isNotBlank()) {
             AsyncImage(
                 model = coil.request.ImageRequest.Builder(ctx).data(backdrop).crossfade(400).build(),
-                contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopEnd,
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.72f).align(Alignment.TopEnd)
             )
         }
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.98f), 0.32f to base.copy(alpha = 0.91f), 0.51f to base.copy(alpha = 0.64f), 0.69f to base.copy(alpha = 0.25f), 0.87f to base.copy(alpha = 0.06f), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.98f), 0.32f to base.copy(alpha = 0.91f), 0.51f to base.copy(alpha = 0.6f), 0.69f to base.copy(alpha = 0.22f), 0.87f to base.copy(alpha = 0.05f), 1f to Color.Transparent)))
         Box(Modifier.fillMaxSize().drawWithContent {
             drawRect(Brush.radialGradient(
                 0f to base.copy(alpha = 0.60f), 0.45f to base.copy(alpha = 0.35f), 0.75f to base.copy(alpha = 0.10f), 1f to Color.Transparent,
                 center = androidx.compose.ui.geometry.Offset.Zero, radius = size.width * 0.67f
             ))
         })
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.35f), 0.18f to Color.Transparent, 0.5f to base.copy(alpha = 0.2f), 0.72f to base.copy(alpha = 0.92f), 1f to base)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.35f), 0.16f to Color.Transparent, 0.42f to base.copy(alpha = 0.35f), 0.62f to base.copy(alpha = 0.93f), 1f to base)))
 
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
-            // 2. En haut : le titre, le pays et les catégories
-            Row(
-                Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp)
-                    .onPreviewKeyEvent {
-                        if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown && shown.isNotEmpty()) { focusRibbon(); true } else false
-                    },
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PillTitle("Movies", nowMs)
+            // En-tête : titre, pays
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                PillTitle(if (seeCat != null) (names[seeCat.key] ?: catLabel(seeCat.name)) else "Movies", nowMs)
+                if (seeCat != null) {
+                    Text("  ·  ${seeFilms.size} movies", color = Th.sub, fontSize = 14.sp)
+                }
                 Spacer(Modifier.width(18.dp))
-                PillBar(Modifier.weight(1f), fadeStart = chipState.canScrollBackward, fadeEnd = chipState.canScrollForward) {
-                    LazyRow(
-                        state = chipState,
-                        modifier = Modifier.fillMaxWidth().onFocusChanged { chipsFocus = it.hasFocus },
-                        contentPadding = PaddingValues(start = 0.dp, end = 60.dp)
-                    ) {
-                        if (countries.size > 1) item(key = "country") {
-                            var gf by remember { mutableStateOf(false) }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    Modifier.padding(horizontal = 2.dp)
-                                        .onFocusChanged { gf = it.isFocused }
-                                        .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { cycleCountry() }
-                                ) { PillTab(countryLabel(country), false, gf, globe = true, hPad = 11.dp) }
-                                PillDivider()
-                            }
-                        }
-                        itemsIndexed(cats, key = { _, c -> c.key }) { i, c ->
-                            var cf by remember { mutableStateOf(false) }
-                            val fired = remember { booleanArrayOf(true) }
-                            val pick = { if (selKey != c.key) { selKey = c.key; VodState.cat = c.key; VodState.vodId = 0; restore = 0; focIdx = -1 } }
-                            Box(
-                                Modifier.padding(horizontal = 2.dp)
-                                    .onPreviewKeyEvent { okLong(it, fired, { pick() }, { catMenu = c }) }
-                                    .focusRequester(chipReqs[i])
-                                    .onFocusChanged { fs ->
-                                        cf = fs.isFocused
-                                        if (fs.hasFocus) scope.launch { try { chipState.animateScrollToItem((i - 1 + coOff).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
-                                    }
-                                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { pick() }
-                            ) {
-                                PillTab(VodPrefs.names[c.key] ?: catLabel(c.name), c.key == selKey, cf, active = chipsFocus, hPad = 11.dp)
-                            }
-                        }
-                    }
+                if (countries.size > 1 && seeAll == null) PillBar {
+                    var gf by remember { mutableStateOf(false) }
+                    Box(
+                        Modifier.padding(horizontal = 2.dp)
+                            .onFocusChanged { gf = it.isFocused }
+                            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { cycleCountry() }
+                    ) { PillTab(countryLabel(country), false, gf, globe = true, hPad = 11.dp) }
                 }
             }
 
-            if (allCats != null && cats.isEmpty()) {
-                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Text(if (allCats.orEmpty().isEmpty()) "No movies found for your account." else "No movies to show here.", color = Th.sub, fontSize = 18.sp)
-                    // Toutes les catégories cachées : un moyen de les retrouver.
+            // Fiche du film choisi
+            Box(Modifier.padding(start = 48.dp, top = 6.dp).width(460.dp).height(176.dp)) {
+                val v = foc
+                if (v != null) Column(Modifier.fillMaxSize().clipToBounds().wrapContentHeight(Alignment.Top, unbounded = true)) {
+                    val i = if (infoFor == vodKey(v)) info else null
+                    val year = i?.year?.ifBlank { null } ?: v.year
+                    val rating = (i?.rating ?: v.rating).let { r -> r.toDoubleOrNull()?.let { if (it > 0) "%.1f".format(it) else "" } ?: "" }
+                    val meta = listOfNotNull(year.ifBlank { null }, i?.genre?.split(",")?.take(2)?.joinToString(", ") { it.trim() }?.ifBlank { null }, i?.durMs?.let { durLabel(it) }?.ifBlank { null })
+                    TitleOrLogo(v.title, i?.logo ?: "", i != null)
+                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (rating.isNotEmpty()) {
+                            Text(
+                                "★ $rating", color = Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                                modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Th.sel.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        Text(meta.joinToString(" · "), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val (res, at) = remember(v, watchTick) { canResume(v) }
+                        if (res) Text("   ▶ Resume at " + vClock(at), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    if (i != null && i.plot.isNotBlank()) SlowDesc(i.plot, Modifier.padding(top = 6.dp).fillMaxWidth().height(58.dp))
+                }
+            }
+
+            when {
+                catalog == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(if (loadErr) "Couldn't load your movies. Check your connection." else "Loading your movies… (the first time can take a little while)", color = Th.sub, fontSize = 16.sp)
+                }
+                built == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Loading…", color = Th.sub, fontSize = 16.sp) }
+                rows.isEmpty() -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text("No movies to show here.", color = Th.sub, fontSize = 18.sp)
                     if (VodPrefs.hidCats.isNotEmpty()) {
                         Spacer(Modifier.height(14.dp))
                         val r = remember { FocusRequester() }
@@ -525,92 +792,67 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                         VBtn("Hidden categories", r) { hiddenList = "cats" }
                     }
                 }
-                return@Column
-            }
-
-            // 3. La fiche du film choisi
-            Box(Modifier.padding(start = 48.dp, top = 16.dp).width(440.dp).weight(1f)) {
-                Column(
-                    Modifier.fillMaxSize().padding(bottom = 40.dp).clipToBounds()
-                        .wrapContentHeight(Alignment.Top, unbounded = true)
+                // "Tout voir" : grille, 7 affiches par ligne, défilement vers le bas.
+                seeAll != null -> androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(7),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 18.dp, bottom = 40.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (foc != null) {
-                        val i = if (infoFor == "${foc.src}:${foc.id}") info else null
-                        val year = i?.year?.ifBlank { null } ?: foc.year
-                        val rating = (i?.rating ?: foc.rating).let { r -> r.toDoubleOrNull()?.let { if (it > 0) "%.1f".format(it) else "" } ?: "" }
-                        val meta = listOfNotNull(year.ifBlank { null }, i?.genre?.split(",")?.take(2)?.joinToString(", ") { it.trim() }?.ifBlank { null }, i?.durMs?.let { durLabel(it) }?.ifBlank { null })
-                        // Logo du titre (TMDB) en haut ; rien pendant le chargement (pas de texte qui se change en logo).
-                        TitleOrLogo(foc.title, i?.logo ?: "", i != null)
-                        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (rating.isNotEmpty()) {
-                                Text(
-                                    "★ $rating", color = Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
-                                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Th.sel.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 3.dp)
-                                )
-                                Spacer(Modifier.width(10.dp))
-                            }
-                            Text(meta.joinToString(" · "), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (i != null && i.plot.isNotBlank()) SlowDesc(i.plot, Modifier.padding(top = 6.dp).fillMaxWidth().height(76.dp))
-                    } else {
-                        Text(if (films == null) "Loading…" else "No movies in this category.", color = Th.sub, fontSize = 16.sp)
-                    }
-                }
-                if (foc != null) Box(Modifier.align(Alignment.BottomStart)) {
-                    val w = remember(foc.src, foc.id, btnTick) { Watch.get(ctx, vodRecId(foc)) }
-                    val canResume = w != null && w.first > 5000L && w.second > 0L && w.first < w.second * 0.95
-                    Row(
-                        Modifier.onPreviewKeyEvent {
-                            if (it.type != KeyEventType.KeyDown) false
-                            else when (it.key) {
-                                Key.DirectionDown -> { focusRibbon(); true }
-                                Key.DirectionUp -> { focusChip(); true }
-                                else -> false
-                            }
-                        },
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        if (canResume) {
-                            VBtn("Resume " + vClock(w!!.first), btnReq) { play(foc, false) }
-                            VBtn("Play from start", null) { btnTick++; play(foc, true) }
-                        } else VBtn("Play", btnReq) { play(foc, true) }
-                    }
-                }
-            }
-
-            // 4. Le ruban d'affiches
-            if (shown.isNotEmpty()) {
-                key(selKey) {
-                    val rowState = rememberLazyListState(initialFirstVisibleItemIndex = (targetIdx - 1).coerceAtLeast(0))
-                    LazyRow(
-                        state = rowState,
-                        modifier = Modifier.fillMaxWidth().height(214.dp)
-                            .onFocusChanged { ribbonFocus = it.hasFocus }
-                            .onPreviewKeyEvent {
-                                if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionUp) {
-                                    try { btnReq.requestFocus() } catch (e: Exception) { focusChip() }
-                                    true
-                                } else false
-                            },
-                        contentPadding = PaddingValues(start = 48.dp, end = 120.dp, top = 22.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        itemsIndexed(shown, key = { i, v -> "${v.src}_${v.id}_$i" }) { i, v ->
-                            val w = remember(v.src, v.id, btnTick) { Watch.get(ctx, vodRecId(v)) }
-                            VCard(v, w, cardReqs[i], { focIdx = i; vodMenu = v }, {
-                                focIdx = i
-                                scope.launch { try { rowState.animateScrollToItem((i - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
-                            }) {
-                                val ok = w != null && w.first > 5000L && w.second > 0L && w.first < w.second * 0.95
-                                play(v, !ok)
-                            }
+                    items(seeFilms.size, key = { "${seeFilms[it].src}_${seeFilms[it].id}" }) { gi ->
+                        val v = seeFilms[gi]
+                        val w = remember(v, watchTick) { Watch.get(ctx, vodRecId(v)) }
+                        Box(contentAlignment = Alignment.Center) {
+                            VCard(v, w, reqFor("grid#$gi"), { lastFocus[0] = "grid#$gi"; menuCat = seeCat; vodMenu = v }, {
+                                foc = v; focList = seeFilms; focCat = seeCat; lastFocus[0] = "grid#$gi"
+                            }) { val (r, _) = canResume(v); play(v, !r) }
                         }
                     }
                 }
-                Spacer(Modifier.height(14.dp))
-            } else if (films == null && sel != null) {
-                Box(Modifier.fillMaxWidth().height(214.dp), contentAlignment = Alignment.Center) {
-                    Text("Loading…", color = Th.sub, fontSize = 15.sp)
+                else -> androidx.compose.foundation.lazy.LazyColumn(
+                    state = colState, modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 200.dp)
+                ) {
+                    itemsIndexed(rows, key = { _, r -> r.key }) { ri, row ->
+                        Column {
+                            Text(
+                                row.title + (if (row.cat != null && row.total > row.films.size) "  ·  ${row.total}" else ""),
+                                color = if (focRowKey == row.key) Th.text else Th.sub, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(start = 48.dp, top = 6.dp)
+                            )
+                            val rowState = rememberLazyListState(
+                                initialFirstVisibleItemIndex = if (row.key == VodState.rowKey) (row.films.indexOfFirst { it.id == VodState.vodId && it.src == VodState.src } - 1).coerceAtLeast(0) else 0
+                            )
+                            LazyRow(
+                                state = rowState,
+                                modifier = Modifier.fillMaxWidth().height(186.dp),
+                                contentPadding = PaddingValues(start = 48.dp, end = 120.dp, top = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                itemsIndexed(row.films, key = { i, v -> "${v.src}_${v.id}_$i" }) { i, v ->
+                                    val w = remember(v, watchTick) { Watch.get(ctx, vodRecId(v)) }
+                                    val rk = "${row.key}#$i"
+                                    VCard(v, w, reqFor(rk), { lastFocus[0] = rk; menuCat = row.cat; vodMenu = v }, {
+                                        foc = v; focList = row.films; focCat = row.cat; focRowKey = row.key; lastFocus[0] = rk
+                                        scope.launch {
+                                            try { colState.animateScrollToItem(ri) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                                        }
+                                        scope.launch {
+                                            try { rowState.animateScrollToItem((i - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                                        }
+                                    }) { val (r, _) = canResume(v); play(v, !r) }
+                                }
+                                // Tout voir
+                                val c = row.cat
+                                if (c != null && row.total > row.films.size) item(key = "all") {
+                                    SeeAllTile(row.total, reqFor("${row.key}#all"), { focRowKey = row.key; lastFocus[0] = "${row.key}#all" }) {
+                                        VodState.vodId = 0
+                                        seeAll = c.key; VodState.seeAll = c.key; placed = false
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -619,30 +861,27 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
         // ---- Fenêtres (appui long sur OK) ----
         val vm = vodMenu
         if (vm != null) {
-            val close = { vodMenu = null; afterMenu = "card" }
-            val w = remember(vm) { Watch.get(ctx, vodRecId(vm)) }
-            val canResume = w != null && w.first > 5000L && w.second > 0L && w.first < w.second * 0.95
+            val close = { vodMenu = null; afterMenu = true }
+            val (res, _) = remember(vm) { canResume(vm) }
+            val mc = menuCat
             PanelDialog("Options", close, actions = { PButton("Close", close) }, side = PSide("Movie") { _ -> VodSideCard(vm.icon, vm.title, vm.year) }) {
-                item { PItem(if (canResume) "Resume" else "Play", "", { vodMenu = null; play(vm, !canResume) }, autoFocus = true) }
-                if (canResume) item { PItem("Play from start", "", { vodMenu = null; play(vm, true) }) }
-                item { PItem("Hide this movie", "Show it again from a category's options", { VodPrefs.hideVod(ctx, vm, true); close() }) }
-            }
-        }
-        val cm = catMenu
-        if (cm != null) {
-            val close = { catMenu = null; afterMenu = "chip" }
-            val label = VodPrefs.names[cm.key] ?: catLabel(cm.name)
-            PanelDialog("Options", close, actions = { PButton("Close", close) }, side = PSide("Category") { _ -> VodSideCard("", label, countryLabel(countryOf(cm.name, cfg))) }) {
-                item { PItem("Rename", "", { renText = label; renCat = cm; catMenu = null }, autoFocus = true) }
-                if (VodPrefs.names.containsKey(cm.key)) item { PItem("Original name", cm.name, { VodPrefs.rename(ctx, cm.key, ""); close() }) }
-                item { PItem("Hide this category", "", { VodPrefs.hideCat(ctx, cm.key, true); close() }) }
-                if (VodPrefs.hidCats.isNotEmpty()) item { PItem("Hidden categories", "${VodPrefs.hidCats.size}", { hiddenList = "cats"; catMenu = null }) }
-                if (VodPrefs.hidVods.isNotEmpty()) item { PItem("Hidden movies", "${VodPrefs.hidVods.size}", { hiddenList = "vods"; catMenu = null }) }
+                item { PItem(if (res) "Resume" else "Play", "", { vodMenu = null; play(vm, !res) }, autoFocus = true) }
+                if (res) item { PItem("Play from start", "", { vodMenu = null; play(vm, true) }) }
+                if (res) item { PItem("Remove from Continue watching", "", { Watch.clear(ctx, vodRecId(vm)); watchTick++; close() }) }
+                item { PItem("Hide this movie", "Show it again from Hidden movies", { VodPrefs.hideVod(ctx, vm, true); close() }) }
+                if (mc != null) {
+                    val label = names[mc.key] ?: catLabel(mc.name)
+                    item { PItem("Rename category", label, { renText = label; renCat = mc; vodMenu = null }) }
+                    if (names.containsKey(mc.key)) item { PItem("Original category name", mc.name, { VodPrefs.rename(ctx, mc.key, ""); close() }) }
+                    item { PItem("Hide category", label, { VodPrefs.hideCat(ctx, mc.key, true); if (seeAll == mc.key) { seeAll = null; VodState.seeAll = null }; lastFocus[0] = ""; close() }) }
+                }
+                if (VodPrefs.hidCats.isNotEmpty()) item { PItem("Hidden categories", "${VodPrefs.hidCats.size}", { hiddenList = "cats"; vodMenu = null }) }
+                if (VodPrefs.hidVods.isNotEmpty()) item { PItem("Hidden movies", "${VodPrefs.hidVods.size}", { hiddenList = "vods"; vodMenu = null }) }
             }
         }
         val rc = renCat
         if (rc != null) {
-            val close = { renCat = null; afterMenu = "chip" }
+            val close = { renCat = null; afterMenu = true }
             PanelDialog(
                 "Rename", close,
                 side = PSide("Category") { _ -> VodSideCard("", rc.name, "Original name") },
@@ -659,9 +898,9 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
             }
         }
         if (hiddenList.isNotEmpty()) {
-            val close = { hiddenList = ""; afterMenu = "chip" }
+            val close = { hiddenList = ""; afterMenu = true }
             val isCats = hiddenList == "cats"
-            val hc = allCats.orEmpty().filter { it.key in VodPrefs.hidCats }
+            val hc = catalog?.cats.orEmpty().filter { it.key in VodPrefs.hidCats }
             val hv = VodPrefs.hidVods.entries.sortedBy { it.value.lowercase() }
             if ((isCats && hc.isEmpty()) || (!isCats && hv.isEmpty())) LaunchedEffect(Unit) { close() }
             PanelDialog(
@@ -676,6 +915,32 @@ fun VodScreen(srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () ->
                     val e = hv[i]
                     PItem(e.value, "", { VodPrefs.showVod(ctx, e.key) }, autoFocus = i == 0)
                 }
+            }
+        }
+    }
+}
+
+// Dernière tuile d'une rangée : ouvre la catégorie entière.
+@Composable
+private fun SeeAllTile(total: Int, req: FocusRequester, onFocused: () -> Unit, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.1f else 1f, label = "vall")
+    val sh = RoundedCornerShape(10.dp)
+    Column(
+        Modifier.width(96.dp).graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
+            .focusRequester(req)
+            .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
+            .clickable { onClick() }
+    ) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(sh)
+                .background(if (f) (if (Th.solidFocus) Th.focusBg else Th.text.copy(alpha = 0.16f)) else Th.text.copy(alpha = 0.07f))
+                .then(if (f) Modifier.glassFrame(sh) else Modifier.glassEdge(sh)),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("See all", color = if (f && Th.solidFocus) Th.focusText else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("$total", color = if (f && Th.solidFocus) Th.focusText else Th.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
             }
         }
     }
