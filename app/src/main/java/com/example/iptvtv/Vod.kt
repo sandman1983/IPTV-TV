@@ -905,7 +905,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     // La grille suit la catégorie choisie, avec un petit délai (on peut descendre vite dans la liste).
     var gridKey by remember { mutableStateOf(browseKey) }
     LaunchedEffect(browseKey) { if (gridKey.isNotEmpty() && gridKey != browseKey) delay(260); gridKey = browseKey }
-    val gridFilms = remember(built, gridKey, sortMode) { sortFilms(built?.byCat?.get(gridKey).orEmpty(), sortMode) }
+    val gridFilms = remember(built, gridKey, sortMode) { sortFilms(dedupe(built?.byCat?.get(gridKey).orEmpty()), sortMode) }
     // Recherche : dans le pays choisi (ou partout avec « tous les pays »), sans les titres cachés.
     var query by remember { mutableStateOf(VodState.query) }
     var typing by remember { mutableStateOf(false) }      // le champ de recherche a la sélection (clavier ouvert)
@@ -921,7 +921,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             val ix = index[0] ?: built?.byCat?.values?.flatten().orEmpty().distinctBy { vodKey(it) }.map { it to sWords(it.title) }.also { index[0] = it }
             ix.mapNotNull { (v, tw) -> sScore(qw, tw).let { if (it < 0) null else Triple(v, it, tw.size) } }
                 .sortedWith(compareByDescending<Triple<Vod, Int, Int>> { it.second }.thenBy { it.third }.thenBy { it.first.title })
-                .take(200).map { it.first }
+                .map { it.first }.let { dedupe(it) }.take(200)
         }
     }
     // Vérification en arrière-plan : les films des rangées (et de la catégorie ouverte) encore jamais vérifiés.
@@ -1383,7 +1383,10 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             DetailPage(
                 dv, srcOf(dv.src), catalog?.films.orEmpty(), hidVods, idxHolder, watchTick,
                 onPlayMovie = { m, fs -> play(m, fs) }, onPlayEp = { sv, e, fs -> playEp(sv, e, fs) },
-                onOpen = { x -> openItem(x) }
+                onOpen = { x -> openItem(x) },
+                catNames = catalog?.cats?.associate { it.key to (VodPrefs.names[it.key] ?: catLabel(it.name)) }.orEmpty(),
+                // Autre version : elle remplace la page (Retour ne revient pas sur l'ancienne version).
+                onSwitch = { x -> detailStack = detailStack.dropLast(1) + x; VodState.detailKey = vodKey(x) }
             ) {
                 detailStack = detailStack.dropLast(1)
                 VodState.detailKey = detailStack.lastOrNull()?.let { vodKey(it) } ?: ""
@@ -1435,9 +1438,23 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
 @Composable
 private fun DetailPage(
     v: Vod, src: Source?, films: List<Vod>, hidden: Map<String, String>, idxHolder: Array<VodIndex?>, watchTick: Int,
-    onPlayMovie: (Vod, Boolean) -> Unit, onPlayEp: (Vod, Ep, Boolean) -> Unit, onOpen: (Vod) -> Unit, onBack: () -> Unit
+    onPlayMovie: (Vod, Boolean) -> Unit, onPlayEp: (Vod, Ep, Boolean) -> Unit, onOpen: (Vod) -> Unit,
+    catNames: Map<String, String> = emptyMap(), onSwitch: (Vod) -> Unit = {}, onBack: () -> Unit
 ) {
     val ctx = LocalContext.current
+    // Versions du même titre chez le fournisseur (VF, VOSTFR, 4K, autre catégorie…) : même numéro TMDB, ou même titre + même année.
+    var versions by remember(v) { mutableStateOf<List<Vod>>(emptyList()) }
+    var verOpen by remember(v) { mutableStateOf(false) }
+    LaunchedEffect(v) {
+        versions = withContext(Dispatchers.Default) {
+            val t = vnorm(v.title)
+            films.filter { x ->
+                vodKey(x) !in hidden && x.kind == v.kind && (
+                    (x.tmdb.isNotBlank() && x.tmdb != "0" && x.tmdb == v.tmdb) ||
+                    (vnorm(x.title) == t && (x.year.isBlank() || v.year.isBlank() || x.year == v.year)))
+            }.distinctBy { vodKey(it) }
+        }
+    }
     val ser = v.kind == "series"
     val base = Th.bgBottom
     BackHandler { onBack() }
@@ -1529,6 +1546,16 @@ private fun DetailPage(
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.3f), 0.15f to base.copy(alpha = 0.1f), 0.55f to base.copy(alpha = 0.35f), 0.85f to base.copy(alpha = 0.88f), 1f to base)))
         }
 
+        if (verOpen) {
+            val close = { verOpen = false }
+            PanelDialog("Versions", close, actions = { PButton("Close", close) }, side = PSide(if (ser) "Series" else "Movie") { _ -> VodSideCard(v.icon, v.title, v.year) }) {
+                items(versions.size) { i ->
+                    val x = versions[i]
+                    val cur = x.src == v.src && x.id == v.id
+                    PItem((if (cur) "✓  " else "") + verLabel(x), catNames[x.cat].orEmpty(), { verOpen = false; if (!cur) onSwitch(x) }, autoFocus = cur)
+                }
+            }
+        }
         var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
         LaunchedEffect(Unit) { while (true) { delay(30000); nowMs = System.currentTimeMillis() } }
         Column(Modifier.fillMaxSize().padding(start = 48.dp, top = 10.dp, end = 24.dp)) {
@@ -1616,6 +1643,8 @@ private fun DetailPage(
                 Column(Modifier.width(250.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val clear = { focEp = null; focSim = null }
                     DBtn(mainLabel, "play", mainReq, clear) { mainAct() }
+                    // Plusieurs versions : bouton « Version » (affiche celle choisie)
+                    if (versions.size > 1) DBtn("Version · " + verLabel(v), "list", null, clear) { verOpen = true }
                     if (movieResumable) DBtn("Play from start", "restart", null, clear) { onPlayMovie(v, true) }
                     if (ser) DBtn("Episodes", "list", null, clear) { showView("eps", if (target != null && target.season == season) "ep#t" else "ep#0") }
                     DBtn("Cast & Crew", "people", null, clear) { showView("cast", "cast#0") }
@@ -1681,6 +1710,38 @@ private fun sharpImg(u: String): String = if (u.contains("image.tmdb.org")) RX_T
 private fun btnBg(f: Boolean): Color = if (f) (if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x18000000) else Color(0x26FFFFFF))
                                      else Th.text.copy(alpha = 0.08f)
 private fun btnInk(f: Boolean): Color = if (f && Th.solidFocus) Th.focusText else Th.text
+
+// Nom court d'une version : qualité et langue lues dans le nom du fournisseur (ex. « 4K · VOSTFR »), sinon « Standard ».
+private val RX_VTAGS = Regex("\\b(4K|UHD|2160P?|FHD|1080P?|HD|720P?|SD|HDR|DV|VOSTFR|VOST|VFF|VFQ|VFI|VF|VO|MULTI|DUAL|SUB|ESP|LAT|CAST|ENG|FRENCH|TRUEFRENCH)\\b", RegexOption.IGNORE_CASE)
+private fun verLabel(v: Vod): String {
+    val tags = RX_VTAGS.findAll(v.name).map { it.value.uppercase().replace("2160P", "4K").replace("2160", "4K").replace("UHD", "4K") }.distinct().toList()
+    return (if (tags.isEmpty()) "Standard" else tags.joinToString(" · ")) + " · " + v.ext.uppercase()
+}
+
+// ---- Doublons : même film en plusieurs versions ou catégories (VF, VOSTFR, 4K, Netflix + Action…) ----
+// Même numéro TMDB, ou même titre nettoyé + même année : une seule affiche (la première, donc la plus récente / la mieux classée).
+// Une version sans année est rangée avec celle du même titre qui en a une.
+private fun dedupe(l: List<Vod>): List<Vod> {
+    val seen = HashSet<String>()
+    val noYear = HashSet<String>()
+    val withYear = HashSet<String>()
+    for (v in l) if (v.year.isNotBlank()) withYear.add(vnorm(v.title))
+    val out = ArrayList<Vod>(l.size)
+    for (v in l) {
+        val t = vnorm(v.title)
+        val keys = buildList {
+            if (v.tmdb.isNotBlank() && v.tmdb != "0") add("id:" + v.tmdb)
+            add(if (v.year.isNotBlank() || t !in withYear) "t:$t|${v.year}" else "t:$t|*")
+            if (v.year.isNotBlank()) add("t:$t|*")
+        }
+        if (keys.any { it in seen && !(it.endsWith("|*") && v.year.isNotBlank()) }) continue
+        if (v.year.isNotBlank() && t in noYear) continue      // déjà vu sans année
+        if (v.year.isBlank()) noYear.add(t)
+        seen.addAll(keys)
+        out.add(v)
+    }
+    return out
+}
 
 // ---- Recherche tolérante : mots dans n'importe quel ordre, début de mot suffit, articles ignorés, une faute de frappe permise ----
 private val STOP_W = setOf("the", "a", "an", "la", "le", "les", "l", "el", "los", "las", "lo", "un", "une", "des", "de", "du", "del", "of", "y", "et", "and", "o", "os", "as", "der", "die", "das")
