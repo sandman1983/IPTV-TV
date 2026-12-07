@@ -1060,6 +1060,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     // Arrivée (ou retour du lecteur) : la sélection va sur le film relancé, sinon sur la 1re affiche.
     var placed by remember { mutableStateOf(false) }
+    // Page ouverte depuis la barre du haut : la sélection reste sur la pilule (Bas pour descendre).
+    var pillNav by remember { mutableStateOf(false) }
     LaunchedEffect(built != null, mode) {
         val b = built ?: return@LaunchedEffect
         if (placed) return@LaunchedEffect
@@ -1075,15 +1077,17 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             try { catListState.scrollToItem((ci - 3).coerceAtLeast(0)) } catch (e: Exception) { }
             val gi = gridFilms.indexOfFirst { it.id == VodState.vodId && it.src == VodState.src }
             delay(200)
+            if (pillNav) { pillNav = false; return@LaunchedEffect }
             if (gi >= 0) { try { gridState.scrollToItem(gi) } catch (e: Exception) { }; delay(80); try { reqFor("grid#$gi").requestFocus() } catch (e: Exception) { } }
             else try { reqFor("cat#$browseKey").requestFocus() } catch (e: Exception) { }
             return@LaunchedEffect
         }
-        if (rows.isEmpty()) return@LaunchedEffect
+        if (rows.isEmpty()) { pillNav = false; return@LaunchedEffect }
         val ri = rows.indexOfFirst { it.key == VodState.rowKey }.let { if (it < 0) 0 else it }
         val ii = rows[ri].films.indexOfFirst { it.id == VodState.vodId && it.src == VodState.src }.coerceAtLeast(0)
         focRowKey = rows[ri].key
         try { colState.scrollToItem(ri) } catch (e: Exception) { }
+        if (pillNav) { pillNav = false; return@LaunchedEffect }
         delay(180)
         try { reqFor("${rows[ri].key}#$ii").requestFocus() } catch (e: Exception) { }
     }
@@ -1168,13 +1172,15 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             PillDivider()
                         }
                         // Page principale / Catégories (Films et Séries sont deux entrées du menu de gauche).
-                        HeadPill("Home", mode == "home") { if (mode != "home") openHome() }
-                        HeadPill("Categories", mode == "cats") { if (mode != "cats") openCats() }
-                        HeadPill("Search", mode == "search") { if (mode != "search") openSearch() }
+                        HeadPill("Home", mode == "home") { if (mode != "home") { pillNav = true; openHome() } }
+                        HeadPill("Categories", mode == "cats") { if (mode != "cats") { pillNav = true; openCats() } }
                         if (mode == "cats") {
                             PillDivider()
                             HeadPill("Sort: " + SORT_LABELS[sortMode.coerceIn(0, 2)], false) { VodPrefs.setSort(ctx, (sortMode + 1) % 3) }
+                            PillDivider()
                         }
+                        // Recherche toujours en dernier (après le tri en vue Catégories).
+                        HeadPill("Search", mode == "search") { if (mode != "search") openSearch() }
                     }
                 }
             }
