@@ -1096,16 +1096,25 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     val anyMenu = picker != null || vodMenu != null || catMenu != null || renCat != null || hiddenList.isNotEmpty() || detailStack.isNotEmpty() || searchOpen
     // Titre caché : quand les rangées sont refaites, la sélection va sur le voisin (même place, ou celui d'avant en fin de rangée).
     var refocus by remember { mutableStateOf("") }
-    LaunchedEffect(built) {
+    // Réessaie quelques fois : la grille / la rangée met un moment à se refaire après le retrait du titre.
+    LaunchedEffect(refocus, anyMenu) {
         val k = refocus
         if (k.isEmpty() || anyMenu) return@LaunchedEffect
-        refocus = ""
-        delay(200)
         val base = k.substringBeforeLast('#'); val i = k.substringAfterLast('#').toIntOrNull() ?: 0
-        for (t in listOf(i, i - 1)) {
-            if (t < 0) continue
-            try { reqs["$base#$t"]?.requestFocus() ?: continue; return@LaunchedEffect } catch (e: Exception) { }
+        delay(200)
+        repeat(8) {
+            val n = when (base) { "grid" -> gridFilms.size; else -> rows.firstOrNull { it.key == base }?.films?.size ?: -1 }
+            if (n == 0) { refocus = ""; afterMenu = true; return@LaunchedEffect }
+            val t = if (n > 0) i.coerceAtMost(n - 1) else i
+            for (x in listOf(t, t - 1)) {
+                if (x < 0) continue
+                if (base == "grid") { try { gridState.scrollToItem(x - x % 4) } catch (e: Exception) { }; delay(60) }
+                val r = reqs["$base#$x"] ?: continue
+                try { r.requestFocus(); lastFocus[0] = "$base#$x"; refocus = ""; return@LaunchedEffect } catch (e: Exception) { }
+            }
+            delay(150)
         }
+        refocus = ""; afterMenu = true
     }
     LaunchedEffect(anyMenu, rows, allCats) {
         if (anyMenu || !afterMenu) return@LaunchedEffect
