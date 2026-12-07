@@ -2041,6 +2041,12 @@ fun SettingsHub(
             item { PSwitch("Merge sources", "Same categories from all sources shown together", cfg.merge, { onCfg(cfg.copy(merge = !cfg.merge)) }, autoFocus = true) }
             item { PItem("Logos", logoMsg.ifBlank { "Fill or replace channel logos from GitHub" }, { page = "logos" }) }
             item {
+                PSwitch(
+                    "Channel numbers", "Show numbers in the channel list", cfg.showNums,
+                    { onCfg(cfg.copy(showNums = !cfg.showNums)) }
+                )
+            }
+            item {
                 val nh = all.count { it.hidden }
                 PItem("Delete hidden channels", if (nh == 0) "No hidden channel" else "$nh hidden · remove them from the app (Restore brings them back)", { if (nh > 0) page = "delhidden" })
             }
@@ -2245,12 +2251,6 @@ fun SettingsHub(
                     "Card preview",
                     "Rest 1.5 s on a Home card to preview it (muted). Each preview uses an extra connection: check how many your subscription allows",
                     "cardPreview", true
-                )
-            }
-            item {
-                PSwitch(
-                    "Channel numbers", "Show numbers in the channel list", cfg.showNums,
-                    { onCfg(cfg.copy(showNums = !cfg.showNums)) }
                 )
             }
         }
