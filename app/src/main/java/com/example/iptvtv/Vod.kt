@@ -1430,21 +1430,31 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             gridFilms.forEachIndexed { i, x -> val c = sWords(x.title).firstOrNull()?.firstOrNull()?.let { if (it.isLetter()) it.uppercaseChar() else '#' } ?: '#'; if (c !in m) m[c] = i }
                             m
                         }
-                        // Une seule colonne fixe (sans défilement : la 1re lettre n'est plus coupée).
+                        // Une colonne qui défile : la lettre choisie reste vers le milieu (jamais coupée en haut ni en bas),
+                        // et la fin de la liste remonte au-dessus du fondu du bas.
                         val letters = listOf('#') + ('A'..'Z')
-                        Column(Modifier.width(30.dp).fillMaxHeight().padding(top = 6.dp, end = 6.dp)) {
-                            for (ch in letters) {
+                        val azState = rememberLazyListState()
+                        androidx.compose.foundation.lazy.LazyColumn(
+                            state = azState,
+                            modifier = Modifier.width(30.dp).fillMaxHeight().padding(end = 6.dp),
+                            contentPadding = PaddingValues(top = 16.dp, bottom = 100.dp)
+                        ) {
+                            items(letters.size) { li ->
+                                val ch = letters[li]
                                 val at = firstOf[ch]
                                 var lf by remember { mutableStateOf(false) }
                                 Box(
-                                    Modifier.fillMaxWidth().height(16.dp).clip(RoundedCornerShape(5.dp))
+                                    Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(5.dp))
                                         .background(if (lf) btnBg(true) else Color.Transparent)
                                         .then(if (at != null) Modifier.onFocusChanged { fs ->
                                             lf = fs.isFocused
-                                            if (fs.isFocused) scope.launch { try { gridState.scrollToItem(at - at % 4) } catch (e: Exception) { } }
+                                            if (fs.isFocused) {
+                                                scope.launch { delay(40); try { azState.animateScrollToItem((li - 5).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                                scope.launch { try { gridState.scrollToItem(at - at % 4) } catch (e: Exception) { } }
+                                            }
                                         }.clickable { try { reqFor("grid#$at").requestFocus() } catch (e: Exception) { } } else Modifier),
                                     contentAlignment = Alignment.Center
-                                ) { Text(ch.toString(), color = if (at == null) Th.sub.copy(alpha = 0.35f) else if (lf) btnInk(true) else Th.text.copy(alpha = 0.8f), fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                                ) { Text(ch.toString(), color = if (at == null) Th.sub.copy(alpha = 0.35f) else if (lf) btnInk(true) else Th.text.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
                             }
                         }
                     }
