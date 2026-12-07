@@ -734,7 +734,7 @@ fun App() {
     LaunchedEffect(screen) { applyPlayerPrefs(ctx, exo) }
     // Pendant les enregistrements, la chaîne en direct est arrêtée ; elle redémarre à la sortie (sauf si une lecture d'enregistrement l'a arrêtée)
     val wasRecs = remember { booleanArrayOf(false) }
-    // Films / Séries aussi (sauf si « son en arrière-plan » est activé) : l'écran cache la chaîne,
+    // Films / Séries aussi (toujours) : l'écran cache la chaîne,
     // elle ne garderait que le son et une connexion au fournisseur ; elle reprend en revenant.
     LaunchedEffect(screen, cfg.bgSound) {
         if (liveOff(screen, cfg.bgSound)) {
@@ -2480,4 +2480,4 @@ private fun TsGlyph(kind: Int, col: Color, modifier: Modifier) {
 // Écrans pendant lesquels la chaîne en direct est arrêtée (elle reprend à la sortie).
 fun liveOff(screen: String, bgSound: Boolean): Boolean =
     screen == "recs" || screen == "recplay" || screen == "catchplay" ||
-    (!bgSound && (screen == "movies" || screen == "series" || screen == "vod"))
+    screen == "movies" || screen == "series" || screen == "vod"
