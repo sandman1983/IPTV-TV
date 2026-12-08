@@ -2602,17 +2602,18 @@ object VodRecent {
 
 // Touche du clavier : même verre que les boutons ; appui long possible (effacer tout).
 @Composable
-private fun KeyBtn(label: String, w: androidx.compose.ui.unit.Dp, req: FocusRequester? = null, icon: String = "", onLong: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun KeyBtn(label: String, w: androidx.compose.ui.unit.Dp, req: FocusRequester? = null, icon: String = "", active: Boolean = false, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
-    val sh = RoundedCornerShape(9.dp)
-    val ink = btnInk(f)
+    val sh = RoundedCornerShape(7.dp)
+    // Micro en écoute : touche dorée.
+    val ink = if (active) Color(0xFF0A0A0C) else btnInk(f)
     Box(
-        Modifier.width(w).height(38.dp)
+        Modifier.width(w).height(32.dp)
             .then(if (onLong != null) Modifier.onPreviewKeyEvent { okLong(it, fired, onClick, onLong) } else Modifier)
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }
-            .clip(sh).background(btnBg(f))
+            .clip(sh).background(if (active) Th.sel else btnBg(f))
             .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
@@ -2632,19 +2633,20 @@ private fun KeyBtn(label: String, w: androidx.compose.ui.unit.Dp, req: FocusRequ
                 drawLine(ink, androidx.compose.ui.geometry.Offset(s * 0.5f, s * 0.36f), androidx.compose.ui.geometry.Offset(s * 0.78f, s * 0.64f), sw)
                 drawLine(ink, androidx.compose.ui.geometry.Offset(s * 0.78f, s * 0.36f), androidx.compose.ui.geometry.Offset(s * 0.5f, s * 0.64f), sw)
             }
-            else -> Text(label, color = ink, fontSize = 15.sp, fontWeight = if (f) FontWeight.Bold else FontWeight.Normal)
+            else -> Text(label, color = ink, fontSize = 14.sp, fontWeight = if (f) FontWeight.Bold else FontWeight.Normal)
         }
     }
 }
 
 // Petite pilule (recherches récentes) : OK = relancer ; appui long = proposer de l'effacer.
 @Composable
-private fun RecentPill(text: String, onClick: () -> Unit, onLong: () -> Unit) {
+private fun RecentPill(text: String, req: FocusRequester, onClick: () -> Unit, onLong: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
     val sh = RoundedCornerShape(12.dp)
     Box(
         Modifier.onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
+            .focusRequester(req)
             .onFocusChanged { f = it.isFocused }
             .clip(sh).background(btnBg(f))
             .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
@@ -2664,18 +2666,53 @@ private fun SearchPage(
     val base = Th.bgBottom
     BackHandler { onBack() }
     fun rq(k: String) = reqs.getOrPut(k) { FocusRequester() }
+    val scope = rememberCoroutineScope()
 
-    // Micro : la recherche vocale d'Android (télécommande de la Shield).
+    // Micro : on écoute dans l'app (comme la recherche des chaînes) : pas de fenêtre Google par-dessus ;
+    // le texte s'écrit au fur et à mesure. Sans service de reconnaissance : la fenêtre d'Android en secours.
+    var listening by remember { mutableStateOf(false) }
     val mic = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
         val t = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!t.isNullOrBlank()) onQuery(t)
     }
+    val sr = remember { if (android.speech.SpeechRecognizer.isRecognitionAvailable(ctx)) android.speech.SpeechRecognizer.createSpeechRecognizer(ctx) else null }
+    DisposableEffect(Unit) { onDispose { try { sr?.destroy() } catch (e: Exception) { } } }
+    val voiceIntent = remember {
+        android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, if (ser) "Say a series title" else "Say a movie title")
+    }
+    fun startListen() {
+        if (sr == null) {
+            try { mic.launch(voiceIntent) } catch (e: Exception) { android.widget.Toast.makeText(ctx, "Voice search isn't available on this device", android.widget.Toast.LENGTH_SHORT).show() }
+            return
+        }
+        sr.setRecognitionListener(object : android.speech.RecognitionListener {
+            override fun onReadyForSpeech(p: android.os.Bundle?) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(v: Float) {}
+            override fun onBufferReceived(b: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onError(e: Int) { listening = false }
+            override fun onEvent(t: Int, p: android.os.Bundle?) {}
+            override fun onPartialResults(b: android.os.Bundle?) {
+                val x = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!x.isNullOrBlank()) onQuery(x)
+            }
+            override fun onResults(b: android.os.Bundle?) {
+                val x = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!x.isNullOrBlank()) onQuery(x)
+                listening = false
+            }
+        })
+        try { sr.startListening(voiceIntent); listening = true } catch (e: Exception) { listening = false }
+    }
+    val permLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> if (ok) startListen() }
     fun listen() {
-        try {
-            mic.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, if (ser) "Say a series title" else "Say a movie title"))
-        } catch (e: Exception) { android.widget.Toast.makeText(ctx, "Voice search isn't available on this device", android.widget.Toast.LENGTH_SHORT).show() }
+        if (listening) { try { sr?.stopListening() } catch (e: Exception) { }; listening = false; return }
+        if (sr == null || androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) startListen()
+        else permLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
     }
 
     var recents by remember { mutableStateOf(VodRecent.get(ctx, kind)) }
@@ -2702,18 +2739,20 @@ private fun SearchPage(
     Box(Modifier.fillMaxSize().background(base)) {
         Row(Modifier.fillMaxSize().padding(start = 40.dp, top = 22.dp, end = 24.dp)) {
             // ---------- Clavier + genres ----------
-            Column(Modifier.width(290.dp).fillMaxHeight()) {
+            // Clavier compact (touches serrées) : plus de place pour les genres dessous.
+            Column(Modifier.width(236.dp).fillMaxHeight()) {
                 val keys = ('a'..'z').map { it.toString() } + ('1'..'9').map { it.toString() } + listOf("0")
-                for (r in keys.chunked(6)) Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (k in r) KeyBtn(k, 42.dp, rq("key#$k")) { onQuery(query + k); genre = null }
+                for (r in keys.chunked(6)) Row(Modifier.padding(bottom = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    for (k in r) KeyBtn(k, 36.dp, rq("key#$k")) { onQuery(query + k); genre = null }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    KeyBtn("", 42.dp, rq("key#mic"), icon = "mic") { genre = null; listen() }
-                    KeyBtn("space", 138.dp, rq("key#space")) { if (query.isNotEmpty() && !query.endsWith(" ")) onQuery("$query ") }
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    KeyBtn("", 36.dp, rq("key#mic"), icon = "mic", active = listening) { genre = null; listen() }
+                    KeyBtn("space", 114.dp, rq("key#space")) { if (query.isNotEmpty() && !query.endsWith(" ")) onQuery("$query ") }
                     // ⌫ : une lettre ; appui long : tout effacer
-                    KeyBtn("", 90.dp, rq("key#del"), icon = "del", onLong = { onQuery("") }) { if (query.isNotEmpty()) onQuery(query.dropLast(1)) }
+                    KeyBtn("", 72.dp, rq("key#del"), icon = "del", onLong = { onQuery("") }) { if (query.isNotEmpty()) onQuery(query.dropLast(1)) }
                 }
-                Text("Genres", color = Th.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp, start = 4.dp))
+                if (listening) Text("Listening… speak now", color = Th.sel, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
+                Text("Genres", color = Th.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = if (listening) 6.dp else 14.dp, bottom = 4.dp, start = 4.dp))
                 val gl = if (ser) TV_GENRES else MOVIE_GENRES
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 30.dp)) {
                     items(gl.size) { gi ->
@@ -2749,7 +2788,7 @@ private fun SearchPage(
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(recents.size) { i ->
                                 val q = recents[i]
-                                RecentPill(q, { genre = null; onQuery(q) }, { askRemove = q })
+                                RecentPill(q, rq("recent#$i"), { genre = null; onQuery(q) }, { askRemove = q })
                             }
                         }
                     }
@@ -2800,9 +2839,22 @@ private fun SearchPage(
         // Effacer une recherche récente ?
         if (askRemove.isNotEmpty()) {
             val close = { askRemove = "" }
-            PanelDialog("Search history", close, actions = { PButton("Cancel", close) }) {
-                item { PItem("Remove \"$askRemove\" from history", "", { VodRecent.remove(ctx, kind, askRemove); recents = VodRecent.get(ctx, kind); askRemove = "" }, autoFocus = true) }
-                item { PItem("Keep it", "", close) }
+            // Même fenêtre que les autres options (carte à gauche, icônes, sans texte d'explication).
+            val q = askRemove
+            PanelDialog("Options", close, actions = { PButton("Close", close) }, side = PSide("Recent search") { _ -> VodSideCard("", "\u201C$q\u201D", if (ser) "Series search" else "Movie search") }) {
+                item { PItem("Search again", "", { askRemove = ""; genre = null; onQuery(q) }, leading = { f -> VMenuIcon("play", f) }) }
+                item { PItem("Remove from history", "", {
+                    val at = recents.indexOf(q)
+                    VodRecent.remove(ctx, kind, q); recents = VodRecent.get(ctx, kind); askRemove = ""
+                    // La sélection va sur la recherche voisine (ou sur le clavier s'il n'en reste plus).
+                    val to = if (recents.isEmpty()) "key#a" else "recent#${at.coerceIn(0, recents.size - 1)}"
+                    scope.launch { delay(150); try { rq(to).requestFocus() } catch (e: Exception) { } }
+                }, autoFocus = true, leading = { f -> VMenuIcon("remove", f) }) }
+                if (recents.size > 1) item { PItem("Clear all history", "", {
+                    for (r in recents) VodRecent.remove(ctx, kind, r)
+                    recents = VodRecent.get(ctx, kind); askRemove = ""
+                    scope.launch { delay(150); try { rq("key#a").requestFocus() } catch (e: Exception) { } }
+                }, leading = { f -> VMenuIcon("clear", f) }) }
             }
         }
     }
