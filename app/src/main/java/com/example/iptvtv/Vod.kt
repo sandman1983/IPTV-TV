@@ -2782,6 +2782,14 @@ private fun SearchPage(
     }
     LaunchedEffect(Unit) { if (person != null) return@LaunchedEffect; delay(150); try { (reqs[lastFocus[0]] ?: rq("key#a")).requestFocus() } catch (e: Exception) { try { rq("key#a").requestFocus() } catch (e2: Exception) { } } }
 
+    // Vers les résultats : toujours le début (les personnes s'il y en a, sinon la 1re affiche), grille remise en haut.
+    fun toResults() {
+        val key = if (query.trim().length >= 2 && people.isNotEmpty()) "ppl#0" else "sres#0"
+        scope.launch {
+            try { sgs.scrollToItem(0) } catch (e: Exception) { }
+            for (k in 0 until 6) { try { rq(key).requestFocus(); break } catch (e: Exception) { }; delay(16) }
+        }
+    }
     // Retour : d'abord le clavier (résultats remis en haut, texte gardé) ; Retour sur le clavier : on quitte la recherche.
     BackHandler {
         if (!onKeys) {
@@ -2801,7 +2809,10 @@ private fun SearchPage(
             // Clavier compact (touches serrées) : plus de place pour les genres dessous.
             Column(Modifier.width(212.dp).fillMaxHeight()) {
                 val keys = ('a'..'z').map { it.toString() } + ('1'..'9').map { it.toString() } + listOf("0")
-                Column(Modifier.onFocusChanged { onKeys = it.hasFocus }) {
+                Column(Modifier.onFocusChanged { onKeys = it.hasFocus }.onPreviewKeyEvent { ev ->
+                    // Droite depuis le bord du clavier : le début des résultats (pas l'affiche à la même hauteur).
+                    if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionRight && lastKey in setOf("key#f", "key#l", "key#r", "key#x", "key#4", "key#0", "key#del")) { toResults(); true } else false
+                }) {
                     for (r in keys.chunked(6)) Row(Modifier.padding(bottom = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         for (k in r) KeyBtn(k, 32.dp, rq("key#$k"), onFocused = { lastKey = "key#$k" }) { onQuery(query + k); genre = null }
                     }
@@ -2817,9 +2828,10 @@ private fun SearchPage(
                 val gl = if (ser) TV_GENRES else MOVIE_GENRES
                 // La sélection reste vers le haut (3e ligne) : la liste glisse dessous, rien n'est coupé.
                 androidx.compose.foundation.lazy.LazyColumn(state = genreRs, modifier = Modifier.weight(1f).onPreviewKeyEvent { ev ->
-                    if (ev.type != KeyEventType.KeyDown || (ev.key != Key.DirectionDown && ev.key != Key.DirectionUp)) return@onPreviewKeyEvent false
+                    if (ev.type != KeyEventType.KeyDown || (ev.key != Key.DirectionDown && ev.key != Key.DirectionUp && ev.key != Key.DirectionRight)) return@onPreviewKeyEvent false
                     val gi = lastFocus[0].removePrefix("genre#").toIntOrNull() ?: return@onPreviewKeyEvent false
                     if (!lastFocus[0].startsWith("genre#")) return@onPreviewKeyEvent false
+                    if (ev.key == Key.DirectionRight) { toResults(); return@onPreviewKeyEvent true }
                     val to = if (ev.key == Key.DirectionDown) gi + 1 else gi - 1
                     if (to < 0) return@onPreviewKeyEvent false          // au-dessus : le clavier
                     if (to > gl.lastIndex) return@onPreviewKeyEvent true
@@ -3513,7 +3525,8 @@ private fun PersonPage(p: CastP, kind: String, films: List<Vod>, hidden: Map<Str
                             )
                             Text(facts.joinToString("  ·  "), color = Th.sub, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                             Text(
-                                pi.bio.ifBlank { "No biography available." }, color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 20.sp,
+                                // Premier paragraphe seulement (comme Apple TV / Netflix) : court, et jamais coupé au milieu.
+                                pi.bio.split(Regex("\\n\\s*\\n|\\n")).map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: "No biography available.", color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 20.sp,
                                 maxLines = 7, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp).widthIn(max = 640.dp)
                             )
                         } else if (!loaded) Box(Modifier.padding(top = 20.dp)) { VLoading("") }
