@@ -1902,6 +1902,14 @@ fun PlayerScreen(
 ) {
     val num = channels.indexOf(c) + 1
     val pa = panelAll ?: channels
+    // Touches chiffres : on tape le numéro de la chaîne (le même que dans la liste), on y va après 1,5 s ou avec OK.
+    var numBuf by remember { mutableStateOf("") }
+    fun numGo() {
+        val n = numBuf.toIntOrNull() ?: 0
+        numBuf = ""
+        pa.getOrNull(n - 1)?.let { if (it.id != c.id) onZap(it) }
+    }
+    LaunchedEffect(numBuf) { if (numBuf.isNotEmpty()) { delay(1500); numGo() } }
     val p = epg.now(c.epgId)
     val ups = epg.upcoming(c.epgId, 4)
     var evIdx by remember { mutableStateOf(-1) }
@@ -2094,8 +2102,20 @@ fun PlayerScreen(
     Box(
         Modifier.fillMaxSize().focusRequester(fr).focusable().onPreviewKeyEvent {
             val isOk = it.key == Key.DirectionCenter || it.key == Key.Enter || it.key == Key.NumPadEnter
+            val kc = it.nativeKeyEvent.keyCode
+            val digit = when (kc) {
+                in android.view.KeyEvent.KEYCODE_0..android.view.KeyEvent.KEYCODE_9 -> kc - android.view.KeyEvent.KEYCODE_0
+                in android.view.KeyEvent.KEYCODE_NUMPAD_0..android.view.KeyEvent.KEYCODE_NUMPAD_9 -> kc - android.view.KeyEvent.KEYCODE_NUMPAD_0
+                else -> -1
+            }
             if (panel || tracksOpen || editId != null || editCatP != null || mini) {
                 false
+            } else if (digit >= 0) {
+                if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0 && numBuf.length < 4) numBuf += digit.toString()
+                true
+            } else if (isOk && numBuf.isNotEmpty()) {
+                if (it.type == KeyEventType.KeyUp) numGo()
+                true
             } else if (isOk) {
                 okLong(it, okFired, { mini = true; miniTick++ }, { panel = true; focusId = c.id })
             } else if (it.type != KeyEventType.KeyDown) {
@@ -2148,6 +2168,19 @@ fun PlayerScreen(
             }
         }
     ) {
+        // Numéro en cours de saisie (en haut à droite) avec la chaîne qu'il désigne.
+        if (numBuf.isNotEmpty()) {
+            val target = pa.getOrNull((numBuf.toIntOrNull() ?: 0) - 1)
+            Column(
+                Modifier.align(Alignment.TopEnd).padding(top = 28.dp, end = 40.dp).clip(RoundedCornerShape(12.dp))
+                    .background(Th.guideBg.copy(alpha = 0.92f)).border(1.dp, Th.text.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(numBuf, color = Th.text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Text(target?.name ?: "No channel", color = if (target != null) Th.sub else Th.sub.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
+            }
+        }
         if (tsOn || livePauseAt != 0L) {
             val cur = tsCur()
             val bm = ((nowMs - cur) / 60000L).coerceAtLeast(0L)

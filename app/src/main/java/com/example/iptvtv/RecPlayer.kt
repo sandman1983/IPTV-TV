@@ -226,7 +226,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
         delay(80)
         try { if (confirm) contReq.requestFocus() else if (trimOpen) trimReq.requestFocus() else if (!tracksOpen) root.requestFocus() } catch (e: Exception) { }
     }
-    // Retour : demande confirmation avant d'arrêter la lecture
+    // Retour : commandes affichées → elles se cachent ; sinon on quitte (sans question).
     val backAt = remember { longArrayOf(0L) }
     // Retour : commandes affichées → elles se cachent ; image seule → demande d'arrêt.
     fun backKey() {
@@ -234,7 +234,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             trimOpen && !confirm -> trimOpen = false
             confirm -> confirm = false
             show && !tracksOpen -> { show = false; try { root.requestFocus() } catch (e: Exception) { } }
-            else -> confirm = true
+            else -> onBack()   // image seule : on quitte directement (la position est gardée)
         }
     }
     BackHandler {
@@ -266,10 +266,10 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     }
                     return@onPreviewKeyEvent true
                 }
-                // OK maintenu = vitesse (la touche ● de la télécommande est le bouton Home du système, on ne peut pas l'utiliser)
+                // OK maintenu = options audio / sous-titres (la vitesse est dans la rangée de boutons)
                 if (!confirm && rootFocused && !tracksOpen && !trimOpen) {
                     if (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter) {
-                        return@onPreviewKeyEvent okLong(ev, okFired, { toggle() }, { cycleSpeed() })
+                        return@onPreviewKeyEvent okLong(ev, okFired, { toggle() }, { tracksOpen = true })   // OK maintenu = options (audio / sous-titres), comme ailleurs
                     }
                 }
                 if (confirm || ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -282,7 +282,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     Key.MediaPlayPause -> { if (rep == 0) toggle(); true }
                     Key.MediaPlay -> { if (!player.isPlaying) toggle(); true }
                     Key.MediaPause -> { if (player.isPlaying) toggle(); true }
-                    Key.MediaStop -> { confirm = true; true }
+                    Key.MediaStop -> { onBack(); true }
                     Key.MediaNext, Key.ChannelUp -> { if (rep == 0) next?.let { onPick(it.id) }; true }
                     Key.MediaPrevious, Key.ChannelDown -> { if (rep == 0) prev?.let { onPick(it.id) }; true }
                     else -> {

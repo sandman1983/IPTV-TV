@@ -1553,14 +1553,14 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 }
             }
         }
+        // Fondu en bas de l'écran (page principale et Catégories), dessiné SOUS le menu : il ne le touche jamais, ouvert ou fermé.
+        if (mode != "search")
+            Box(Modifier.align(Alignment.BottomEnd).padding(start = RAIL_W).fillMaxWidth().height(120.dp)
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to base.copy(alpha = 0.75f), 1f to base)))
         SideRail(if (ser) "series" else "movies", if (countries.size > 1) countryLabel(country) else "", cycleCountry)
         }
 
         // ---- Fenêtres (appui long sur OK) ----
-        // Fondu en bas de l'écran (page principale et Catégories) : la rangée qui dépasse se fond dans le fond.
-        if (detailStack.isEmpty() && !searchOpen && picker == null && mode != "search")
-            Box(Modifier.align(Alignment.BottomEnd).padding(start = RAIL_W).fillMaxWidth().height(120.dp)
-                .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to base.copy(alpha = 0.75f), 1f to base)))
         val vm = vodMenu
         if (vm != null) {
             val close = { vodMenu = null; afterMenu = true }
