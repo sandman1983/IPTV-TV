@@ -2251,15 +2251,22 @@ private fun DetailPage(
                         Spacer(Modifier.height(6.dp))
                         TitleOrLogo(v.title, i?.logo.orEmpty(), i != null, 64.dp, 0.42f)
                         InfoMeta(v, i)
-                        // Épisode choisi : son titre et son résumé ; sinon le résumé de la série.
-                        val fe = focEp
+                        // Comme Apple TV : l'épisode sélectionné (sinon celui à reprendre) montre en doré « S1 · E5 · titre »,
+                        // son résumé et sa durée ; série pas commencée et rien de sélectionné : le résumé de la série.
+                        // Hauteurs fixes : rien ne saute quand on passe d'un épisode à l'autre.
+                        val fe = focEp ?: (if (part(tx)) target else null)
                         if (fe != null) {
                             val m = meta[fe.season]?.get(fe.num)
-                            Text("S${fe.season} · E${fe.num}  " + (m?.name?.ifBlank { null } ?: fe.title), color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp).widthIn(max = 620.dp))
-                            Text((m?.plot?.ifBlank { null } ?: fe.plot).ifBlank { " " }, color = Th.text.copy(alpha = 0.85f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp).widthIn(max = 620.dp).height(38.dp))
+                            val fx = remember(fe.id, watchTick, sTick) { w(fe) }
+                            val durTxt = (if (fe.durMs > 0L) durLabel(fe.durMs) else "") +
+                                (if (part(fx)) " · " + ((fx!!.second - fx.first) / 60000L).coerceAtLeast(1L) + " min left" else if (done(fx)) " · Watched" else "")
+                            Text("S${fe.season} · E${fe.num} · " + (m?.name?.ifBlank { null } ?: fe.title.ifBlank { "Episode ${fe.num}" }), color = Th.sel, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp).widthIn(max = 620.dp))
+                            Text((m?.plot?.ifBlank { null } ?: fe.plot).ifBlank { " " }, color = Th.text.copy(alpha = 0.88f), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).widthIn(max = 620.dp).height(60.dp))
+                            Text(durTxt.removePrefix(" · ").ifBlank { " " }, color = Th.sub, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
                         } else {
-                            Text(" ", fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
-                            Text(i?.plot.orEmpty().ifBlank { " " }, color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp).widthIn(max = 620.dp).height(38.dp))
+                            Text(" ", fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp))
+                            Text(i?.plot.orEmpty().ifBlank { " " }, color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).widthIn(max = 620.dp).height(60.dp))
+                            Text(" ", fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
                         }
                         Row(Modifier.padding(top = 12.dp).onPreviewKeyEvent { ev ->
                             if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && seasons.isNotEmpty()) { go("season#$season", 0); true } else false
@@ -2280,7 +2287,7 @@ private fun DetailPage(
                 }
                 // Saisons : la saison sélectionnée montre ses épisodes juste dessous.
                 item(key = "seasons") {
-                    if (seasons.isNotEmpty()) Box(Modifier.padding(start = 44.dp, top = 16.dp).onPreviewKeyEvent { ev ->
+                    if (seasons.isNotEmpty()) Row(Modifier.padding(start = 44.dp, top = 16.dp).onPreviewKeyEvent { ev ->
                         if (ev.type != KeyEventType.KeyDown) false
                         else if (ev.key == Key.DirectionDown && eps.isNotEmpty()) { go(epKey(), 0); true }
                         else if (ev.key == Key.DirectionUp) { go("main", 0); true }
@@ -2300,6 +2307,8 @@ private fun DetailPage(
                                 }
                             }
                         }
+                        // Nombre d'épisodes de la saison, à côté des saisons.
+                        if (eps.isNotEmpty()) Text(if (eps.size == 1) "1 episode" else "${eps.size} episodes", color = Th.sub, fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterVertically).padding(start = 14.dp))
                     }
                 }
                 item(key = "eps") {
@@ -2570,7 +2579,8 @@ private fun DIcon(kind: String, col: Color) {
     }
 }
 
-// Épisode : image 16:9, badge "E06", barre de progression, ✓ si vu.
+// Épisode (comme la maquette) : image 16:9, badge « E5 » en haut à gauche, ✓ en haut à droite si vu,
+// titre sur l'image (dégradé sombre en bas) et barre de progression dorée.
 @Composable
 private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long>?, req: FocusRequester, onFocused: () -> Unit, onLong: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
@@ -2578,9 +2588,8 @@ private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long
     val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.06f else 1f, label = "ep")
     val sh = RoundedCornerShape(10.dp)
     val done = w != null && w.second > 0L && w.first >= w.second * 0.95
-    Column(Modifier.width(240.dp)) {
     Box(
-        Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+        Modifier.width(240.dp).aspectRatio(16f / 9f)
             .graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f) }
             .onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
             .focusRequester(req)
@@ -2590,24 +2599,29 @@ private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long
             .then(if (f) Modifier.glassFrame(sh) else Modifier.glassEdge(sh))
     ) {
         ArtBg()
-        Text("Episode ${e.num}", color = Th.text.copy(alpha = 0.6f), fontSize = 13.sp, modifier = Modifier.align(Alignment.Center))
         if (img.isNotBlank()) AsyncImage(model = img, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        if (!f) Box(Modifier.fillMaxSize().background(Color(0x33000000)))
+        if (!f) Box(Modifier.fillMaxSize().background(Color(0x26000000)))
+        // Dégradé en bas : le titre reste lisible sur n'importe quelle image.
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().fillMaxHeight(0.6f).background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color(0xD9000000))))
         Text(
-            (if (done) "✓ " else "") + "E${"%02d".format(e.num)}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(5.dp)).background(Color(0x99000000)).padding(horizontal = 6.dp, vertical = 2.dp)
+            "E${e.num}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.align(Alignment.TopStart).padding(7.dp).clip(RoundedCornerShape(5.dp)).background(Color(0x99000000)).padding(horizontal = 7.dp, vertical = 2.dp)
         )
-        if (w != null && w.second > 0L && w.first > 5000L && !done) {
-            Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 6.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x55000000))) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth((w.first.toFloat() / w.second).coerceIn(0f, 1f)).background(Th.sel))
+        if (done) Box(
+            Modifier.align(Alignment.TopEnd).padding(7.dp).size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0x99000000)),
+            contentAlignment = Alignment.Center
+        ) { Text("\u2713", color = Th.sel, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+        val showBar = w != null && w.second > 0L && w.first > 5000L && !done
+        Text(
+            title.ifBlank { "Episode ${e.num}" }, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = if (showBar) 18.dp else 10.dp)
+        )
+        if (showBar) {
+            Box(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 9.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x40FFFFFF))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth((w!!.first.toFloat() / w.second).coerceIn(0f, 1f)).background(Th.sel))
             }
         }
-    }
-    // Titre de l'épisode : seulement sous l'épisode sélectionné (la rangée reste nette).
-    Text(
-        if (f) title.ifBlank { "Episode ${e.num}" } else "", color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp, start = 2.dp)
-    )
     }
 }
 
