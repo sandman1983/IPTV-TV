@@ -1041,11 +1041,16 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     var gridKey by remember { mutableStateOf(browseKey) }
     // Autre catégorie : sa grille s'affiche directement à la 1re ligne (même image, pas de saut ensuite).
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    // Colonne A–Z : sa position et une sélection par lettre (on y arrive sur la lettre du titre choisi).
+    val azState = rememberLazyListState()
+    val azReqs = remember { HashMap<Char, FocusRequester>() }
+    fun azReq(c: Char) = azReqs.getOrPut(c) { FocusRequester() }
+    val azJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }   // saut de la grille, après une courte pause sur la lettre
     LaunchedEffect(browseKey) {
         if (gridKey.isNotEmpty() && gridKey != browseKey) delay(260)
         val changed = gridKey != browseKey
         gridKey = browseKey
-        if (changed) try { gridState.scrollToItem(0) } catch (e: Exception) { }
+        if (changed) { try { gridState.scrollToItem(0) } catch (e: Exception) { }; try { azState.scrollToItem(0) } catch (e: Exception) { } }
     }
     val gridFilms = remember(built, gridKey, sortMode) { sortFilms(dedupe(built?.byCat?.get(gridKey).orEmpty()), sortMode) }
     // Recherche : dans le pays choisi (ou partout avec « tous les pays »), sans les titres cachés.
@@ -1467,6 +1472,31 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                         state = gridState,
                         columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),
                         modifier = Modifier.weight(1f).fillMaxHeight().onPreviewKeyEvent { ev ->
+                            // Gauche depuis la 1re colonne : retour sur la catégorie en cours (pas celle qui se trouve à la même hauteur).
+                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && lastFocus[0].startsWith("grid#")) {
+                                val gi = lastFocus[0].removePrefix("grid#").toIntOrNull() ?: return@onPreviewKeyEvent false
+                                if (gi % 4 != 0) return@onPreviewKeyEvent false
+                                val ci = allCats.indexOfFirst { it.key == browseKey }
+                                if (ci < 0) return@onPreviewKeyEvent false
+                                scope.launch {
+                                    val vis = catListState.layoutInfo.visibleItemsInfo.any { it.index == ci }
+                                    if (!vis) try { catListState.scrollToItem((ci - 3).coerceAtLeast(0)) } catch (e: Exception) { }
+                                    for (k in 0 until 5) { try { reqFor("cat#$browseKey").requestFocus(); break } catch (e: Exception) { }; delay(16) }
+                                }
+                                return@onPreviewKeyEvent true
+                            }
+                            // Droite en bout de ligne (tri A–Z) : la lettre du titre choisi, pas celle restée de l'autre catégorie.
+                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionRight && sortMode == 2 && lastFocus[0].startsWith("grid#")) {
+                                val gi = lastFocus[0].removePrefix("grid#").toIntOrNull() ?: return@onPreviewKeyEvent false
+                                if (gi % 4 != 3 && gi != gridFilms.lastIndex) return@onPreviewKeyEvent false
+                                val ch = gridFilms.getOrNull(gi)?.let { x -> sWords(x.title).firstOrNull()?.firstOrNull()?.let { if (it.isLetter()) it.uppercaseChar() else '#' } } ?: '#'
+                                val li = AZ_LETTERS.indexOf(ch).coerceAtLeast(0)
+                                scope.launch {
+                                    try { azState.scrollToItem((li - 5).coerceAtLeast(0)) } catch (e: Exception) { }
+                                    for (k in 0 until 5) { try { azReq(ch).requestFocus(); break } catch (e: Exception) { }; delay(16) }
+                                }
+                                return@onPreviewKeyEvent true
+                            }
                             if (ev.type != KeyEventType.KeyDown || (ev.key != Key.DirectionDown && ev.key != Key.DirectionUp)) return@onPreviewKeyEvent false
                             val gi = lastFocus[0].removePrefix("grid#").toIntOrNull() ?: return@onPreviewKeyEvent false
                             if (!lastFocus[0].startsWith("grid#")) return@onPreviewKeyEvent false
@@ -1513,8 +1543,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                         }
                         // Une colonne qui défile : la lettre choisie reste vers le milieu (jamais coupée en haut ni en bas),
                         // et la fin de la liste remonte au-dessus du fondu du bas.
-                        val letters = listOf('#') + ('A'..'Z')
-                        val azState = rememberLazyListState()
+                        val letters = AZ_LETTERS
                         androidx.compose.foundation.lazy.LazyColumn(
                             state = azState,
                             modifier = Modifier.width(30.dp).fillMaxHeight().padding(end = 6.dp),
@@ -1527,11 +1556,13 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                                 Box(
                                     Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(5.dp))
                                         .background(if (lf) btnBg(true) else Color.Transparent)
-                                        .then(if (at != null) Modifier.onFocusChanged { fs ->
+                                        .then(if (at != null) Modifier.focusRequester(azReq(ch)).onFocusChanged { fs ->
                                             lf = fs.isFocused
                                             if (fs.isFocused) {
                                                 scope.launch { delay(40); try { azState.animateScrollToItem((li - 5).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
-                                                scope.launch { try { gridState.scrollToItem(at - at % 4) } catch (e: Exception) { } }
+                                                // Petite pause : en maintenant Bas, la grille ne saute pas à chaque lettre.
+                                                azJob[0]?.cancel()
+                                                azJob[0] = scope.launch { delay(200); try { gridState.scrollToItem(at - at % 4) } catch (e: Exception) { } }
                                             }
                                         }.clickable { try { reqFor("grid#$at").requestFocus() } catch (e: Exception) { } } else Modifier),
                                     contentAlignment = Alignment.Center
@@ -3304,3 +3335,6 @@ private fun EdgeFade(modifier: Modifier, base: Color) {
         Box(Modifier.width(90.dp).fillMaxHeight().background(Brush.horizontalGradient(0f to Color.Transparent, 1f to base)))
     }
 }
+
+
+private val AZ_LETTERS: List<Char> = listOf('#') + ('A'..'Z')
