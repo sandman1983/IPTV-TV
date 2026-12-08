@@ -1577,6 +1577,17 @@ fun Home(
             }
         }
     }
+    // Premier lancement : les chaînes arrivent après l'accueil ; dès que les rangées existent,
+    // la sélection est posée sur la 1re carte de « Continue watching » (la chaîne en cours).
+    // Sans cela rien n'était sélectionné, et le premier Gauche descendait d'une rangée au lieu d'ouvrir le menu.
+    LaunchedEffect(nRows > 0) {
+        if (nRows == 0 || restoreTitle.isNotEmpty()) return@LaunchedEffect
+        repeat(25) {
+            delay(200)
+            if (homeAny || RailNav.hasFocus) return@LaunchedEffect
+            try { rowReqs.firstOrNull()?.requestFocus() } catch (e: Exception) { }
+        }
+    }
     var lastRow by remember { mutableStateOf(-1) }
     fun rowFocus(idx: Int) {
         val aligned = listState.firstVisibleItemIndex == idx && listState.firstVisibleItemScrollOffset == 0
