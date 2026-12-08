@@ -115,9 +115,10 @@ private fun SNavIcon(id: String, col: Color) {
                 drawArc(col, -45f, 90f, false, androidx.compose.ui.geometry.Offset(w * 0.46f, w * 0.3f), androidx.compose.ui.geometry.Size(w * 0.4f, w * 0.4f), style = st)
             }
             "pic" -> {
-                rr(0.08f, 0.18f, 0.84f, 0.64f)
-                ln(0.16f, 0.72f, 0.4f, 0.46f); ln(0.4f, 0.46f, 0.56f, 0.62f); ln(0.56f, 0.62f, 0.68f, 0.5f); ln(0.68f, 0.5f, 0.84f, 0.72f)
-                drawCircle(col, w * 0.06f, androidx.compose.ui.geometry.Offset(w * 0.66f, w * 0.34f))
+                // Format d'image : un écran avec deux coins « agrandir » (comme l'icône Zoom / Aspect ratio des lecteurs).
+                rr(0.06f, 0.2f, 0.88f, 0.6f)
+                ln(0.2f, 0.34f, 0.36f, 0.34f); ln(0.2f, 0.34f, 0.2f, 0.46f)
+                ln(0.8f, 0.66f, 0.64f, 0.66f); ln(0.8f, 0.66f, 0.8f, 0.54f)
             }
             "style" -> {
                 ln(0.08f, 0.84f, 0.32f, 0.16f); ln(0.32f, 0.16f, 0.56f, 0.84f); ln(0.18f, 0.58f, 0.46f, 0.58f)
@@ -913,9 +914,10 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
     var sec by remember { mutableStateOf(if (text.isNotEmpty()) "subs" else "audio") }
     val navFocus = remember { booleanArrayOf(true) }
     val navItems = buildList {
+        // Ordre : Audio, Sous-titres, Style des sous-titres, puis le format d'image en dernier.
         add("audio" to "Audio"); add("subs" to "Subtitles")
-        if (pic >= 0) add("pic" to "Picture")
         add("style" to "Subtitle style")
+        if (pic >= 0) add("pic" to "Aspect ratio")
     }
     val snav = SNav(sec, navFocus, navItems, head = {
         Text("Audio & subtitles", color = Th.sel, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -943,7 +945,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                         }
                         if (text.isEmpty()) item { PInfo("No subtitles in this video.") }
                     }
-                    "pic" -> PanelShell("Picture", onClose, false) {
+                    "pic" -> PanelShell("Aspect ratio", onClose, false) {
                         val subs = listOf("Whole picture, black bars if needed", "Fills the screen, edges cropped", "Fills the screen, picture stretched")
                         listOf("Fit", "Zoom", "Fill").forEachIndexed { i, l ->
                             item { PRadio(l, subs[i], pic == i, { onPic(i) }, autoFocus = pic == i) }
@@ -955,14 +957,12 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                             item { PRadio(l, "", SubStyle.size == i, { SubStyle.size = i; SubStyle.save(ctx) }, autoFocus = SubStyle.size == i) }
                         }
                         item { PHeader("Position") }
-                        val psub = listOf("Bottom of the screen, under the picture of wide movies", "Bottom of the picture")
                         SubStyle.POS.forEachIndexed { i, l ->
-                            item { PRadio(l, psub[i], SubStyle.pos == i, { SubStyle.pos = i; SubStyle.save(ctx) }) }
+                            item { PRadio(l, "", SubStyle.pos == i, { SubStyle.pos = i; SubStyle.save(ctx) }) }
                         }
                         item { PHeader("Background") }
-                        val bsub = listOf("White text, black outline", "White text, soft shadow", "White text on a dark box")
                         SubStyle.BGS.forEachIndexed { i, l ->
-                            item { PRadio(l, bsub[i], SubStyle.bg == i, { SubStyle.bg = i; SubStyle.save(ctx) }) }
+                            item { PRadio(l, "", SubStyle.bg == i, { SubStyle.bg = i; SubStyle.save(ctx) }) }
                         }
                     }
                 }
