@@ -1949,8 +1949,21 @@ private fun DetailPage(
             val starring = i?.cast?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.take(3)?.joinToString(", ").orEmpty()
             val wx = remember(v, watchTick) { Watch.get(ctx, vodRecId(v)) }
             val prog = if (part(wx)) (wx!!.first.toFloat() / wx.second).coerceIn(0f, 1f) else -1f
-            fun toTop() { scope.launch { try { ls.animateScrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }
-            fun toRows() { scope.launch { try { ls.animateScrollToItem(1) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }
+            // Deux écrans fixes : la page est placée AVANT de déplacer la sélection (sinon le défilement automatique s'arrête à mi-chemin).
+            fun toTop() { if (ls.firstVisibleItemIndex != 0 || ls.firstVisibleItemScrollOffset != 0) scope.launch { try { ls.scrollToItem(0) } catch (e: Exception) { } } }
+            // Va sur un élément d'une rangée après avoir mis la page en place : écran 1 si la distribution y tient entière, sinon écran 2.
+            fun goRow(key: String, screen2: Boolean) {
+                scope.launch {
+                    if (screen2) { try { ls.scrollToItem(1) } catch (e: Exception) { } }
+                    else {
+                        try { ls.scrollToItem(0) } catch (e: Exception) { }
+                        val li = ls.layoutInfo
+                        val it1 = li.visibleItemsInfo.firstOrNull { it.index == 1 }
+                        if (it1 == null || it1.offset + it1.size > li.viewportEndOffset) try { ls.scrollToItem(1) } catch (e: Exception) { }
+                    }
+                    for (k in 0 until 5) { try { rq(key).requestFocus(); break } catch (e: Exception) { }; delay(16) }
+                }
+            }
             androidx.compose.foundation.lazy.LazyColumn(state = ls, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 200.dp)) {
                 item(key = "head") {
                     Column(Modifier.fillMaxWidth().padding(start = 48.dp, top = 10.dp, end = 24.dp)) {
@@ -1975,7 +1988,7 @@ private fun DetailPage(
                         // Bas depuis les boutons : la dernière photo choisie dans la distribution (la 1re au début).
                         Row(Modifier.padding(top = 14.dp).onPreviewKeyEvent { ev ->
                             if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && !cast.isNullOrEmpty()) {
-                                try { rq("cast#${lastIn[0]}").requestFocus() } catch (e: Exception) { }
+                                goRow("cast#${lastIn[0]}", false)
                                 true
                             } else false
                         }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1999,12 +2012,15 @@ private fun DetailPage(
                             l == null -> Box(Modifier.padding(start = 48.dp, top = 16.dp)) { VLoading("") }
                             l.isEmpty() -> Text("No cast information found.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
                             else -> Box(Modifier.fillMaxWidth()) {
-                                LazyRow(state = castRs, contentPadding = PaddingValues(start = 48.dp, end = 200.dp, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                    modifier = Modifier.onPreviewKeyEvent { ev ->
+                                LazyRow(state = castRs, contentPadding = PaddingValues(start = 6.dp, end = 200.dp, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->
                                         // Bas : la dernière affiche choisie dans « More like this » ; Haut : le bouton Lecture.
                                         if (ev.type != KeyEventType.KeyDown) false
-                                        else if (ev.key == Key.DirectionDown && !sims.isNullOrEmpty()) { try { rq("sim#${lastIn[1]}").requestFocus() } catch (e: Exception) { }; true }
-                                        else if (ev.key == Key.DirectionUp) { try { mainReq.requestFocus() } catch (e: Exception) { }; true }
+                                        else if (ev.key == Key.DirectionDown && !sims.isNullOrEmpty()) { goRow("sim#${lastIn[1]}", true); true }
+                                        else if (ev.key == Key.DirectionUp) {
+                                            scope.launch { try { ls.scrollToItem(0) } catch (e: Exception) { }; for (k in 0 until 5) { try { mainReq.requestFocus(); break } catch (e: Exception) { }; delay(16) } }
+                                            true
+                                        }
                                         else false
                                     }) {
                                     items(l.size) { ci ->
@@ -2017,7 +2033,7 @@ private fun DetailPage(
                                         }
                                     }
                                 }
-                                EdgeFade(Modifier.matchParentSize(), base)
+                                // (pas de fondu sur la distribution)
                             }
                         }
                     }
@@ -2030,10 +2046,10 @@ private fun DetailPage(
                             l == null -> Box(Modifier.padding(start = 48.dp, top = 16.dp)) { VLoading("") }
                             l.isEmpty() -> Text("None of the similar titles are available from your provider.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
                             else -> Box(Modifier.fillMaxWidth()) {
-                                LazyRow(state = simRs, contentPadding = PaddingValues(start = 48.dp, end = 200.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                    modifier = Modifier.onPreviewKeyEvent { ev ->
+                                LazyRow(state = simRs, contentPadding = PaddingValues(start = 8.dp, end = 200.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->
                                         // Haut : la dernière photo choisie dans la distribution (pas celle juste au-dessus).
-                                        if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && !cast.isNullOrEmpty()) { try { rq("cast#${lastIn[0]}").requestFocus() } catch (e: Exception) { }; true }
+                                        if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && !cast.isNullOrEmpty()) { goRow("cast#${lastIn[0]}", true); true }
                                         else if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown) true
                                         else false
                                     }) {
@@ -2041,7 +2057,6 @@ private fun DetailPage(
                                         val x = l[si]
                                         VCard(x, null, rq("sim#$si"), {}, {
                                             lastIn[1] = si
-                                            toRows()
                                             scope.launch { try { simRs.animateScrollToItem(si) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                                         }) { onOpen(x) }
                                     }
@@ -3232,7 +3247,7 @@ private fun PersonPage(p: CastP, kind: String, films: List<Vod>, hidden: Map<Str
     LaunchedEffect(loaded) {
         if (!loaded) return@LaunchedEffect
         delay(120)
-        try { rq(if (matched.isNotEmpty()) "av#0" else "fm#0").requestFocus() } catch (e: Exception) { }
+        try { rq("av#0").requestFocus() } catch (e: Exception) { }
     }
     fun scrollTo(i: Int) { scope.launch { try { ls.animateScrollToItem(i) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }
     val pi = info
@@ -3242,7 +3257,7 @@ private fun PersonPage(p: CastP, kind: String, films: List<Vod>, hidden: Map<Str
     Box(Modifier.fillMaxSize().background(base)) {
         androidx.compose.foundation.lazy.LazyColumn(state = ls, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 200.dp)) {
             item(key = "head") {
-                Row(Modifier.fillMaxWidth().padding(start = 48.dp, top = 26.dp, end = 60.dp)) {
+                Row(Modifier.fillMaxWidth().padding(start = 48.dp, top = 26.dp, end = 90.dp)) {
                     val sh = RoundedCornerShape(12.dp)
                     Box(Modifier.width(150.dp).aspectRatio(2f / 3f).clip(sh).glassEdge(sh)) {
                         ArtBg()
@@ -3270,7 +3285,7 @@ private fun PersonPage(p: CastP, kind: String, films: List<Vod>, hidden: Map<Str
                             Text(facts.joinToString("  ·  "), color = Th.sub, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                             Text(
                                 pi.bio.ifBlank { "No biography available." }, color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 20.sp,
-                                maxLines = 7, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp).widthIn(max = 720.dp)
+                                maxLines = 7, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp).widthIn(max = 640.dp)
                             )
                         } else if (!loaded) Box(Modifier.padding(top = 20.dp)) { VLoading("") }
                         else Text("No information found for this person.", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
@@ -3284,39 +3299,16 @@ private fun PersonPage(p: CastP, kind: String, films: List<Vod>, hidden: Map<Str
                     if (!loaded) Box(Modifier.padding(start = 48.dp, top = 16.dp)) { VLoading("") }
                     else if (matched.isEmpty()) Text("None of their " + (if (kind == "series") "series" else "movies") + " are available from your provider.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
                     else Box(Modifier.fillMaxWidth()) {
-                        LazyRow(state = avRs, contentPadding = PaddingValues(start = 48.dp, end = 200.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            modifier = Modifier.onPreviewKeyEvent { ev ->
-                                if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && credits.isNotEmpty()) { try { rq("fm#${lastIn[1]}").requestFocus() } catch (e: Exception) { }; true }
-                                else ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp
+                        LazyRow(state = avRs, contentPadding = PaddingValues(start = 8.dp, end = 200.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->
+                                ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionUp || ev.key == Key.DirectionDown)
                             }) {
                             items(matched.size, key = { vodKey(matched[it].second) }) { i ->
                                 val x = matched[i].second
                                 VCard(x, null, rq("av#$i"), {}, {
-                                    lastIn[0] = i; scrollTo(0)
+                                    lastIn[0] = i
                                     scope.launch { try { avRs.animateScrollToItem(i) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                                 }) { onOpen(x) }
-                            }
-                        }
-                        EdgeFade(Modifier.matchParentSize(), base)
-                    }
-                }
-            }
-            if (credits.isNotEmpty()) item(key = "films") {
-                Column(Modifier.fillMaxWidth().padding(top = 22.dp)) {
-                    Text("Filmography  ·  ${pi?.credits?.size ?: 0}", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
-                    Box(Modifier.fillMaxWidth()) {
-                        LazyRow(state = fmRs, contentPadding = PaddingValues(start = 48.dp, end = 200.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            modifier = Modifier.onPreviewKeyEvent { ev ->
-                                if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && matched.isNotEmpty()) { try { rq("av#${lastIn[0]}").requestFocus() } catch (e: Exception) { }; true }
-                                else ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown
-                            }) {
-                            items(credits.size) { i ->
-                                val c = credits[i]
-                                val x = byId[(if (c.tv) "t" else "m") + c.id]
-                                CreditCard(c, x != null, rq("fm#$i"), {
-                                    lastIn[1] = i; scrollTo(1)
-                                    scope.launch { try { fmRs.animateScrollToItem(i) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
-                                }) { if (x != null) onOpen(x) }
                             }
                         }
                         EdgeFade(Modifier.matchParentSize(), base)
