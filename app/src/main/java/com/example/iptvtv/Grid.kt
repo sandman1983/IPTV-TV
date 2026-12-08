@@ -221,7 +221,7 @@ fun MiniPlayer(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(150.dp).height(84.dp).clip(RoundedCornerShape(9.dp)).background(Th.cardBg)) {
                     val pic = p?.icon.orEmpty()
-                    if (pic.isBlank()) ArtBg()
+                    if (pic.isBlank()) ArtBg(logo = c.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty())
                     if (pic.isNotBlank()) {
                         AsyncImage(model = pic, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     }

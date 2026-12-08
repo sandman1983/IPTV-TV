@@ -1008,7 +1008,7 @@ private fun SearchRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(150.dp, 84.dp).clip(RoundedCornerShape(8.dp)).background(Th.iconBg)) {
-            if (thumb.isBlank()) ArtBg()
+            if (thumb.isBlank()) ArtBg(logo = c?.icon.orEmpty(), title = title)
             if (thumb.isNotBlank()) {
                 AsyncImage(model = thumb, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }

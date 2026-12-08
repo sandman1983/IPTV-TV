@@ -1901,10 +1901,8 @@ fun ChannelCard(
                         modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
                     )
                 } else {
-                    Text(
-                        niceName(c.name), color = Th.sub, fontSize = 14.sp, maxLines = 2, textAlign = TextAlign.Center,
-                        modifier = Modifier.align(Alignment.Center).padding(8.dp)
-                    )
+                    // Pas de vignette : fond aux couleurs du logo + symbole du genre (le logo reste en bas à gauche).
+                    ArtBg(logo = c.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty())
                 }
                 if (pv != null && f) {
                     AndroidView(
@@ -2436,7 +2434,7 @@ fun BottomInfo(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.padding(start = 24.dp).width(150.dp).height(84.dp).clip(RoundedCornerShape(9.dp)).background(Th.cardBg)) {
-                    if (sp == null || sp.icon.isBlank()) ArtBg()
+                    if (sp == null || sp.icon.isBlank()) ArtBg(logo = c.icon, cat = sp?.cat.orEmpty(), title = sp?.title.orEmpty())
                     if (sp != null && sp.icon.isNotBlank()) {
                         AsyncImage(
                             model = sp.icon, contentDescription = null,
