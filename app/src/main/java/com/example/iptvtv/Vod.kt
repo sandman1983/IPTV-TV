@@ -1186,7 +1186,12 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     // Série : ouvre le panneau saisons / épisodes. Film : lecture (reprise si commencé).
     // OK sur une affiche : la page de détail (pile : "Titres similaires" ouvre une autre page, Retour revient).
     var detailStack by remember { mutableStateOf(listOf<Vod>()) }
-    fun openItem(v: Vod) { detailStack = detailStack + v; VodState.detailKey = vodKey(v) }
+    // Ouvrir un titre : la version choisie la dernière fois pour ce film, si elle existe encore.
+    fun openItem(v0: Vod) {
+        val pk = VerPref.get(ctx, v0)
+        val v = if (pk != null && pk != vodKey(v0)) catalog?.films?.firstOrNull { vodKey(it) == pk } ?: v0 else v0
+        detailStack = detailStack + v; VodState.detailKey = vodKey(v)
+    }
     var searchOpen by remember { mutableStateOf(VodState.search) }
     val idxHolder = remember(catalog) { arrayOfNulls<VodIndex>(1) }
     // Retour du lecteur : la page de détail se rouvre.
@@ -2011,7 +2016,17 @@ private fun DetailPage(
                     val cur = x.src == v.src && x.id == v.id
                     val lang = catLangs[x.cat].orEmpty()
                     val tags = verLabel(x).removePrefix("Standard · ")
-                    PItem((if (cur) "✓  " else "") + (if (lang.isNotEmpty()) "$lang · $tags" else verLabel(x)), catNames[x.cat].orEmpty(), { verOpen = false; if (!cur) onSwitch(x) }, autoFocus = cur)
+                    PItem((if (cur) "✓  " else "") + (if (lang.isNotEmpty()) "$lang · $tags" else verLabel(x)), catNames[x.cat].orEmpty(), {
+                        verOpen = false
+                        if (ser) { if (!cur) onSwitch(x) }
+                        else {
+                            // Film : la version choisie devient celle du film et se lance tout de suite (comme Plex).
+                            // Au retour du lecteur : sa page, sur « Reprendre ».
+                            VerPref.set(ctx, v, x)
+                            if (!cur) onSwitch(x)
+                            onPlayMovie(x, !part(Watch.get(ctx, vodRecId(x))))
+                        }
+                    }, autoFocus = cur)
                 }
             }
         }
@@ -3618,4 +3633,14 @@ private fun langOfCountry(c: String): String = when (c.uppercase()) {
     "TR" -> "Turkish"
     "PL" -> "Polish"
     else -> ""
+}
+
+
+// Version préférée d'un film (même numéro TMDB, sinon même titre + année) : rouverte et lue par défaut.
+private object VerPref {
+    private fun sp(c: android.content.Context) = c.getSharedPreferences("vod_ver", 0)
+    private fun k(v: Vod) = if (v.tmdb.isNotBlank() && v.tmdb != "0") "t:${v.kind}:${v.tmdb}" else "n:${v.kind}:${vnorm(v.title)}|${v.year}"
+    fun get(c: android.content.Context, v: Vod): String? = sp(c).getString(k(v), null)
+    // Gardée sous la clé du titre ouvert ET celle de la version (elles diffèrent si une version n'a pas de numéro TMDB).
+    fun set(c: android.content.Context, opened: Vod, chosen: Vod) { sp(c).edit().putString(k(opened), vodKey(chosen)).putString(k(chosen), vodKey(chosen)).apply() }
 }
