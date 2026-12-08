@@ -3316,7 +3316,7 @@ private fun VodSideCard(img: String, title: String, sub: String) {
 
 // Petites icônes du menu Options (dessinées, même couleur que le texte de la ligne).
 @Composable
-private fun VMenuIcon(kind: String, f: Boolean) {
+fun VMenuIcon(kind: String, f: Boolean) {
     val col = if (f) (if (Th.solidFocus) Th.focusText else Th.text) else Th.text.copy(alpha = 0.85f)
     androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
         val w = size.width
@@ -3346,6 +3346,11 @@ private fun VMenuIcon(kind: String, f: Boolean) {
             "unwatched", "hide" -> { eye(); ln(0.14f, 0.86f, 0.86f, 0.14f) }
             "remove" -> { drawCircle(col, w * 0.42f, o(0.5f, 0.5f), style = st); ln(0.3f, 0.5f, 0.7f, 0.5f) }
             "list" -> { ln(0.12f, 0.25f, 0.88f, 0.25f); ln(0.12f, 0.5f, 0.88f, 0.5f); ln(0.12f, 0.75f, 0.88f, 0.75f) }
+            "image" -> {
+                drawRoundRect(col, o(0.1f, 0.18f), androidx.compose.ui.geometry.Size(w * 0.8f, w * 0.64f), androidx.compose.ui.geometry.CornerRadius(w * 0.08f), style = st)
+                ln(0.18f, 0.72f, 0.42f, 0.46f); ln(0.42f, 0.46f, 0.58f, 0.6f); ln(0.58f, 0.6f, 0.68f, 0.52f); ln(0.68f, 0.52f, 0.84f, 0.72f)
+                drawCircle(col, w * 0.06f, o(0.68f, 0.34f))
+            }
             else -> drawCircle(col, w * 0.12f, o(0.5f, 0.5f))
         }
     }
