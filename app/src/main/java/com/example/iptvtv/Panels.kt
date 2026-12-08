@@ -114,6 +114,15 @@ private fun SNavIcon(id: String, col: Color) {
                 drawPath(p, col, style = st)
                 drawArc(col, -45f, 90f, false, androidx.compose.ui.geometry.Offset(w * 0.46f, w * 0.3f), androidx.compose.ui.geometry.Size(w * 0.4f, w * 0.4f), style = st)
             }
+            "pic" -> {
+                rr(0.08f, 0.18f, 0.84f, 0.64f)
+                ln(0.16f, 0.72f, 0.4f, 0.46f); ln(0.4f, 0.46f, 0.56f, 0.62f); ln(0.56f, 0.62f, 0.68f, 0.5f); ln(0.68f, 0.5f, 0.84f, 0.72f)
+                drawCircle(col, w * 0.06f, androidx.compose.ui.geometry.Offset(w * 0.66f, w * 0.34f))
+            }
+            "style" -> {
+                ln(0.08f, 0.84f, 0.32f, 0.16f); ln(0.32f, 0.16f, 0.56f, 0.84f); ln(0.18f, 0.58f, 0.46f, 0.58f)
+                ln(0.62f, 0.38f, 0.94f, 0.38f); ln(0.78f, 0.38f, 0.78f, 0.84f)
+            }
             "subs" -> { rr(0.08f, 0.2f, 0.84f, 0.6f); ln(0.22f, 0.44f, 0.5f, 0.44f); ln(0.58f, 0.44f, 0.78f, 0.44f); ln(0.22f, 0.6f, 0.4f, 0.6f); ln(0.48f, 0.6f, 0.78f, 0.6f) }
             // Panneaux chaîne / catégorie
             "find" -> { drawCircle(col, w * 0.28f, androidx.compose.ui.geometry.Offset(w * 0.42f, w * 0.42f), style = st); ln(0.62f, 0.62f, 0.88f, 0.88f) }
@@ -886,7 +895,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
     val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
     val text = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
     val textOn = text.any { it.isSelected }
-    // Comme Netflix : le choix s'applique tout de suite et le panneau reste ouvert (on peut choisir audio puis sous-titres) ; Retour ferme.
+    // Le choix s'applique tout de suite et le panneau reste ouvert ; Retour ferme.
     fun pick(g: Tracks.Group) {
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(g.type, false)
@@ -898,88 +907,56 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
     }
-    // Trois colonnes verticales qui défilent : Audio | Sous-titres | Image et style. Une longue liste ne déborde plus.
-    class TItem(val main: String, val sub: String, val sel: Boolean, val act: () -> Unit, val head: Boolean = false)
-    val aItems = if (audio.isEmpty()) listOf(TItem("Default", "", true, {}))
-        else audio.mapIndexed { i, g -> val (m, d) = trackParts(g.getTrackFormat(0), i + 1); TItem(m, d, g.isSelected, { pick(g) }) }
-    val tItems = listOf(TItem("Off", "", !textOn, { textOff() })) +
-        text.mapIndexed { i, g -> val (m, d) = trackParts(g.getTrackFormat(0), i + 1); TItem(m, d, g.isSelected, { pick(g) }) }
-    val oItems = buildList {
-        if (pic >= 0) {
-            add(TItem("Picture", "", false, {}, head = true))
-            listOf("Fit", "Zoom", "Fill").forEachIndexed { i, l -> add(TItem(l, "", pic == i, { onPic(i) })) }
-        }
-        add(TItem("Subtitle style", "", false, {}, head = true))
-        add(TItem("Size", SubStyle.SIZES[SubStyle.size], false, { SubStyle.nextSize(ctx) }))
-        add(TItem("Background", SubStyle.BGS[SubStyle.bg], false, { SubStyle.nextBg(ctx) }))
+    // Même panneau que les réglages et l'édition des chaînes (comme Plex / Google TV) :
+    // sections avec icônes à gauche (la vidéo reste visible), choix à droite. S'ouvre sur Sous-titres, le réglage le plus changé.
+    var sec by remember { mutableStateOf(if (text.isNotEmpty()) "subs" else "audio") }
+    val navFocus = remember { booleanArrayOf(true) }
+    val navItems = buildList {
+        add("audio" to "Audio"); add("subs" to "Subtitles")
+        if (pic >= 0) add("pic" to "Picture")
+        add("style" to "Subtitle style")
     }
-    val cols = listOf(Triple("Audio", aItems, audio.size), Triple("Subtitles", tItems, text.size), Triple("Options", oItems, 0))
-    val reqs = remember { List(3) { HashMap<Int, FocusRequester>() } }
-    fun rq(c: Int, i: Int) = reqs[c].getOrPut(i) { FocusRequester() }
-    val states = List(3) { androidx.compose.foundation.lazy.rememberLazyListState() }
-    val lastIn = remember { intArrayOf(-1, -1, -1) }
-    val scope = rememberCoroutineScope()
-    fun selIdx(c: Int): Int {
-        val l = cols[c].second
-        if (lastIn[c] >= 0 && lastIn[c] < l.size) return lastIn[c]
-        val s0 = l.indexOfFirst { it.sel && !it.head }
-        return if (s0 >= 0) s0 else l.indexOfFirst { !it.head }.coerceAtLeast(0)
-    }
-    // Défiler d'abord (la ligne choisie vers le milieu), puis prendre le focus : pas de saut vers une autre ligne.
-    fun focusAt(c: Int, i: Int) {
-        scope.launch {
-            try { states[c].scrollToItem((i - 3).coerceAtLeast(0)) } catch (e: Exception) { }
-            for (k in 0 until 6) { try { rq(c, i).requestFocus(); break } catch (e: Exception) { }; delay(16) }
-        }
-    }
+    val snav = SNav(sec, navFocus, navItems, head = {
+        Text("Audio & subtitles", color = Th.sel, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }, focusId = sec) { sec = it }
     PanelDialogHost(onClose) {
-        // Pas de voile gris de la fenêtre : seulement notre dégradé.
+        // Pas de voile gris : la vidéo reste nette à gauche.
         val dw = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
         SideEffect { dw?.setDimAmount(0f) }
-        LaunchedEffect(Unit) { delay(60); focusAt(0, selIdx(0)) }
-        Box(Modifier.fillMaxSize()) {
-            Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.85f)
-                    .background(Brush.verticalGradient(0f to Color.Transparent, 0.25f to Th.bgBottom.copy(alpha = 0.88f), 1f to Th.bgBottom.copy(alpha = 0.98f)))
-            )
-            Row(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 72.dp, end = 72.dp, bottom = 56.dp),
-                horizontalArrangement = Arrangement.spacedBy(36.dp)
-            ) {
-                cols.forEachIndexed { c, (title, items, n) ->
-                    Column(Modifier.weight(if (c == 2) 0.8f else 1f)) {
-                        Text(
-                            if (n > 1) "$title  ·  $n" else title,
-                            color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(start = 12.dp, bottom = 10.dp)
-                        )
-                        Box(Modifier.height(276.dp)) {
-                            LazyColumn(state = states[c], modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                itemsIndexed(items) { i, t ->
-                                    if (t.head) {
-                                        Text(t.main.uppercase(), color = Th.sub, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(start = 12.dp, top = if (i == 0) 2.dp else 12.dp, bottom = 4.dp))
-                                    } else {
-                                        TrackLine(t.main, t.sub, t.sel, rq(c, i),
-                                            onFocus = { lastIn[c] = i },
-                                            onKey = { k ->
-                                                when (k) {
-                                                    Key.DirectionUp -> { var j = i - 1; while (j >= 0 && items[j].head) j--; if (j >= 0) focusAt(c, j) else scope.launch { try { states[c].scrollToItem(0) } catch (e: Exception) { } }; true }
-                                                    Key.DirectionDown -> { var j = i + 1; while (j < items.size && items[j].head) j++; if (j < items.size) focusAt(c, j); true }
-                                                    Key.DirectionLeft -> { if (c > 0) focusAt(c - 1, selIdx(c - 1)); true }
-                                                    Key.DirectionRight -> { if (c < cols.size - 1) focusAt(c + 1, selIdx(c + 1)); true }
-                                                    else -> false
-                                                }
-                                            }) { t.act() }
-                                    }
-                                }
-                            }
-                            // Fondu en bas quand la liste continue.
-                            val more by remember { derivedStateOf { states[c].canScrollForward } }
-                            if (more) Box(
-                                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(40.dp)
-                                    .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Th.bgBottom.copy(alpha = 0.96f)))
-                            )
+        CompositionLocalProvider(LocalSNav provides snav) {
+            key(sec) {
+                when (sec) {
+                    "audio" -> PanelShell("Audio", onClose, false) {
+                        if (audio.isEmpty()) item { PInfo("This video has a single audio track.") }
+                        val selA = audio.indexOfFirst { it.isSelected }.coerceAtLeast(0)
+                        audio.forEachIndexed { i, g ->
+                            val (m, d) = trackParts(g.getTrackFormat(0), i + 1)
+                            item { PRadio(m, d, g.isSelected, { pick(g) }, autoFocus = i == selA) }
+                        }
+                    }
+                    "subs" -> PanelShell("Subtitles", onClose, false) {
+                        item { PRadio("Off", "", !textOn, { textOff() }, autoFocus = !textOn) }
+                        text.forEachIndexed { i, g ->
+                            val (m, d) = trackParts(g.getTrackFormat(0), i + 1)
+                            item { PRadio(m, d, g.isSelected, { pick(g) }, autoFocus = g.isSelected) }
+                        }
+                        if (text.isEmpty()) item { PInfo("No subtitles in this video.") }
+                    }
+                    "pic" -> PanelShell("Picture", onClose, false) {
+                        val subs = listOf("Whole picture, black bars if needed", "Fills the screen, edges cropped", "Fills the screen, picture stretched")
+                        listOf("Fit", "Zoom", "Fill").forEachIndexed { i, l ->
+                            item { PRadio(l, subs[i], pic == i, { onPic(i) }, autoFocus = pic == i) }
+                        }
+                    }
+                    else -> PanelShell("Subtitle style", onClose, false) {
+                        item { PHeader("Size") }
+                        SubStyle.SIZES.forEachIndexed { i, l ->
+                            item { PRadio(l, "", SubStyle.size == i, { SubStyle.size = i; SubStyle.save(ctx) }, autoFocus = SubStyle.size == i) }
+                        }
+                        item { PHeader("Background") }
+                        val bsub = listOf("White text, black outline", "White text, soft shadow", "White text on a dark box")
+                        SubStyle.BGS.forEachIndexed { i, l ->
+                            item { PRadio(l, bsub[i], SubStyle.bg == i, { SubStyle.bg = i; SubStyle.save(ctx) }) }
                         }
                     }
                 }
@@ -1002,33 +979,6 @@ fun trackParts(f: androidx.media3.common.Format, n: Int): Pair<String, String> {
     if (f.roleFlags and C.ROLE_FLAG_DESCRIBES_VIDEO != 0) det.add("Audio description")
     if (f.roleFlags and C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND != 0) det.add("SDH")
     return Pair(main, det.joinToString(" · "))
-}
-
-// Une ligne de la liste : coche si choisie, sélection en pastille du thème (cadre verre).
-@Composable
-private fun TrackLine(main: String, sub: String, selected: Boolean, req: FocusRequester, onFocus: () -> Unit, onKey: (Key) -> Boolean, onClick: () -> Unit) {
-    var f by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(9.dp)
-    // Sur la pastille dorée : texte foncé bien net (le texte clair disparaissait).
-    val ink = if (f) (if (Th.solidFocus) pillInk() else Color(0xFF111418)) else if (selected) Th.text else Th.text.copy(alpha = 0.78f)
-    Row(
-        Modifier.fillMaxWidth().focusRequester(req)
-            .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
-            .onPreviewKeyEvent { ev -> if (ev.type == KeyEventType.KeyDown) onKey(ev.key) else false }
-            .clip(shape)
-            .then(if (f) Modifier.background(pillFill()).glassFrame(shape, width = 2.dp) else Modifier)
-            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onClick() }
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.width(22.dp)) {
-            if (selected) Text("\u2713", color = if (f) ink else Th.sel, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        }
-        Column(Modifier.weight(1f)) {
-            Text(main, color = ink, fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (sub.isNotBlank()) Text(sub, color = if (f) ink.copy(alpha = 0.75f) else Th.sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
 }
 
 // ---------------------------------------------------------------------------

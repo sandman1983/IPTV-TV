@@ -838,7 +838,16 @@ private val RX_NONAL = Regex("[^a-z0-9]+")
 private val RX_MARKS = Regex("\\p{M}+")
 private val RX_4K = Regex("\\b(4K|UHD|2160P?)\\b", RegexOption.IGNORE_CASE)
 
+// Titres déjà normalisés : le calcul est fait une seule fois par titre (des milliers de films à comparer).
+private val VNORM_CACHE = java.util.concurrent.ConcurrentHashMap<String, String>()
 private fun vnorm(s: String): String {
+    VNORM_CACHE[s]?.let { return it }
+    val r = vnormRaw(s)
+    if (VNORM_CACHE.size > 60000) VNORM_CACHE.clear()
+    VNORM_CACHE[s] = r
+    return r
+}
+private fun vnormRaw(s: String): String {
     // Les étiquettes de qualité au début ("4K HDR10+ …") ne comptent pas : sinon une version 4K n'est plus reconnue.
     val n = RX_MARKS.replace(java.text.Normalizer.normalize(stripLeadTags(s).lowercase(), java.text.Normalizer.Form.NFD), "")
     return RX_NONAL.replace(n, " ").trim().removePrefix("the ").replace(" ", "")
@@ -968,7 +977,14 @@ private val RX_LEAD_TAGS = Regex("^\\s*[\\[(]?\\s*(4K|8K|UHD|FHD|HD|SD|HDR10\\+?
 
 fun stripLeadTags(raw: String): String {
     var t = raw.trim()
-    repeat(4) { val n = RX_LEAD_TAGS.replace(t, "").trim(); if (n.isNotBlank()) t = n }
+    // Rapide : la plupart des titres ne commencent par aucune étiquette, on évite alors l'expression régulière.
+    for (k in 0 until 4) {
+        val c = t.firstOrNull()?.uppercaseChar() ?: break
+        if ("4812UFHSDMVX[(".indexOf(c) < 0) break
+        val n = RX_LEAD_TAGS.replace(t, "").trim()
+        if (n.isBlank() || n == t) break
+        t = n
+    }
     return t
 }
 
@@ -1874,10 +1890,13 @@ private fun DetailPage(
             fun tm(x: Vod) = x.tmdb.isNotBlank() && x.tmdb != "0"
             fun yr(x: Vod, y: String) = x.year.isBlank() || y.isBlank() || x.year == y
             val t = vnorm(v.title)
-            val first = films.filter { x -> ok(x) && ((tm(x) && tm(v) && x.tmdb == v.tmdb) || (vnorm(x.title) == t && yr(x, v.year))) }
+            val first = films.filter { x -> x.kind == v.kind && ((tm(x) && tm(v) && x.tmdb == v.tmdb) || (vnorm(x.title) == t && yr(x, v.year))) && ok(x) }
             val ids = (first.filter { tm(it) }.map { it.tmdb } + listOfNotNull(v.tmdb.takeIf { tm(v) })).toSet()
             val names = first.map { vnorm(it.title) to it.year }.toSet()
-            val all = films.filter { x -> ok(x) && ((tm(x) && x.tmdb in ids) || names.any { (n, y) -> vnorm(x.title) == n && yr(x, y) }) }
+            val nameSet = names.map { it.first }.toSet()
+            val all = films.filter { x ->
+                x.kind == v.kind && ((tm(x) && x.tmdb in ids) || run { val nx = vnorm(x.title); nx in nameSet && names.any { (n, y) -> n == nx && yr(x, y) } }) && ok(x)
+            }
             (listOf(v) + all).distinctBy { vodKey(it) }
         }
     }
