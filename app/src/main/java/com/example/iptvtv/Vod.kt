@@ -625,6 +625,8 @@ class PersonInfo(val name: String, val bio: String, val born: String, val died: 
 private object DetailBack { var forKey = ""; var simIdx = 0 }
 // Épisode lancé depuis la fiche : au retour du lecteur, la sélection revient dessus.
 private object EpBack { var forKey = ""; var epId = "" }
+// Personne ouverte depuis la recherche : on y revient après avoir ouvert un de ses titres.
+private object SearchBack { var p: CastP? = null }
 private object PersonBack { var forKey = ""; var p: CastP? = null; val avIdx = HashMap<String, Int>() }   // avIdx : dernière affiche choisie, par personne
 
 private object VodTmdb {
@@ -704,6 +706,32 @@ private object VodTmdb {
             synchronized(perC) { perC[pid] = out }
             out
         } catch (e: Exception) { null }
+    }
+
+    // Recherche de personnes (acteurs, réalisateurs) par nom.
+    private val pplC = HashMap<String, List<CastP>>()
+    suspend fun searchPeople(c: android.content.Context, q: String): List<CastP> = withContext(Dispatchers.IO) {
+        val k = q.trim().lowercase()
+        synchronized(pplC) { pplC[k] }?.let { return@withContext it }
+        val key = Tmdb.key(c)
+        if (key.isBlank() || k.length < 3) return@withContext emptyList()
+        val out = ArrayList<CastP>()
+        try {
+            val a = VodData.tmdbGet(key, "search/person?language=en-US&include_adult=false&query=" + java.net.URLEncoder.encode(k, "UTF-8"))?.optJSONArray("results")
+            if (a != null) for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                val dep = o.optString("known_for_department")
+                if (dep != "Acting" && dep != "Directing") continue
+                val pp = o.optString("profile_path")
+                // Sans photo et peu connu : on laisse (souvent des homonymes).
+                if ((pp.isBlank() || pp == "null") && o.optDouble("popularity", 0.0) < 3.0) continue
+                out.add(CastP(o.optString("name"), if (dep == "Acting") "Actor" else "Director", 0,
+                    if (pp.isNotBlank() && pp != "null") "https://image.tmdb.org/t/p/w185$pp" else "", o.optInt("id", 0).toString()))
+                if (out.size >= 10) break
+            }
+        } catch (e: Exception) { }
+        synchronized(pplC) { pplC[k] = out }
+        out
     }
 
     suspend fun similar(c: android.content.Context, kind: String, id: String): List<TItem> = withContext(Dispatchers.IO) {
@@ -2717,6 +2745,21 @@ private fun SearchPage(
 
     var recents by remember { mutableStateOf(VodRecent.get(ctx, kind)) }
     var askRemove by remember { mutableStateOf("") }
+    // Personnes trouvées (acteurs / réalisateurs) : petite rangée au-dessus des titres.
+    var people by remember { mutableStateOf<List<CastP>>(emptyList()) }
+    LaunchedEffect(query) {
+        val q = query.trim()
+        if (q.length < 3) { people = emptyList(); return@LaunchedEffect }
+        delay(450)
+        people = VodTmdb.searchPeople(ctx, q)
+    }
+    var person by remember { mutableStateOf(SearchBack.p.also { SearchBack.p = null }) }
+    var personIdx by remember { mutableStateOf(-1) }
+    LaunchedEffect(person == null) {
+        if (person != null || personIdx < 0) return@LaunchedEffect
+        delay(150)
+        try { rq("ppl#$personIdx").requestFocus() } catch (e: Exception) { }
+    }
     var genre by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var genreList by remember { mutableStateOf<List<Vod>?>(null) }
     LaunchedEffect(genre) {
@@ -2734,7 +2777,13 @@ private fun SearchPage(
         genre != null -> Pair(genre!!.second, genreList.orEmpty())
         else -> Pair("Trending", trending)
     }
-    LaunchedEffect(Unit) { delay(150); try { (reqs[lastFocus[0]] ?: rq("key#a")).requestFocus() } catch (e: Exception) { try { rq("key#a").requestFocus() } catch (e2: Exception) { } } }
+    LaunchedEffect(Unit) { if (person != null) return@LaunchedEffect; delay(150); try { (reqs[lastFocus[0]] ?: rq("key#a")).requestFocus() } catch (e: Exception) { try { rq("key#a").requestFocus() } catch (e2: Exception) { } } }
+
+    val pp = person
+    if (pp != null) {
+        PersonPage(pp, kind, films, hidden, idxHolder, { x -> SearchBack.p = pp; onOpen(x) }) { person = null }
+        return
+    }
 
     Box(Modifier.fillMaxSize().background(base)) {
         Row(Modifier.fillMaxSize().padding(start = 40.dp, top = 22.dp, end = 24.dp)) {
@@ -2793,6 +2842,20 @@ private fun SearchPage(
                         }
                     }
                 }
+                if (typed && people.isNotEmpty()) {
+                    Text("People", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+                    LazyRow(contentPadding = PaddingValues(start = 2.dp, end = 60.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(people.size) { i ->
+                            val pr = people[i]
+                            CastCircle(pr, rq("ppl#$i"), { lastFocus[0] = "ppl#$i" }) {
+                                if (pr.pid.isNotBlank()) {
+                                    VodRecent.add(ctx, kind, query); recents = VodRecent.get(ctx, kind)
+                                    PersonBack.avIdx.remove(pr.pid); personIdx = i; person = pr
+                                }
+                            }
+                        }
+                    }
+                }
                 Row(Modifier.padding(top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(width = 4.dp, height = 18.dp).clip(RoundedCornerShape(2.dp)).background(Th.sel))
                     Spacer(Modifier.width(10.dp))
@@ -2800,7 +2863,7 @@ private fun SearchPage(
                     if (countryName.isNotBlank()) Text("  ·  $countryName", color = Th.sub, fontSize = 13.sp)
                 }
                 when {
-                    typed && shown.isEmpty() -> Text("No results" + (if (countryName.isNotBlank()) " in $countryName" else ""), color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
+                    typed && shown.isEmpty() && people.isEmpty() -> Text("No results" + (if (countryName.isNotBlank()) " in $countryName" else ""), color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
                     genre != null && genreList == null -> Box(Modifier.padding(top = 30.dp, start = 30.dp)) { VLoading("") }
                     genre != null && shown.isEmpty() -> Text("None of the popular ${genre!!.second.lowercase()} titles are available from your provider.", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
                 }
@@ -2834,7 +2897,7 @@ private fun SearchPage(
             }
         }
         // Fondu en bas : la rangée suivante se fond dans le fond au lieu d'être coupée net.
-        Box(Modifier.align(Alignment.BottomEnd).padding(start = 290.dp).fillMaxWidth().height(120.dp)
+        Box(Modifier.align(Alignment.BottomEnd).padding(start = 280.dp).fillMaxWidth().height(120.dp)
             .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to base.copy(alpha = 0.75f), 1f to base)))
         // Effacer une recherche récente ?
         if (askRemove.isNotEmpty()) {
