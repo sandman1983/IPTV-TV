@@ -2630,17 +2630,17 @@ object VodRecent {
 
 // Touche du clavier : même verre que les boutons ; appui long possible (effacer tout).
 @Composable
-private fun KeyBtn(label: String, w: androidx.compose.ui.unit.Dp, req: FocusRequester? = null, icon: String = "", active: Boolean = false, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun KeyBtn(label: String, w: androidx.compose.ui.unit.Dp, req: FocusRequester? = null, icon: String = "", active: Boolean = false, onLong: (() -> Unit)? = null, onFocused: () -> Unit = {}, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
     val sh = RoundedCornerShape(7.dp)
     // Micro en écoute : touche dorée.
     val ink = if (active) Color(0xFF0A0A0C) else btnInk(f)
     Box(
-        Modifier.width(w).height(32.dp)
+        Modifier.width(w).height(28.dp)
             .then(if (onLong != null) Modifier.onPreviewKeyEvent { okLong(it, fired, onClick, onLong) } else Modifier)
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
-            .onFocusChanged { f = it.isFocused }
+            .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
             .clip(sh).background(if (active) Th.sel else btnBg(f))
             .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
             .clickable { onClick() },
@@ -2661,7 +2661,7 @@ private fun KeyBtn(label: String, w: androidx.compose.ui.unit.Dp, req: FocusRequ
                 drawLine(ink, androidx.compose.ui.geometry.Offset(s * 0.5f, s * 0.36f), androidx.compose.ui.geometry.Offset(s * 0.78f, s * 0.64f), sw)
                 drawLine(ink, androidx.compose.ui.geometry.Offset(s * 0.78f, s * 0.36f), androidx.compose.ui.geometry.Offset(s * 0.5f, s * 0.64f), sw)
             }
-            else -> Text(label, color = ink, fontSize = 14.sp, fontWeight = if (f) FontWeight.Bold else FontWeight.Normal)
+            else -> Text(label, color = ink, fontSize = 13.sp, fontWeight = if (f) FontWeight.Bold else FontWeight.Normal)
         }
     }
 }
@@ -2692,7 +2692,6 @@ private fun SearchPage(
     val ctx = LocalContext.current
     val ser = kind == "series"
     val base = Th.bgBottom
-    BackHandler { onBack() }
     fun rq(k: String) = reqs.getOrPut(k) { FocusRequester() }
     val scope = rememberCoroutineScope()
 
@@ -2745,6 +2744,10 @@ private fun SearchPage(
 
     var recents by remember { mutableStateOf(VodRecent.get(ctx, kind)) }
     var askRemove by remember { mutableStateOf("") }
+    val genreRs = rememberLazyListState()
+    var onKeys by remember { mutableStateOf(false) }      // la sélection est sur le clavier
+    var lastKey by remember { mutableStateOf("key#a") }   // dernière touche choisie (Retour y revient)
+    val sgs = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     // Personnes trouvées (acteurs / réalisateurs) : petite rangée au-dessus des titres.
     var people by remember { mutableStateOf<List<CastP>>(emptyList()) }
     LaunchedEffect(query) {
@@ -2779,6 +2782,13 @@ private fun SearchPage(
     }
     LaunchedEffect(Unit) { if (person != null) return@LaunchedEffect; delay(150); try { (reqs[lastFocus[0]] ?: rq("key#a")).requestFocus() } catch (e: Exception) { try { rq("key#a").requestFocus() } catch (e2: Exception) { } } }
 
+    // Retour : d'abord le clavier (résultats remis en haut, texte gardé) ; Retour sur le clavier : on quitte la recherche.
+    BackHandler {
+        if (!onKeys) {
+            scope.launch { try { sgs.scrollToItem(0) } catch (e: Exception) { } }
+            try { rq(lastKey).requestFocus() } catch (e: Exception) { onBack() }
+        } else onBack()
+    }
     val pp = person
     if (pp != null) {
         PersonPage(pp, kind, films, hidden, idxHolder, { x -> SearchBack.p = pp; onOpen(x) }) { person = null }
@@ -2789,21 +2799,36 @@ private fun SearchPage(
         Row(Modifier.fillMaxSize().padding(start = 40.dp, top = 22.dp, end = 24.dp)) {
             // ---------- Clavier + genres ----------
             // Clavier compact (touches serrées) : plus de place pour les genres dessous.
-            Column(Modifier.width(236.dp).fillMaxHeight()) {
+            Column(Modifier.width(212.dp).fillMaxHeight()) {
                 val keys = ('a'..'z').map { it.toString() } + ('1'..'9').map { it.toString() } + listOf("0")
-                for (r in keys.chunked(6)) Row(Modifier.padding(bottom = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    for (k in r) KeyBtn(k, 36.dp, rq("key#$k")) { onQuery(query + k); genre = null }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    KeyBtn("", 36.dp, rq("key#mic"), icon = "mic", active = listening) { genre = null; listen() }
-                    KeyBtn("space", 114.dp, rq("key#space")) { if (query.isNotEmpty() && !query.endsWith(" ")) onQuery("$query ") }
-                    // ⌫ : une lettre ; appui long : tout effacer
-                    KeyBtn("", 72.dp, rq("key#del"), icon = "del", onLong = { onQuery("") }) { if (query.isNotEmpty()) onQuery(query.dropLast(1)) }
+                Column(Modifier.onFocusChanged { onKeys = it.hasFocus }) {
+                    for (r in keys.chunked(6)) Row(Modifier.padding(bottom = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        for (k in r) KeyBtn(k, 32.dp, rq("key#$k"), onFocused = { lastKey = "key#$k" }) { onQuery(query + k); genre = null }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        KeyBtn("", 32.dp, rq("key#mic"), icon = "mic", active = listening, onFocused = { lastKey = "key#mic" }) { genre = null; listen() }
+                        KeyBtn("space", 100.dp, rq("key#space"), onFocused = { lastKey = "key#space" }) { if (query.isNotEmpty() && !query.endsWith(" ")) onQuery("$query ") }
+                        // ⌫ : une lettre ; appui long : tout effacer
+                        KeyBtn("", 69.dp, rq("key#del"), icon = "del", onLong = { onQuery("") }, onFocused = { lastKey = "key#del" }) { if (query.isNotEmpty()) onQuery(query.dropLast(1)) }
+                    }
                 }
                 if (listening) Text("Listening… speak now", color = Th.sel, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
                 Text("Genres", color = Th.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = if (listening) 6.dp else 14.dp, bottom = 4.dp, start = 4.dp))
                 val gl = if (ser) TV_GENRES else MOVIE_GENRES
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 30.dp)) {
+                // La sélection reste vers le haut (3e ligne) : la liste glisse dessous, rien n'est coupé.
+                androidx.compose.foundation.lazy.LazyColumn(state = genreRs, modifier = Modifier.weight(1f).onPreviewKeyEvent { ev ->
+                    if (ev.type != KeyEventType.KeyDown || (ev.key != Key.DirectionDown && ev.key != Key.DirectionUp)) return@onPreviewKeyEvent false
+                    val gi = lastFocus[0].removePrefix("genre#").toIntOrNull() ?: return@onPreviewKeyEvent false
+                    if (!lastFocus[0].startsWith("genre#")) return@onPreviewKeyEvent false
+                    val to = if (ev.key == Key.DirectionDown) gi + 1 else gi - 1
+                    if (to < 0) return@onPreviewKeyEvent false          // au-dessus : le clavier
+                    if (to > gl.lastIndex) return@onPreviewKeyEvent true
+                    scope.launch {
+                        try { genreRs.scrollToItem((to - 2).coerceAtLeast(0)) } catch (e: Exception) { }
+                        for (k in 0 until 5) { try { rq("genre#$to").requestFocus(); break } catch (e: Exception) { }; delay(16) }
+                    }
+                    true
+                }, contentPadding = PaddingValues(bottom = 30.dp)) {
                     items(gl.size) { gi ->
                         val g = gl[gi]
                         var gf by remember { mutableStateOf(false) }
@@ -2811,7 +2836,7 @@ private fun SearchPage(
                         Text(
                             g.second, color = if (gf && Th.solidFocus) Th.focusText else if (gf || genre?.first == g.first) Th.text else Th.sub,
                             fontSize = 15.sp, fontWeight = if (gf || genre?.first == g.first) FontWeight.Bold else FontWeight.Normal,
-                            modifier = Modifier.fillMaxWidth().onFocusChanged { gf = it.isFocused }
+                            modifier = Modifier.fillMaxWidth().focusRequester(rq("genre#$gi")).onFocusChanged { gf = it.isFocused; if (it.isFocused) lastFocus[0] = "genre#$gi" }
                                 .clip(sh).background(if (gf) btnBg(true) else Color.Transparent)
                                 .then(if (gf) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
                                 .clickable { genre = g; onQuery("") }
@@ -2867,16 +2892,16 @@ private fun SearchPage(
                     genre != null && genreList == null -> Box(Modifier.padding(top = 30.dp, start = 30.dp)) { VLoading("") }
                     genre != null && shown.isEmpty() -> Text("None of the popular ${genre!!.second.lowercase()} titles are available from your provider.", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
                 }
-                val sgs = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
                 val sscope = rememberCoroutineScope()
                 val sdens = androidx.compose.ui.platform.LocalDensity.current
+                // 5 affiches par ligne, largeur exacte : écart régulier de 16 dp (l'agrandissement ne touche pas la voisine).
                 androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
                     state = sgs,
-                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 14.dp, bottom = 400.dp, end = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(5),
+                    modifier = Modifier.width(5 * 112.dp + 4 * 16.dp + 12.dp).fillMaxHeight(),
+                    contentPadding = PaddingValues(top = 14.dp, bottom = 400.dp, start = 6.dp, end = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     items(shown.size, key = { vodKey(shown[it]) }) { i ->
                         val v = shown[i]
@@ -2886,7 +2911,7 @@ private fun SearchPage(
                             VCard(v, w, rq(k), { lastFocus[0] = k; onLongPoster(v) }, {
                                 lastFocus[0] = k
                                 val pad = with(sdens) { 14.dp.roundToPx() }
-                                sscope.launch { delay(80); try { sgs.animateScrollToItem(i - i % 4, -pad) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                sscope.launch { delay(80); try { sgs.animateScrollToItem(i - i % 5, -pad) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                             }) {
                                 if (typed) { VodRecent.add(ctx, kind, query); recents = VodRecent.get(ctx, kind) }
                                 onOpen(v)
@@ -2897,7 +2922,7 @@ private fun SearchPage(
             }
         }
         // Fondu en bas : la rangée suivante se fond dans le fond au lieu d'être coupée net.
-        Box(Modifier.align(Alignment.BottomEnd).padding(start = 280.dp).fillMaxWidth().height(120.dp)
+        Box(Modifier.align(Alignment.BottomEnd).padding(start = 262.dp).fillMaxWidth().height(120.dp)
             .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to base.copy(alpha = 0.75f), 1f to base)))
         // Effacer une recherche récente ?
         if (askRemove.isNotEmpty()) {
