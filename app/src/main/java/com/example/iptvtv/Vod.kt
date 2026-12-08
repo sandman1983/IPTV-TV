@@ -2053,7 +2053,11 @@ private fun DetailPage(
     val simRs = rememberLazyListState()
     val lastIn = remember(v) { intArrayOf(0, 0) }   // [distribution, similaires]
     // Séries : rangée des épisodes, dernier épisode choisi par saison, rafraîchissement après « saison vue ».
-    val epRs = rememberLazyListState()
+    // Une rangée (et sa position) par saison : passer d'une saison de 24 épisodes, défilée loin, à une saison plus courte
+    // pouvait laisser la rangée sur une position qui n'existe pas dans la nouvelle saison (rangée vide sur les séries à
+    // nombreuses saisons). Chaque saison garde aussi sa propre position, comme sur Netflix.
+    val epRsMap = remember(v) { HashMap<Int, androidx.compose.foundation.lazy.LazyListState>() }
+    val epRs = epRsMap.getOrPut(season) { androidx.compose.foundation.lazy.LazyListState() }
     val epIdx = remember(v) { HashMap<Int, Int>() }
     var sTick by remember(v) { mutableStateOf(0) }
 
@@ -2075,7 +2079,9 @@ private fun DetailPage(
         epIdx[e.season] = idx
         delay(120)
         try { ls.scrollToItem(0) } catch (ex: Exception) { }
-        try { rowTo(epRs, idx, rDens, false, 20.dp) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
+        // La rangée de LA saison de l'épisode (pas celle capturée avant le changement de saison).
+        val st = epRsMap.getOrPut(e.season) { androidx.compose.foundation.lazy.LazyListState() }
+        try { rowTo(st, idx, rDens, false, 20.dp) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
         for (k in 0 until 8) { try { rq("sep#$idx").requestFocus(); break } catch (ex: Exception) { }; delay(30) }
     }
     val scope = rememberCoroutineScope()
