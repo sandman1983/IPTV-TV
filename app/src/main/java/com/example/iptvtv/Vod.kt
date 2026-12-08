@@ -2686,9 +2686,16 @@ private fun SeeAllTile(total: Int, req: FocusRequester, onFocused: () -> Unit, o
 }
 
 // Nom de catégorie sans le préfixe du pays ("FR | Action" → "Action") quand un pays est choisi.
+// Mot « Films / Movies / Películas… » au début du nom de catégorie : retiré à l'affichage (« Films Action » → « Action »).
+private val RX_CAT_WORD = Regex("^(?:films?|movies?|pel[ií]culas?|pelis)\\b\\s*(?:[-:|/]\\s*)?(?:(?:de|des|du|of)\\s+|d['’]\\s*)?", RegexOption.IGNORE_CASE)
+
 private fun catLabel(n: String): String {
     val t = n.replace(Regex("^\\s*[\\[(|]?\\s*[A-Za-z]{2,4}\\s*[\\])|]?\\s*[-:|]\\s*"), "").trim()
-    return (if (t.length >= 2) t else n).let { niceName(it) }
+    val base = if (t.length >= 2) t else n
+    val w = RX_CAT_WORD.replace(base.trim(), "").trim()
+    // Le nom n'était que « Films » : on le garde tel quel.
+    val r = if (w.length >= 2) w.replaceFirstChar { it.uppercaseChar() } else base
+    return niceName(r)
 }
 
 @Composable
