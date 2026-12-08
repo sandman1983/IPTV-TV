@@ -71,6 +71,7 @@ object UpNext {
 }
 // La carte « À suivre » apparaît pendant les dernières secondes (pas de repères de générique dans les flux IPTV).
 private const val UP_WIN = 30_000L
+private val RX_EP_LINE = Regex("^S\\d+ · E\\d+")
 
 private fun clockTxt(ms: Long): String {
     val s = (ms / 1000L).coerceAtLeast(0L)
@@ -394,7 +395,9 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     // Film : le logo du titre (TMDB) s'il existe, sinon le texte.
                     if (rec.kind == "vod" && rec.note.startsWith("http")) TitleOrLogo(rec.title, rec.note, true, 44.dp, 0.5f)
                     else Text(rec.title, color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
+                    // Comme Netflix : film = le titre seul ; épisode = « S1 · E3 · titre de l'épisode » sous le logo.
+                    val isEp = rec.kind == "vod" && RX_EP_LINE.containsMatchIn(rec.chName)
+                    if (rec.kind != "vod" || isEp) Text(
                         (if (rec.kind == "vod") rec.chName else rec.chName + " · " + df.format(Date(rec.start))) + (if (rec.trimIn > 0L || rec.trimOut > 0L) " · Trimmed" else ""), color = Th.sub, fontSize = 13.sp,
                         // Un vrai espace sous le logo du film (sinon le texte le touche).
                         modifier = Modifier.padding(top = if (rec.kind == "vod" && rec.note.startsWith("http")) 10.dp else 2.dp)
