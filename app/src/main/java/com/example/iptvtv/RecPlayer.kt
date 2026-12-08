@@ -565,24 +565,30 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             }
         }
         if (upShow && up != null) {
+            // « À suivre » compact (comme Netflix) : petite image à gauche, titre à droite, deux boutons de même hauteur.
+            // Le bouton « Next episode » se remplit en doré pendant le compte à rebours.
             val secs = ((upLeft + 999L) / 1000L).toInt()
+            val fill = if (ended[0]) 1f else (1f - upLeft.toFloat() / UP_WIN).coerceIn(0f, 1f)
             Column(
-                Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = if (show) 150.dp else 48.dp)
-                    .width(300.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg.copy(alpha = 0.94f))
-                    .border(1.dp, Th.selLine, RoundedCornerShape(12.dp))
+                Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = if (show) 140.dp else 36.dp)
+                    .width(340.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg.copy(alpha = 0.92f))
+                    .border(1.dp, Th.selLine.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                    .padding(10.dp)
             ) {
-                if (up.thumb.isNotBlank()) AsyncImage(
-                    up.thumb, null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().height(150.dp).background(Color(0xFF111418))
-                )
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Text("UP NEXT", color = RP_GOLD, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text(up.label, color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-                    if (up.title.isNotBlank()) Text(up.title, color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        RpPill(if (ended[0]) "Next episode" else "Next episode · $secs", upReq, icon = 2) { upGone = true; up.go() }
-                        RpPill("Watch credits", null) { upGone = true; try { root.requestFocus() } catch (e: Exception) { } }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(112.dp, 63.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFF111418))) {
+                        if (up.thumb.isNotBlank()) AsyncImage(up.thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("UP NEXT", color = RP_GOLD, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Text(up.label, color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                        if (up.title.isNotBlank()) Text(up.title, color = Th.sub, fontSize = 12.sp, maxLines = 2, lineHeight = 15.sp, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    UpBtn(if (ended[0]) "Next episode" else "Next episode · $secs", fill, upReq, Modifier.weight(1f)) { upGone = true; up.go() }
+                    UpBtn("Watch credits", -1f, null, Modifier.weight(1f)) { upGone = true; try { root.requestFocus() } catch (e: Exception) { } }
                 }
             }
         }
@@ -628,6 +634,26 @@ private fun RpPill(label: String, req: FocusRequester?, icon: Int = -1, onClick:
             }
             Text(label, color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
+    }
+}
+
+// Bouton de la carte « À suivre » : hauteur fixe, une seule ligne ; fill >= 0 : remplissage doré (compte à rebours).
+@Composable
+private fun UpBtn(label: String, fill: Float, req: FocusRequester?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val sh = RoundedCornerShape(18.dp)
+    Box(
+        modifier.height(36.dp)
+            .then(if (req != null) Modifier.focusRequester(req) else Modifier)
+            .onFocusChanged { f = it.isFocused }
+            .clip(sh)
+            .background(if (f) pillFill() else Color(0x22FFFFFF))
+            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        if (fill >= 0f) Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(fill).background(Color.White.copy(alpha = if (f) 0.22f else 0.12f)))
+        Text(label, color = if (f) pillInk() else Th.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
     }
 }
 

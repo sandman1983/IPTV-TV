@@ -639,8 +639,14 @@ class EpMeta(val still: String, val air: String, val plot: String, val name: Str
 // vides ou du genre « Série - S02E01 ». Sinon, le titre du fournisseur nettoyé.
 object EpNames {
     private val m = java.util.concurrent.ConcurrentHashMap<String, String>()
-    fun put(serKey: String, season: Int, num: Int, name: String) { if (name.isNotBlank()) m["$serKey|$season|$num"] = name }
+    private val st = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun put(serKey: String, season: Int, num: Int, name: String, still: String = "") {
+        if (name.isNotBlank()) m["$serKey|$season|$num"] = name
+        if (still.isNotBlank()) st["$serKey|$season|$num"] = still
+    }
     fun get(serKey: String, season: Int, num: Int): String? = m["$serKey|$season|$num"]
+    // Image de l'épisode en bonne résolution (TMDB 780 px), pour la carte « À suivre ».
+    fun still(serKey: String, season: Int, num: Int): String? = st["$serKey|$season|$num"]
 }
 private val RX_EP_TAG = Regex("(?i)\\b(S\\d{1,2}\\s*E\\d{1,3}|\\d{1,2}x\\d{1,3}|Episode\\s*\\d+|Ep\\.?\\s*\\d+)\\b")
 fun epTitle(seriesTitle: String, e: Ep): String {
@@ -1283,7 +1289,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 ?: d.seasons.sorted().firstOrNull { it > e.season }?.let { ns -> d.eps[ns].orEmpty().minByOrNull { it.num } }
         }
         UpNext.set(id, n?.let { ne ->
-            UpNextInfo("S${ne.season} · E${ne.num}", EpNames.get(vodKey(v), ne.season, ne.num) ?: epTitle(v.title, ne), ne.img.ifBlank { i?.backdrop ?: v.icon }) {
+            UpNextInfo("S${ne.season} · E${ne.num}", EpNames.get(vodKey(v), ne.season, ne.num) ?: epTitle(v.title, ne), EpNames.still(vodKey(v), ne.season, ne.num) ?: sharpImg(ne.img).ifBlank { i?.backdrop ?: v.icon }) {
                 EpBack.forKey = vodKey(v); EpBack.epId = ne.id
                 playEp(v, ne, false)
             }
@@ -1985,7 +1991,7 @@ private fun DetailPage(
     LaunchedEffect(season, tid) {
         if (ser && tid.isNotBlank() && !meta.containsKey(season)) {
             val m = VodTmdb.season(ctx, tid, season); meta = meta + (season to m)
-            for ((n, em) in m) EpNames.put(vodKey(v), season, n, em.name)
+            for ((n, em) in m) EpNames.put(vodKey(v), season, n, em.name, em.still)
         }
     }
 
