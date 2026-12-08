@@ -715,12 +715,15 @@ fun EpgGrid(
     }
     // Ouverture : la sélection va sur le programme en cours. Plusieurs essais : depuis le mini lecteur, le focus
     // tombait d'abord dans le menu de gauche (qui s'ouvrait) avant que la grille soit prête.
+    // Garde : pendant 2 s, tant que l'utilisateur n'a touché à rien, si la sélection quitte la grille
+    // (elle partait dans le menu de gauche juste après l'ouverture depuis le mini lecteur), on la remet.
+    val userKey = remember { booleanArrayOf(false) }
     LaunchedEffect(Unit) {
         delay(200)
-        for (k in 0 until 14) {
-            if (gridFocus) break
-            try { req.requestFocus() } catch (ex: Exception) { }
-            delay(100)
+        for (k in 0 until 25) {
+            if (userKey[0]) break
+            if (!gridFocus) try { req.requestFocus() } catch (ex: Exception) { }
+            delay(80)
         }
     }
     val nowX = ((nowMs - winStart) / 60000f * DPM).dp
@@ -730,6 +733,7 @@ fun EpgGrid(
     // (comme le guide compact) au lieu d'un fond gris uniforme.
     Box(
         Modifier.fillMaxSize()
+            .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) userKey[0] = true; false }
             .background(Brush.verticalGradient(0f to Color(0xC8000000), 0.4f to Color(0xBF000000), 1f to Color(0xF0000000)))
             // Plus sombre à gauche (logos) et à droite (description sans cadre) : tout reste lisible sur la vidéo.
             .background(Brush.horizontalGradient(0f to Color(0x66000000), 0.25f to Color(0x26000000), 0.62f to Color(0x26000000), 0.78f to Color(0x99000000), 1f to Color(0xB3000000)))
