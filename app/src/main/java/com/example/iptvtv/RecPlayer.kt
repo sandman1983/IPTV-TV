@@ -408,6 +408,14 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     )
                 }
                 if (!trimOpen) {
+                // Heure de fin au-dessus de la barre, à droite (comme Apple TV) ; le temps restant reste sous la barre.
+                if (vdur > 0L) {
+                    val endAt = System.currentTimeMillis() + ((vdur - vpos).coerceAtLeast(0L) / speed).toLong()
+                    Text(
+                        "Ends at " + hm.format(Date(endAt)), color = Th.sub, fontSize = 13.sp,
+                        modifier = Modifier.align(Alignment.End).padding(bottom = 4.dp)
+                    )
+                }
                 val frac = if (vdur > 0) (vpos.toFloat() / vdur).coerceIn(0f, 1f) else 0f
                 BoxWithConstraints(Modifier.fillMaxWidth().height(16.dp)) {
                     Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Th.barTrack))
@@ -422,12 +430,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     Spacer(Modifier.weight(1f))
                     // Comme Plex : écoulé à gauche ; à droite le temps restant et l'heure de fin (vitesse comprise).
                     val remain = (vdur - vpos).coerceAtLeast(0L)
-                    if (vdur > 0L) {
-                        val endAt = System.currentTimeMillis() + (remain / speed).toLong()
-                        Text("Ends at " + hm.format(Date(endAt)), color = Th.sub, fontSize = 13.sp)
-                        Text("   ·   ", color = Th.sub.copy(alpha = 0.6f), fontSize = 13.sp)
-                        Text("-" + clockTxt(remain), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    }
+                    if (vdur > 0L) Text("-" + clockTxt(remain), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 }
                 } else {
                     // Tout l'enregistrement : la plage gardée est vive, les parties coupées sont atténuées, [ et ] marquent début et fin.

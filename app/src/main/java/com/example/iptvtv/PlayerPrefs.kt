@@ -154,8 +154,8 @@ fun PrefSwitch(title: String, sub: String, key: String, def: Boolean) {
 // Style des sous-titres (comme Netflix / Plex) : taille et fond, gardés sur l'appareil.
 // ---------------------------------------------------------------------------
 object SubStyle {
-    val SIZES = listOf("Small", "Medium", "Large", "Extra large")
-    private val SCALE = listOf(0.8f, 1f, 1.3f, 1.65f)
+    val SIZES = listOf("Small", "Medium", "Large")
+    private val SCALE = listOf(0.8f, 1f, 1.3f)
     val BGS = listOf("Outline", "Shadow", "Dark box")
     var size by mutableStateOf(1)
     var bg by mutableStateOf(0)
