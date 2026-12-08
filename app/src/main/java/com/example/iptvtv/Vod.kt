@@ -1209,6 +1209,20 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         val i = VodData.cached(ctx, vodKey(v))
         val url = "${s.host}/series/${s.user}/${s.pass}/${e.id}.${e.ext}"
         val sub = "S${e.season} · E${e.num}" + (if (e.title.isNotBlank() && !e.title.contains(v.title, true)) " · " + e.title else "")
+        // À suivre : l'épisode d'après (même saison, sinon le premier de la saison suivante).
+        val sd = synchronized(VodData.serCache) { VodData.serCache[vodKey(v)] }
+        val n = sd?.let { d ->
+            val cur = d.eps[e.season].orEmpty().sortedBy { it.num }
+            val k = cur.indexOfFirst { it.id == e.id }
+            cur.getOrNull(k + 1).takeIf { k >= 0 }
+                ?: d.seasons.sorted().firstOrNull { it > e.season }?.let { ns -> d.eps[ns].orEmpty().minByOrNull { it.num } }
+        }
+        UpNext.set(id, n?.let { ne ->
+            UpNextInfo("S${ne.season} · E${ne.num}", if (ne.title.contains(v.title, true)) "" else ne.title, ne.img.ifBlank { i?.backdrop ?: v.icon }) {
+                EpBack.forKey = vodKey(v); EpBack.epId = ne.id
+                playEp(v, ne, false)
+            }
+        })
         onPlay(Rec(id, 0, sub, url, v.title, 0L, e.durMs, "vod", "done", path = url, thumb = e.img.ifBlank { i?.backdrop ?: v.icon }, logo = "", note = i?.logo ?: ""))
     }
     fun canResume(v: Vod): Pair<Boolean, Long> {

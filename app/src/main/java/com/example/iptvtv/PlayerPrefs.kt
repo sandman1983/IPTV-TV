@@ -149,3 +149,47 @@ fun PrefSwitch(title: String, sub: String, key: String, def: Boolean) {
         PlayerPrefs.sp(ctx).edit().putBoolean(key, v).apply()
     })
 }
+
+// ---------------------------------------------------------------------------
+// Style des sous-titres (comme Netflix / Plex) : taille et fond, gardés sur l'appareil.
+// ---------------------------------------------------------------------------
+object SubStyle {
+    val SIZES = listOf("Small", "Medium", "Large", "Extra large")
+    private val SCALE = listOf(0.8f, 1f, 1.3f, 1.65f)
+    val BGS = listOf("Outline", "Shadow", "Dark box")
+    var size by mutableStateOf(1)
+    var bg by mutableStateOf(0)
+    private var loaded = false
+    fun load(c: Context) {
+        if (loaded) return
+        loaded = true
+        val p = c.getSharedPreferences("sub_style", 0)
+        size = p.getInt("size", 1).coerceIn(0, SIZES.size - 1)
+        bg = p.getInt("bg", 0).coerceIn(0, BGS.size - 1)
+    }
+    fun save(c: Context) { c.getSharedPreferences("sub_style", 0).edit().putInt("size", size).putInt("bg", bg).apply() }
+    fun nextSize(c: Context) { size = (size + 1) % SIZES.size; save(c) }
+    fun nextBg(c: Context) { bg = (bg + 1) % BGS.size; save(c) }
+
+    // Appliqué à la vue du lecteur (dans le "update" de l'AndroidView).
+    @OptIn(UnstableApi::class)
+    fun apply(pv: androidx.media3.ui.PlayerView) {
+        load(pv.context)
+        val sv = pv.subtitleView ?: return
+        // Nos réglages passent avant ceux du fichier (taille, couleurs), sinon certains .ass restent minuscules.
+        sv.setApplyEmbeddedFontSizes(false)
+        sv.setApplyEmbeddedStyles(false)
+        sv.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * SCALE[size.coerceIn(0, SCALE.size - 1)])
+        val white = android.graphics.Color.WHITE
+        val black = android.graphics.Color.BLACK
+        val style = when (bg) {
+            1 -> androidx.media3.ui.CaptionStyleCompat(white, android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT,
+                androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, black, null)
+            2 -> androidx.media3.ui.CaptionStyleCompat(white, 0xC0000000.toInt(), android.graphics.Color.TRANSPARENT,
+                androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE, black, null)
+            else -> androidx.media3.ui.CaptionStyleCompat(white, android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT,
+                androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE, black, null)
+        }
+        sv.setStyle(style)
+    }
+}

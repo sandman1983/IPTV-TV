@@ -56,8 +56,21 @@ import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 
 private val RP_GOLD: Color get() = Th.sel
+
+// Épisode suivant d'une série (rempli par la page des séries au lancement d'un épisode).
+class UpNextInfo(val label: String, val title: String, val thumb: String, val go: () -> Unit)
+object UpNext {
+    private var forId = ""
+    private var info: UpNextInfo? = null
+    fun set(id: String, i: UpNextInfo?) { forId = id; info = i }
+    fun get(id: String): UpNextInfo? = if (id == forId) info else null
+}
+// La carte « À suivre » apparaît pendant les dernières secondes (pas de repères de générique dans les flux IPTV).
+private const val UP_WIN = 30_000L
 
 private fun clockTxt(ms: Long): String {
     val s = (ms / 1000L).coerceAtLeast(0L)
@@ -127,6 +140,14 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     val vdur = (ve - vs).coerceAtLeast(0L)
     val vpos = (pos - vs).coerceIn(0L, vdur)
     val trimTopReq = remember { FocusRequester() }
+    // À suivre (séries) : carte en bas à droite avec compte à rebours, enchaîne à la fin.
+    val up = remember(rec.id) { UpNext.get(rec.id) }
+    var upGone by remember(rec.id) { mutableStateOf(false) }
+    val upReq = remember { FocusRequester() }
+    val upLeft = (vdur - vpos).coerceAtLeast(0L)
+    val upShow = up != null && !upGone && !trimOpen && !confirm && !tracksOpen && err.isEmpty() && vdur > 120_000L &&
+        (upLeft <= UP_WIN || ended[0])
+    val upShowNow by rememberUpdatedState(upShow)
 
     fun poke() { show = true; touch++ }
     fun seekBy(d: Long) {
@@ -156,8 +177,9 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     ended[0] = true
                     val d = if (player.duration > 0) player.duration else 0L
                     if (d > 0) Watch.set(ctx, rec.id, d, d)
-                    // Pas d'enchaînement automatique : fin = commandes affichées.
-                    show = true
+                    // Série : l'épisode suivant démarre (sauf si « Watch credits » a été choisi) ; sinon les commandes s'affichent.
+                    val nx = UpNext.get(rec.id)
+                    if (nx != null && !upGone) nx.go() else show = true
                 }
             }
         })
@@ -209,8 +231,13 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
         if (show && playing && !confirm && !tracksOpen && !trimOpen) {
             delay(4500)
             show = false
-            try { root.requestFocus() } catch (e: Exception) { }
+            if (!upShowNow) try { root.requestFocus() } catch (e: Exception) { }
         }
+    }
+    // La carte apparaît : le bouton « Next episode » prend la sélection (OK = épisode suivant, comme Netflix).
+    LaunchedEffect(upShow) {
+        if (upShow) { delay(60); try { upReq.requestFocus() } catch (e: Exception) { } }
+        else if (up != null && !rootFocused && !show && !tracksOpen && !trimOpen && !confirm) try { root.requestFocus() } catch (e: Exception) { }
     }
     LaunchedEffect(Unit) {
         delay(150)
@@ -233,6 +260,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
         when {
             trimOpen && !confirm -> trimOpen = false
             confirm -> confirm = false
+            upShow -> { upGone = true; try { root.requestFocus() } catch (e: Exception) { } }   // Retour = regarder le générique
             show && !tracksOpen -> { show = false; try { root.requestFocus() } catch (e: Exception) { } }
             else -> onBack()   // image seule : on quitte directement (la position est gardée)
         }
@@ -250,6 +278,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     }
 
     val df = remember { SimpleDateFormat("EEE d MMM · HH:mm", Locale.ENGLISH) }
+    val hm = remember { SimpleDateFormat("HH:mm", Locale.ENGLISH) }
     Box(
         Modifier.fillMaxSize().background(Color.Black)
             .focusRequester(root)
@@ -318,7 +347,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     setErrorMessageProvider { _ -> android.util.Pair(0, "") }
                 }
             },
-            update = { it.player = player; it.resizeMode = PicMode.resize(PicMode.rec) },
+            update = { it.player = player; it.resizeMode = PicMode.resize(PicMode.rec); SubStyle.apply(it) },
             modifier = Modifier.requiredSize(maxWidth * PicMode.scaleX(PicMode.rec), maxHeight * PicMode.scaleY(PicMode.rec))
         )
         }
@@ -390,8 +419,14 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                     Text(clockTxt(vpos), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.weight(1f))
-                    // Écoulé à gauche, durée totale à droite.
-                    Text(clockTxt(vdur), color = Th.sub, fontSize = 13.sp)
+                    // Comme Plex : écoulé à gauche ; à droite le temps restant et l'heure de fin (vitesse comprise).
+                    val remain = (vdur - vpos).coerceAtLeast(0L)
+                    if (vdur > 0L) {
+                        val endAt = System.currentTimeMillis() + (remain / speed).toLong()
+                        Text("Ends at " + hm.format(Date(endAt)), color = Th.sub, fontSize = 13.sp)
+                        Text("   ·   ", color = Th.sub.copy(alpha = 0.6f), fontSize = 13.sp)
+                        Text("-" + clockTxt(remain), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
                 }
                 } else {
                     // Tout l'enregistrement : la plage gardée est vive, les parties coupées sont atténuées, [ et ] marquent début et fin.
@@ -483,6 +518,28 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     }
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
                         RpBtn(6, (if (speed == speed.toInt().toFloat()) "${speed.toInt()}" else "$speed") + "x") { cycleSpeed() }
+                    }
+                }
+            }
+        }
+        if (upShow && up != null) {
+            val secs = ((upLeft + 999L) / 1000L).toInt()
+            Column(
+                Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = if (show) 150.dp else 48.dp)
+                    .width(300.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg.copy(alpha = 0.94f))
+                    .border(1.dp, Th.selLine, RoundedCornerShape(12.dp))
+            ) {
+                if (up.thumb.isNotBlank()) AsyncImage(
+                    up.thumb, null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().height(150.dp).background(Color(0xFF111418))
+                )
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text("UP NEXT", color = RP_GOLD, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(up.label, color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                    if (up.title.isNotBlank()) Text(up.title, color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RpPill(if (ended[0]) "Next episode" else "Next episode · $secs", upReq, icon = 2) { upGone = true; up.go() }
+                        RpPill("Watch credits", null) { upGone = true; try { root.requestFocus() } catch (e: Exception) { } }
                     }
                 }
             }

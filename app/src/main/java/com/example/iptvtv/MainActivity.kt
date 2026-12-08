@@ -1120,7 +1120,7 @@ fun App() {
                     }
                 },
                 // Format d'image de la chaîne (Fit / Zoom / Fill).
-                update = { it.resizeMode = PicMode.resize(PicMode.main) },
+                update = { it.resizeMode = PicMode.resize(PicMode.main); SubStyle.size; SubStyle.bg; SubStyle.apply(it) },
                 modifier = Modifier.requiredSize(maxWidth * PicMode.scaleX(PicMode.main), maxHeight * PicMode.scaleY(PicMode.main))
             )
             }
@@ -1175,7 +1175,7 @@ fun App() {
                 screen == "movies" || screen == "series" || screen == "vod" -> CompositionLocalProvider(LocalThemed provides true) {
                     // Films et Séries : deux entrées du menu, même écran.
                     val vk = if (screen == "series") "series" else "movie"
-                    VodScreen(vk, sources.filter { it.enabled && it.type == "xtream" }, cfg, { r -> catchRec = r; catchBack = screen; screen = "catchplay" }) { screen = "" }
+                    VodScreen(vk, sources.filter { it.enabled && it.type == "xtream" }, cfg, { r -> catchRec = r; if (screen != "catchplay") catchBack = screen; screen = "catchplay" }) { screen = "" }
                 }
                 screen == "catchplay" -> key(catchRec?.id) { RecPlayerScreen(exo, catchRec, emptyList(), { }) { screen = catchBack } }
                 screen == "replay" -> CompositionLocalProvider(LocalThemed provides true) {

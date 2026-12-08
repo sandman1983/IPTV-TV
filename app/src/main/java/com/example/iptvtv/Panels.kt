@@ -881,85 +881,153 @@ object PicMode {
 @OptIn(UnstableApi::class)
 @Composable
 fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> Unit = {}, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { SubStyle.load(ctx) }
     val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
     val text = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
     val textOn = text.any { it.isSelected }
+    // Comme Netflix : le choix s'applique tout de suite et le panneau reste ouvert (on peut choisir audio puis sous-titres) ; Retour ferme.
     fun pick(g: Tracks.Group) {
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(g.type, false)
             .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0))
             .build()
-        onClose()
     }
-    // Rangées de pastilles en bas de l'écran (style de la barre du Replay) : la vidéo reste visible.
-    // Gauche / Droite dans une rangée, Haut / Bas pour changer de rangée, OK choisit, Retour ferme.
-    val textOff = {
+    fun textOff() {
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
-        onClose()
+    }
+    // Trois colonnes verticales qui défilent : Audio | Sous-titres | Image et style. Une longue liste ne déborde plus.
+    class TItem(val main: String, val sub: String, val sel: Boolean, val act: () -> Unit, val head: Boolean = false)
+    val aItems = if (audio.isEmpty()) listOf(TItem("Default", "", true, {}))
+        else audio.mapIndexed { i, g -> val (m, d) = trackParts(g.getTrackFormat(0), i + 1); TItem(m, d, g.isSelected, { pick(g) }) }
+    val tItems = listOf(TItem("Off", "", !textOn, { textOff() })) +
+        text.mapIndexed { i, g -> val (m, d) = trackParts(g.getTrackFormat(0), i + 1); TItem(m, d, g.isSelected, { pick(g) }) }
+    val oItems = buildList {
+        if (pic >= 0) {
+            add(TItem("Picture", "", false, {}, head = true))
+            listOf("Fit", "Zoom", "Fill").forEachIndexed { i, l -> add(TItem(l, "", pic == i, { onPic(i) })) }
+        }
+        add(TItem("Subtitle style", "", false, {}, head = true))
+        add(TItem("Size", SubStyle.SIZES[SubStyle.size], false, { SubStyle.nextSize(ctx) }))
+        add(TItem("Background", SubStyle.BGS[SubStyle.bg], false, { SubStyle.nextBg(ctx) }))
+    }
+    val cols = listOf(Triple("Audio", aItems, audio.size), Triple("Subtitles", tItems, text.size), Triple("Options", oItems, 0))
+    val reqs = remember { List(3) { HashMap<Int, FocusRequester>() } }
+    fun rq(c: Int, i: Int) = reqs[c].getOrPut(i) { FocusRequester() }
+    val states = List(3) { androidx.compose.foundation.lazy.rememberLazyListState() }
+    val lastIn = remember { intArrayOf(-1, -1, -1) }
+    val scope = rememberCoroutineScope()
+    fun selIdx(c: Int): Int {
+        val l = cols[c].second
+        if (lastIn[c] >= 0 && lastIn[c] < l.size) return lastIn[c]
+        val s0 = l.indexOfFirst { it.sel && !it.head }
+        return if (s0 >= 0) s0 else l.indexOfFirst { !it.head }.coerceAtLeast(0)
+    }
+    // Défiler d'abord (la ligne choisie vers le milieu), puis prendre le focus : pas de saut vers une autre ligne.
+    fun focusAt(c: Int, i: Int) {
+        scope.launch {
+            try { states[c].scrollToItem((i - 3).coerceAtLeast(0)) } catch (e: Exception) { }
+            for (k in 0 until 6) { try { rq(c, i).requestFocus(); break } catch (e: Exception) { }; delay(16) }
+        }
     }
     PanelDialogHost(onClose) {
-        // Pas de voile gris de la fenêtre : seulement notre dégradé en bas.
+        // Pas de voile gris de la fenêtre : seulement notre dégradé.
         val dw = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
         SideEffect { dw?.setDimAmount(0f) }
-        val first = remember { FocusRequester() }
-        LaunchedEffect(Unit) { delay(80); try { first.requestFocus() } catch (e: Exception) { } }
+        LaunchedEffect(Unit) { delay(60); focusAt(0, selIdx(0)) }
         Box(Modifier.fillMaxSize()) {
             Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.62f)
-                    .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Th.bgBottom.copy(alpha = 0.72f), 1f to Th.bgBottom.copy(alpha = 0.94f)))
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.78f)
+                    .background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to Th.bgBottom.copy(alpha = 0.80f), 1f to Th.bgBottom.copy(alpha = 0.96f)))
             )
-            Column(
-                Modifier.align(Alignment.BottomStart).padding(start = 64.dp, end = 64.dp, bottom = 150.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            Row(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 72.dp, end = 72.dp, bottom = 56.dp),
+                horizontalArrangement = Arrangement.spacedBy(36.dp)
             ) {
-                TrackRow("Audio") {
-                    if (audio.isEmpty()) PillTab("Default", true, false, hPad = 13.dp)
-                    val selA = audio.indexOfFirst { it.isSelected }.coerceAtLeast(0)
-                    audio.forEachIndexed { i, g ->
-                        TrackPill(trackLabel(g.getTrackFormat(0), i + 1), g.isSelected, if (i == selA) first else null) { pick(g) }
+                cols.forEachIndexed { c, (title, items, n) ->
+                    Column(Modifier.weight(if (c == 2) 0.8f else 1f)) {
+                        Text(
+                            if (n > 1) "$title  ·  $n" else title,
+                            color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 12.dp, bottom = 10.dp)
+                        )
+                        Box(Modifier.height(276.dp)) {
+                            LazyColumn(state = states[c], modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                itemsIndexed(items) { i, t ->
+                                    if (t.head) {
+                                        Text(t.main.uppercase(), color = Th.sub, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(start = 12.dp, top = if (i == 0) 2.dp else 12.dp, bottom = 4.dp))
+                                    } else {
+                                        TrackLine(t.main, t.sub, t.sel, rq(c, i),
+                                            onFocus = { lastIn[c] = i },
+                                            onKey = { k ->
+                                                when (k) {
+                                                    Key.DirectionUp -> { var j = i - 1; while (j >= 0 && items[j].head) j--; if (j >= 0) focusAt(c, j) else scope.launch { try { states[c].scrollToItem(0) } catch (e: Exception) { } }; true }
+                                                    Key.DirectionDown -> { var j = i + 1; while (j < items.size && items[j].head) j++; if (j < items.size) focusAt(c, j); true }
+                                                    Key.DirectionLeft -> { if (c > 0) focusAt(c - 1, selIdx(c - 1)); true }
+                                                    Key.DirectionRight -> { if (c < cols.size - 1) focusAt(c + 1, selIdx(c + 1)); true }
+                                                    else -> false
+                                                }
+                                            }) { t.act() }
+                                    }
+                                }
+                            }
+                            // Fondu en bas quand la liste continue.
+                            val more by remember { derivedStateOf { states[c].canScrollForward } }
+                            if (more) Box(
+                                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(40.dp)
+                                    .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Th.bgBottom.copy(alpha = 0.96f)))
+                            )
+                        }
                     }
-                }
-                TrackRow("Subtitles") {
-                    TrackPill("Off", !textOn, if (audio.isEmpty()) first else null) { textOff() }
-                    text.forEachIndexed { i, g ->
-                        TrackPill(trackLabel(g.getTrackFormat(0), i + 1), g.isSelected, null) { pick(g) }
-                    }
-                }
-                // Image : Fit / Zoom (sans déformer) / Fill (étirée).
-                if (pic >= 0) TrackRow("Picture") {
-                    listOf("Fit", "Zoom", "Fill").forEachIndexed { i, l -> TrackPill(l, pic == i, null) { onPic(i); onClose() } }
                 }
             }
         }
     }
 }
 
-// Une rangée : libellé atténué à gauche, puis la barre de verre avec ses pastilles.
-@Composable
-private fun TrackRow(label: String, pills: @Composable RowScope.() -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Th.sub, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(96.dp))
-        PillBar {
-            Row(
-                Modifier.focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Left || d == androidx.compose.ui.focus.FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default } }
-                    .focusGroup(),
-                verticalAlignment = Alignment.CenterVertically
-            ) { pills() }
-        }
-    }
+// Libellé court d'une piste : langue en gros, détails (VFI, Forced, 5.1…) en petit dessous.
+fun trackParts(f: androidx.media3.common.Format, n: Int): Pair<String, String> {
+    val lang = f.language
+    val ln = if (lang != null && lang != "und") Locale(lang).getDisplayLanguage(Locale.ENGLISH).replaceFirstChar { it.uppercase() } else ""
+    val raw = (f.label ?: "").trim()
+    val main = ln.ifBlank { raw.ifBlank { "Track $n" } }
+    val det = ArrayList<String>()
+    if (raw.isNotBlank() && !raw.equals(main, true)) det.add(raw)
+    val ch = when (f.channelCount) { 1 -> "Mono"; 2 -> "Stereo"; 6 -> "5.1"; 8 -> "7.1"; else -> if (f.channelCount > 2) "${f.channelCount} ch" else "" }
+    if (ch.isNotBlank() && !raw.contains(ch, true)) det.add(ch)
+    if (f.selectionFlags and C.SELECTION_FLAG_FORCED != 0 && !raw.contains("forced", true)) det.add("Forced")
+    if (f.roleFlags and C.ROLE_FLAG_DESCRIBES_VIDEO != 0) det.add("Audio description")
+    if (f.roleFlags and C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND != 0) det.add("SDH")
+    return Pair(main, det.joinToString(" · "))
 }
 
+// Une ligne de la liste : coche si choisie, sélection en pastille du thème (cadre verre).
 @Composable
-private fun TrackPill(label: String, selected: Boolean, req: FocusRequester?, onClick: () -> Unit) {
+private fun TrackLine(main: String, sub: String, selected: Boolean, req: FocusRequester, onFocus: () -> Unit, onKey: (Key) -> Boolean, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    Box(
-        Modifier.padding(horizontal = 2.dp)
-            .then(if (req != null) Modifier.focusRequester(req) else Modifier)
-            .onFocusChanged { f = it.isFocused }
+    val shape = RoundedCornerShape(9.dp)
+    val ink = if (f) pillInk() else if (selected) Th.text else Th.text.copy(alpha = 0.78f)
+    Row(
+        Modifier.fillMaxWidth().focusRequester(req)
+            .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
+            .onPreviewKeyEvent { ev -> if (ev.type == KeyEventType.KeyDown) onKey(ev.key) else false }
+            .clip(shape)
+            .then(if (f) Modifier.background(pillFill()).glassFrame(shape, width = 2.dp) else Modifier)
             .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onClick() }
-    ) { PillTab(label, selected, f, hPad = 13.dp) }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.width(22.dp)) {
+            if (selected) Text("\u2713", color = if (f) ink else Th.sel, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(main, color = ink, fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub.isNotBlank()) Text(sub, color = if (f) ink.copy(alpha = 0.8f) else Th.sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
