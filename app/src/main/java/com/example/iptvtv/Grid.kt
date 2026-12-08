@@ -713,9 +713,15 @@ fun EpgGrid(
             try { hs.scrollTo(with(density) { (pastMin * DPM).dp.toPx().toInt() }) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
         }
     }
+    // Ouverture : la sélection va sur le programme en cours. Plusieurs essais : depuis le mini lecteur, le focus
+    // tombait d'abord dans le menu de gauche (qui s'ouvrait) avant que la grille soit prête.
     LaunchedEffect(Unit) {
-        delay(350)
-        try { req.requestFocus() } catch (ex: Exception) { }
+        delay(200)
+        for (k in 0 until 14) {
+            if (gridFocus) break
+            try { req.requestFocus() } catch (ex: Exception) { }
+            delay(100)
+        }
     }
     val nowX = ((nowMs - winStart) / 60000f * DPM).dp
 

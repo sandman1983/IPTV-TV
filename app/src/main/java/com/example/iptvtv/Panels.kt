@@ -435,11 +435,12 @@ fun PanelShell(
     LaunchedEffect(follow) {
         if (followFirst) { followFirst = false; return@LaunchedEffect }
         if (followIndex < 0) return@LaunchedEffect
+        // Comme Google TV (réorganiser les applis) : l'élément déplacé reste sur la 4e ligne et c'est la liste
+        // qui glisse d'une ligne à chaque appui (animation douce) ; près du début / de la fin, il va jusqu'au bord.
         try {
-            val vis = lstate.layoutInfo.visibleItemsInfo
-            val first = vis.firstOrNull()?.index ?: 0
-            val last = vis.lastOrNull()?.index ?: 0
-            if (followIndex <= first || followIndex >= last) lstate.animateScrollToItem((followIndex - 2).coerceAtLeast(0))
+            val target = (followIndex - 3).coerceAtLeast(0)
+            if (lstate.firstVisibleItemIndex != target || lstate.firstVisibleItemScrollOffset != 0)
+                lstate.animateScrollToItem(target)
         } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
     }
     val pl = remember { PanelList(lstate) }
