@@ -2,6 +2,7 @@ package com.example.iptvtv
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -614,8 +615,13 @@ private object VodLists {
 }
 
 // ---- Page de détail : distribution, titres similaires, images des épisodes (TMDB, gardés en mémoire) ----
-class CastP(val name: String, val role: String, val eps: Int, val photo: String)
+class CastP(val name: String, val role: String, val eps: Int, val photo: String, val pid: String = "")
 class EpMeta(val still: String, val air: String, val plot: String, val name: String, val runtime: Int)
+
+class PCredit(val id: String, val title: String, val orig: String, val year: String, val poster: String, val tv: Boolean, val role: String, val pop: Double)
+class PersonInfo(val name: String, val bio: String, val born: String, val died: String, val place: String, val dept: String, val photo: String, val credits: List<PCredit>)
+// Personne ouverte depuis une fiche : on y revient après avoir regardé / ouvert un de ses titres.
+private object PersonBack { var forKey = ""; var p: CastP? = null }
 
 private object VodTmdb {
     private val castC = HashMap<String, List<CastP>>()
@@ -637,7 +643,7 @@ private object VodTmdb {
                 val role = if (ser) o.optJSONArray("roles")?.optJSONObject(0)?.optString("character").orEmpty() else o.optString("character")
                 val pp = o.optString("profile_path")
                 out.add(CastP(o.optString("name"), role, if (ser) o.optInt("total_episode_count", 0) else 0,
-                    if (pp.isNotBlank() && pp != "null") "https://image.tmdb.org/t/p/w185$pp" else ""))
+                    if (pp.isNotBlank() && pp != "null") "https://image.tmdb.org/t/p/w185$pp" else "", o.optInt("id", 0).let { if (it > 0) it.toString() else "" }))
             }
             // Réalisation / création : ajoutés à la fin.
             val crew = j?.optJSONArray("crew")
@@ -648,12 +654,52 @@ private object VodTmdb {
                 if (ser && job == "Executive Producer") continue
                 val pp = o.optString("profile_path")
                 if (out.none { it.name == o.optString("name") && it.role == job })
-                    out.add(CastP(o.optString("name"), job, 0, if (pp.isNotBlank() && pp != "null") "https://image.tmdb.org/t/p/w185$pp" else ""))
+                    out.add(CastP(o.optString("name"), job, 0, if (pp.isNotBlank() && pp != "null") "https://image.tmdb.org/t/p/w185$pp" else "", o.optInt("id", 0).let { if (it > 0) it.toString() else "" }))
                 if (out.size >= 36) break
             }
         } catch (e: Exception) { }
         synchronized(castC) { castC[k] = out }
         out
+    }
+
+    // Fiche d'une personne (TMDB, en anglais) : biographie et filmographie (films + séries).
+    private val perC = HashMap<String, PersonInfo>()
+    suspend fun person(c: android.content.Context, pid: String): PersonInfo? = withContext(Dispatchers.IO) {
+        synchronized(perC) { perC[pid] }?.let { return@withContext it }
+        val key = Tmdb.key(c)
+        if (key.isBlank() || pid.isBlank()) return@withContext null
+        try {
+            val j = VodData.tmdbGet(key, "person/$pid?language=en-US&append_to_response=combined_credits") ?: return@withContext null
+            fun str(k: String) = j.optString(k).let { if (it == "null") "" else it }
+            val pp = str("profile_path")
+            val cr = ArrayList<PCredit>()
+            val cc = j.optJSONObject("combined_credits")
+            for ((arr, crew) in listOf(cc?.optJSONArray("cast") to false, cc?.optJSONArray("crew") to true)) {
+                if (arr == null) continue
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    if (crew && o.optString("job") != "Director" && o.optString("job") != "Creator") continue
+                    val tv = o.optString("media_type") == "tv"
+                    // Talk-shows, cérémonies : pas de rôle ni d'affiche, on les laisse.
+                    if (tv && !crew && o.optInt("episode_count", 0) <= 0) continue
+                    val id = o.optInt("id", 0).toString()
+                    val title = if (tv) o.optString("name") else o.optString("title")
+                    val orig = if (tv) o.optString("original_name") else o.optString("original_title")
+                    val year = (if (tv) o.optString("first_air_date") else o.optString("release_date")).take(4)
+                    val pos = o.optString("poster_path").let { if (it.isBlank() || it == "null") "" else "https://image.tmdb.org/t/p/w185$it" }
+                    val role = if (crew) o.optString("job") else o.optString("character").let { if (it == "null") "" else it }
+                    if (title.isBlank()) continue
+                    if (cr.none { it.id == id && it.tv == tv }) cr.add(PCredit(id, title, orig, year, pos, tv, role, o.optDouble("popularity", 0.0)))
+                }
+            }
+            val out = PersonInfo(
+                str("name"), str("biography"), str("birthday"), str("deathday"), str("place_of_birth"), str("known_for_department"),
+                if (pp.isNotBlank()) "https://image.tmdb.org/t/p/w342$pp" else "",
+                cr.sortedWith(compareByDescending<PCredit> { it.year }.thenByDescending { it.pop })
+            )
+            synchronized(perC) { perC[pid] = out }
+            out
+        } catch (e: Exception) { null }
     }
 
     suspend fun similar(c: android.content.Context, kind: String, id: String): List<TItem> = withContext(Dispatchers.IO) {
@@ -1147,6 +1193,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     var pillNav by remember { mutableStateOf(false) }
     var onPill by remember { mutableStateOf(false) }       // la sélection est dans la barre du haut
     val catsPill = remember { FocusRequester() }
+    val homePill = remember { FocusRequester() }
     LaunchedEffect(built != null, mode, fullBuilt) {
         val b = built ?: return@LaunchedEffect
         if (placed) return@LaunchedEffect
@@ -1225,7 +1272,15 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             scope.launch { try { gridState.scrollToItem(0) } catch (e: Exception) { } }
             try { catsPill.requestFocus() } catch (e: Exception) { openHome() }
         } else if (mode == "cats" || mode == "search") openHome()
-        // Page principale : Retour ouvre le menu (sur Films / Séries) au lieu de quitter. On change d'écran par le menu.
+        // Page principale, sur une affiche : retour en haut (comme Netflix), rangées remises au début, sélection sur « Home ».
+        else if (mode == "home" && !onPill) {
+            scope.launch {
+                try { colState.scrollToItem(0) } catch (e: Exception) { }
+                for (st in rowStates.values) try { st.scrollToItem(0) } catch (e: Exception) { }
+            }
+            try { homePill.requestFocus() } catch (e: Exception) { RailNav.focusMenu?.invoke() ?: onBack() }
+        }
+        // Sur la barre du haut : Retour ouvre le menu (on change d'écran par le menu).
         else RailNav.focusMenu?.invoke() ?: onBack()
     }
     DisposableEffect(Unit) { onDispose { Thread { VodData.flush(ctx) }.start() } }
@@ -1273,7 +1328,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             PillDivider()
                         }
                         // Page principale / Catégories (Films et Séries sont deux entrées du menu de gauche).
-                        HeadPill("Home", mode == "home") { if (mode != "home") { pillNav = true; openHome() } }
+                        HeadPill("Home", mode == "home", req = homePill) { if (mode != "home") { pillNav = true; openHome() } }
                         HeadPill("Categories", mode == "cats", req = catsPill) { if (mode != "cats") { pillNav = true; openCats() } }
                         if (mode == "cats") {
                             PillDivider()
@@ -1770,12 +1825,39 @@ private fun DetailPage(
         simInfo = VodData.cached(ctx, vodKey(x))
         if (simInfo == null) { delay(300); src?.let { simInfo = VodData.info(ctx, it, x) } }
     }
+    // Film : distribution et titres similaires chargés tout de suite (ils sont sur la page).
+    LaunchedEffect(tid, info != null) {
+        if (ser || info == null) return@LaunchedEffect
+        if (tid.isBlank()) { if (cast == null) cast = emptyList(); if (sims == null) sims = emptyList(); return@LaunchedEffect }
+        if (cast == null) cast = VodTmdb.cast(ctx, v.kind, tid)
+        if (sims == null) {
+            val l = VodTmdb.similar(ctx, v.kind, tid)
+            sims = withContext(Dispatchers.Default) {
+                val idx = idxHolder[0] ?: VodIndex(films).also { idxHolder[0] = it }
+                l.mapNotNull { t -> idx.find(t).firstOrNull { vodKey(it) !in hidden } }
+                    .filter { !(it.src == v.src && it.id == v.id) }.distinctBy { vnorm(it.title) }.take(40)
+            }
+        }
+    }
+    // Fiche d'un acteur ouverte (on y revient après avoir ouvert un de ses films).
+    var person by remember(v) { mutableStateOf(if (PersonBack.forKey == vodKey(v)) PersonBack.p.also { PersonBack.forKey = ""; PersonBack.p = null } else null) }
+    var personIdx by remember(v) { mutableStateOf(-1) }
+    var marked by remember(v) { mutableStateOf(vodKey(v) in VodPrefs.watched) }
+    val ls = rememberLazyListState()
 
     val mainReq = remember(v) { FocusRequester() }
     val rowReqs = remember(v) { HashMap<String, FocusRequester>() }
     fun rq(k: String) = rowReqs.getOrPut(k) { FocusRequester() }
     LaunchedEffect(v) { delay(150); try { mainReq.requestFocus() } catch (e: Exception) { } }
     val scope = rememberCoroutineScope()
+    // Fiche de l'acteur refermée : la sélection revient sur sa photo.
+    LaunchedEffect(person == null) {
+        if (person != null || personIdx < 0) return@LaunchedEffect
+        delay(150)
+        try { ls.scrollToItem(1) } catch (e: Exception) { }
+        delay(40)
+        try { rq("cast#$personIdx").requestFocus() } catch (e: Exception) { try { mainReq.requestFocus() } catch (e2: Exception) { } }
+    }
     fun showView(nv: String, first: String) {
         view = nv
         scope.launch { delay(180); try { rq(first).requestFocus() } catch (e: Exception) { } }
@@ -1822,6 +1904,87 @@ private fun DetailPage(
         }
         var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
         LaunchedEffect(Unit) { while (true) { delay(30000); nowMs = System.currentTimeMillis() } }
+        if (person != null) {
+            val pp = person!!
+            PersonPage(pp, v.kind, films, hidden, idxHolder, { x -> PersonBack.forKey = vodKey(v); PersonBack.p = pp; onOpen(x) }) { person = null }
+        } else if (!ser) {
+            // ---- Film : page d'un seul tenant (logo, infos, boutons, distribution, titres similaires) ----
+            val i = info
+            val director = cast.orEmpty().filter { it.role == "Director" }.take(2).joinToString(", ") { it.name }
+            val starring = i?.cast?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.take(3)?.joinToString(", ").orEmpty()
+            val wx = remember(v, watchTick) { Watch.get(ctx, vodRecId(v)) }
+            val prog = if (part(wx)) (wx!!.first.toFloat() / wx.second).coerceIn(0f, 1f) else -1f
+            fun toTop() { scope.launch { try { ls.animateScrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }
+            fun toRows() { scope.launch { try { ls.animateScrollToItem(1) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }
+            androidx.compose.foundation.lazy.LazyColumn(state = ls, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 200.dp)) {
+                item(key = "head") {
+                    Column(Modifier.fillMaxWidth().padding(start = 48.dp, top = 10.dp, end = 24.dp)) {
+                        PillTitle("Movies", nowMs)
+                        Spacer(Modifier.height(14.dp))
+                        TitleOrLogo(v.title, i?.logo.orEmpty(), i != null, 84.dp, 0.42f)
+                        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            InfoMeta(v, i)
+                            for (b in qualityBadges(v)) {
+                                Spacer(Modifier.width(8.dp))
+                                Text(b, color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
+                                    modifier = Modifier.padding(top = 8.dp).border(1.dp, Th.text.copy(alpha = 0.4f), RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+                            }
+                        }
+                        if (i != null && i.plot.isNotBlank()) Text(
+                            i.plot, color = Th.text.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 10.dp).widthIn(max = 560.dp)
+                        )
+                        val credits = listOfNotNull(director.ifBlank { null }?.let { "Director  $it" }, starring.ifBlank { null }?.let { "Starring  $it" }).joinToString("     ")
+                        if (credits.isNotEmpty()) Text(credits, color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp).widthIn(max = 680.dp))
+                        Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            HBtn(mainLabel, "play", mainReq, prog, onFocused = { toTop() }) { mainAct() }
+                            if (movieResumable) HBtn("From start", "restart", null, onFocused = { toTop() }) { onPlayMovie(v, true) }
+                            if (versions.size > 1) HBtn("Versions", "list", null, badge = "${versions.size}", onFocused = { toTop() }) { verOpen = true }
+                            HBtn(if (marked) "Watched" else "Mark watched", "eye", null, onFocused = { toTop() }) {
+                                val on = !marked
+                                VodPrefs.setWatched(ctx, vodKey(v), on)
+                                if (on) Watch.clear(ctx, vodRecId(v))
+                                marked = on
+                            }
+                        }
+                        Text("Playing: " + verLabel(v), color = Th.sub.copy(alpha = 0.8f), fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+                    }
+                }
+                item(key = "cast") {
+                    Column(Modifier.fillMaxWidth().padding(top = 26.dp)) {
+                        Text("Cast & crew", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
+                        val l = cast
+                        when {
+                            l == null -> Box(Modifier.padding(start = 48.dp, top = 16.dp)) { VLoading("") }
+                            l.isEmpty() -> Text("No cast information found.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
+                            else -> LazyRow(contentPadding = PaddingValues(start = 48.dp, end = 120.dp, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                items(l.size) { ci ->
+                                    CastCircle(l[ci], rq("cast#$ci"), { toRows() }) {
+                                        if (l[ci].pid.isNotBlank()) { personIdx = ci; person = l[ci] }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                item(key = "sim") {
+                    Column(Modifier.fillMaxWidth().padding(top = 20.dp)) {
+                        Text("More like this", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
+                        val l = sims
+                        when {
+                            l == null -> Box(Modifier.padding(start = 48.dp, top = 16.dp)) { VLoading("") }
+                            l.isEmpty() -> Text("None of the similar titles are available from your provider.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
+                            else -> LazyRow(contentPadding = PaddingValues(start = 48.dp, end = 120.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                items(l.size, key = { vodKey(l[it]) }) { si ->
+                                    val x = l[si]
+                                    VCard(x, null, rq("sim#$si"), {}, { toRows() }) { onOpen(x) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else
         Column(Modifier.fillMaxSize().padding(start = 48.dp, top = 10.dp, end = 24.dp)) {
             // En-tête : nom + heure, puis les saisons dans la barre verre (comme les autres écrans).
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2092,6 +2255,10 @@ private fun DIcon(kind: String, col: Color) {
                 ln(0.72f, 0.06f, 0.72f, 0.28f); ln(0.72f, 0.28f, 0.5f, 0.28f)
             }
             "list" -> { ln(0.1f, 0.22f, 0.9f, 0.22f); ln(0.1f, 0.5f, 0.9f, 0.5f); ln(0.1f, 0.78f, 0.9f, 0.78f) }
+            "eye" -> {
+                drawOval(col, androidx.compose.ui.geometry.Offset(w * 0.04f, w * 0.24f), androidx.compose.ui.geometry.Size(w * 0.92f, w * 0.52f), style = st)
+                drawCircle(col, w * 0.12f, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.5f))
+            }
             "people" -> {
                 drawCircle(col, w * 0.17f, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.3f), style = st)
                 drawArc(col, 180f, 180f, false, androidx.compose.ui.geometry.Offset(w * 0.16f, w * 0.58f), androidx.compose.ui.geometry.Size(w * 0.68f, w * 0.6f), style = st)
@@ -2884,3 +3051,187 @@ private fun VMenuIcon(kind: String, f: Boolean) {
 // Affiches TMDB : taille w342, nette à la taille des cartes et bien plus légère que « original » ou w500.
 private val RX_TMDB_POSTER = Regex("(image\\.tmdb\\.org/t/p/)[^/]+/")
 private fun lightPoster(u: String): String = if (u.contains("image.tmdb.org/t/p/")) RX_TMDB_POSTER.replaceFirst(u, "$1w342/") else u
+
+
+// ---- Page de détail du film : petits éléments ----
+
+// Qualité lue dans le nom du fournisseur : 4K / HDR / DV (petits badges à côté des infos).
+private fun qualityBadges(v: Vod): List<String> =
+    RX_VTAGS.findAll(v.name).map { it.value.uppercase().replace("2160P", "4K").replace("2160", "4K").replace("UHD", "4K") }
+        .filter { it == "4K" || it == "HDR" || it == "DV" }.distinct().toList()
+
+// Bouton horizontal de la fiche : icône + texte, sélection verre ; barre dorée de progression (Reprendre) ; pastille (Versions).
+@Composable
+private fun HBtn(label: String, icon: String, req: FocusRequester?, prog: Float = -1f, badge: String = "", onFocused: () -> Unit = {}, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val sh = RoundedCornerShape(10.dp)
+    val ink = btnInk(f)
+    Box(
+        Modifier.then(if (req != null) Modifier.focusRequester(req) else Modifier)
+            .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
+            .clip(sh).background(btnBg(f))
+            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
+            .clickable { onClick() }
+    ) {
+        Row(Modifier.height(46.dp).padding(start = 14.dp, end = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            DIcon(icon, ink)
+            Spacer(Modifier.width(10.dp))
+            Text(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            if (badge.isNotEmpty()) {
+                Spacer(Modifier.width(8.dp))
+                Text(badge, color = Color(0xFF0A0A0C), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(Th.sel).padding(horizontal = 7.dp, vertical = 1.dp))
+            }
+        }
+        if (prog >= 0f) Box(Modifier.matchParentSize()) {
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(prog.coerceIn(0.03f, 1f)).height(3.dp).background(Th.sel))
+        }
+    }
+}
+
+// Acteur : photo ronde, nom, rôle. OK ouvre sa fiche (biographie + filmographie).
+@Composable
+private fun CastCircle(p: CastP, req: FocusRequester, onFocused: () -> Unit, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.08f else 1f, label = "cc")
+    val sh = androidx.compose.foundation.shape.CircleShape
+    Column(
+        Modifier.width(96.dp).focusRequester(req).onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }.clickable { onClick() },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.padding(top = 4.dp).size(78.dp).graphicsLayer { scaleX = sc; scaleY = sc }.clip(sh).then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))) {
+            ArtBg()
+            Text(p.name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""), color = Th.text.copy(alpha = 0.6f), fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
+            if (p.photo.isNotBlank()) AsyncImage(model = p.photo, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Text(p.name, color = if (f) Th.text else Th.text.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+        if (p.role.isNotBlank()) Text(p.role, color = Th.sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+// Titre de la filmographie (TMDB) : affiche, titre, année. Pastille dorée ▶ = disponible chez le fournisseur (OK l'ouvre).
+@Composable
+private fun CreditCard(c: PCredit, avail: Boolean, req: FocusRequester, onFocused: () -> Unit, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.05f else 1f, label = "cr")
+    val sh = RoundedCornerShape(9.dp)
+    Column(Modifier.width(104.dp).focusRequester(req).onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }.clickable { onClick() }) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(2f / 3f).graphicsLayer { scaleX = sc; scaleY = sc; alpha = if (f || avail) 1f else 0.7f }
+                .clip(sh).then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
+        ) {
+            ArtBg()
+            Text(c.title, color = Th.text.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 3, modifier = Modifier.align(Alignment.Center).padding(6.dp))
+            if (c.poster.isNotBlank()) AsyncImage(model = c.poster, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (avail) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Th.sel), contentAlignment = Alignment.Center) {
+                DIcon("play", Color(0xFF0A0A0C))
+            }
+        }
+        Text(c.title, color = if (f) Th.text else Th.text.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+        Text(listOf(c.year, c.role).filter { it.isNotBlank() }.joinToString(" · "), color = Th.sub, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+// ---- Fiche d'une personne : photo, biographie, puis ce qui est disponible chez le fournisseur, puis toute la filmographie ----
+@Composable
+private fun PersonPage(p: CastP, kind: String, films: List<Vod>, hidden: Map<String, String>, idxHolder: Array<VodIndex?>, onOpen: (Vod) -> Unit, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    BackHandler { onBack() }
+    var info by remember(p.pid) { mutableStateOf<PersonInfo?>(null) }
+    var loaded by remember(p.pid) { mutableStateOf(false) }
+    // Titres de la personne trouvés dans la liste du fournisseur (même type : films ou séries).
+    var matched by remember(p.pid) { mutableStateOf<List<Pair<PCredit, Vod>>>(emptyList()) }
+    LaunchedEffect(p.pid) {
+        val pi = VodTmdb.person(ctx, p.pid)
+        info = pi
+        if (pi != null) matched = withContext(Dispatchers.Default) {
+            val idx = idxHolder[0] ?: VodIndex(films).also { idxHolder[0] = it }
+            val tvWanted = kind == "series"
+            pi.credits.filter { it.tv == tvWanted }.mapNotNull { c ->
+                idx.find(TItem(c.id, c.title, c.orig, c.year)).firstOrNull { vodKey(it) !in hidden }?.let { c to it }
+            }.distinctBy { vnorm(it.second.title) }
+        }
+        loaded = true
+    }
+    val base = Th.bgBottom
+    val ls = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val reqs = remember(p.pid) { HashMap<String, FocusRequester>() }
+    fun rq(k: String) = reqs.getOrPut(k) { FocusRequester() }
+    LaunchedEffect(loaded) {
+        if (!loaded) return@LaunchedEffect
+        delay(120)
+        try { rq(if (matched.isNotEmpty()) "av#0" else "fm#0").requestFocus() } catch (e: Exception) { }
+    }
+    fun scrollTo(i: Int) { scope.launch { try { ls.animateScrollToItem(i) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }
+    val pi = info
+    val credits = pi?.credits.orEmpty().take(80)
+    val byId = remember(matched) { matched.associate { (if (it.first.tv) "t" else "m") + it.first.id to it.second } }
+
+    Box(Modifier.fillMaxSize().background(base)) {
+        androidx.compose.foundation.lazy.LazyColumn(state = ls, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 200.dp)) {
+            item(key = "head") {
+                Row(Modifier.fillMaxWidth().padding(start = 48.dp, top = 26.dp, end = 60.dp)) {
+                    val sh = RoundedCornerShape(12.dp)
+                    Box(Modifier.width(150.dp).aspectRatio(2f / 3f).clip(sh).glassEdge(sh)) {
+                        ArtBg()
+                        Text(p.name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""), color = Th.text.copy(alpha = 0.6f), fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
+                        val ph = pi?.photo?.ifBlank { null } ?: p.photo
+                        if (ph.isNotBlank()) AsyncImage(model = ph, contentDescription = p.name, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    }
+                    Spacer(Modifier.width(28.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(pi?.name?.ifBlank { null } ?: p.name, color = Th.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (pi != null) {
+                            val age = try {
+                                // Âge (ou âge au décès) à partir des dates « aaaa-mm-jj ».
+                                fun ymd(t: String) = t.split("-").map { it.toInt() }
+                                val bd = ymd(pi.born)
+                                val ed = if (pi.died.isNotBlank()) ymd(pi.died) else java.util.Calendar.getInstance().let { listOf(it.get(java.util.Calendar.YEAR), it.get(java.util.Calendar.MONTH) + 1, it.get(java.util.Calendar.DAY_OF_MONTH)) }
+                                ed[0] - bd[0] - (if (ed[1] < bd[1] || (ed[1] == bd[1] && ed[2] < bd[2])) 1 else 0)
+                            } catch (e: Exception) { -1 }
+                            val facts = listOfNotNull(
+                                pi.dept.ifBlank { null }?.let { if (it == "Acting") "Actor" else it },
+                                pi.born.ifBlank { null }?.let { "Born " + airLabel(it) + (if (age > 0 && pi.died.isBlank()) " ($age)" else "") },
+                                pi.place.ifBlank { null },
+                                pi.died.ifBlank { null }?.let { "Died " + airLabel(it) + (if (age > 0) " ($age)" else "") }
+                            )
+                            Text(facts.joinToString("  ·  "), color = Th.sub, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                            Text(
+                                pi.bio.ifBlank { "No biography available." }, color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 20.sp,
+                                maxLines = 7, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp).widthIn(max = 720.dp)
+                            )
+                        } else if (!loaded) Box(Modifier.padding(top = 20.dp)) { VLoading("") }
+                        else Text("No information found for this person.", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
+                    }
+                }
+            }
+            item(key = "avail") {
+                Column(Modifier.fillMaxWidth().padding(top = 26.dp)) {
+                    Text((if (kind == "series") "Series" else "Movies") + " in your list" + (if (matched.isNotEmpty()) "  ·  ${matched.size}" else ""),
+                        color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
+                    if (!loaded) Box(Modifier.padding(start = 48.dp, top = 16.dp)) { VLoading("") }
+                    else if (matched.isEmpty()) Text("None of their " + (if (kind == "series") "series" else "movies") + " are available from your provider.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
+                    else LazyRow(contentPadding = PaddingValues(start = 48.dp, end = 120.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(matched.size, key = { vodKey(matched[it].second) }) { i ->
+                            val x = matched[i].second
+                            VCard(x, null, rq("av#$i"), {}, { scrollTo(0) }) { onOpen(x) }
+                        }
+                    }
+                }
+            }
+            if (credits.isNotEmpty()) item(key = "films") {
+                Column(Modifier.fillMaxWidth().padding(top = 22.dp)) {
+                    Text("Filmography  ·  ${pi?.credits?.size ?: 0}", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
+                    LazyRow(contentPadding = PaddingValues(start = 48.dp, end = 120.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(credits.size) { i ->
+                            val c = credits[i]
+                            val x = byId[(if (c.tv) "t" else "m") + c.id]
+                            CreditCard(c, x != null, rq("fm#$i"), { scrollTo(1) }) { if (x != null) onOpen(x) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
