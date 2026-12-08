@@ -357,12 +357,13 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
         )
         // HDR sur la Shield : le bord de l'image (pixels de remplissage du fichier) est parfois affiché en une fine ligne
         // jaune / verte contre les bandes noires. On recouvre 3 pixels sur chaque bord de l'image : invisible, et la ligne disparaît.
-        if (hdr && vsz.width > 0 && vsz.height > 0) {
+        // Toujours appliqué (pas seulement si le fichier se dit HDR : certains Dolby Vision / HDR10+ ne l'annoncent pas).
+        if (vsz.width > 0 && vsz.height > 0) {
             val bw = maxWidth * PicMode.scaleX(PicMode.rec)
             val bh = maxHeight * PicMode.scaleY(PicMode.rec)
             val a = vsz.width * vsz.pixelWidthHeightRatio / vsz.height
             val (rw, rh) = if (PicMode.rec == 2) Pair(bw, bh) else if (a > bw / bh) Pair(bw, bw / a) else Pair(bh * a, bh)
-            val m = with(androidx.compose.ui.platform.LocalDensity.current) { 3.toDp() }
+            val m = with(androidx.compose.ui.platform.LocalDensity.current) { (if (hdr) 5 else 3).toDp() }
             Box(Modifier.requiredSize(rw, rh)) {
                 Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(m).background(Color.Black))
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(m).background(Color.Black))
