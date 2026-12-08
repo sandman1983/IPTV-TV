@@ -157,8 +157,11 @@ object SubStyle {
     val SIZES = listOf("Small", "Medium", "Large")
     private val SCALE = listOf(0.8f, 1f, 1.3f)
     val BGS = listOf("Outline", "Shadow", "Dark box")
+    // Position : 0 = en bas de l'écran (dans la bande noire des films larges, comme Netflix), 1 = sur l'image.
+    val POS = listOf("In the black bar", "On the picture")
     var size by mutableStateOf(1)
     var bg by mutableStateOf(0)
+    var pos by mutableStateOf(0)
     private var loaded = false
     fun load(c: Context) {
         if (loaded) return
@@ -166,8 +169,9 @@ object SubStyle {
         val p = c.getSharedPreferences("sub_style", 0)
         size = p.getInt("size", 1).coerceIn(0, SIZES.size - 1)
         bg = p.getInt("bg", 0).coerceIn(0, BGS.size - 1)
+        pos = p.getInt("pos", 0).coerceIn(0, POS.size - 1)
     }
-    fun save(c: Context) { c.getSharedPreferences("sub_style", 0).edit().putInt("size", size).putInt("bg", bg).apply() }
+    fun save(c: Context) { c.getSharedPreferences("sub_style", 0).edit().putInt("size", size).putInt("bg", bg).putInt("pos", pos).apply() }
     fun nextSize(c: Context) { size = (size + 1) % SIZES.size; save(c) }
     fun nextBg(c: Context) { bg = (bg + 1) % BGS.size; save(c) }
 
@@ -176,10 +180,17 @@ object SubStyle {
     fun apply(pv: androidx.media3.ui.PlayerView) {
         load(pv.context)
         val sv = pv.subtitleView ?: return
+        applyTo(sv)
+    }
+
+    // Même style pour une vue de sous-titres séparée (sous-titres « dans la bande noire »).
+    @OptIn(UnstableApi::class)
+    fun applyTo(sv: androidx.media3.ui.SubtitleView, k: Float = 1f) {
+        load(sv.context)
         // Nos réglages passent avant ceux du fichier (taille, couleurs), sinon certains .ass restent minuscules.
         sv.setApplyEmbeddedFontSizes(false)
         sv.setApplyEmbeddedStyles(false)
-        sv.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * SCALE[size.coerceIn(0, SCALE.size - 1)])
+        sv.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * SCALE[size.coerceIn(0, SCALE.size - 1)] * k)
         val white = android.graphics.Color.WHITE
         val black = android.graphics.Color.BLACK
         val style = when (bg) {

@@ -106,6 +106,8 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     // HDR : taille de la vidéo pour masquer la fine ligne colorée au bord de l'image (voir plus bas).
     var vsz by remember { mutableStateOf(androidx.media3.common.VideoSize.UNKNOWN) }
     var hdr by remember { mutableStateOf(false) }
+    // Sous-titres « dans la bande noire » : affichés par notre propre vue, à la taille de l'écran (et non de l'image).
+    var cues by remember { mutableStateOf<List<androidx.media3.common.text.Cue>>(emptyList()) }
     val okFired = remember { booleanArrayOf(true) }
 
     // Bouton Home de la télécommande : l'enregistrement se met en pause quand l'app passe en arrière-plan
@@ -176,6 +178,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             }
             override fun onTracksChanged(t: Tracks) { tracks = t; hdr = isHdr(player) }
             override fun onVideoSizeChanged(s: androidx.media3.common.VideoSize) { vsz = s; hdr = isHdr(player) }
+            override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) { cues = cueGroup.cues }
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_ENDED) {
@@ -352,7 +355,11 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     setErrorMessageProvider { _ -> android.util.Pair(0, "") }
                 }
             },
-            update = { it.player = player; it.resizeMode = PicMode.resize(PicMode.rec); SubStyle.apply(it) },
+            update = {
+                it.player = player; it.resizeMode = PicMode.resize(PicMode.rec); SubStyle.apply(it)
+                // Sous-titres dans la bande noire : ceux du lecteur (collés à l'image) sont cachés.
+                it.subtitleView?.visibility = if (SubStyle.pos == 0) android.view.View.GONE else android.view.View.VISIBLE
+            },
             modifier = Modifier.requiredSize(maxWidth * PicMode.scaleX(PicMode.rec), maxHeight * PicMode.scaleY(PicMode.rec))
         )
         // HDR sur la Shield : le bord de l'image (pixels de remplissage du fichier) est parfois affiché en une fine ligne
@@ -372,6 +379,12 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             }
         }
         }
+        // Sous-titres sur toute la hauteur de l'écran : en bas de l'écran, donc dans la bande noire des films larges.
+        if (SubStyle.pos == 0) AndroidView(
+            factory = { androidx.media3.ui.SubtitleView(it) },
+            update = { sv -> SubStyle.size; SubStyle.bg; SubStyle.applyTo(sv, 0.85f); sv.setCues(cues)   // 0.85 : la vue fait tout l'écran, pas seulement l'image },
+            modifier = Modifier.fillMaxSize()
+        )
         if (buffering && err.isEmpty()) {
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = RP_GOLD, strokeWidth = 3.dp)
         }

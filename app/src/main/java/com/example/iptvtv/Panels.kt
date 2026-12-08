@@ -954,6 +954,11 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                         SubStyle.SIZES.forEachIndexed { i, l ->
                             item { PRadio(l, "", SubStyle.size == i, { SubStyle.size = i; SubStyle.save(ctx) }, autoFocus = SubStyle.size == i) }
                         }
+                        item { PHeader("Position") }
+                        val psub = listOf("Bottom of the screen, under the picture of wide movies", "Bottom of the picture")
+                        SubStyle.POS.forEachIndexed { i, l ->
+                            item { PRadio(l, psub[i], SubStyle.pos == i, { SubStyle.pos = i; SubStyle.save(ctx) }) }
+                        }
                         item { PHeader("Background") }
                         val bsub = listOf("White text, black outline", "White text, soft shadow", "White text on a dark box")
                         SubStyle.BGS.forEachIndexed { i, l ->
