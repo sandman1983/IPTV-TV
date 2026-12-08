@@ -1770,6 +1770,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 onPlayMovie = { m, fs -> play(m, fs) }, onPlayEp = { sv, e, fs -> playEp(sv, e, fs) },
                 onOpen = { x -> openItem(x) },
                 catNames = catalog?.cats?.associate { it.key to (VodPrefs.names[it.key] ?: catLabel(it.name)) }.orEmpty(),
+                catLangs = catalog?.cats?.associate { it.key to langOfCountry(vodCountry(it, cfg, ccMap)) }.orEmpty(),
+                prefLang = langOfCountry(country.ifEmpty { cfg.country }),
                 // Autre version : elle remplace la page (Retour ne revient pas sur l'ancienne version).
                 onSwitch = { x -> detailStack = detailStack.dropLast(1) + x; VodState.detailKey = vodKey(x) }
             ) {
@@ -1827,7 +1829,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
 private fun DetailPage(
     v: Vod, src: Source?, films: List<Vod>, hidden: Map<String, String>, idxHolder: Array<VodIndex?>, watchTick: Int,
     onPlayMovie: (Vod, Boolean) -> Unit, onPlayEp: (Vod, Ep, Boolean) -> Unit, onOpen: (Vod) -> Unit,
-    catNames: Map<String, String> = emptyMap(), onSwitch: (Vod) -> Unit = {}, onBack: () -> Unit
+    catNames: Map<String, String> = emptyMap(), onSwitch: (Vod) -> Unit = {},
+    catLangs: Map<String, String> = emptyMap(), prefLang: String = "", onBack: () -> Unit
 ) {
     val ctx = LocalContext.current
     // Versions du même titre chez le fournisseur (VF, VOSTFR, 4K, autre catégorie…) : même numéro TMDB, ou même titre + même année.
@@ -2001,10 +2004,14 @@ private fun DetailPage(
         if (verOpen) {
             val close = { verOpen = false }
             PanelDialog("Versions", close, actions = { PButton("Close", close) }, side = PSide(if (ser) "Series" else "Movie") { _ -> VodSideCard(v.icon, v.title, v.year) }) {
-                items(versions.size) { i ->
-                    val x = versions[i]
+                // Langue de chaque version (d'après le pays de sa catégorie) ; celle du pays choisi en premier.
+                val vs = versions.sortedBy { if (prefLang.isNotEmpty() && catLangs[it.cat] == prefLang) 0 else 1 }
+                items(vs.size) { i ->
+                    val x = vs[i]
                     val cur = x.src == v.src && x.id == v.id
-                    PItem((if (cur) "✓  " else "") + verLabel(x), catNames[x.cat].orEmpty(), { verOpen = false; if (!cur) onSwitch(x) }, autoFocus = cur)
+                    val lang = catLangs[x.cat].orEmpty()
+                    val tags = verLabel(x).removePrefix("Standard · ")
+                    PItem((if (cur) "✓  " else "") + (if (lang.isNotEmpty()) "$lang · $tags" else verLabel(x)), catNames[x.cat].orEmpty(), { verOpen = false; if (!cur) onSwitch(x) }, autoFocus = cur)
                 }
             }
         }
@@ -3596,3 +3603,19 @@ private fun EdgeFade(modifier: Modifier, base: Color) {
 
 
 private val AZ_LETTERS: List<Char> = listOf('#') + ('A'..'Z')
+
+
+// Langue d'une version d'après le pays de sa catégorie (FR → French…) ; vide si inconnu.
+private fun langOfCountry(c: String): String = when (c.uppercase()) {
+    "FR", "BE", "CH", "CA_FR" -> "French"
+    "ES", "MX", "LATAM", "LAT" -> "Spanish"
+    "UK", "US", "EN", "GB", "IE", "AU" -> "English"
+    "PT", "BR" -> "Portuguese"
+    "IT" -> "Italian"
+    "DE", "AT" -> "German"
+    "NL" -> "Dutch"
+    "AR", "MA", "DZ", "TN", "EG", "SA" -> "Arabic"
+    "TR" -> "Turkish"
+    "PL" -> "Polish"
+    else -> ""
+}
