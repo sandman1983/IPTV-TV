@@ -1844,6 +1844,10 @@ private fun DetailPage(
     var personIdx by remember(v) { mutableStateOf(-1) }
     var marked by remember(v) { mutableStateOf(vodKey(v) in VodPrefs.watched) }
     val ls = rememberLazyListState()
+    // Chaque rangée garde sa position et sa dernière affiche choisie (Haut / Bas y reviennent, comme Netflix).
+    val castRs = rememberLazyListState()
+    val simRs = rememberLazyListState()
+    val lastIn = remember(v) { intArrayOf(0, 0) }   // [distribution, similaires]
 
     val mainReq = remember(v) { FocusRequester() }
     val rowReqs = remember(v) { HashMap<String, FocusRequester>() }
@@ -1920,10 +1924,11 @@ private fun DetailPage(
                 item(key = "head") {
                     Column(Modifier.fillMaxWidth().padding(start = 48.dp, top = 10.dp, end = 24.dp)) {
                         PillTitle("Movies", nowMs)
-                        Spacer(Modifier.height(14.dp))
-                        TitleOrLogo(v.title, i?.logo.orEmpty(), i != null, 84.dp, 0.42f)
+                        Spacer(Modifier.height(6.dp))
+                        TitleOrLogo(v.title, i?.logo.orEmpty(), i != null, 72.dp, 0.42f)
                         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             InfoMeta(v, i)
+                            Text("   " + verLabel(v), color = Th.sub.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
                             for (b in qualityBadges(v)) {
                                 Spacer(Modifier.width(8.dp))
                                 Text(b, color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
@@ -1931,12 +1936,18 @@ private fun DetailPage(
                             }
                         }
                         if (i != null && i.plot.isNotBlank()) Text(
-                            i.plot, color = Th.text.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 4, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 10.dp).widthIn(max = 560.dp)
+                            i.plot, color = Th.text.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 8.dp).widthIn(max = 560.dp)
                         )
                         val credits = listOfNotNull(director.ifBlank { null }?.let { "Director  $it" }, starring.ifBlank { null }?.let { "Starring  $it" }).joinToString("     ")
                         if (credits.isNotEmpty()) Text(credits, color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp).widthIn(max = 680.dp))
-                        Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // Bas depuis les boutons : la dernière photo choisie dans la distribution (la 1re au début).
+                        Row(Modifier.padding(top = 14.dp).onPreviewKeyEvent { ev ->
+                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && !cast.isNullOrEmpty()) {
+                                try { rq("cast#${lastIn[0]}").requestFocus() } catch (e: Exception) { }
+                                true
+                            } else false
+                        }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             HBtn(mainLabel, "play", mainReq, prog, onFocused = { toTop() }) { mainAct() }
                             if (movieResumable) HBtn("From start", "restart", null, onFocused = { toTop() }) { onPlayMovie(v, true) }
                             if (versions.size > 1) HBtn("Versions", "list", null, badge = "${versions.size}", onFocused = { toTop() }) { verOpen = true }
@@ -1947,22 +1958,35 @@ private fun DetailPage(
                                 marked = on
                             }
                         }
-                        Text("Playing: " + verLabel(v), color = Th.sub.copy(alpha = 0.8f), fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
                     }
                 }
                 item(key = "cast") {
-                    Column(Modifier.fillMaxWidth().padding(top = 26.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
                         Text("Cast & crew", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
                         val l = cast
                         when {
                             l == null -> Box(Modifier.padding(start = 48.dp, top = 16.dp)) { VLoading("") }
                             l.isEmpty() -> Text("No cast information found.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
-                            else -> LazyRow(contentPadding = PaddingValues(start = 48.dp, end = 120.dp, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                items(l.size) { ci ->
-                                    CastCircle(l[ci], rq("cast#$ci"), { toRows() }) {
-                                        if (l[ci].pid.isNotBlank()) { personIdx = ci; person = l[ci] }
+                            else -> Box(Modifier.fillMaxWidth()) {
+                                LazyRow(state = castRs, contentPadding = PaddingValues(start = 48.dp, end = 200.dp, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    modifier = Modifier.onPreviewKeyEvent { ev ->
+                                        // Bas : la dernière affiche choisie dans « More like this » ; Haut : le bouton Lecture.
+                                        if (ev.type != KeyEventType.KeyDown) false
+                                        else if (ev.key == Key.DirectionDown && !sims.isNullOrEmpty()) { try { rq("sim#${lastIn[1]}").requestFocus() } catch (e: Exception) { }; true }
+                                        else if (ev.key == Key.DirectionUp) { try { mainReq.requestFocus() } catch (e: Exception) { }; true }
+                                        else false
+                                    }) {
+                                    items(l.size) { ci ->
+                                        // La photo choisie reste à gauche ; la sélection n'avance vers la droite qu'en bout de rangée.
+                                        CastCircle(l[ci], rq("cast#$ci"), {
+                                            lastIn[0] = ci
+                                            scope.launch { try { castRs.animateScrollToItem(ci) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                        }) {
+                                            if (l[ci].pid.isNotBlank()) { personIdx = ci; person = l[ci] }
+                                        }
                                     }
                                 }
+                                EdgeFade(Modifier.matchParentSize(), base)
                             }
                         }
                     }
@@ -1974,11 +1998,24 @@ private fun DetailPage(
                         when {
                             l == null -> Box(Modifier.padding(start = 48.dp, top = 16.dp)) { VLoading("") }
                             l.isEmpty() -> Text("None of the similar titles are available from your provider.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
-                            else -> LazyRow(contentPadding = PaddingValues(start = 48.dp, end = 120.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                items(l.size, key = { vodKey(l[it]) }) { si ->
-                                    val x = l[si]
-                                    VCard(x, null, rq("sim#$si"), {}, { toRows() }) { onOpen(x) }
+                            else -> Box(Modifier.fillMaxWidth()) {
+                                LazyRow(state = simRs, contentPadding = PaddingValues(start = 48.dp, end = 200.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    modifier = Modifier.onPreviewKeyEvent { ev ->
+                                        // Haut : la dernière photo choisie dans la distribution (pas celle juste au-dessus).
+                                        if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && !cast.isNullOrEmpty()) { try { rq("cast#${lastIn[0]}").requestFocus() } catch (e: Exception) { }; true }
+                                        else if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown) true
+                                        else false
+                                    }) {
+                                    items(l.size, key = { vodKey(l[it]) }) { si ->
+                                        val x = l[si]
+                                        VCard(x, null, rq("sim#$si"), {}, {
+                                            lastIn[1] = si
+                                            toRows()
+                                            scope.launch { try { simRs.animateScrollToItem(si) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                        }) { onOpen(x) }
+                                    }
                                 }
+                                EdgeFade(Modifier.matchParentSize(), base)
                             }
                         }
                     }
@@ -3158,6 +3195,9 @@ private fun PersonPage(p: CastP, kind: String, films: List<Vod>, hidden: Map<Str
     val scope = rememberCoroutineScope()
     val reqs = remember(p.pid) { HashMap<String, FocusRequester>() }
     fun rq(k: String) = reqs.getOrPut(k) { FocusRequester() }
+    val avRs = rememberLazyListState()
+    val fmRs = rememberLazyListState()
+    val lastIn = remember(p.pid) { intArrayOf(0, 0) }   // [disponibles, filmographie]
     LaunchedEffect(loaded) {
         if (!loaded) return@LaunchedEffect
         delay(120)
@@ -3212,26 +3252,55 @@ private fun PersonPage(p: CastP, kind: String, films: List<Vod>, hidden: Map<Str
                         color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
                     if (!loaded) Box(Modifier.padding(start = 48.dp, top = 16.dp)) { VLoading("") }
                     else if (matched.isEmpty()) Text("None of their " + (if (kind == "series") "series" else "movies") + " are available from your provider.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
-                    else LazyRow(contentPadding = PaddingValues(start = 48.dp, end = 120.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(matched.size, key = { vodKey(matched[it].second) }) { i ->
-                            val x = matched[i].second
-                            VCard(x, null, rq("av#$i"), {}, { scrollTo(0) }) { onOpen(x) }
+                    else Box(Modifier.fillMaxWidth()) {
+                        LazyRow(state = avRs, contentPadding = PaddingValues(start = 48.dp, end = 200.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && credits.isNotEmpty()) { try { rq("fm#${lastIn[1]}").requestFocus() } catch (e: Exception) { }; true }
+                                else ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp
+                            }) {
+                            items(matched.size, key = { vodKey(matched[it].second) }) { i ->
+                                val x = matched[i].second
+                                VCard(x, null, rq("av#$i"), {}, {
+                                    lastIn[0] = i; scrollTo(0)
+                                    scope.launch { try { avRs.animateScrollToItem(i) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                }) { onOpen(x) }
+                            }
                         }
+                        EdgeFade(Modifier.matchParentSize(), base)
                     }
                 }
             }
             if (credits.isNotEmpty()) item(key = "films") {
                 Column(Modifier.fillMaxWidth().padding(top = 22.dp)) {
                     Text("Filmography  ·  ${pi?.credits?.size ?: 0}", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
-                    LazyRow(contentPadding = PaddingValues(start = 48.dp, end = 120.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(credits.size) { i ->
-                            val c = credits[i]
-                            val x = byId[(if (c.tv) "t" else "m") + c.id]
-                            CreditCard(c, x != null, rq("fm#$i"), { scrollTo(1) }) { if (x != null) onOpen(x) }
+                    Box(Modifier.fillMaxWidth()) {
+                        LazyRow(state = fmRs, contentPadding = PaddingValues(start = 48.dp, end = 200.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && matched.isNotEmpty()) { try { rq("av#${lastIn[0]}").requestFocus() } catch (e: Exception) { }; true }
+                                else ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown
+                            }) {
+                            items(credits.size) { i ->
+                                val c = credits[i]
+                                val x = byId[(if (c.tv) "t" else "m") + c.id]
+                                CreditCard(c, x != null, rq("fm#$i"), {
+                                    lastIn[1] = i; scrollTo(1)
+                                    scope.launch { try { fmRs.animateScrollToItem(i) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                }) { if (x != null) onOpen(x) }
+                            }
                         }
+                        EdgeFade(Modifier.matchParentSize(), base)
                     }
                 }
             }
         }
+    }
+}
+
+
+// Fondu au bord droit d'une rangée : les affiches suivantes s'y fondent (pas de coupure nette).
+@Composable
+private fun EdgeFade(modifier: Modifier, base: Color) {
+    Box(modifier, contentAlignment = Alignment.CenterEnd) {
+        Box(Modifier.width(90.dp).fillMaxHeight().background(Brush.horizontalGradient(0f to Color.Transparent, 1f to base)))
     }
 }
