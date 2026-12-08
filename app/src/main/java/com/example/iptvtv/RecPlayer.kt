@@ -102,6 +102,9 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     val audioReq = remember { FocusRequester() }
     var tracksOpen by remember { mutableStateOf(false) }
     var tracks by remember { mutableStateOf(Tracks.EMPTY) }
+    // HDR : taille de la vidéo pour masquer la fine ligne colorée au bord de l'image (voir plus bas).
+    var vsz by remember { mutableStateOf(androidx.media3.common.VideoSize.UNKNOWN) }
+    var hdr by remember { mutableStateOf(false) }
     val okFired = remember { booleanArrayOf(true) }
 
     // Bouton Home de la télécommande : l'enregistrement se met en pause quand l'app passe en arrière-plan
@@ -170,7 +173,8 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                 err = if (rec.kind == "vod") "This movie can't be played." else "This recording can't be played."
                 show = true
             }
-            override fun onTracksChanged(t: Tracks) { tracks = t }
+            override fun onTracksChanged(t: Tracks) { tracks = t; hdr = isHdr(player) }
+            override fun onVideoSizeChanged(s: androidx.media3.common.VideoSize) { vsz = s; hdr = isHdr(player) }
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_ENDED) {
@@ -350,6 +354,21 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             update = { it.player = player; it.resizeMode = PicMode.resize(PicMode.rec); SubStyle.apply(it) },
             modifier = Modifier.requiredSize(maxWidth * PicMode.scaleX(PicMode.rec), maxHeight * PicMode.scaleY(PicMode.rec))
         )
+        // HDR sur la Shield : le bord de l'image (pixels de remplissage du fichier) est parfois affiché en une fine ligne
+        // jaune / verte contre les bandes noires. On recouvre 3 pixels sur chaque bord de l'image : invisible, et la ligne disparaît.
+        if (hdr && vsz.width > 0 && vsz.height > 0) {
+            val bw = maxWidth * PicMode.scaleX(PicMode.rec)
+            val bh = maxHeight * PicMode.scaleY(PicMode.rec)
+            val a = vsz.width * vsz.pixelWidthHeightRatio / vsz.height
+            val (rw, rh) = if (PicMode.rec == 2) Pair(bw, bh) else if (a > bw / bh) Pair(bw, bw / a) else Pair(bh * a, bh)
+            val m = with(androidx.compose.ui.platform.LocalDensity.current) { 3.toDp() }
+            Box(Modifier.requiredSize(rw, rh)) {
+                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(m).background(Color.Black))
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(m).background(Color.Black))
+                Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().width(m).background(Color.Black))
+                Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(m).background(Color.Black))
+            }
+        }
         }
         if (buffering && err.isEmpty()) {
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = RP_GOLD, strokeWidth = 3.dp)
@@ -688,3 +707,9 @@ private fun DrawScope.rpGlyph(kind: Int, col: Color) {
         }
     }
 }
+
+// Vidéo HDR (HDR10 / HDR10+ / Dolby Vision en PQ, ou HLG).
+private fun isHdr(p: ExoPlayer): Boolean = try {
+    val t = p.videoFormat?.colorInfo?.colorTransfer
+    t == C.COLOR_TRANSFER_ST2084 || t == C.COLOR_TRANSFER_HLG
+} catch (e: Exception) { false }
