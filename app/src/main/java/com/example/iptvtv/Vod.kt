@@ -169,6 +169,13 @@ private object VodData {
 
     fun flush(c: android.content.Context) { if (dirty > 0) { dirty = 0; saveDisk(c) } }
 
+    // « Refresh info » : oublie la fiche d'un seul titre ; la prochaine lecture la recharge (fournisseur + TMDB).
+    fun forget(c: android.content.Context, k: String) {
+        cached(c, k)
+        synchronized(infoCache) { infoCache.remove(k) }
+        dirty = 0; saveDisk(c)
+    }
+
     private fun saveDisk(c: android.content.Context) {
         val o = JSONObject()
         synchronized(infoCache) {
@@ -342,7 +349,16 @@ private object VodData {
                 if (ser) { nEps = m.optInt("number_of_episodes", 0); status = m.optString("status").let { if (it == "Returning Series") "Returning" else it } }
                 if (cast.isBlank()) m.optJSONObject("credits")?.optJSONArray("cast")?.let { a -> cast = (0 until minOf(3, a.length())).mapNotNull { a.optJSONObject(it)?.optString("name") }.joinToString(", ") }
                 val bp = m.optString("backdrop_path")
-                if (back.isBlank() && bp.isNotBlank() && bp != "null") back = "https://image.tmdb.org/t/p/w1280$bp"
+                // Fond sans texte (comme Netflix / Apple TV) : une image TMDB « sans langue » (pas de titre imprimé dessus)
+                // passe avant celle du fournisseur, qui porte souvent le titre ou le logo de la série.
+                val clean = m.optJSONObject("images")?.optJSONArray("backdrops")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+                        .filter { it.isNull("iso_639_1") || it.optString("iso_639_1").let { l -> l.isBlank() || l == "null" } }
+                        .maxByOrNull { it.optDouble("vote_average", 0.0) * 100 + it.optInt("vote_count", 0) }
+                        ?.optString("file_path")?.takeIf { it.isNotBlank() && it != "null" }
+                }
+                if (clean != null) back = "https://image.tmdb.org/t/p/w1280$clean"
+                else if (back.isBlank() && bp.isNotBlank() && bp != "null") back = "https://image.tmdb.org/t/p/w1280$bp"
                 // Une seule langue partout : le résumé anglais de TMDB remplace celui du fournisseur (souvent en français ou espagnol).
                 m.optString("overview").trim().let { if (it.isNotBlank()) plot = it }
                 if (year.isBlank()) year = m.optString(if (ser) "first_air_date" else "release_date").take(4)
@@ -1765,6 +1781,17 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                         watchTick++
                     }, leading = { f -> VMenuIcon(if (on) "unwatched" else "watched", f) })
                 }
+                // Recharge la fiche de ce seul titre (image de fond sans texte, logo, résumé…), sans tout rafraîchir.
+                item { PItem("Refresh info", "", {
+                    vodMenu = null; afterMenu = true
+                    val s = srcOf(vm.src)
+                    if (s != null) scope.launch {
+                        VodData.forget(ctx, k)
+                        val r = try { VodData.info(ctx, s, vm) } catch (e: Exception) { null }
+                        if (r != null && infoFor == k) info = r
+                        watchTick++
+                    }
+                }, leading = { f -> VMenuIcon("restart", f) }) }
                 item { PItem(if (ser) "Hide this series" else "Hide this movie", "", { refocusFrom[0] = built; refocus = lastFocus[0]; VodPrefs.hideVod(ctx, vm, true); vodMenu = null }, leading = { f -> VMenuIcon("hide", f) }) }
                 if (rc != null) item { PItem("Remove this row", "", {
                     // Rangée retirée : la sélection va sur la 1re affiche de la rangée suivante (ou de celle d'avant).
@@ -2007,7 +2034,7 @@ private fun DetailPage(
         epIdx[e.season] = idx
         delay(120)
         try { ls.scrollToItem(0) } catch (ex: Exception) { }
-        try { rowTo(epRs, idx, rDens, false) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
+        try { rowTo(epRs, idx, rDens, false, 20.dp) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
         for (k in 0 until 8) { try { rq("sep#$idx").requestFocus(); break } catch (ex: Exception) { }; delay(30) }
     }
     val scope = rememberCoroutineScope()
@@ -2244,30 +2271,47 @@ private fun DetailPage(
                 val idx = epIdx[season] ?: l.indexOfFirst { it.id == target?.id }.coerceAtLeast(0)
                 return "sep#${idx.coerceIn(0, (l.size - 1).coerceAtLeast(0))}"
             }
+            // Vers les épisodes : la rangée est d'abord amenée sur l'épisode (après un changement de saison elle
+            // pouvait être restée plus loin : l'épisode visé n'existait pas encore et Bas ne faisait rien).
+            fun goEp() {
+                val k = epKey()
+                val ix = k.substringAfter("#").toIntOrNull() ?: 0
+                scope.launch {
+                    try { ls.scrollToItem(0) } catch (e: Exception) { }
+                    try { rowTo(epRs, ix, rDens, false, 20.dp) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                    for (k2 in 0 until 8) { try { rq(k).requestFocus(); break } catch (e: Exception) { }; delay(16) }
+                }
+            }
             androidx.compose.foundation.lazy.LazyColumn(state = ls, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 300.dp)) {
                 item(key = "head") {
                     Column(Modifier.fillMaxWidth().padding(start = 48.dp, top = 10.dp, end = 24.dp)) {
                         PillTitle("Series", nowMs)
                         Spacer(Modifier.height(6.dp))
-                        TitleOrLogo(v.title, i?.logo.orEmpty(), i != null, 64.dp, 0.42f)
+                        TitleOrLogo(v.title, i?.logo.orEmpty(), i != null, 50.dp, 0.42f)
                         InfoMeta(v, i)
-                        // Comme Apple TV : l'épisode sélectionné (sinon celui à reprendre) montre en doré « S1 · E5 · titre »,
-                        // son résumé et sa durée ; série pas commencée et rien de sélectionné : le résumé de la série.
-                        // Hauteurs fixes : rien ne saute quand on passe d'un épisode à l'autre.
+                        // Comme Apple TV : une ligne dorée « S1 · E5 · titre » + durée, puis 2 lignes de résumé.
+                        // Épisode sélectionné (ou à reprendre) : son résumé ; sinon « Next: S1 · E1 · … » et le résumé de la série.
+                        // Hauteurs fixes : rien ne saute ; la page tient en un écran avec la rangée d'épisodes.
                         val fe = focEp ?: (if (part(tx)) target else null)
-                        if (fe != null) {
-                            val m = meta[fe.season]?.get(fe.num)
-                            val fx = remember(fe.id, watchTick, sTick) { w(fe) }
-                            val durTxt = (if (fe.durMs > 0L) durLabel(fe.durMs) else "") +
-                                (if (part(fx)) " · " + ((fx!!.second - fx.first) / 60000L).coerceAtLeast(1L) + " min left" else if (done(fx)) " · Watched" else "")
-                            Text("S${fe.season} · E${fe.num} · " + (m?.name?.ifBlank { null } ?: fe.title.ifBlank { "Episode ${fe.num}" }), color = Th.sel, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp).widthIn(max = 620.dp))
-                            Text((m?.plot?.ifBlank { null } ?: fe.plot).ifBlank { " " }, color = Th.text.copy(alpha = 0.88f), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).widthIn(max = 620.dp).height(60.dp))
-                            Text(durTxt.removePrefix(" · ").ifBlank { " " }, color = Th.sub, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
-                        } else {
-                            Text(" ", fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp))
-                            Text(i?.plot.orEmpty().ifBlank { " " }, color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).widthIn(max = 620.dp).height(60.dp))
-                            Text(" ", fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+                        val le = fe ?: target
+                        val lm = le?.let { meta[it.season]?.get(it.num) }
+                        val lx = remember(le?.id, watchTick, sTick) { le?.let { w(it) } }
+                        Row(Modifier.padding(top = 12.dp).widthIn(max = 680.dp).height(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (le != null) {
+                                Text(
+                                    (if (fe == null) "Next: " else "") + "S${le.season} · E${le.num} · " + (lm?.name?.ifBlank { null } ?: le.title.ifBlank { "Episode ${le.num}" }),
+                                    color = Th.sel, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                val durTxt = listOfNotNull(
+                                    if (le.durMs > 0L) durLabel(le.durMs) else null,
+                                    if (part(lx)) "${((lx!!.second - lx.first) / 60000L).coerceAtLeast(1L)} min left" else if (done(lx)) "Watched" else null
+                                ).joinToString(" · ")
+                                if (durTxt.isNotBlank()) Text("  ·  $durTxt", color = Th.sub, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                            }
                         }
+                        val plot = if (fe != null) (lm?.plot?.ifBlank { null } ?: fe.plot) else i?.plot.orEmpty()
+                        Text(plot.ifBlank { " " }, color = Th.text.copy(alpha = 0.88f), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).widthIn(max = 640.dp).height(40.dp))
                         Row(Modifier.padding(top = 12.dp).onPreviewKeyEvent { ev ->
                             if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && seasons.isNotEmpty()) { go("season#$season", 0); true } else false
                         }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2289,7 +2333,7 @@ private fun DetailPage(
                 item(key = "seasons") {
                     if (seasons.isNotEmpty()) Row(Modifier.padding(start = 44.dp, top = 16.dp).onPreviewKeyEvent { ev ->
                         if (ev.type != KeyEventType.KeyDown) false
-                        else if (ev.key == Key.DirectionDown && eps.isNotEmpty()) { go(epKey(), 0); true }
+                        else if (ev.key == Key.DirectionDown && eps.isNotEmpty()) { goEp(); true }
                         else if (ev.key == Key.DirectionUp) { go("main", 0); true }
                         else false
                     }) {
@@ -2302,7 +2346,7 @@ private fun DetailPage(
                                     Box(
                                         Modifier.padding(horizontal = 2.dp).focusRequester(rq("season#$sn"))
                                             .onFocusChanged { pf = it.isFocused; if (it.isFocused) { focEp = null; if (season != sn) season = sn } }
-                                            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { if (eps.isNotEmpty()) go(epKey(), 0) }
+                                            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { if (eps.isNotEmpty()) goEp() }
                                     ) { PillTab((if (allDone) "✓ " else "") + "Season $sn", sn == season, pf, hPad = 11.dp) }
                                 }
                             }
@@ -2314,7 +2358,7 @@ private fun DetailPage(
                 item(key = "eps") {
                     Box(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                         if (d == null) Box(Modifier.padding(start = 48.dp, top = 30.dp)) { VLoading("") }
-                        else LazyRow(state = epRs, contentPadding = PaddingValues(start = 8.dp, end = 200.dp, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        else LazyRow(state = epRs, contentPadding = PaddingValues(start = 8.dp, end = 200.dp, top = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp),
                             modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->
                                 if (ev.type != KeyEventType.KeyDown) false
                                 else if (ev.key == Key.DirectionUp) { go("season#$season", 0); true }
@@ -2330,7 +2374,7 @@ private fun DetailPage(
                                     onFocused = {
                                         focEp = e; epIdx[season] = ei
                                         if (ls.firstVisibleItemIndex != 0) scope.launch { try { ls.scrollToItem(0) } catch (ex: Exception) { } }
-                                        scope.launch { try { rowTo(epRs, ei, rDens) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex } }
+                                        scope.launch { try { rowTo(epRs, ei, rDens, gapDp = 20.dp) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex } }
                                     },
                                     onLong = { EpBack.forKey = vodKey(v); EpBack.epId = e.id; onPlayEp(v, e, true) }) { EpBack.forKey = vodKey(v); EpBack.epId = e.id; onPlayEp(v, e, !part(x)) }
                             }
@@ -2353,7 +2397,7 @@ private fun DetailPage(
                                 modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->
                                     if (ev.type != KeyEventType.KeyDown) false
                                     else if (ev.key == Key.DirectionDown && !sims.isNullOrEmpty()) { go("sim#${lastIn[1]}", 3); true }
-                                    else if (ev.key == Key.DirectionUp && eps.isNotEmpty()) { go(epKey(), 0); true }
+                                    else if (ev.key == Key.DirectionUp && eps.isNotEmpty()) { goEp(); true }
                                     else if (ev.key == Key.DirectionUp) { go("main", 0); true }
                                     else ev.key == Key.DirectionDown
                                 }) {
@@ -2378,7 +2422,7 @@ private fun DetailPage(
                                     modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->
                                         if (ev.type != KeyEventType.KeyDown) false
                                         else if (ev.key == Key.DirectionUp && !cast.isNullOrEmpty()) { go("cast#${lastIn[0]}", 3); true }
-                                        else if (ev.key == Key.DirectionUp && eps.isNotEmpty()) { go(epKey(), 0); true }
+                                        else if (ev.key == Key.DirectionUp && eps.isNotEmpty()) { goEp(); true }
                                         else ev.key == Key.DirectionDown
                                     }) {
                                     items(l.size, key = { vodKey(l[it]) }) { si ->
@@ -2436,11 +2480,11 @@ private fun verLabel(v: Vod): String {
 // Fin de rangée (comme Netflix / l'accueil) : l'affiche choisie se cale à gauche tant que la suite existe ;
 // quand la fin est visible, la rangée s'arrête (sur une affiche entière) et c'est la sélection qui avance.
 // Plus d'écran vide avec une seule affiche au bout.
-private suspend fun rowTo(st: androidx.compose.foundation.lazy.LazyListState, i: Int, dens: androidx.compose.ui.unit.Density, animate: Boolean = true) {
+private suspend fun rowTo(st: androidx.compose.foundation.lazy.LazyListState, i: Int, dens: androidx.compose.ui.unit.Density, animate: Boolean = true, gapDp: androidx.compose.ui.unit.Dp = 14.dp) {
     fun target(): Int {
         val li = st.layoutInfo
         val first = li.visibleItemsInfo.firstOrNull() ?: return i
-        val gap = with(dens) { 14.dp.toPx() }
+        val gap = with(dens) { gapDp.toPx() }
         val step = first.size + gap
         if (step <= 1f) return i
         val avail = li.viewportSize.width - li.beforeContentPadding
@@ -2585,12 +2629,13 @@ private fun DIcon(kind: String, col: Color) {
 private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long>?, req: FocusRequester, onFocused: () -> Unit, onLong: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
-    val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.06f else 1f, label = "ep")
+    // Agrandissement depuis le bas au centre, et 20 dp entre les cartes : la carte choisie ne touche plus ses voisines.
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.05f else 1f, label = "ep")
     val sh = RoundedCornerShape(10.dp)
     val done = w != null && w.second > 0L && w.first >= w.second * 0.95
     Box(
         Modifier.width(240.dp).aspectRatio(16f / 9f)
-            .graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f) }
+            .graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
             .onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
             .focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
