@@ -1135,10 +1135,19 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     }
     val catListState = rememberLazyListState()
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    // Autre catégorie : sa grille repart de la 1re ligne (pas à la hauteur de la précédente).
+    val lastGridKey = remember { arrayOf(gridKey) }
+    LaunchedEffect(gridKey) {
+        if (lastGridKey[0] == gridKey) return@LaunchedEffect
+        lastGridKey[0] = gridKey
+        try { gridState.scrollToItem(0) } catch (e: Exception) { }
+    }
     // Arrivée (ou retour du lecteur) : la sélection va sur le film relancé, sinon sur la 1re affiche.
     var placed by remember { mutableStateOf(false) }
     // Page ouverte depuis la barre du haut : la sélection reste sur la pilule (Bas pour descendre).
     var pillNav by remember { mutableStateOf(false) }
+    var onPill by remember { mutableStateOf(false) }       // la sélection est dans la barre du haut
+    val catsPill = remember { FocusRequester() }
     LaunchedEffect(built != null, mode) {
         val b = built ?: return@LaunchedEffect
         if (placed) return@LaunchedEffect
@@ -1209,7 +1218,13 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             try { reqFor(if (mode == "cats") "cat#$browseKey" else "${rows.firstOrNull()?.key}#0").requestFocus() } catch (e2: Exception) { }
         }
     }
-    BackHandler { if (mode == "cats" || mode == "search") openHome() else onBack() }
+    // Retour dans Catégories : d'abord la pilule « Categories » (grille remise en haut) ; encore Retour = page principale.
+    BackHandler {
+        if (mode == "cats" && !onPill) {
+            scope.launch { try { gridState.scrollToItem(0) } catch (e: Exception) { } }
+            try { catsPill.requestFocus() } catch (e: Exception) { openHome() }
+        } else if (mode == "cats" || mode == "search") openHome() else onBack()
+    }
     DisposableEffect(Unit) { onDispose { Thread { VodData.flush(ctx) }.start() } }
 
     val base = Th.bgBottom
@@ -1236,7 +1251,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 Spacer(Modifier.width(18.dp))
                 PillBar {
                     // Bas depuis la barre : toujours la 1re affiche de la 1re rangée (ou la catégorie en cours).
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.onPreviewKeyEvent { ev ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.onFocusChanged { onPill = it.hasFocus }.onPreviewKeyEvent { ev ->
                         if (ev.type != KeyEventType.KeyDown || ev.key != Key.DirectionDown) false
                         else if (mode == "home" && rows.isNotEmpty()) { goRow(0); true }
                         else if (mode == "cats" && allCats.isNotEmpty()) {
@@ -1254,7 +1269,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                         }
                         // Page principale / Catégories (Films et Séries sont deux entrées du menu de gauche).
                         HeadPill("Home", mode == "home") { if (mode != "home") { pillNav = true; openHome() } }
-                        HeadPill("Categories", mode == "cats") { if (mode != "cats") { pillNav = true; openCats() } }
+                        HeadPill("Categories", mode == "cats", req = catsPill) { if (mode != "cats") { pillNav = true; openCats() } }
                         if (mode == "cats") {
                             PillDivider()
                             HeadPill("Sort: " + SORT_LABELS[sortMode.coerceIn(0, 2)], false) { VodPrefs.setSort(ctx, (sortMode + 1) % 3) }
@@ -2592,13 +2607,14 @@ private fun PickTile(ratio: Float, url: String, label: String, req: FocusRequest
 
 // Onglet de la barre du haut (même pilule que le Replay et le Guide).
 @Composable
-private fun HeadPill(label: String, selected: Boolean, globe: Boolean = false, onClick: () -> Unit) {
+private fun HeadPill(label: String, selected: Boolean, globe: Boolean = false, req: FocusRequester? = null, onClick: () -> Unit) {
     // Sélection verre (comme les boutons) : la pastille pleine et dorée était trop vive ici.
     var f by remember { mutableStateOf(false) }
     val sh = RoundedCornerShape(9.dp)
     val ink = if (f) btnInk(true) else if (selected) Th.text else Th.text.copy(alpha = 0.72f)
     Box(
         Modifier.padding(horizontal = 2.dp)
+            .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }
             .clip(sh).background(if (f) btnBg(true) else Color.Transparent)
             .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
