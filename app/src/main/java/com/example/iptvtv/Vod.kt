@@ -1166,6 +1166,12 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     var hiddenList by remember { mutableStateOf("") }
     var afterMenu by remember { mutableStateOf(false) }
     val lastFocus = remember { arrayOf("") }
+    // Sortie du menu de gauche : retour sur l'affiche (ou la catégorie) quittée.
+    DisposableEffect(Unit) {
+        val f = { val r = reqs[lastFocus[0]]; if (r == null) false else try { r.requestFocus(); true } catch (e: Exception) { false } }
+        RailNav.returnFocus = f
+        onDispose { if (RailNav.returnFocus === f) RailNav.returnFocus = null }
+    }
 
     fun play(v: Vod, fromStart: Boolean) {
         val s = srcOf(v.src) ?: return

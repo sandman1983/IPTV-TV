@@ -1379,7 +1379,10 @@ fun buildRows(ch: List<Channel>, sources: List<Source>, merge: Boolean = false):
 
 // Onglet de l'en-tête : le carré blanc (sans coins arrondis) grandit quand il est sélectionné.
 // Les identifiants de chaînes peuvent être négatifs : "aucune carte" = NONE (et non -1).
-object HomeNav { const val NONE = Int.MIN_VALUE; var last = -1; var cardId = NONE; var cardRow = -1; var cardRowTitle = ""; var stamp = 0 }
+object HomeNav { const val NONE = Int.MIN_VALUE; var last = -1; var cardId = NONE; var cardRow = -1; var cardRowTitle = ""; var stamp = 0
+    // Dernière carte sélectionnée sur l'accueil (le menu y ramène la sélection).
+    var lastReq: FocusRequester? = null
+}
 
 
 // Petits pictogrammes des onglets : 0 accueil, 1 guide, 2 enregistrements, 3 multi-vues.
@@ -1513,6 +1516,11 @@ fun Home(
         }
     )
     val homeScope = rememberCoroutineScope()
+    DisposableEffect(Unit) {
+        val f = { val r = HomeNav.lastReq; if (r == null) false else try { r.requestFocus(); true } catch (e: Exception) { false } }
+        RailNav.returnFocus = f
+        onDispose { if (RailNav.returnFocus === f) RailNav.returnFocus = null }
+    }
     // Au retour d'un écran ouvert depuis l'en-tête (recherche, réglages, guide...), la sélection revient sur cet élément.
     val hdr = remember { List(7) { FocusRequester() } }
     val hasReplay = remember(ch) { ch.any { Catchup.liveOk(it) } }
@@ -1707,7 +1715,7 @@ fun Home(
         val side = PSide("Channel") { _ ->
             Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
                 if (cm.icon.isNotBlank()) Box(Modifier.size(120.dp, 72.dp)) { ShadowLogo(cm.icon, cm.invert, Modifier.fillMaxSize(), halo = false) }
-                Text(cm.name, color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 3, modifier = Modifier.padding(top = 10.dp))
+                Text(niceName(cm.name), color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 3, modifier = Modifier.padding(top = 10.dp))
                 val np = epg.now(cm.epgId)?.title.orEmpty()
                 Text(if (cwIn) "Continue watching" else np, color = Th.sub, fontSize = 13.sp, maxLines = 2, modifier = Modifier.padding(top = 4.dp))
             }
@@ -1756,6 +1764,7 @@ fun CardRow(
     val firstReq = reqs?.getOrNull(rowIdx) ?: ownReq
     var firstReady by remember { mutableStateOf(false) }
     val restoreReq = remember { FocusRequester() }
+    val cardReqs = remember { HashMap<Int, FocusRequester>() }
     var kFocused by remember { mutableStateOf(false) }
     var userMoved by remember { mutableStateOf(false) }
     val myStamp = remember { HomeNav.stamp }
@@ -1821,7 +1830,8 @@ fun CardRow(
                     }
                 }
             }
-            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; HomeNav.stamp++; onPlay(c) }, { onEdit(c) }, if (i == 0) firstReq else if (i == restoreK) restoreReq else null, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (i == restoreK && restoreK >= 0) kFocused = it }) {
+            val myReq = if (i == 0) firstReq else if (i == restoreK) restoreReq else cardReqs.getOrPut(i) { FocusRequester() }
+            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; HomeNav.stamp++; onPlay(c) }, { onEdit(c) }, myReq, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (it) HomeNav.lastReq = myReq; if (i == restoreK && restoreK >= 0) kFocused = it }) {
                 onRowFocus()
                 // Défilement doux et régulier : la carte choisie se place toujours au même endroit,
                 // avec un bout de la carte précédente visible à gauche (sauf la première carte).

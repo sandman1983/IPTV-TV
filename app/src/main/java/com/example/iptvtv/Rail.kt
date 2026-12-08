@@ -53,6 +53,8 @@ object RailNav {
     var back = ""
     // Ouvre le menu sur l'écran en cours (Retour en haut de Films / Séries).
     var focusMenu: (() -> Unit)? = null
+    // En quittant le menu (Droite / Retour) : l'écran remet la sélection où elle était (vrai si c'est fait).
+    var returnFocus: (() -> Boolean)? = null
     // Le menu a la sélection (l'accueil ne doit pas la lui reprendre).
     var hasFocus = false
 }
@@ -139,10 +141,12 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
             try { req(b).requestFocus() } catch (e: Exception) { }
         }
     }
+    // Sortie du menu : retour exactement sur l'élément quitté (pas sur celui qui est à la même hauteur).
+    fun backToScreen() { if (RailNav.returnFocus?.invoke() != true) fm.moveFocus(FocusDirection.Right) }
     fun pick(k: String) {
         when (k) {
             "country" -> cAct()
-            active -> fm.moveFocus(FocusDirection.Right)
+            active -> backToScreen()
             else -> { RailNav.back = k; RailNav.go(k) }
         }
     }
@@ -161,7 +165,10 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
                 .onPreviewKeyEvent {
                     // Retour (ou Droite) : on referme le menu et on revient sur l'écran.
                     if (it.key == Key.Back || it.key == Key.Escape) {
-                        if (it.type == KeyEventType.KeyUp) fm.moveFocus(FocusDirection.Right)
+                        if (it.type == KeyEventType.KeyUp) backToScreen()
+                        true
+                    } else if (it.key == Key.DirectionRight) {
+                        if (it.type == KeyEventType.KeyDown) backToScreen()
                         true
                     } else false
                 }
