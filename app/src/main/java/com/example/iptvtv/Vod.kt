@@ -2916,7 +2916,25 @@ private fun SearchPage(
                 androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
                     state = sgs,
                     columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(5),
-                    modifier = Modifier.width(636.dp).fillMaxHeight(),   // 5 × 112 + 4 × 16 + 12
+                    // Haut / Bas gérés ici : la ligne choisie est d'abord placée tout en haut, puis sélectionnée (pas de bout d'affiche au-dessus).
+                    modifier = Modifier.width(636.dp).fillMaxHeight().onPreviewKeyEvent { ev ->   // 5 × 112 + 4 × 16 + 12
+                        if (ev.type != KeyEventType.KeyDown || (ev.key != Key.DirectionDown && ev.key != Key.DirectionUp)) return@onPreviewKeyEvent false
+                        if (!lastFocus[0].startsWith("sres#")) return@onPreviewKeyEvent false
+                        val i = lastFocus[0].removePrefix("sres#").toIntOrNull() ?: return@onPreviewKeyEvent false
+                        val n = shown.size
+                        val t = if (ev.key == Key.DirectionDown) {
+                            if (i / 5 >= (n - 1) / 5) return@onPreviewKeyEvent true
+                            (i + 5).coerceAtMost(n - 1)
+                        } else {
+                            if (i < 5) return@onPreviewKeyEvent false
+                            i - 5
+                        }
+                        sscope.launch {
+                            try { sgs.scrollToItem(t - t % 5) } catch (e: Exception) { }
+                            for (k in 0 until 6) { try { rq("sres#$t").requestFocus(); break } catch (e: Exception) { }; delay(16) }
+                        }
+                        true
+                    },
                     contentPadding = PaddingValues(top = 14.dp, bottom = 400.dp, start = 6.dp, end = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -2929,7 +2947,7 @@ private fun SearchPage(
                             VCard(v, w, rq(k), { lastFocus[0] = k; onLongPoster(v) }, {
                                 lastFocus[0] = k
                                 val pad = with(sdens) { 14.dp.roundToPx() }
-                                sscope.launch { delay(80); try { sgs.animateScrollToItem(i - i % 5, -pad) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                sscope.launch { delay(80); try { if (sgs.firstVisibleItemIndex != i - i % 5 || sgs.firstVisibleItemScrollOffset != 0) sgs.animateScrollToItem(i - i % 5) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                             }) {
                                 if (typed) { VodRecent.add(ctx, kind, query); recents = VodRecent.get(ctx, kind) }
                                 onOpen(v)
