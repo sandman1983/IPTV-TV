@@ -1259,6 +1259,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
 
     val colState = rememberLazyListState()
     val rowStates = remember { HashMap<String, androidx.compose.foundation.lazy.LazyListState>() }
+    val rowBumps = remember { HashMap<String, EdgeBump>() }
+    val bumpPx = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
     var moving by remember { mutableStateOf(false) }
     // Change de rangée : la rangée cible repart du début, monte en haut de la zone (la suivante dépasse en bas), puis reçoit la sélection.
     fun goRow(t: Int) {
@@ -1675,6 +1677,11 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             else when (it.key) {
                                 Key.DirectionDown -> { if (ri < rows.lastIndex) goRow(ri + 1); true }
                                 Key.DirectionUp -> if (ri > 0) { goRow(ri - 1); true } else false
+                                // Fin de rangée : Droite ne s'échappe plus vers les pastilles du haut ; petit rebond à la place.
+                                Key.DirectionRight -> {
+                                    val endK = if (row.cat != null && row.total > row.films.size) "${row.key}#all" else "${row.key}#${row.films.lastIndex}"
+                                    if (lastFocus[0] == endK) { rowBumps.getOrPut(row.key) { EdgeBump() }.hit(scope, bumpPx); true } else false
+                                }
                                 else -> false
                             }
                         }) {
@@ -1691,7 +1698,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                                 state = rowState,
                                 // Rangée coupée 40 dp après le bord : l'affiche précédente ne dépasse plus à gauche
                                 // (8 dp gardés pour l'agrandissement de l'affiche choisie).
-                                modifier = Modifier.padding(start = 40.dp).fillMaxWidth().height(206.dp),
+                                modifier = Modifier.padding(start = 40.dp).fillMaxWidth().height(206.dp).bump(rowBumps.getOrPut(row.key) { EdgeBump() }),
                                 // Grande marge à droite : même la dernière affiche peut se caler à gauche (jamais d'affiche coupée à gauche).
                                 contentPadding = PaddingValues(start = 8.dp, end = 760.dp, top = 14.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)

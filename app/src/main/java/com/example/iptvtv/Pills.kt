@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -193,3 +194,20 @@ fun Modifier.glassFrame(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f
             ),
             shape
         )
+
+// ---------------------------------------------------------------------------
+// Rebond en bout de rangée (comme Google TV / Apple TV) : Droite sur la dernière carte
+// pousse la rangée de quelques dp puis elle revient : on sent la fin, rien d'autre ne bouge.
+// ---------------------------------------------------------------------------
+class EdgeBump {
+    val x = androidx.compose.animation.core.Animatable(0f)
+    private var job: kotlinx.coroutines.Job? = null
+    fun hit(scope: kotlinx.coroutines.CoroutineScope, px: Float) {
+        if (job?.isActive == true) return
+        job = scope.launch {
+            x.animateTo(px, androidx.compose.animation.core.tween(80))
+            x.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 700f))
+        }
+    }
+}
+fun Modifier.bump(b: EdgeBump): Modifier = this.graphicsLayer { translationX = b.x.value }

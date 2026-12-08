@@ -1807,15 +1807,24 @@ fun CardRow(
         }
     }
     var hadFocus by remember { mutableStateOf(false) }
+    // Dernière carte + Droite : petit rebond (la sélection ne bouge pas).
+    val bmp = remember { EdgeBump() }
+    val bumpPx = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
+    val curIdx = remember { intArrayOf(-1) }
     LazyRow(
         state = st,
         modifier = Modifier
+            .bump(bmp)
             .focusProperties { enter = { if (restoreK > 0 && !kFocused) restoreReq else if (firstReady) firstReq else FocusRequester.Default } }
             .focusGroup()
             .onPreviewKeyEvent { ev ->
                 // Bas : toujours la première carte de la rangée suivante (jamais un saut vers la droite).
                 val nxt = rowIdx + 1
                 if (ev.type == KeyEventType.KeyDown) userMoved = true
+                if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionRight && list.isNotEmpty() && curIdx[0] == list.lastIndex) {
+                    bmp.hit(sc, bumpPx)
+                    return@onPreviewKeyEvent true
+                }
                 if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && reqs != null && rowIdx >= 0 &&
                     nxt < reqs.size && ready != null && ready.getOrElse(nxt) { false }
                 ) {
@@ -1842,7 +1851,7 @@ fun CardRow(
                 }
             }
             val myReq = if (i == 0) firstReq else if (i == restoreK) restoreReq else cardReqs.getOrPut(i) { FocusRequester() }
-            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; HomeNav.stamp++; onPlay(c) }, { onEdit(c) }, myReq, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (it) HomeNav.lastReq = myReq; if (i == restoreK && restoreK >= 0) kFocused = it }) {
+            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; HomeNav.stamp++; onPlay(c) }, { onEdit(c) }, myReq, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (it) { HomeNav.lastReq = myReq; curIdx[0] = i }; if (i == restoreK && restoreK >= 0) kFocused = it }) {
                 onRowFocus()
                 // Défilement doux et régulier : la carte choisie se place toujours au même endroit,
                 // avec un bout de la carte précédente visible à gauche (sauf la première carte).
