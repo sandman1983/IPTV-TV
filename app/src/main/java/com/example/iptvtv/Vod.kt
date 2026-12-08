@@ -2898,7 +2898,7 @@ private fun SearchPage(
                 androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
                     state = sgs,
                     columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(5),
-                    modifier = Modifier.width(5 * 112.dp + 4 * 16.dp + 12.dp).fillMaxHeight(),
+                    modifier = Modifier.width(636.dp).fillMaxHeight(),   // 5 × 112 + 4 × 16 + 12
                     contentPadding = PaddingValues(top = 14.dp, bottom = 400.dp, start = 6.dp, end = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
