@@ -167,12 +167,12 @@ object SubStyle {
         if (loaded) return
         loaded = true
         val p = c.getSharedPreferences("sub_style", 0)
-        size = p.getInt("size", 1).coerceIn(0, SIZES.size - 1)
+        // Plus de « Small » : seulement Medium (1) ou Large (2), réglés par un interrupteur.
+        size = p.getInt("size", 1).coerceIn(1, SIZES.size - 1)
         bg = p.getInt("bg", 0).coerceIn(0, BGS.size - 1)
         pos = p.getInt("pos", 0).coerceIn(0, POS.size - 1)
     }
     fun save(c: Context) { c.getSharedPreferences("sub_style", 0).edit().putInt("size", size).putInt("bg", bg).putInt("pos", pos).apply() }
-    fun nextSize(c: Context) { size = (size + 1) % SIZES.size; save(c) }
     fun nextBg(c: Context) { bg = (bg + 1) % BGS.size; save(c) }
 
     // Appliqué à la vue du lecteur (dans le "update" de l'AndroidView).

@@ -952,10 +952,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                         }
                     }
                     else -> PanelShell("Subtitle style", onClose, false) {
-                        item { PHeader("Size") }
-                        SubStyle.SIZES.forEachIndexed { i, l ->
-                            item { PRadio(l, "", SubStyle.size == i, { SubStyle.size = i; SubStyle.save(ctx) }, autoFocus = SubStyle.size == i) }
-                        }
+                        item { PSwitch("Large subtitles", "", SubStyle.size == 2, { SubStyle.size = if (SubStyle.size == 2) 1 else 2; SubStyle.save(ctx) }, autoFocus = true) }
                         item { PHeader("Position") }
                         SubStyle.POS.forEachIndexed { i, l ->
                             item { PRadio(l, "", SubStyle.pos == i, { SubStyle.pos = i; SubStyle.save(ctx) }) }
