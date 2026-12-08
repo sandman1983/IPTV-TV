@@ -71,7 +71,6 @@ fun SplashScreen(maxWaitMs: Int = 30000, onDone: () -> Unit) {
         onDone()
     }
     val inf = rememberInfiniteTransition(label = "sp")
-    val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart), label = "spin")
     val glow by inf.animateFloat(0.75f, 1f, infiniteRepeatable(tween(2200), RepeatMode.Reverse), label = "glow")
 
     Box(Modifier.fillMaxSize().alpha(fade.value).background(SP_BG)) {
@@ -87,14 +86,10 @@ fun SplashScreen(maxWaitMs: Int = 30000, onDone: () -> Unit) {
                         ),
                         radius = 230.dp.toPx(), center = c
                     )
-                    // Anneau + arc qui tourne
+                    // Anneau fixe (plus d'arc qui tourne : un seul indicateur, la barre du bas ;
+                    // l'arc saccadait à la fin, quand l'accueil se prépare derrière l'écran de démarrage).
                     val r = 107.dp.toPx()
-                    drawCircle(SP_GOLD.copy(alpha = 0.28f), radius = r, center = c, style = Stroke(1.5.dp.toPx()))
-                    drawArc(
-                        SP_GOLD, startAngle = spin - 90f, sweepAngle = 70f, useCenter = false,
-                        topLeft = Offset(c.x - r, c.y - r), size = Size(r * 2, r * 2),
-                        style = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
-                    )
+                    drawCircle(SP_GOLD.copy(alpha = 0.55f), radius = r, center = c, style = Stroke(1.5.dp.toPx()))
                     // Losange arrondi
                     val side = 62.dp.toPx()
                     rotate(45f, pivot = c) {
@@ -129,7 +124,7 @@ fun SplashScreen(maxWaitMs: Int = 30000, onDone: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(18.dp))
-            Text("Loading channels & guide…", color = Color(0xFF8E8A80), fontSize = 15.sp, letterSpacing = 2.sp)
+            Text("Getting everything ready…", color = Color(0xFF8E8A80), fontSize = 15.sp, letterSpacing = 2.sp)
         }
         Text(
             "v1.0", color = Color(0xFF5F5C55), fontSize = 12.sp, letterSpacing = 1.sp,
