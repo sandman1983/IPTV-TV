@@ -939,8 +939,8 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
         LaunchedEffect(Unit) { delay(60); focusAt(0, selIdx(0)) }
         Box(Modifier.fillMaxSize()) {
             Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.78f)
-                    .background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to Th.bgBottom.copy(alpha = 0.80f), 1f to Th.bgBottom.copy(alpha = 0.96f)))
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.85f)
+                    .background(Brush.verticalGradient(0f to Color.Transparent, 0.25f to Th.bgBottom.copy(alpha = 0.88f), 1f to Th.bgBottom.copy(alpha = 0.98f)))
             )
             Row(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 72.dp, end = 72.dp, bottom = 56.dp),
@@ -1009,7 +1009,8 @@ fun trackParts(f: androidx.media3.common.Format, n: Int): Pair<String, String> {
 private fun TrackLine(main: String, sub: String, selected: Boolean, req: FocusRequester, onFocus: () -> Unit, onKey: (Key) -> Boolean, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(9.dp)
-    val ink = if (f) pillInk() else if (selected) Th.text else Th.text.copy(alpha = 0.78f)
+    // Sur la pastille dorée : texte foncé bien net (le texte clair disparaissait).
+    val ink = if (f) (if (Th.solidFocus) pillInk() else Color(0xFF111418)) else if (selected) Th.text else Th.text.copy(alpha = 0.78f)
     Row(
         Modifier.fillMaxWidth().focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
@@ -1025,7 +1026,7 @@ private fun TrackLine(main: String, sub: String, selected: Boolean, req: FocusRe
         }
         Column(Modifier.weight(1f)) {
             Text(main, color = ink, fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (sub.isNotBlank()) Text(sub, color = if (f) ink.copy(alpha = 0.8f) else Th.sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub.isNotBlank()) Text(sub, color = if (f) ink.copy(alpha = 0.75f) else Th.sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

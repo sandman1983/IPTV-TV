@@ -839,7 +839,8 @@ private val RX_MARKS = Regex("\\p{M}+")
 private val RX_4K = Regex("\\b(4K|UHD|2160P?)\\b", RegexOption.IGNORE_CASE)
 
 private fun vnorm(s: String): String {
-    val n = RX_MARKS.replace(java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD), "")
+    // Les étiquettes de qualité au début ("4K HDR10+ …") ne comptent pas : sinon une version 4K n'est plus reconnue.
+    val n = RX_MARKS.replace(java.text.Normalizer.normalize(stripLeadTags(s).lowercase(), java.text.Normalizer.Form.NFD), "")
     return RX_NONAL.replace(n, " ").trim().removePrefix("the ").replace(" ", "")
 }
 
@@ -1867,12 +1868,17 @@ private fun DetailPage(
     var verOpen by remember(v) { mutableStateOf(false) }
     LaunchedEffect(v) {
         versions = withContext(Dispatchers.Default) {
+            // Deux passes : le groupe est le même quelle que soit la version ouverte
+            // (une version sans numéro TMDB retrouve les autres par le titre, puis leurs numéros TMDB).
+            fun ok(x: Vod) = vodKey(x) !in hidden && x.kind == v.kind
+            fun tm(x: Vod) = x.tmdb.isNotBlank() && x.tmdb != "0"
+            fun yr(x: Vod, y: String) = x.year.isBlank() || y.isBlank() || x.year == y
             val t = vnorm(v.title)
-            films.filter { x ->
-                vodKey(x) !in hidden && x.kind == v.kind && (
-                    (x.tmdb.isNotBlank() && x.tmdb != "0" && x.tmdb == v.tmdb) ||
-                    (vnorm(x.title) == t && (x.year.isBlank() || v.year.isBlank() || x.year == v.year)))
-            }.distinctBy { vodKey(it) }
+            val first = films.filter { x -> ok(x) && ((tm(x) && tm(v) && x.tmdb == v.tmdb) || (vnorm(x.title) == t && yr(x, v.year))) }
+            val ids = (first.filter { tm(it) }.map { it.tmdb } + listOfNotNull(v.tmdb.takeIf { tm(v) })).toSet()
+            val names = first.map { vnorm(it.title) to it.year }.toSet()
+            val all = films.filter { x -> ok(x) && ((tm(x) && x.tmdb in ids) || names.any { (n, y) -> vnorm(x.title) == n && yr(x, y) }) }
+            (listOf(v) + all).distinctBy { vodKey(it) }
         }
     }
     val ser = v.kind == "series"

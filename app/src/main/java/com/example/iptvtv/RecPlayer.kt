@@ -357,7 +357,8 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
         if (err.isNotEmpty()) {
             Text(err, color = Th.text, fontSize = 18.sp, modifier = Modifier.align(Alignment.Center))
         }
-        if (show || trimOpen) {
+        // Le panneau audio / sous-titres cache les commandes (comme Netflix) : plus de textes qui se chevauchent.
+        if ((show || trimOpen) && !tracksOpen) {
             // En-tête : titre et chaîne
             // Fondu en haut (comme celui du bas) + picon de la chaîne devant le titre : lisible, et ne se confond plus avec l'image.
             Row(
