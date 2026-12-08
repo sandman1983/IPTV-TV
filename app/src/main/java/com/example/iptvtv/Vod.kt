@@ -2192,7 +2192,10 @@ private fun DetailPage(
                 item(key = "head") {
                     // Comme Netflix / Apple TV : logo, infos, résumé et boutons en bas à gauche ; l'image occupe le haut de l'écran.
                     // L'élément fait la hauteur de l'écran : le titre « Movies » reste en haut, le reste est poussé vers le bas.
-                    Column(Modifier.fillParentMaxHeight().fillMaxWidth().padding(start = 48.dp, top = 10.dp, end = 24.dp, bottom = 56.dp)) {
+                    // (Hauteur de l'écran, et non fillParentMaxHeight : celle-ci retire la marge du bas de la liste, 200 dp,
+                    // et la rangée de boutons n'avait plus de place : elle disparaissait.)
+                    val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+                    Column(Modifier.height(screenH).fillMaxWidth().padding(start = 48.dp, top = 10.dp, end = 24.dp, bottom = 56.dp)) {
                         PillTitle("Movies", nowMs)
                         Spacer(Modifier.weight(1f))
                         TitleOrLogo(v.title, i?.logo.orEmpty(), i != null, 72.dp, 0.42f)
@@ -2237,12 +2240,8 @@ private fun DetailPage(
                 }
                 item(key = "cast") {
                     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (onScreen2) 1f else 0f }.padding(top = 18.dp)) {
-                        // Écran 2 : même en-tête que partout (titre + date) et le logo du titre, pour savoir de quel film / série il s'agit.
-                        Row(Modifier.padding(start = 48.dp, end = 24.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            PillTitle(if (ser) "Series" else "Movies", nowMs)
-                            Spacer(Modifier.width(28.dp))
-                            Box(Modifier.width(240.dp)) { TitleOrLogo(v.title, info?.logo.orEmpty(), info != null, 40.dp, 1f) }
-                        }
+                        // Écran 2 : même en-tête que partout (titre + date).
+                        Box(Modifier.padding(start = 48.dp, end = 24.dp, bottom = 14.dp)) { PillTitle(if (ser) "Series" else "Movies", nowMs) }
                         Text("Cast & crew", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
                         // Une rangée qui tient à l'écran : 7 acteurs puis le réalisateur (8 acteurs s'il n'y en a pas).
                         val l = cast?.let { all ->
@@ -2463,12 +2462,8 @@ private fun DetailPage(
                 }
                 item(key = "cast") {
                     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (onScreen2) 1f else 0f }.padding(top = 18.dp)) {
-                        // Écran 2 : même en-tête que partout (titre + date) et le logo du titre, pour savoir de quel film / série il s'agit.
-                        Row(Modifier.padding(start = 48.dp, end = 24.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            PillTitle(if (ser) "Series" else "Movies", nowMs)
-                            Spacer(Modifier.width(28.dp))
-                            Box(Modifier.width(240.dp)) { TitleOrLogo(v.title, info?.logo.orEmpty(), info != null, 40.dp, 1f) }
-                        }
+                        // Écran 2 : même en-tête que partout (titre + date).
+                        Box(Modifier.padding(start = 48.dp, end = 24.dp, bottom = 14.dp)) { PillTitle(if (ser) "Series" else "Movies", nowMs) }
                         Text("Cast & crew", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
                         // 7 acteurs puis le créateur (8 acteurs s'il n'y en a pas) : la rangée tient à l'écran.
                         val l = cast?.let { a ->
