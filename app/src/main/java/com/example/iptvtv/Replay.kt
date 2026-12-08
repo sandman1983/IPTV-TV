@@ -260,6 +260,15 @@ fun ReplayScreen(
             try { cardReqs[t].requestFocus() } catch (e: Exception) { }
         } else focIdx = t
     }
+    // La chaîne en cours dans l'en-tête : la barre défile d'abord jusqu'à elle (sinon, hors de l'écran, la sélection se perdait).
+    fun focusChip() {
+        val i = list.indexOfFirst { it.id == selId }
+        if (i < 0) return
+        scope.launch {
+            try { chipState.scrollToItem((i - 1 + coOff).coerceAtLeast(0)) } catch (e: Exception) { }
+            for (k in 0 until 6) { try { chipReqs[i].requestFocus(); break } catch (e: Exception) { }; delay(16) }
+        }
+    }
     fun focusRibbon() {
         val i = focIdx.coerceIn(0, (shown.size - 1).coerceAtLeast(0))
         try { cardReqs.getOrNull(i)?.requestFocus() } catch (e: Exception) { }
@@ -271,17 +280,22 @@ fun ReplayScreen(
             try { chipReqs.getOrNull(list.indexOfFirst { it.id == selId })?.requestFocus() } catch (e: Exception) { }
         }
     }
-    // Sortie du menu (Droite) : retour sur le ruban (pas sur une autre chaîne de l'en-tête à la même hauteur).
-    val retNow = androidx.compose.runtime.rememberUpdatedState({ if (shown.isNotEmpty()) { focusRibbon(); true } else false })
+
+    // La barre des chaînes a-t-elle le focus ? (sinon la chaîne choisie n'est qu'un contour)
+    var chipsFocus by remember { mutableStateOf(false) }
+    // Retour : d'abord la chaîne en cours dans l'en-tête (comme les onglets de Netflix), puis le menu.
+    BackHandler { if (!chipsFocus && list.isNotEmpty()) focusChip() else RailNav.focusMenu?.invoke() ?: onBack() }   // en haut : Retour ouvre le menu
+    // Sortie du menu (Droite) : retour là où on était : la chaîne en cours de l'en-tête, ou le ruban.
+    var lastChips by remember { mutableStateOf(false) }
+    LaunchedEffect(chipsFocus, ribbonFocus) { if (chipsFocus) lastChips = true else if (ribbonFocus) lastChips = false }
+    val retNow = androidx.compose.runtime.rememberUpdatedState({
+        if (lastChips && list.isNotEmpty()) { focusChip(); true } else if (shown.isNotEmpty()) { focusRibbon(); true } else false
+    })
     DisposableEffect(Unit) {
         val f = { retNow.value() }
         RailNav.returnFocus = f
         onDispose { if (RailNav.returnFocus === f) RailNav.returnFocus = null }
     }
-    BackHandler { if (!ribbonFocus && shown.isNotEmpty()) focusRibbon() else RailNav.focusMenu?.invoke() ?: onBack() }   // en haut : Retour ouvre le menu
-
-    // La barre des chaînes a-t-elle le focus ? (sinon la chaîne choisie n'est qu'un contour)
-    var chipsFocus by remember { mutableStateOf(false) }
     val btnReq = remember { FocusRequester() }
     var btnTick by remember { mutableStateOf(0) }
     val base = Th.bgBottom
@@ -405,7 +419,7 @@ fun ReplayScreen(
                             if (it.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) false
                             else when (it.key) {
                                 androidx.compose.ui.input.key.Key.DirectionDown -> { focusRibbon(); true }
-                                androidx.compose.ui.input.key.Key.DirectionUp -> { try { chipReqs.getOrNull(list.indexOfFirst { x -> x.id == selId })?.requestFocus() } catch (e: Exception) { }; true }
+                                androidx.compose.ui.input.key.Key.DirectionUp -> { focusChip(); true }
                                 else -> false
                             }
                         },
