@@ -1365,18 +1365,22 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                         modifier = Modifier.width(240.dp).fillMaxHeight().onPreviewKeyEvent { ev ->
                             if (ev.type != KeyEventType.KeyDown || allCats.isEmpty()) return@onPreviewKeyEvent false
                             val ci = allCats.indexOfFirst { "cat#${it.key}" == lastFocus[0] }
+                            if (ci < 0 || (ev.key != Key.DirectionDown && ev.key != Key.DirectionUp)) return@onPreviewKeyEvent false
                             val to = when {
                                 ev.key == Key.DirectionDown && ci == allCats.lastIndex -> 0
                                 ev.key == Key.DirectionUp && ci == 0 -> allCats.lastIndex
-                                else -> -1
+                                ev.key == Key.DirectionDown -> ci + 1
+                                else -> ci - 1
                             }
-                            if (to < 0) false else {
-                                scope.launch {
-                                    try { catListState.scrollToItem(to) } catch (e: Exception) { }
-                                    delay(60); try { reqFor("cat#${allCats[to].key}").requestFocus() } catch (e: Exception) { }
+                            // La sélection reste vers le haut de la liste (4e ligne) : elle ne descend jamais dans le fondu du bas.
+                            scope.launch {
+                                try { catListState.scrollToItem((to - 3).coerceAtLeast(0)) } catch (e: Exception) { }
+                                for (k in 0 until 5) {
+                                    try { reqFor("cat#${allCats[to].key}").requestFocus(); break } catch (e: Exception) { }
+                                    delay(16)
                                 }
-                                true
                             }
+                            true
                         },
                         contentPadding = PaddingValues(start = 40.dp, top = 10.dp, bottom = 140.dp, end = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -1553,7 +1557,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         // ---- Fenêtres (appui long sur OK) ----
         // Fondu en bas de l'écran (page principale et Catégories) : la rangée qui dépasse se fond dans le fond.
         if (detailStack.isEmpty() && !searchOpen && picker == null && mode != "search")
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(120.dp)
+            Box(Modifier.align(Alignment.BottomEnd).padding(start = RAIL_W).fillMaxWidth().height(120.dp)
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to base.copy(alpha = 0.75f), 1f to base)))
         val vm = vodMenu
         if (vm != null) {
@@ -2775,6 +2779,8 @@ private fun VCard(v: Vod, w: Triple<Long, Long, Long>?, req: FocusRequester, onL
 
 // Titre du film : son logo (TMDB) quand il existe, avec un fin contour d'ombre ; sinon le texte.
 // Tant que la fiche n'est pas prête : un espace vide de la même hauteur (rien ne saute).
+private val LOGO_RATIO = java.util.concurrent.ConcurrentHashMap<String, Float>()
+
 @Composable
 fun TitleOrLogo(title: String, logo: String, ready: Boolean, h: androidx.compose.ui.unit.Dp = 48.dp, frac: Float = 0.62f) {
     var failed by remember(logo) { mutableStateOf(false) }
@@ -2788,7 +2794,8 @@ fun TitleOrLogo(title: String, logo: String, ready: Boolean, h: androidx.compose
     }
     // Taille selon la surface : un logo large et fin et un logo carré ont le même poids à l'écran.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.padding(top = 6.dp).fillMaxWidth(frac).height(h)) {
-        var ratio by remember(logo) { mutableStateOf(0f) }
+        // Forme du logo gardée en mémoire : la 2e fois il s'affiche tout de suite à la bonne taille.
+        var ratio by remember(logo) { mutableStateOf(LOGO_RATIO[logo] ?: 0f) }
         val maxW = maxWidth.value
         val area = (h.value * 0.8f).let { it * it * 3.6f }
         var lh = h.value; var lw = maxW
@@ -2797,7 +2804,8 @@ fun TitleOrLogo(title: String, logo: String, ready: Boolean, h: androidx.compose
             lw = lh * ratio
             if (lw > maxW) { lw = maxW; lh = lw / ratio }
         }
-        Box(Modifier.align(Alignment.BottomStart).size(lw.dp, lh.dp)) {
+        // Invisible tant que sa forme n'est pas connue : on ne voit jamais la grande version un instant.
+        Box(Modifier.align(Alignment.BottomStart).size(lw.dp, lh.dp).graphicsLayer { alpha = if (ratio > 0f) 1f else 0f }) {
             val d = 1.dp
             val shade = androidx.compose.ui.graphics.ColorFilter.tint(Color(0x990E1116))
             for ((dx, dy) in listOf(-1f to 0f, 1f to 0f, 0f to -1f, 0f to 1f, -0.7f to -0.7f, 0.7f to 0.7f, -0.7f to 0.7f, 0.7f to -0.7f)) {
@@ -2809,7 +2817,7 @@ fun TitleOrLogo(title: String, logo: String, ready: Boolean, h: androidx.compose
             AsyncImage(
                 model = logo, contentDescription = title, alignment = Alignment.BottomStart,
                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
-                onSuccess = { st -> val sz = st.painter.intrinsicSize; if (sz.width > 0f && sz.height > 0f && sz.width.isFinite()) ratio = sz.width / sz.height },
+                onSuccess = { st -> val sz = st.painter.intrinsicSize; if (sz.width > 0f && sz.height > 0f && sz.width.isFinite()) { ratio = sz.width / sz.height; LOGO_RATIO[logo] = ratio } },
                 onError = { failed = true }
             )
         }
