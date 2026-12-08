@@ -396,7 +396,8 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     else Text(rec.title, color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         (if (rec.kind == "vod") rec.chName else rec.chName + " · " + df.format(Date(rec.start))) + (if (rec.trimIn > 0L || rec.trimOut > 0L) " · Trimmed" else ""), color = Th.sub, fontSize = 13.sp,
-                        modifier = Modifier.padding(top = 2.dp)
+                        // Un vrai espace sous le logo du film (sinon le texte le touche).
+                        modifier = Modifier.padding(top = if (rec.kind == "vod" && rec.note.startsWith("http")) 10.dp else 2.dp)
                     )
                 }
                 // Découpe : une action d'édition, à part des commandes de lecture (pas en Replay : rien n'y serait gardé).

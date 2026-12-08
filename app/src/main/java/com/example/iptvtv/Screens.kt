@@ -313,6 +313,9 @@ fun ChannelPanel(
     var catFoc by remember { mutableStateOf(-1) }
     val catTopReq = remember { FocusRequester() }
     val catLastReq = remember { FocusRequester() }
+    // Une sélection par ligne de la colonne des catégories (0 = pays, 1 = toutes les chaînes, 2… = catégories).
+    val catReqs = remember { HashMap<Int, FocusRequester>() }
+    fun catReq(i: Int) = catReqs.getOrPut(i) { FocusRequester() }
     var upIdx by remember { mutableStateOf(-1) }
     val upState = rememberLazyListState()
     val skipUp = remember { booleanArrayOf(false, false) } // [droite, gauche] : ignorer le prochain KeyUp
@@ -395,7 +398,7 @@ fun ChannelPanel(
         if (colsNow) {
             // Catégories ouvertes (ex. retour de l'éditeur de catégorie) : le focus reste sur la catégorie courante.
             val ci = if (selCatNow.isEmpty()) 1 else srcCatsNow.indexOf(selCatNow) + 2
-            try { catState.scrollToItem((ci - 3).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+            try { catState.scrollToItem((ci - 3).coerceIn(0, (srcCatsNow.size + 1 - 7).coerceAtLeast(0))) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
             delay(60)
             try { catFr.requestFocus() } catch (ex: Exception) { }
         } else {
@@ -558,7 +561,7 @@ fun ChannelPanel(
                 delay(120)
                 // La catégorie de la chaîne en cours est amenée à l'écran avant de recevoir le focus.
                 val ci = if (selCat.isEmpty()) 1 else srcCats.indexOf(selCat) + 2
-                try { catState.scrollToItem((ci - 3).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                try { catState.scrollToItem((ci - 3).coerceIn(0, (srcCats.size + 1 - 7).coerceAtLeast(0))) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                 delay(60)
                 try { catFr.requestFocus() } catch (ex: Exception) { }
             }
@@ -599,12 +602,21 @@ fun ChannelPanel(
                                 try { catState.scrollToItem(0); delay(60); catTopReq.requestFocus() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                             }
                             true
+                        } else if ((ev.key == Key.DirectionDown || ev.key == Key.DirectionUp) && catFoc >= 0) {
+                            // Comme les catégories des films : la sélection reste sur la 4e ligne et c'est la liste qui défile ;
+                            // elle ne descend vers le bas que pour les dernières catégories.
+                            val to = (catFoc + if (ev.key == Key.DirectionDown) 1 else -1).coerceIn(0, lastCi)
+                            wrapScope.launch {
+                                try { catState.scrollToItem((to - 3).coerceIn(0, (lastCi - 7).coerceAtLeast(0))) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                                for (k in 0 until 6) { try { catReq(to).requestFocus(); break } catch (e: Exception) { }; delay(16) }
+                            }
+                            true
                         } else false
                     }) {
                         item {
                             FocusRow(
                                 { if (coList.size > 1) { val ci = coList.indexOf(selCo).coerceAtLeast(0); selCo = coList[(ci + 1) % coList.size] } },
-                                Modifier.focusRequester(catTopReq).height(rowH2),
+                                Modifier.focusRequester(catTopReq).focusRequester(catReq(0)).height(rowH2),
                                 { inSrc = false; catFoc = 0 },
                                 tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf, glass = true
                             ) {
@@ -617,7 +629,7 @@ fun ChannelPanel(
                         item {
                             FocusRow(
                                 { cols = false; goList++ },
-                                (if (selCat.isEmpty()) Modifier.focusRequester(catFr) else Modifier).height(rowH2),
+                                (if (selCat.isEmpty()) Modifier.focusRequester(catFr) else Modifier).focusRequester(catReq(1)).height(rowH2),
                                 { inSrc = false; selCat = ""; catFoc = 1 },
                                 tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf, glass = true
                             ) {
@@ -632,7 +644,7 @@ fun ChannelPanel(
                                     goList++
                                 },
                                 (if (cat == selCat) Modifier.focusRequester(catFr) else Modifier)
-                                    .then(if (k == srcCats.size - 1) Modifier.focusRequester(catLastReq) else Modifier).height(rowH2),
+                                    .then(if (k == srcCats.size - 1) Modifier.focusRequester(catLastReq) else Modifier).focusRequester(catReq(k + 2)).height(rowH2),
                                 { inSrc = false; selCat = cat; catFoc = k + 2 },
                                 { if (selCo != country) onCountryNow(selCo); onEditCat(cat) },
                                 tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf, glass = true

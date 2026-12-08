@@ -1208,7 +1208,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         VodState.vodId = v.id; VodState.src = v.src; VodState.rowKey = focRowKey; VodState.mode = mode; VodState.cat = browseKey
         val i = (if (infoFor == vodKey(v)) info else null) ?: VodData.cached(ctx, vodKey(v))
         val url = "${s.host}/movie/${s.user}/${s.pass}/${v.id}.${v.ext}"
-        val sub = listOfNotNull(i?.year?.ifBlank { null } ?: v.year.ifBlank { null }, i?.genre?.ifBlank { null }).joinToString(" · ")
+        // Ligne courte sous le logo dans le lecteur (comme Netflix) : année · un seul genre.
+        val sub = listOfNotNull(i?.year?.ifBlank { null } ?: v.year.ifBlank { null }, firstGenre(i?.genre)).joinToString(" · ")
         onPlay(Rec(id, 0, sub.ifBlank { "Movie" }, url, v.title, 0L, i?.durMs ?: 0L, "vod", "done", path = url, thumb = i?.backdrop ?: v.icon, logo = "", note = i?.logo ?: ""))
     }
     // Série : ouvre le panneau saisons / épisodes. Film : lecture (reprise si commencé).
@@ -1442,9 +1443,9 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                     val i = if (infoFor == vodKey(v)) info else null
                     val year = i?.year?.ifBlank { null } ?: v.year
                     val rating = (i?.rating ?: v.rating).replace(',', '.').let { r -> r.toDoubleOrNull()?.let { if (it > 0) "%.1f".format(it) else "" } ?: "" }
-                    val meta = listOfNotNull(year.ifBlank { null }, i?.genre?.split(",")?.take(2)?.joinToString(", ") { it.trim() }?.ifBlank { null }, (if (ser) i?.seasons?.let { if (it > 0) (if (it == 1) "1 season" else "$it seasons") else null } else i?.durMs?.let { durLabel(it) }?.ifBlank { null }))
+                    val meta = listOfNotNull(year.ifBlank { null }, firstGenre(i?.genre), (if (ser) i?.seasons?.let { if (it > 0) (if (it == 1) "1 season" else "$it seasons") else null } else i?.durMs?.let { durLabel(it) }?.ifBlank { null }))
                     TitleOrLogo(v.title, i?.logo ?: "", i != null, 56.dp, 0.6f)
-                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (rating.isNotEmpty()) {
                             Text(
                                 "★ $rating", color = Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
@@ -2397,7 +2398,7 @@ private fun InfoMeta(v: Vod, i: VodInfo?) {
         i?.status?.ifBlank { null }, i?.seasons?.let { if (it > 0) (if (it == 1) "1 season" else "$it seasons") else null },
         i?.eps?.let { if (it > 0) "$it episodes" else null }, (i?.year ?: v.year).ifBlank { null }, firstGenre(i?.genre)
     ) else listOfNotNull((i?.year ?: v.year).ifBlank { null }, firstGenre(i?.genre), i?.durMs?.let { durLabel(it) }?.ifBlank { null })
-    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (rating.isNotEmpty()) {
             Text("★ $rating", color = Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
                 modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Th.sel.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 3.dp))
@@ -3389,9 +3390,38 @@ private fun VCard(v: Vod, w: Triple<Long, Long, Long>?, req: FocusRequester, onL
 // Tant que la fiche n'est pas prête : un espace vide de la même hauteur (rien ne saute).
 private val LOGO_RATIO = java.util.concurrent.ConcurrentHashMap<String, Float>()
 
+// Beaucoup de logos TMDB ont des marges transparentes : on les coupe, pour que le bord gauche du logo
+// tombe exactement au-dessus du texte en dessous (comme Netflix / Apple TV).
+private object TrimAlpha : coil.transform.Transformation {
+    override val cacheKey: String = "trimAlpha1"
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
+        val w = input.width; val h = input.height
+        if (w < 4 || h < 4 || !input.hasAlpha()) return input
+        val px = IntArray(w * h)
+        input.getPixels(px, 0, w, 0, 0, w, h)
+        var l = w; var r = -1; var t = h; var b = -1
+        for (y in 0 until h) {
+            val o = y * w
+            for (x in 0 until w) {
+                if ((px[o + x] ushr 24) > 20) {
+                    if (x < l) l = x
+                    if (x > r) r = x
+                    if (y < t) t = y
+                    if (y > b) b = y
+                }
+            }
+        }
+        if (r < l || b < t) return input
+        if (l == 0 && t == 0 && r == w - 1 && b == h - 1) return input
+        return android.graphics.Bitmap.createBitmap(input, l, t, r - l + 1, b - t + 1)
+    }
+}
+
 @Composable
 fun TitleOrLogo(title: String, logo: String, ready: Boolean, h: androidx.compose.ui.unit.Dp = 48.dp, frac: Float = 0.62f) {
     var failed by remember(logo) { mutableStateOf(false) }
+    val lctx = LocalContext.current
+    val model = remember(logo) { coil.request.ImageRequest.Builder(lctx).data(logo).transformations(TrimAlpha).build() }
     if (!ready) { Spacer(Modifier.padding(top = 6.dp).height(h)); return }
     if (logo.isBlank() || failed) {
         Text(
@@ -3418,12 +3448,12 @@ fun TitleOrLogo(title: String, logo: String, ready: Boolean, h: androidx.compose
             val shade = androidx.compose.ui.graphics.ColorFilter.tint(Color(0x990E1116))
             for ((dx, dy) in listOf(-1f to 0f, 1f to 0f, 0f to -1f, 0f to 1f, -0.7f to -0.7f, 0.7f to 0.7f, -0.7f to 0.7f, 0.7f to -0.7f)) {
                 AsyncImage(
-                    model = logo, contentDescription = null, colorFilter = shade, alignment = Alignment.BottomStart,
+                    model = model, contentDescription = null, colorFilter = shade, alignment = Alignment.BottomStart,
                     modifier = Modifier.fillMaxSize().offset(d * dx, d * dy), contentScale = ContentScale.Fit
                 )
             }
             AsyncImage(
-                model = logo, contentDescription = title, alignment = Alignment.BottomStart,
+                model = model, contentDescription = title, alignment = Alignment.BottomStart,
                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
                 onSuccess = { st -> val sz = st.painter.intrinsicSize; if (sz.width > 0f && sz.height > 0f && sz.width.isFinite()) { ratio = sz.width / sz.height; LOGO_RATIO[logo] = ratio } },
                 onError = { failed = true }
