@@ -1022,6 +1022,7 @@ fun VodScreen(kind: String, srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit,
 
 @Composable
 private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, cfg: Cfg, onPlay: (Rec) -> Unit, onBack: () -> Unit) {
+    val rDens = androidx.compose.ui.platform.LocalDensity.current
     val ser = kind == "series"
     val what = if (ser) "series" else "movies"
     val ctx = LocalContext.current
@@ -1713,7 +1714,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                                         }
                                         scope.launch {
                                             // L'affiche choisie reste collée à gauche : pas d'affiche coupée à gauche, seulement à droite.
-                                            try { rowState.animateScrollToItem(i) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                                            try { rowTo(rowState, i, rDens) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                                         }
                                     }) { openItem(v) }
                                 }
@@ -1885,6 +1886,7 @@ private fun DetailPage(
     catNames: Map<String, String> = emptyMap(), onSwitch: (Vod) -> Unit = {},
     catLangs: Map<String, String> = emptyMap(), prefLang: String = "", onBack: () -> Unit
 ) {
+    val rDens = androidx.compose.ui.platform.LocalDensity.current
     val ctx = LocalContext.current
     // Versions du même titre chez le fournisseur (VF, VOSTFR, 4K, autre catégorie…) : même numéro TMDB, ou même titre + même année.
     var versions by remember(v) { mutableStateOf<List<Vod>>(emptyList()) }
@@ -2004,7 +2006,7 @@ private fun DetailPage(
         epIdx[e.season] = idx
         delay(120)
         try { ls.scrollToItem(0) } catch (ex: Exception) { }
-        try { epRs.scrollToItem(idx) } catch (ex: Exception) { }
+        try { rowTo(epRs, idx, rDens, false) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
         for (k in 0 until 8) { try { rq("sep#$idx").requestFocus(); break } catch (ex: Exception) { }; delay(30) }
     }
     val scope = rememberCoroutineScope()
@@ -2017,7 +2019,7 @@ private fun DetailPage(
         lastIn[1] = i
         delay(60)
         try { ls.scrollToItem(if (ser) 3 else 1) } catch (e: Exception) { }
-        try { simRs.scrollToItem(i) } catch (e: Exception) { }
+        try { rowTo(simRs, i, rDens, false) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
         for (k in 0 until 8) { try { rq("sim#$i").requestFocus(); break } catch (e: Exception) { }; delay(30) }
     }
     // Fiche de l'acteur refermée : la sélection revient sur sa photo.
@@ -2212,7 +2214,7 @@ private fun DetailPage(
                                         val x = l[si]
                                         VCard(x, null, rq("sim#$si"), {}, {
                                             lastIn[1] = si
-                                            scope.launch { try { simRs.animateScrollToItem(si) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                            scope.launch { try { rowTo(simRs, si, rDens) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                                         }) { DetailBack.forKey = vodKey(v); DetailBack.simIdx = si; onOpen(x) }
                                     }
                                 }
@@ -2318,7 +2320,7 @@ private fun DetailPage(
                                     onFocused = {
                                         focEp = e; epIdx[season] = ei
                                         if (ls.firstVisibleItemIndex != 0) scope.launch { try { ls.scrollToItem(0) } catch (ex: Exception) { } }
-                                        scope.launch { try { epRs.animateScrollToItem(ei) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex } }
+                                        scope.launch { try { rowTo(epRs, ei, rDens) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex } }
                                     },
                                     onLong = { EpBack.forKey = vodKey(v); EpBack.epId = e.id; onPlayEp(v, e, true) }) { EpBack.forKey = vodKey(v); EpBack.epId = e.id; onPlayEp(v, e, !part(x)) }
                             }
@@ -2373,7 +2375,7 @@ private fun DetailPage(
                                         val x = l[si]
                                         VCard(x, null, rq("sim#$si"), {}, {
                                             lastIn[1] = si; focEp = null
-                                            scope.launch { try { simRs.animateScrollToItem(si) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                            scope.launch { try { rowTo(simRs, si, rDens) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                                         }) { DetailBack.forKey = vodKey(v); DetailBack.simIdx = si; onOpen(x) }
                                     }
                                 }
@@ -2419,6 +2421,25 @@ private val RX_VTAGS = Regex("\\b(4K|UHD|2160P?|FHD|1080P?|HD|720P?|SD|HDR|DV|VO
 private fun verLabel(v: Vod): String {
     val tags = RX_VTAGS.findAll(v.name).map { it.value.uppercase().replace("2160P", "4K").replace("2160", "4K").replace("UHD", "4K") }.distinct().toList()
     return (if (tags.isEmpty()) "Standard" else tags.joinToString(" · ")) + " · " + v.ext.uppercase()
+}
+
+// Fin de rangée (comme Netflix / l'accueil) : l'affiche choisie se cale à gauche tant que la suite existe ;
+// quand la fin est visible, la rangée s'arrête (sur une affiche entière) et c'est la sélection qui avance.
+// Plus d'écran vide avec une seule affiche au bout.
+private suspend fun rowTo(st: androidx.compose.foundation.lazy.LazyListState, i: Int, dens: androidx.compose.ui.unit.Density, animate: Boolean = true) {
+    fun target(): Int {
+        val li = st.layoutInfo
+        val first = li.visibleItemsInfo.firstOrNull() ?: return i
+        val gap = with(dens) { 14.dp.toPx() }
+        val step = first.size + gap
+        if (step <= 1f) return i
+        val avail = li.viewportSize.width - li.beforeContentPadding
+        val k = ((avail + gap) / step).toInt().coerceAtLeast(1)
+        return minOf(i, (li.totalItemsCount - k).coerceAtLeast(0))
+    }
+    if (st.layoutInfo.visibleItemsInfo.isEmpty()) { st.scrollToItem(i); kotlinx.coroutines.delay(16) }
+    val t = target()
+    if (animate) st.animateScrollToItem(t) else st.scrollToItem(t)
 }
 
 // ---- Doublons : même film en plusieurs versions ou catégories (VF, VOSTFR, 4K, Netflix + Action…) ----
@@ -3558,6 +3579,7 @@ private fun CreditCard(c: PCredit, avail: Boolean, req: FocusRequester, onFocuse
 // ---- Fiche d'une personne : photo, biographie, puis ce qui est disponible chez le fournisseur, puis toute la filmographie ----
 @Composable
 private fun PersonPage(p: CastP, kind: String, films: List<Vod>, hidden: Map<String, String>, idxHolder: Array<VodIndex?>, onOpen: (Vod) -> Unit, onBack: () -> Unit) {
+    val rDens = androidx.compose.ui.platform.LocalDensity.current
     val ctx = LocalContext.current
     BackHandler { onBack() }
     var info by remember(p.pid) { mutableStateOf<PersonInfo?>(null) }
@@ -3588,7 +3610,7 @@ private fun PersonPage(p: CastP, kind: String, films: List<Vod>, hidden: Map<Str
     LaunchedEffect(loaded) {
         if (!loaded) return@LaunchedEffect
         val i = lastIn[0].coerceIn(0, (matched.size - 1).coerceAtLeast(0))
-        if (i > 0) try { avRs.scrollToItem(i) } catch (e: Exception) { }
+        if (i > 0) try { rowTo(avRs, i, rDens, false) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
         delay(120)
         for (k in 0 until 5) { try { rq("av#$i").requestFocus(); break } catch (e: Exception) { }; delay(16) }
     }
@@ -3651,7 +3673,7 @@ private fun PersonPage(p: CastP, kind: String, films: List<Vod>, hidden: Map<Str
                                 val x = matched[i].second
                                 VCard(x, null, rq("av#$i"), {}, {
                                     lastIn[0] = i; PersonBack.avIdx[p.pid] = i
-                                    scope.launch { try { avRs.animateScrollToItem(i) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                    scope.launch { try { rowTo(avRs, i, rDens) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                                 }) { onOpen(x) }
                             }
                         }
