@@ -578,7 +578,7 @@ private object VodSnap {
 }
 
 // ---- Listes TMDB (tendances, populaires, mieux notés), gardées 12 h ----
-private class TItem(val id: String, val title: String, val orig: String, val year: String)
+private class TItem(val id: String, val title: String, val orig: String, val year: String, val rec: Boolean = false)
 
 private object VodLists {
     val mem = HashMap<String, Pair<Long, Map<String, List<TItem>>>>()
@@ -777,10 +777,11 @@ private object VodTmdb {
         val out = ArrayList<TItem>()
         for (path in listOf("recommendations", "similar")) for (page in 1..2) try {
             val a = VodData.tmdbGet(key, "$tp/$id/$path?language=en-US&page=$page")?.optJSONArray("results") ?: break
+            val isRec = path == "recommendations"
             for (i in 0 until a.length()) {
                 val o = a.optJSONObject(i) ?: continue
-                val t = if (ser) TItem(o.optString("id"), o.optString("name"), o.optString("original_name"), o.optString("first_air_date").take(4))
-                        else TItem(o.optString("id"), o.optString("title"), o.optString("original_title"), o.optString("release_date").take(4))
+                val t = if (ser) TItem(o.optString("id"), o.optString("name"), o.optString("original_name"), o.optString("first_air_date").take(4), isRec)
+                        else TItem(o.optString("id"), o.optString("title"), o.optString("original_title"), o.optString("release_date").take(4), isRec)
                 if (out.none { it.id == t.id }) out.add(t)
             }
         } catch (e: Exception) { }
@@ -2002,8 +2003,13 @@ private fun DetailPage(
             val l = VodTmdb.similar(ctx, v.kind, tid)
             sims = withContext(Dispatchers.Default) {
                 val idx = idxHolder[0] ?: VodIndex(films).also { idxHolder[0] = it }
-                l.mapNotNull { t -> idx.find(t).firstOrNull { vodKey(it) !in hidden } }
-                    .filter { !(it.src == v.src && it.id == v.id) }.distinctBy { vnorm(it.title) }.take(40)
+                // « Recommendations » de TMDB (ce que les gens regardent ensuite) ; la liste « similar » (mots-clés,
+                // souvent étrange) ne sert qu'à compléter une rangée trop courte.
+                fun pick(src: List<TItem>) = src.mapNotNull { t -> idx.find(t).firstOrNull { vodKey(it) !in hidden } }
+                    .filter { !(it.src == v.src && it.id == v.id) }
+                val recs = pick(l.filter { it.rec })
+                (if (recs.size >= 6) recs else recs + pick(l.filter { !it.rec }).take(6 - recs.size))
+                    .distinctBy { vnorm(it.title) }.take(40)
             }
         }
     }
@@ -2021,8 +2027,13 @@ private fun DetailPage(
             val l = VodTmdb.similar(ctx, v.kind, tid)
             sims = withContext(Dispatchers.Default) {
                 val idx = idxHolder[0] ?: VodIndex(films).also { idxHolder[0] = it }
-                l.mapNotNull { t -> idx.find(t).firstOrNull { vodKey(it) !in hidden } }
-                    .filter { !(it.src == v.src && it.id == v.id) }.distinctBy { vnorm(it.title) }.take(40)
+                // « Recommendations » de TMDB (ce que les gens regardent ensuite) ; la liste « similar » (mots-clés,
+                // souvent étrange) ne sert qu'à compléter une rangée trop courte.
+                fun pick(src: List<TItem>) = src.mapNotNull { t -> idx.find(t).firstOrNull { vodKey(it) !in hidden } }
+                    .filter { !(it.src == v.src && it.id == v.id) }
+                val recs = pick(l.filter { it.rec })
+                (if (recs.size >= 6) recs else recs + pick(l.filter { !it.rec }).take(6 - recs.size))
+                    .distinctBy { vnorm(it.title) }.take(40)
             }
         }
     }
@@ -2179,9 +2190,11 @@ private fun DetailPage(
             }
             androidx.compose.foundation.lazy.LazyColumn(state = ls, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 200.dp)) {
                 item(key = "head") {
-                    Column(Modifier.fillMaxWidth().padding(start = 48.dp, top = 10.dp, end = 24.dp)) {
+                    // Comme Netflix / Apple TV : logo, infos, résumé et boutons en bas à gauche ; l'image occupe le haut de l'écran.
+                    // L'élément fait la hauteur de l'écran : le titre « Movies » reste en haut, le reste est poussé vers le bas.
+                    Column(Modifier.fillParentMaxHeight().fillMaxWidth().padding(start = 48.dp, top = 10.dp, end = 24.dp, bottom = 56.dp)) {
                         PillTitle("Movies", nowMs)
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.weight(1f))
                         TitleOrLogo(v.title, i?.logo.orEmpty(), i != null, 72.dp, 0.42f)
                         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             InfoMeta(v, i)
@@ -2224,6 +2237,12 @@ private fun DetailPage(
                 }
                 item(key = "cast") {
                     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (onScreen2) 1f else 0f }.padding(top = 18.dp)) {
+                        // Écran 2 : même en-tête que partout (titre + date) et le logo du titre, pour savoir de quel film / série il s'agit.
+                        Row(Modifier.padding(start = 48.dp, end = 24.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            PillTitle(if (ser) "Series" else "Movies", nowMs)
+                            Spacer(Modifier.width(28.dp))
+                            Box(Modifier.width(240.dp)) { TitleOrLogo(v.title, info?.logo.orEmpty(), info != null, 40.dp, 1f) }
+                        }
                         Text("Cast & crew", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
                         // Une rangée qui tient à l'écran : 7 acteurs puis le réalisateur (8 acteurs s'il n'y en a pas).
                         val l = cast?.let { all ->
@@ -2235,7 +2254,7 @@ private fun DetailPage(
                             l == null -> Box(Modifier.padding(start = 48.dp, top = 16.dp)) { VLoading("") }
                             l.isEmpty() -> Text("No cast information found.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
                             else -> Box(Modifier.fillMaxWidth()) {
-                                LazyRow(state = castRs, contentPadding = PaddingValues(start = 6.dp, end = 60.dp, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                LazyRow(state = castRs, contentPadding = PaddingValues(start = 0.dp, end = 60.dp, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->
                                         // Bas : la dernière affiche choisie dans « More like this » ; Haut : le bouton Lecture.
                                         if (ev.type != KeyEventType.KeyDown) false
@@ -2444,6 +2463,12 @@ private fun DetailPage(
                 }
                 item(key = "cast") {
                     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (onScreen2) 1f else 0f }.padding(top = 18.dp)) {
+                        // Écran 2 : même en-tête que partout (titre + date) et le logo du titre, pour savoir de quel film / série il s'agit.
+                        Row(Modifier.padding(start = 48.dp, end = 24.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            PillTitle(if (ser) "Series" else "Movies", nowMs)
+                            Spacer(Modifier.width(28.dp))
+                            Box(Modifier.width(240.dp)) { TitleOrLogo(v.title, info?.logo.orEmpty(), info != null, 40.dp, 1f) }
+                        }
                         Text("Cast & crew", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
                         // 7 acteurs puis le créateur (8 acteurs s'il n'y en a pas) : la rangée tient à l'écran.
                         val l = cast?.let { a ->
@@ -2454,7 +2479,7 @@ private fun DetailPage(
                         when {
                             l == null -> Box(Modifier.padding(start = 48.dp, top = 16.dp)) { VLoading("") }
                             l.isEmpty() -> Text("No cast information found.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
-                            else -> LazyRow(state = castRs, contentPadding = PaddingValues(start = 6.dp, end = 60.dp, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            else -> LazyRow(state = castRs, contentPadding = PaddingValues(start = 0.dp, end = 60.dp, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->
                                     if (ev.type != KeyEventType.KeyDown) false
                                     else if (ev.key == Key.DirectionDown && !sims.isNullOrEmpty()) { go("sim#${lastIn[1]}", 3); true }
@@ -3678,8 +3703,11 @@ private fun HBtn(label: String, icon: String, req: FocusRequester?, prog: Float 
                     modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(Th.sel).padding(horizontal = 7.dp, vertical = 1.dp))
             }
         }
-        if (prog >= 0f) Box(Modifier.matchParentSize()) {
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(prog.coerceIn(0.03f, 1f)).height(3.dp).background(Th.sel))
+        // Progression : une fine barre DANS la pastille, au-dessus du bord arrondi (sinon cachée par les coins et le cadre).
+        if (prog >= 0f) Box(Modifier.matchParentSize().padding(start = 20.dp, end = 20.dp, bottom = 5.dp)) {
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Th.text.copy(alpha = 0.18f))) {
+                Box(Modifier.fillMaxWidth(prog.coerceIn(0.03f, 1f)).fillMaxHeight().background(Th.sel))
+            }
         }
     }
 }
@@ -3728,8 +3756,9 @@ private fun CastCircle(p: CastP, req: FocusRequester, onFocused: () -> Unit, onC
             Text(p.name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""), color = Th.text.copy(alpha = 0.6f), fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
             if (p.photo.isNotBlank()) AsyncImage(model = p.photo, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
-        Text(p.name, color = if (f) Th.text else Th.text.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-        if (p.role.isNotBlank()) Text(p.role, color = Th.sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Nom et rôle sur 2 lignes chacun (plus de « Christopher N… »), centrés sous la photo.
+        Text(p.name, color = if (f) Th.text else Th.text.copy(alpha = 0.85f), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+        if (p.role.isNotBlank()) Text(p.role, color = Th.sub, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
