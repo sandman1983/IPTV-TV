@@ -642,6 +642,16 @@ fun EpgGrid(
             try { chipReq.requestFocus() } catch (e: Exception) { }
         }
     }
+    // Sortie du menu (Droite) : retour sur la catégorie en cours si on venait des catégories
+    // (sinon la sélection tombait sur une autre catégorie à la même hauteur, et la changeait).
+    var lastChips by remember { mutableStateOf(false) }
+    LaunchedEffect(chipsFocus, gridFocus) { if (chipsFocus) lastChips = true else if (gridFocus) lastChips = false }
+    val retNow = androidx.compose.runtime.rememberUpdatedState({ if (lastChips) { focusChips(); true } else false })
+    DisposableEffect(Unit) {
+        val f = { retNow.value() }
+        RailNav.returnFocus = f
+        onDispose { if (RailNav.returnFocus === f) RailNav.returnFocus = null }
+    }
     // Retour : d'abord vers les catégories (si on est dans la grille), puis ferme le guide
     BackHandler { if (gridFocus) focusChips() else RailNav.focusMenu?.invoke() ?: onBack() }   // en haut : Retour ouvre le menu
     LaunchedEffect(Unit) {

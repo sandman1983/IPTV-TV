@@ -164,8 +164,10 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
                 .focusGroup()
                 .onPreviewKeyEvent {
                     // Retour (ou Droite) : on referme le menu et on revient sur l'écran.
+                    // Retour dans le menu : vers l'Accueil (le haut de l'app) ; sur l'Accueil, le menu se referme.
+                    // (Avant : Retour refermait le menu sur l'écran, dont Retour rouvrait le menu… sans fin.)
                     if (it.key == Key.Back || it.key == Key.Escape) {
-                        if (it.type == KeyEventType.KeyUp) backToScreen()
+                        if (it.type == KeyEventType.KeyUp) { if (active == "home") backToScreen() else { RailNav.back = "home"; RailNav.go("home") } }
                         true
                     } else if (it.key == Key.DirectionRight) {
                         if (it.type == KeyEventType.KeyDown) backToScreen()

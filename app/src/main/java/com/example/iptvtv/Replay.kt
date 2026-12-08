@@ -271,6 +271,13 @@ fun ReplayScreen(
             try { chipReqs.getOrNull(list.indexOfFirst { it.id == selId })?.requestFocus() } catch (e: Exception) { }
         }
     }
+    // Sortie du menu (Droite) : retour sur le ruban (pas sur une autre chaîne de l'en-tête à la même hauteur).
+    val retNow = androidx.compose.runtime.rememberUpdatedState({ if (shown.isNotEmpty()) { focusRibbon(); true } else false })
+    DisposableEffect(Unit) {
+        val f = { retNow.value() }
+        RailNav.returnFocus = f
+        onDispose { if (RailNav.returnFocus === f) RailNav.returnFocus = null }
+    }
     BackHandler { if (!ribbonFocus && shown.isNotEmpty()) focusRibbon() else RailNav.focusMenu?.invoke() ?: onBack() }   // en haut : Retour ouvre le menu
 
     // La barre des chaînes a-t-elle le focus ? (sinon la chaîne choisie n'est qu'un contour)
