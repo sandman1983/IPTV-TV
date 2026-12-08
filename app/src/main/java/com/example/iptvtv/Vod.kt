@@ -962,9 +962,19 @@ private val RX_PREFIX = Regex("^\\s*(?:[\\[(|]?\\s*[A-Za-z]{2,4}\\s*[\\])|]\\s*[
 private val RX_YEAR = Regex("[(\\[]?\\s*((?:19|20)\\d{2})\\s*[)\\]]?\\s*$")
 private val RX_TAGS = Regex("\\s*[\\[(]?\\b(4K|UHD|FHD|HD|SD|HDR|MULTI|VOSTFR|VOST|VF|VO|SUB|DUAL|1080P|720P|2160P)\\b[\\])]?\\s*$", RegexOption.IGNORE_CASE)
 
+// Étiquettes de qualité au début du nom : "4K HDR10+ The Amateur" → "The Amateur".
+private val RX_LEAD_TAGS = Regex("^\\s*[\\[(]?\\s*(4K|8K|UHD|FHD|HD|SD|HDR10\\+?|HDR|DV|DOVI|Dolby Vision|MULTI|VOSTFR|VOST|VFF|VFQ|VFI|VF|VO|1080P|720P|2160P|HEVC|H265|X265)\\s*[\\])]?(?=\\s|[-:|]|$)\\s*[-:|]?\\s*", RegexOption.IGNORE_CASE)
+
+fun stripLeadTags(raw: String): String {
+    var t = raw.trim()
+    repeat(4) { val n = RX_LEAD_TAGS.replace(t, "").trim(); if (n.isNotBlank()) t = n }
+    return t
+}
+
 fun cleanTitle(raw: String): Pair<String, String> {
     var t = raw.trim()
     t = RX_PREFIX.replace(t, "")
+    t = stripLeadTags(t)
     repeat(3) { t = RX_TAGS.replace(t, "").trim() }
     var y = ""
     RX_YEAR.find(t)?.let { m -> y = m.groupValues[1]; t = t.substring(0, m.range.first).trim().trimEnd('-', ':', '|').trim() }
@@ -1710,7 +1720,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             val (res, _) = remember(vm) { if (vm.kind == "series") Pair(false, 0L) else canResume(vm) }
             val sLast = remember(vm) { if (vm.kind == "series") SerLast.get(ctx, vodKey(vm)) else null }
             val rc = menuRowCat
-            PanelDialog("Options", close, actions = { PButton("Close", close) }, side = PSide(if (ser) "Series" else "Movie") { _ -> VodSideCard(vm.icon, vm.title, vm.year) }) {
+            PanelDialog("Options", close, actions = { PButton("Close", close) }, side = PSide(if (ser) "Series" else "Movie") { _ -> VodSideCard(vm.icon, stripLeadTags(vm.title), vm.year) }) {
                 val k = vodKey(vm)
                 item { PItem("View details", "", { vodMenu = null; openItem(vm) }, autoFocus = true, leading = { f -> VMenuIcon("info", f) }) }
                 if (!ser) item { PItem(if (res) "Resume" else "Play", "", { vodMenu = null; play(vm, !res) }, leading = { f -> VMenuIcon("play", f) }) }
@@ -2022,7 +2032,7 @@ private fun DetailPage(
 
         if (verOpen) {
             val close = { verOpen = false }
-            PanelDialog("Versions", close, actions = { PButton("Close", close) }, side = PSide(if (ser) "Series" else "Movie") { _ -> VodSideCard(v.icon, v.title, v.year) }) {
+            PanelDialog("Versions", close, actions = { PButton("Close", close) }, side = PSide(if (ser) "Series" else "Movie") { _ -> VodSideCard(v.icon, stripLeadTags(v.title), v.year) }) {
                 // Langue de chaque version (d'après le pays de sa catégorie) ; celle du pays choisi en premier.
                 val vs = versions.sortedBy { if (prefLang.isNotEmpty() && catLangs[it.cat] == prefLang) 0 else 1 }
                 items(vs.size) { i ->
@@ -3332,7 +3342,7 @@ fun TitleOrLogo(title: String, logo: String, ready: Boolean, h: androidx.compose
     if (!ready) { Spacer(Modifier.padding(top = 6.dp).height(h)); return }
     if (logo.isBlank() || failed) {
         Text(
-            title, color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
+            stripLeadTags(title), color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
             lineHeight = 26.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)
         )
         return
