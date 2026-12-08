@@ -1089,7 +1089,6 @@ fun SearchScreen(
     chans: List<Channel>, epg: Epg, recs: List<Rec>, remOn: Boolean, curId: Int?,
     onPlay: (Channel) -> Unit, onRecs: () -> Unit, onDvr: (Channel, Prog, String) -> Unit, onBack: () -> Unit
 ) {
-    BackHandler { onBack() }
     var dvrFor by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
     val prev = rememberCardPreview(chans, curId)
     var focIdx by remember { mutableStateOf(0) }
@@ -1098,6 +1097,12 @@ fun SearchScreen(
     val fr = remember { FocusRequester() }
     var ff by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(150); try { fr.requestFocus() } catch (e: Exception) { } }
+    // Retour : d'abord le champ de recherche (liste remise en haut, texte, résultats et onglet gardés) ;
+    // Retour depuis le champ : on quitte la recherche (comme la recherche des films).
+    BackHandler {
+        if (!ff) { focIdx = 0; try { fr.requestFocus() } catch (e: Exception) { onBack() } }
+        else onBack()
+    }
     val ctx = LocalContext.current
     var listening by remember { mutableStateOf(false) }
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
