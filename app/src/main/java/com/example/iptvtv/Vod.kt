@@ -1250,6 +1250,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 PillTitle(if (ser) "Series" else "Movies", nowMs)
                 Spacer(Modifier.width(18.dp))
+                // La barre est centrée dans l'espace à droite du titre (jamais par-dessus, même avec un long nom de pays).
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 PillBar {
                     // Bas depuis la barre : toujours la 1re affiche de la 1re rangée (ou la catégorie en cours).
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.onFocusChanged { onPill = it.hasFocus }.onPreviewKeyEvent { ev ->
@@ -1280,6 +1282,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                         HeadPill("Search", mode == "search") { if (mode != "search") openSearch() }
                     }
                 }
+                }
+                Spacer(Modifier.width(60.dp))
             }
 
             // Fiche du film choisi (cachée pendant la saisie : le clavier prend le bas de l'écran, les résultats montent sous le champ)
@@ -1310,11 +1314,11 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                     }
                     if (i != null && i.plot.isNotBlank()) Text(
                         i.plot, color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 6.dp)
+                        modifier = Modifier.padding(top = 6.dp).widthIn(max = 400.dp)   // reste sous le logo, ne traverse pas l'image
                     )
                     if (i != null && i.cast.isNotBlank()) Text(
                         i.cast.split(",").map { it.trim() }.filter { it.isNotEmpty() }.take(3).joinToString(", "),
-                        color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)
+                        color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).widthIn(max = 400.dp)
                     )
                 }
             }
@@ -1549,8 +1553,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         // ---- Fenêtres (appui long sur OK) ----
         // Fondu en bas de l'écran (page principale et Catégories) : la rangée qui dépasse se fond dans le fond.
         if (detailStack.isEmpty() && !searchOpen && picker == null && mode != "search")
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(80.dp)
-                .background(Brush.verticalGradient(0f to Color.Transparent, 1f to base)))
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(120.dp)
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to base.copy(alpha = 0.75f), 1f to base)))
         val vm = vodMenu
         if (vm != null) {
             val close = { vodMenu = null; afterMenu = true }
@@ -2454,8 +2458,8 @@ private fun SearchPage(
             }
         }
         // Fondu en bas : la rangée suivante se fond dans le fond au lieu d'être coupée net.
-        Box(Modifier.align(Alignment.BottomEnd).padding(start = 290.dp).fillMaxWidth().height(80.dp)
-            .background(Brush.verticalGradient(0f to Color.Transparent, 1f to base)))
+        Box(Modifier.align(Alignment.BottomEnd).padding(start = 290.dp).fillMaxWidth().height(120.dp)
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to base.copy(alpha = 0.75f), 1f to base)))
         // Effacer une recherche récente ?
         if (askRemove.isNotEmpty()) {
             val close = { askRemove = "" }
@@ -2687,8 +2691,8 @@ private fun SeeAllTile(total: Int, req: FocusRequester, onFocused: () -> Unit, o
 }
 
 // Nom de catégorie sans le préfixe du pays ("FR | Action" → "Action") quand un pays est choisi.
-// Mot « Films / Movies / Películas… » au début du nom de catégorie : retiré à l'affichage (« Films Action » → « Action »).
-private val RX_CAT_WORD = Regex("^(?:films?|movies?|pel[ií]culas?|pelis)\\b\\s*(?:[-:|/]\\s*)?(?:(?:de|des|du|of)\\s+|d['’]\\s*)?", RegexOption.IGNORE_CASE)
+// Mot « Films / Movies / Películas / Séries / TV Shows… » au début du nom de catégorie : retiré à l'affichage (« Films Action » → « Action »).
+private val RX_CAT_WORD = Regex("^(?:films?|movies?|pel[ií]culas?|pelis|s[ée]ries?(?:\\s+tv)?|tv\\s*shows?|shows?)\\b\\s*(?:[-:|/]\\s*)?(?:(?:de|des|du|of)\\s+|d['’]\\s*)?", RegexOption.IGNORE_CASE)
 
 private fun catLabel(n: String): String {
     val t = n.replace(Regex("^\\s*[\\[(|]?\\s*[A-Za-z]{2,4}\\s*[\\])|]?\\s*[-:|]\\s*"), "").trim()
@@ -2782,20 +2786,33 @@ fun TitleOrLogo(title: String, logo: String, ready: Boolean, h: androidx.compose
         )
         return
     }
-    Box(Modifier.padding(top = 6.dp).fillMaxWidth(frac).height(h)) {
-        val d = 1.dp
-        val shade = androidx.compose.ui.graphics.ColorFilter.tint(Color(0x990E1116))
-        for ((dx, dy) in listOf(-1f to 0f, 1f to 0f, 0f to -1f, 0f to 1f, -0.7f to -0.7f, 0.7f to 0.7f, -0.7f to 0.7f, 0.7f to -0.7f)) {
+    // Taille selon la surface : un logo large et fin et un logo carré ont le même poids à l'écran.
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.padding(top = 6.dp).fillMaxWidth(frac).height(h)) {
+        var ratio by remember(logo) { mutableStateOf(0f) }
+        val maxW = maxWidth.value
+        val area = (h.value * 0.8f).let { it * it * 3.6f }
+        var lh = h.value; var lw = maxW
+        if (ratio > 0f) {
+            lh = kotlin.math.sqrt(area / ratio).coerceAtMost(h.value)
+            lw = lh * ratio
+            if (lw > maxW) { lw = maxW; lh = lw / ratio }
+        }
+        Box(Modifier.align(Alignment.BottomStart).size(lw.dp, lh.dp)) {
+            val d = 1.dp
+            val shade = androidx.compose.ui.graphics.ColorFilter.tint(Color(0x990E1116))
+            for ((dx, dy) in listOf(-1f to 0f, 1f to 0f, 0f to -1f, 0f to 1f, -0.7f to -0.7f, 0.7f to 0.7f, -0.7f to 0.7f, 0.7f to -0.7f)) {
+                AsyncImage(
+                    model = logo, contentDescription = null, colorFilter = shade, alignment = Alignment.BottomStart,
+                    modifier = Modifier.fillMaxSize().offset(d * dx, d * dy), contentScale = ContentScale.Fit
+                )
+            }
             AsyncImage(
-                model = logo, contentDescription = null, colorFilter = shade, alignment = Alignment.CenterStart,
-                modifier = Modifier.fillMaxSize().offset(d * dx, d * dy), contentScale = ContentScale.Fit
+                model = logo, contentDescription = title, alignment = Alignment.BottomStart,
+                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
+                onSuccess = { st -> val sz = st.painter.intrinsicSize; if (sz.width > 0f && sz.height > 0f && sz.width.isFinite()) ratio = sz.width / sz.height },
+                onError = { failed = true }
             )
         }
-        AsyncImage(
-            model = logo, contentDescription = title, alignment = Alignment.CenterStart,
-            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
-            onError = { failed = true }
-        )
     }
 }
 
