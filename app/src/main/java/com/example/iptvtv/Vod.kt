@@ -1,6 +1,7 @@
 package com.example.iptvtv
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -2038,6 +2039,15 @@ private fun DetailPage(
         for (k in 0 until 8) { try { rq("sep#$idx").requestFocus(); break } catch (ex: Exception) { }; delay(30) }
     }
     val scope = rememberCoroutineScope()
+    // Retour depuis l'écran 2 (distribution / similaires) : sur le bouton « Cast & more like this » de l'écran 1.
+    val moreAt = if (ser) 3 else 1
+    val onScreen2 by remember { derivedStateOf { ls.firstVisibleItemIndex >= moreAt } }
+    BackHandler(enabled = onScreen2 && person == null && !verOpen) {
+        scope.launch {
+            try { ls.scrollToItem(0) } catch (e: Exception) { }
+            for (k in 0 until 8) { try { rq("more").requestFocus(); break } catch (e: Exception) { }; delay(16) }
+        }
+    }
     // Retour d'un titre ouvert depuis « More like this » : écran 2, la rangée sur cette affiche, sélection dessus.
     LaunchedEffect(sims != null) {
         val l = sims ?: return@LaunchedEffect
@@ -2069,8 +2079,8 @@ private fun DetailPage(
         if (t == null) Pair(if (d == null) "Loading episodes…" else "No episodes", {})
         else {
             val x = w(t)
-            val lbl = if (part(x)) "Resume S${"%02d".format(t.season)}E${"%02d".format(t.num)} · ${((x!!.second - x.first) / 60000L).coerceAtLeast(1L)} min left"
-                      else "Play S${"%02d".format(t.season)}E${"%02d".format(t.num)}"
+            val lbl = if (part(x)) "Resume S${t.season} · E${t.num} · ${((x!!.second - x.first) / 60000L).coerceAtLeast(1L)} min left"
+                      else "Play S${t.season} · E${t.num}"
             Pair(lbl, { onPlayEp(v, t, !part(x)) })
         }
     } else {
@@ -2172,13 +2182,17 @@ private fun DetailPage(
                             } else false
                         }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             HBtn(mainLabel, "play", mainReq, prog, onFocused = { toTop() }) { mainAct() }
-                            if (movieResumable) HBtn("From start", "restart", null, onFocused = { toTop() }) { onPlayMovie(v, true) }
-                            if (versions.size > 1) HBtn("Versions", "list", null, badge = "${versions.size}", onFocused = { toTop() }) { verOpen = true }
-                            HBtn(if (marked) "Watched" else "Mark watched", "eye", null, onFocused = { toTop() }) {
+                            if (movieResumable) IconBtn("From start", "restart", null, onFocused = { toTop() }) { onPlayMovie(v, true) }
+                            if (versions.size > 1) IconBtn("Versions", "list", null, badge = "${versions.size}", onFocused = { toTop() }) { verOpen = true }
+                            IconBtn(if (marked) "Watched" else "Mark watched", "eye", null, onFocused = { toTop() }) {
                                 val on = !marked
                                 VodPrefs.setWatched(ctx, vodKey(v), on)
                                 if (on) Watch.clear(ctx, vodRecId(v))
                                 marked = on
+                            }
+                            // L'écran 2 (distribution, titres similaires) a son propre bouton : on sait qu'il existe. Retour revient ici.
+                            if (!cast.isNullOrEmpty() || !sims.isNullOrEmpty()) IconBtn("Cast & more like this", "people", rq("more"), onFocused = { toTop() }) {
+                                if (!cast.isNullOrEmpty()) goRow("cast#${lastIn[0]}", true) else goRow("sim#${lastIn[1]}", true)
                             }
                         }
                     }
@@ -2266,10 +2280,26 @@ private fun DetailPage(
                     for (k in 0 until 6) { try { rq(key).requestFocus(); break } catch (e: Exception) { }; delay(16) }
                 }
             }
+            // Épisode de départ d'une saison jamais parcourue : celui à reprendre s'il y est, sinon le premier pas vu.
+            fun defIdx(sn: Int): Int {
+                val l = d?.eps?.get(sn).orEmpty()
+                val t = l.indexOfFirst { it.id == target?.id }
+                if (t >= 0) return t
+                val u = l.indexOfFirst { !done(w(it)) }
+                return if (u >= 0) u else 0
+            }
             fun epKey(): String {
                 val l = d?.eps?.get(season).orEmpty()
-                val idx = epIdx[season] ?: l.indexOfFirst { it.id == target?.id }.coerceAtLeast(0)
+                val idx = epIdx[season] ?: defIdx(season)
                 return "sep#${idx.coerceIn(0, (l.size - 1).coerceAtLeast(0))}"
+            }
+            // Changer de saison : la rangée se place sur l'épisode mémorisé de cette saison (comme Netflix),
+            // sinon sur celui à reprendre / le premier pas vu ; une saison déjà parcourue retrouve sa position.
+            LaunchedEffect(season, d != null) {
+                val l = d?.eps?.get(season).orEmpty()
+                if (l.isEmpty()) return@LaunchedEffect
+                delay(16)
+                try { rowTo(epRs, (epIdx[season] ?: defIdx(season)).coerceIn(0, l.size - 1), rDens, false, 20.dp) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
             }
             // Vers les épisodes : la rangée est d'abord amenée sur l'épisode (après un changement de saison elle
             // pouvait être restée plus loin : l'épisode visé n'existait pas encore et Bas ne faisait rien).
@@ -2318,13 +2348,17 @@ private fun DetailPage(
                             HBtn(mainLabel, "play", mainReq, prog, onFocused = { focEp = null; if (ls.firstVisibleItemIndex != 0) scope.launch { try { ls.scrollToItem(0) } catch (e: Exception) { } } }) { EpBack.forKey = vodKey(v); EpBack.epId = target?.id.orEmpty(); mainAct() }
                             val first = all.firstOrNull()
                             if (first != null && target != null && first.id != target.id)
-                                HBtn("Play S${first.season} · E${first.num}", "restart", null, onFocused = { focEp = null }) { EpBack.forKey = vodKey(v); EpBack.epId = first.id; onPlayEp(v, first, true) }
-                            if (eps.isNotEmpty()) HBtn(if (seasonDone) "Season watched" else "Mark season watched", "eye", null, onFocused = { focEp = null }) {
+                                IconBtn("Play from S${first.season} · E${first.num}", "restart", null, onFocused = { focEp = null }) { EpBack.forKey = vodKey(v); EpBack.epId = first.id; onPlayEp(v, first, true) }
+                            if (eps.isNotEmpty()) IconBtn(if (seasonDone) "Season watched" else "Mark season watched", "eye", null, onFocused = { focEp = null }) {
                                 for (e in eps) {
                                     val id = epRecId(v.src, e)
                                     if (seasonDone) Watch.clear(ctx, id) else { val du = if (e.durMs > 0L) e.durMs else 1L; Watch.set(ctx, id, du, du) }
                                 }
                                 sTick++
+                            }
+                            // Écran 2 (distribution, séries similaires) : son propre bouton ; Retour revient ici.
+                            if (!cast.isNullOrEmpty() || !sims.isNullOrEmpty()) IconBtn("Cast & more like this", "people", rq("more"), onFocused = { focEp = null }) {
+                                if (!cast.isNullOrEmpty()) go("cast#${lastIn[0]}", 3) else go("sim#${lastIn[1]}", 3)
                             }
                         }
                     }
@@ -2347,7 +2381,7 @@ private fun DetailPage(
                                         Modifier.padding(horizontal = 2.dp).focusRequester(rq("season#$sn"))
                                             .onFocusChanged { pf = it.isFocused; if (it.isFocused) { focEp = null; if (season != sn) season = sn } }
                                             .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { if (eps.isNotEmpty()) goEp() }
-                                    ) { PillTab((if (allDone) "✓ " else "") + "Season $sn", sn == season, pf, hPad = 11.dp) }
+                                    ) { PillTab((if (allDone) "✓ " else "") + "Season $sn", sn == season, pf, hPad = 11.dp, compact = true) }
                                 }
                             }
                         }
@@ -2634,7 +2668,7 @@ private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long
     val sh = RoundedCornerShape(10.dp)
     val done = w != null && w.second > 0L && w.first >= w.second * 0.95
     Box(
-        Modifier.width(240.dp).aspectRatio(16f / 9f)
+        Modifier.width(216.dp).aspectRatio(16f / 9f)
             .graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
             .onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
             .focusRequester(req)
@@ -3597,16 +3631,17 @@ private fun qualityBadges(v: Vod): List<String> =
 @Composable
 private fun HBtn(label: String, icon: String, req: FocusRequester?, prog: Float = -1f, badge: String = "", onFocused: () -> Unit = {}, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val sh = RoundedCornerShape(10.dp)
+    // Bouton principal : une pastille (plus de grand rectangle), sans contour quand il n'est pas choisi.
+    val sh = RoundedCornerShape(50)
     val ink = btnInk(f)
     Box(
         Modifier.then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
             .clip(sh).background(btnBg(f))
-            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
+            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
             .clickable { onClick() }
     ) {
-        Row(Modifier.height(46.dp).padding(start = 14.dp, end = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(40.dp).padding(start = 16.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             DIcon(icon, ink)
             Spacer(Modifier.width(10.dp))
             Text(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -3618,6 +3653,35 @@ private fun HBtn(label: String, icon: String, req: FocusRequester?, prog: Float 
         }
         if (prog >= 0f) Box(Modifier.matchParentSize()) {
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(prog.coerceIn(0.03f, 1f)).height(3.dp).background(Th.sel))
+        }
+    }
+}
+
+// Action secondaire (comme Netflix) : un petit bouton rond avec son icône ; choisi, il s'allonge et montre son nom.
+@Composable
+private fun IconBtn(label: String, icon: String, req: FocusRequester? = null, badge: String = "", onFocused: () -> Unit = {}, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val sh = RoundedCornerShape(50)
+    val ink = btnInk(f)
+    Box(
+        Modifier.then(if (req != null) Modifier.focusRequester(req) else Modifier)
+            .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
+            .clip(sh).background(btnBg(f))
+            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
+            .clickable { onClick() }
+            .animateContentSize()
+    ) {
+        Row(Modifier.height(40.dp).padding(horizontal = if (f) 14.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            DIcon(icon, ink)
+            if (f) {
+                Spacer(Modifier.width(9.dp))
+                Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            }
+            if (badge.isNotEmpty()) {
+                Spacer(Modifier.width(6.dp))
+                Text(badge, color = Color(0xFF0A0A0C), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(Th.sel).padding(horizontal = 6.dp, vertical = 1.dp))
+            }
         }
     }
 }

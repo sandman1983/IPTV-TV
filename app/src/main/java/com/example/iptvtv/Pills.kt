@@ -104,7 +104,7 @@ fun ShadowLogo(url: String, invert: Boolean, modifier: Modifier, halo: Boolean) 
 }
 
 @Composable
-fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifier = Modifier, active: Boolean = true, globe: Boolean = false, icon: String = "", invert: Boolean = false, hPad: androidx.compose.ui.unit.Dp = 16.dp, suffix: String = "") {
+fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifier = Modifier, active: Boolean = true, globe: Boolean = false, icon: String = "", invert: Boolean = false, hPad: androidx.compose.ui.unit.Dp = 16.dp, suffix: String = "", compact: Boolean = false) {
     val fill = pillFill()
     Box(
         modifier
@@ -123,7 +123,8 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
             // Sélecteur blanc : même cadre verre fin que la tuile choisie du guide.
             .then(if (focused) Modifier.glassFrame(PILL, width = 2.dp) else Modifier)
             // Pastille plus fine (moins haute).
-            .padding(start = hPad, end = hPad, top = 3.dp, bottom = 2.dp),
+            // compact (saisons d'une série) : encore plus fine.
+            .padding(start = hPad, end = hPad, top = if (compact) 1.dp else 3.dp, bottom = if (compact) 0.dp else 2.dp),
         contentAlignment = Alignment.Center
     ) {
         val ink = if (focused) pillInk() else if (selected) Th.text else Th.text.copy(alpha = 0.72f)
@@ -140,7 +141,7 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
                     Spacer(Modifier.width(7.dp))
                 }
                 Text(
-                    label, color = ink, fontSize = 15.sp, maxLines = 1, softWrap = false,
+                    label, color = ink, fontSize = if (compact) 14.sp else 15.sp, maxLines = 1, softWrap = false,
                     fontWeight = if (focused || selected) FontWeight.ExtraBold else FontWeight.Medium
                 )
                 // Petit complément atténué (ex. nombre de résultats).
@@ -148,7 +149,7 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
             }
             // Soulignement lumineux de la catégorie choisie (place toujours réservée : rien ne bouge).
             Box(
-                Modifier.padding(top = 2.dp).width(24.dp).height(3.dp).clip(RoundedCornerShape(2.dp))
+                Modifier.padding(top = if (compact) 1.dp else 2.dp).width(24.dp).height(if (compact) 2.dp else 3.dp).clip(RoundedCornerShape(2.dp))
                     .background(if (selected) ink else Color.Transparent)
             )
         }
