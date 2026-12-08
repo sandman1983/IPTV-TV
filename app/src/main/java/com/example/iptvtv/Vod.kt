@@ -635,6 +635,22 @@ private object VodLists {
 class CastP(val name: String, val role: String, val eps: Int, val photo: String, val pid: String = "", val crew: Boolean = false)
 class EpMeta(val still: String, val air: String, val plot: String, val name: String, val runtime: Int)
 
+// Titres d'épisodes de TMDB, gardés pour le lecteur (« S2 · E1 · Elven Kings ») : ceux du fournisseur sont souvent
+// vides ou du genre « Série - S02E01 ». Sinon, le titre du fournisseur nettoyé.
+object EpNames {
+    private val m = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun put(serKey: String, season: Int, num: Int, name: String) { if (name.isNotBlank()) m["$serKey|$season|$num"] = name }
+    fun get(serKey: String, season: Int, num: Int): String? = m["$serKey|$season|$num"]
+}
+private val RX_EP_TAG = Regex("(?i)\\b(S\\d{1,2}\\s*E\\d{1,3}|\\d{1,2}x\\d{1,3}|Episode\\s*\\d+|Ep\\.?\\s*\\d+)\\b")
+fun epTitle(seriesTitle: String, e: Ep): String {
+    var t = e.title
+    if (seriesTitle.isNotBlank()) t = t.replace(seriesTitle, "", ignoreCase = true)
+    t = RX_EP_TAG.replace(t, "")
+    t = t.trim().trim('-', '–', ':', '|', '·', '.').trim().trim('-', '–', ':', '|', '·').trim()
+    return t
+}
+
 class PCredit(val id: String, val title: String, val orig: String, val year: String, val poster: String, val tv: Boolean, val role: String, val pop: Double)
 class PersonInfo(val name: String, val bio: String, val born: String, val died: String, val place: String, val dept: String, val photo: String, val credits: List<PCredit>)
 // Personne ouverte depuis une fiche : on y revient après avoir regardé / ouvert un de ses titres.
@@ -1254,7 +1270,9 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         VodState.vodId = v.id; VodState.src = v.src; VodState.rowKey = focRowKey; VodState.mode = mode; VodState.cat = browseKey
         val i = VodData.cached(ctx, vodKey(v))
         val url = "${s.host}/series/${s.user}/${s.pass}/${e.id}.${e.ext}"
-        val sub = "S${e.season} · E${e.num}" + (if (e.title.isNotBlank() && !e.title.contains(v.title, true)) " · " + e.title else "")
+        // Lecteur : « S2 · E1 · titre de l'épisode » (TMDB d'abord, sinon celui du fournisseur nettoyé).
+        val epName = EpNames.get(vodKey(v), e.season, e.num) ?: epTitle(v.title, e)
+        val sub = "S${e.season} · E${e.num}" + (if (epName.isNotBlank()) " · $epName" else "")
         // À suivre : l'épisode d'après (même saison, sinon le premier de la saison suivante).
         val sd = synchronized(VodData.serCache) { VodData.serCache[vodKey(v)] }
         val n = sd?.let { d ->
@@ -1264,7 +1282,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 ?: d.seasons.sorted().firstOrNull { it > e.season }?.let { ns -> d.eps[ns].orEmpty().minByOrNull { it.num } }
         }
         UpNext.set(id, n?.let { ne ->
-            UpNextInfo("S${ne.season} · E${ne.num}", if (ne.title.contains(v.title, true)) "" else ne.title, ne.img.ifBlank { i?.backdrop ?: v.icon }) {
+            UpNextInfo("S${ne.season} · E${ne.num}", EpNames.get(vodKey(v), ne.season, ne.num) ?: epTitle(v.title, ne), ne.img.ifBlank { i?.backdrop ?: v.icon }) {
                 EpBack.forKey = vodKey(v); EpBack.epId = ne.id
                 playEp(v, ne, false)
             }
@@ -1963,7 +1981,12 @@ private fun DetailPage(
     }
     var season by remember(v, d) { mutableStateOf(target?.season ?: seasons.firstOrNull() ?: 1) }
     var meta by remember(v) { mutableStateOf(mapOf<Int, Map<Int, EpMeta>>()) }
-    LaunchedEffect(season, tid) { if (ser && tid.isNotBlank() && !meta.containsKey(season)) { val m = VodTmdb.season(ctx, tid, season); meta = meta + (season to m) } }
+    LaunchedEffect(season, tid) {
+        if (ser && tid.isNotBlank() && !meta.containsKey(season)) {
+            val m = VodTmdb.season(ctx, tid, season); meta = meta + (season to m)
+            for ((n, em) in m) EpNames.put(vodKey(v), season, n, em.name)
+        }
+    }
 
     // Vue du haut : épisodes (séries), distribution, similaires ; "info" = grand logo (films)
     var view by remember(v) { mutableStateOf(if (ser) "eps" else "info") }
@@ -2040,6 +2063,7 @@ private fun DetailPage(
     }
     val scope = rememberCoroutineScope()
     // Retour depuis l'écran 2 (distribution / similaires) : sur le bouton « Cast & more like this » de l'écran 1.
+    // L'écran 1 ne montre plus le début de l'écran 2 en bas (comme Netflix) : distribution et similaires y sont invisibles.
     val moreAt = if (ser) 3 else 1
     val onScreen2 by remember { derivedStateOf { ls.firstVisibleItemIndex >= moreAt } }
     BackHandler(enabled = onScreen2 && person == null && !verOpen) {
@@ -2177,7 +2201,8 @@ private fun DetailPage(
                         // Bas depuis les boutons : la dernière photo choisie dans la distribution (la 1re au début).
                         Row(Modifier.padding(top = 14.dp).onPreviewKeyEvent { ev ->
                             if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && !cast.isNullOrEmpty()) {
-                                goRow("cast#${lastIn[0]}", false)
+                                // Écran 2 toujours (la distribution n'est plus visible en bas de l'écran 1).
+                                goRow("cast#${lastIn[0]}", true)
                                 true
                             } else false
                         }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2198,7 +2223,7 @@ private fun DetailPage(
                     }
                 }
                 item(key = "cast") {
-                    Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
+                    Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (onScreen2) 1f else 0f }.padding(top = 18.dp)) {
                         Text("Cast & crew", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
                         // Une rangée qui tient à l'écran : 7 acteurs puis le réalisateur (8 acteurs s'il n'y en a pas).
                         val l = cast?.let { all ->
@@ -2238,7 +2263,7 @@ private fun DetailPage(
                     }
                 }
                 item(key = "sim") {
-                    Column(Modifier.fillMaxWidth().padding(top = 20.dp)) {
+                    Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (onScreen2) 1f else 0f }.padding(top = 20.dp)) {
                         Text("More like this", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
                         val l = sims
                         when {
@@ -2356,6 +2381,8 @@ private fun DetailPage(
                                 }
                                 sTick++
                             }
+                            // Versions de la série (VF, VOSTFR, 4K…, autre catégorie du fournisseur) : comme pour les films.
+                            if (versions.size > 1) IconBtn("Versions", "list", null, badge = "${versions.size}", onFocused = { focEp = null }) { verOpen = true }
                             // Écran 2 (distribution, séries similaires) : son propre bouton ; Retour revient ici.
                             if (!cast.isNullOrEmpty() || !sims.isNullOrEmpty()) IconBtn("Cast & more like this", "people", rq("more"), onFocused = { focEp = null }) {
                                 if (!cast.isNullOrEmpty()) go("cast#${lastIn[0]}", 3) else go("sim#${lastIn[1]}", 3)
@@ -2416,7 +2443,7 @@ private fun DetailPage(
                     }
                 }
                 item(key = "cast") {
-                    Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
+                    Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (onScreen2) 1f else 0f }.padding(top = 18.dp)) {
                         Text("Cast & crew", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
                         // 7 acteurs puis le créateur (8 acteurs s'il n'y en a pas) : la rangée tient à l'écran.
                         val l = cast?.let { a ->
@@ -2445,7 +2472,7 @@ private fun DetailPage(
                     }
                 }
                 item(key = "sim") {
-                    Column(Modifier.fillMaxWidth().padding(top = 20.dp)) {
+                    Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (onScreen2) 1f else 0f }.padding(top = 20.dp)) {
                         Text("More like this", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
                         val l = sims
                         when {
