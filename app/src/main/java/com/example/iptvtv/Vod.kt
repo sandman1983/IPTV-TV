@@ -615,13 +615,15 @@ private object VodLists {
 }
 
 // ---- Page de détail : distribution, titres similaires, images des épisodes (TMDB, gardés en mémoire) ----
-class CastP(val name: String, val role: String, val eps: Int, val photo: String, val pid: String = "")
+class CastP(val name: String, val role: String, val eps: Int, val photo: String, val pid: String = "", val crew: Boolean = false)
 class EpMeta(val still: String, val air: String, val plot: String, val name: String, val runtime: Int)
 
 class PCredit(val id: String, val title: String, val orig: String, val year: String, val poster: String, val tv: Boolean, val role: String, val pop: Double)
 class PersonInfo(val name: String, val bio: String, val born: String, val died: String, val place: String, val dept: String, val photo: String, val credits: List<PCredit>)
 // Personne ouverte depuis une fiche : on y revient après avoir regardé / ouvert un de ses titres.
-private object PersonBack { var forKey = ""; var p: CastP? = null }
+// Titre ouvert depuis « More like this » : au retour, la sélection revient sur cette affiche.
+private object DetailBack { var forKey = ""; var simIdx = 0 }
+private object PersonBack { var forKey = ""; var p: CastP? = null; val avIdx = HashMap<String, Int>() }   // avIdx : dernière affiche choisie, par personne
 
 private object VodTmdb {
     private val castC = HashMap<String, List<CastP>>()
@@ -654,7 +656,7 @@ private object VodTmdb {
                 if (ser && job == "Executive Producer") continue
                 val pp = o.optString("profile_path")
                 if (out.none { it.name == o.optString("name") && it.role == job })
-                    out.add(CastP(o.optString("name"), job, 0, if (pp.isNotBlank() && pp != "null") "https://image.tmdb.org/t/p/w185$pp" else "", o.optInt("id", 0).let { if (it > 0) it.toString() else "" }))
+                    out.add(CastP(o.optString("name"), job, 0, if (pp.isNotBlank() && pp != "null") "https://image.tmdb.org/t/p/w185$pp" else "", o.optInt("id", 0).let { if (it > 0) it.toString() else "" }, crew = true))
                 if (out.size >= 36) break
             }
         } catch (e: Exception) { }
@@ -1883,8 +1885,21 @@ private fun DetailPage(
     val mainReq = remember(v) { FocusRequester() }
     val rowReqs = remember(v) { HashMap<String, FocusRequester>() }
     fun rq(k: String) = rowReqs.getOrPut(k) { FocusRequester() }
-    LaunchedEffect(v) { delay(150); try { mainReq.requestFocus() } catch (e: Exception) { } }
+    val backSim = remember(v) { if (DetailBack.forKey == vodKey(v)) DetailBack.simIdx.also { DetailBack.forKey = "" } else -1 }
+    LaunchedEffect(v) { if (backSim >= 0) return@LaunchedEffect; delay(150); try { mainReq.requestFocus() } catch (e: Exception) { } }
     val scope = rememberCoroutineScope()
+    // Retour d'un titre ouvert depuis « More like this » : écran 2, la rangée sur cette affiche, sélection dessus.
+    LaunchedEffect(sims != null) {
+        val l = sims ?: return@LaunchedEffect
+        if (backSim < 0) return@LaunchedEffect
+        if (l.isEmpty()) { try { mainReq.requestFocus() } catch (e: Exception) { }; return@LaunchedEffect }
+        val i = backSim.coerceIn(0, l.size - 1)
+        lastIn[1] = i
+        delay(60)
+        try { ls.scrollToItem(1) } catch (e: Exception) { }
+        try { simRs.scrollToItem(i) } catch (e: Exception) { }
+        for (k in 0 until 8) { try { rq("sim#$i").requestFocus(); break } catch (e: Exception) { }; delay(30) }
+    }
     // Fiche de l'acteur refermée : la sélection revient sur sa photo.
     LaunchedEffect(person == null) {
         if (person != null || personIdx < 0) return@LaunchedEffect
@@ -2007,12 +2022,17 @@ private fun DetailPage(
                 item(key = "cast") {
                     Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
                         Text("Cast & crew", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
-                        val l = cast
+                        // Une rangée qui tient à l'écran : 7 acteurs puis le réalisateur (8 acteurs s'il n'y en a pas).
+                        val l = cast?.let { all ->
+                            val actors = all.filter { !it.crew }
+                            val dir = all.firstOrNull { it.crew && it.role == "Director" }
+                            if (dir != null) actors.take(7) + dir else actors.take(8)
+                        }
                         when {
                             l == null -> Box(Modifier.padding(start = 48.dp, top = 16.dp)) { VLoading("") }
                             l.isEmpty() -> Text("No cast information found.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
                             else -> Box(Modifier.fillMaxWidth()) {
-                                LazyRow(state = castRs, contentPadding = PaddingValues(start = 6.dp, end = 200.dp, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                LazyRow(state = castRs, contentPadding = PaddingValues(start = 6.dp, end = 60.dp, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->
                                         // Bas : la dernière affiche choisie dans « More like this » ; Haut : le bouton Lecture.
                                         if (ev.type != KeyEventType.KeyDown) false
@@ -2027,9 +2047,10 @@ private fun DetailPage(
                                         // La photo choisie reste à gauche ; la sélection n'avance vers la droite qu'en bout de rangée.
                                         CastCircle(l[ci], rq("cast#$ci"), {
                                             lastIn[0] = ci
-                                            scope.launch { try { castRs.animateScrollToItem(ci) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                            // La rangée tient à l'écran : elle ne défile pas.
                                         }) {
-                                            if (l[ci].pid.isNotBlank()) { personIdx = ci; person = l[ci] }
+                                            // Fiche ouverte depuis la distribution : elle commence au 1er film.
+                                            if (l[ci].pid.isNotBlank()) { PersonBack.avIdx.remove(l[ci].pid); personIdx = ci; person = l[ci] }
                                         }
                                     }
                                 }
@@ -2058,7 +2079,7 @@ private fun DetailPage(
                                         VCard(x, null, rq("sim#$si"), {}, {
                                             lastIn[1] = si
                                             scope.launch { try { simRs.animateScrollToItem(si) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
-                                        }) { onOpen(x) }
+                                        }) { DetailBack.forKey = vodKey(v); DetailBack.simIdx = si; onOpen(x) }
                                     }
                                 }
                                 EdgeFade(Modifier.matchParentSize(), base)
@@ -3243,11 +3264,14 @@ private fun PersonPage(p: CastP, kind: String, films: List<Vod>, hidden: Map<Str
     fun rq(k: String) = reqs.getOrPut(k) { FocusRequester() }
     val avRs = rememberLazyListState()
     val fmRs = rememberLazyListState()
-    val lastIn = remember(p.pid) { intArrayOf(0, 0) }   // [disponibles, filmographie]
+    val lastIn = remember(p.pid) { intArrayOf(PersonBack.avIdx[p.pid] ?: 0, 0) }   // [disponibles, filmographie]
+    // Retour d'un film ouvert depuis cette fiche : la sélection revient sur ce film (pas sur le premier).
     LaunchedEffect(loaded) {
         if (!loaded) return@LaunchedEffect
+        val i = lastIn[0].coerceIn(0, (matched.size - 1).coerceAtLeast(0))
+        if (i > 0) try { avRs.scrollToItem(i) } catch (e: Exception) { }
         delay(120)
-        try { rq("av#0").requestFocus() } catch (e: Exception) { }
+        for (k in 0 until 5) { try { rq("av#$i").requestFocus(); break } catch (e: Exception) { }; delay(16) }
     }
     fun scrollTo(i: Int) { scope.launch { try { ls.animateScrollToItem(i) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }
     val pi = info
@@ -3306,7 +3330,7 @@ private fun PersonPage(p: CastP, kind: String, films: List<Vod>, hidden: Map<Str
                             items(matched.size, key = { vodKey(matched[it].second) }) { i ->
                                 val x = matched[i].second
                                 VCard(x, null, rq("av#$i"), {}, {
-                                    lastIn[0] = i
+                                    lastIn[0] = i; PersonBack.avIdx[p.pid] = i
                                     scope.launch { try { avRs.animateScrollToItem(i) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                                 }) { onOpen(x) }
                             }
