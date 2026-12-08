@@ -1148,9 +1148,11 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     var pillNav by remember { mutableStateOf(false) }
     var onPill by remember { mutableStateOf(false) }       // la sélection est dans la barre du haut
     val catsPill = remember { FocusRequester() }
-    LaunchedEffect(built != null, mode) {
+    LaunchedEffect(built != null, mode, fullBuilt) {
         val b = built ?: return@LaunchedEffect
         if (placed) return@LaunchedEffect
+        // Catégories / recherche : on attend la liste complète (la page gardée n'a que les rangées de l'accueil).
+        if (mode != "home" && !fullBuilt) return@LaunchedEffect
         placed = true
         if (mode == "search") {
             delay(500)

@@ -228,10 +228,19 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     }
     // Retour : demande confirmation avant d'arrêter la lecture
     val backAt = remember { longArrayOf(0L) }
+    // Retour : commandes affichées → elles se cachent ; image seule → demande d'arrêt.
+    fun backKey() {
+        when {
+            trimOpen && !confirm -> trimOpen = false
+            confirm -> confirm = false
+            show && !tracksOpen -> { show = false; try { root.requestFocus() } catch (e: Exception) { } }
+            else -> confirm = true
+        }
+    }
     BackHandler {
         // Ignore un second appui reçu quasi en même temps (doublon de la télécommande)
         val now = System.currentTimeMillis()
-        if (now - backAt[0] > 300L) { backAt[0] = now; if (trimOpen && !confirm) trimOpen = false else confirm = !confirm }
+        if (now - backAt[0] > 300L) { backAt[0] = now; backKey() }
     }
     fun cycleSpeed() {
         val opts = listOf(1f, 1.25f, 1.5f, 2f)
@@ -253,7 +262,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) {
                         val now = System.currentTimeMillis()
                         // Mode découpe : Retour le quitte (pas de demande d'arrêt).
-                        if (now - backAt[0] > 300L) { backAt[0] = now; if (trimOpen && !confirm) trimOpen = false else confirm = !confirm }
+                        if (now - backAt[0] > 300L) { backAt[0] = now; backKey() }
                     }
                     return@onPreviewKeyEvent true
                 }
