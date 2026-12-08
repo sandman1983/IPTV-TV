@@ -51,6 +51,8 @@ object RailNav {
     var onCountry: () -> Unit = {}
     // Élément du menu à re-sélectionner au retour (ex. Recherche → Retour : la sélection revient sur Recherche).
     var back = ""
+    // Ouvre le menu sur l'écran en cours (Retour en haut de Films / Séries).
+    var focusMenu: (() -> Unit)? = null
     // Le menu a la sélection (l'accueil ne doit pas la lui reprendre).
     var hasFocus = false
 }
@@ -121,6 +123,11 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
     val reqs = remember { HashMap<String, FocusRequester>() }
     fun req(k: String) = reqs.getOrPut(k) { FocusRequester() }
 
+    DisposableEffect(active) {
+        val f = { try { req(active).requestFocus() } catch (e: Exception) { } ; Unit }
+        RailNav.focusMenu = f
+        onDispose { if (RailNav.focusMenu === f) RailNav.focusMenu = null }
+    }
     // Menu fermé avec l'écran : il n'a plus la sélection.
     DisposableEffect(Unit) { onDispose { RailNav.hasFocus = false } }
     // Retour d'un écran ouvert depuis le menu : la sélection revient sur cet élément.

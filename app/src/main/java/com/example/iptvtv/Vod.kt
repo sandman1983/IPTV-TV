@@ -1224,7 +1224,9 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         if (mode == "cats" && !onPill) {
             scope.launch { try { gridState.scrollToItem(0) } catch (e: Exception) { } }
             try { catsPill.requestFocus() } catch (e: Exception) { openHome() }
-        } else if (mode == "cats" || mode == "search") openHome() else onBack()
+        } else if (mode == "cats" || mode == "search") openHome()
+        // Page principale : Retour ouvre le menu (sur Films / Séries) au lieu de quitter. On change d'écran par le menu.
+        else RailNav.focusMenu?.invoke() ?: onBack()
     }
     DisposableEffect(Unit) { onDispose { Thread { VodData.flush(ctx) }.start() } }
 

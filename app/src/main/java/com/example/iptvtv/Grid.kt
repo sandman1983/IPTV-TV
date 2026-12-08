@@ -643,7 +643,7 @@ fun EpgGrid(
         }
     }
     // Retour : d'abord vers les catégories (si on est dans la grille), puis ferme le guide
-    BackHandler { if (gridFocus) focusChips() else onBack() }
+    BackHandler { if (gridFocus) focusChips() else RailNav.focusMenu?.invoke() ?: onBack() }   // en haut : Retour ouvre le menu
     LaunchedEffect(Unit) {
         snapshotFlow { sel?.first?.id }.collect { id ->
             if (id != null) {

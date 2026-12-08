@@ -271,7 +271,7 @@ fun ReplayScreen(
             try { chipReqs.getOrNull(list.indexOfFirst { it.id == selId })?.requestFocus() } catch (e: Exception) { }
         }
     }
-    BackHandler { if (!ribbonFocus && shown.isNotEmpty()) focusRibbon() else onBack() }
+    BackHandler { if (!ribbonFocus && shown.isNotEmpty()) focusRibbon() else RailNav.focusMenu?.invoke() ?: onBack() }   // en haut : Retour ouvre le menu
 
     // La barre des chaînes a-t-elle le focus ? (sinon la chaîne choisie n'est qu'un contour)
     var chipsFocus by remember { mutableStateOf(false) }

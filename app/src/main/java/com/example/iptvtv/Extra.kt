@@ -202,7 +202,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
     val ctx = LocalContext.current
     var tab by remember { mutableStateOf(0) }
     // Retour : depuis Scheduled / Recorded on revient d'abord sur All
-    BackHandler { if (tab != 0) tab = 0 else onBack() }
+    BackHandler { if (tab != 0) tab = 0 else RailNav.focusMenu?.invoke() ?: onBack() }   // en haut : Retour ouvre le menu
     var menu by remember { mutableStateOf<Rec?>(null) }
     var ren by remember { mutableStateOf<Rec?>(null) }
     var renText by remember { mutableStateOf("") }
