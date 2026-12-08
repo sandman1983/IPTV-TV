@@ -382,7 +382,8 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
         // Sous-titres sur toute la hauteur de l'écran : en bas de l'écran, donc dans la bande noire des films larges.
         if (SubStyle.pos == 0) AndroidView(
             factory = { androidx.media3.ui.SubtitleView(it) },
-            update = { sv -> SubStyle.size; SubStyle.bg; SubStyle.applyTo(sv, 0.85f); sv.setCues(cues)   // 0.85 : la vue fait tout l'écran, pas seulement l'image },
+            // 0.85 : la vue fait tout l'écran, pas seulement l'image.
+            update = { sv -> SubStyle.size; SubStyle.bg; SubStyle.applyTo(sv, 0.85f); sv.setCues(cues) },
             modifier = Modifier.fillMaxSize()
         )
         if (buffering && err.isEmpty()) {
