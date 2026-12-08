@@ -993,7 +993,14 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     val browseCat = allCats.firstOrNull { it.key == browseKey }
     // La grille suit la catégorie choisie, avec un petit délai (on peut descendre vite dans la liste).
     var gridKey by remember { mutableStateOf(browseKey) }
-    LaunchedEffect(browseKey) { if (gridKey.isNotEmpty() && gridKey != browseKey) delay(260); gridKey = browseKey }
+    // Autre catégorie : sa grille s'affiche directement à la 1re ligne (même image, pas de saut ensuite).
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    LaunchedEffect(browseKey) {
+        if (gridKey.isNotEmpty() && gridKey != browseKey) delay(260)
+        val changed = gridKey != browseKey
+        gridKey = browseKey
+        if (changed) try { gridState.scrollToItem(0) } catch (e: Exception) { }
+    }
     val gridFilms = remember(built, gridKey, sortMode) { sortFilms(dedupe(built?.byCat?.get(gridKey).orEmpty()), sortMode) }
     // Recherche : dans le pays choisi (ou partout avec « tous les pays »), sans les titres cachés.
     var query by remember { mutableStateOf(VodState.query) }
@@ -1134,14 +1141,6 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         }
     }
     val catListState = rememberLazyListState()
-    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-    // Autre catégorie : sa grille repart de la 1re ligne (pas à la hauteur de la précédente).
-    val lastGridKey = remember { arrayOf(gridKey) }
-    LaunchedEffect(gridKey) {
-        if (lastGridKey[0] == gridKey) return@LaunchedEffect
-        lastGridKey[0] = gridKey
-        try { gridState.scrollToItem(0) } catch (e: Exception) { }
-    }
     // Arrivée (ou retour du lecteur) : la sélection va sur le film relancé, sinon sur la 1re affiche.
     var placed by remember { mutableStateOf(false) }
     // Page ouverte depuis la barre du haut : la sélection reste sur la pilule (Bas pour descendre).
