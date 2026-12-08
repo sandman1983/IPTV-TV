@@ -623,6 +623,8 @@ class PersonInfo(val name: String, val bio: String, val born: String, val died: 
 // Personne ouverte depuis une fiche : on y revient après avoir regardé / ouvert un de ses titres.
 // Titre ouvert depuis « More like this » : au retour, la sélection revient sur cette affiche.
 private object DetailBack { var forKey = ""; var simIdx = 0 }
+// Épisode lancé depuis la fiche : au retour du lecteur, la sélection revient dessus.
+private object EpBack { var forKey = ""; var epId = "" }
 private object PersonBack { var forKey = ""; var p: CastP? = null; val avIdx = HashMap<String, Int>() }   // avIdx : dernière affiche choisie, par personne
 
 private object VodTmdb {
@@ -1860,7 +1862,7 @@ private fun DetailPage(
     }
     // Film : distribution et titres similaires chargés tout de suite (ils sont sur la page).
     LaunchedEffect(tid, info != null) {
-        if (ser || info == null) return@LaunchedEffect
+        if (info == null) return@LaunchedEffect
         if (tid.isBlank()) { if (cast == null) cast = emptyList(); if (sims == null) sims = emptyList(); return@LaunchedEffect }
         if (cast == null) cast = VodTmdb.cast(ctx, v.kind, tid)
         if (sims == null) {
@@ -1881,12 +1883,32 @@ private fun DetailPage(
     val castRs = rememberLazyListState()
     val simRs = rememberLazyListState()
     val lastIn = remember(v) { intArrayOf(0, 0) }   // [distribution, similaires]
+    // Séries : rangée des épisodes, dernier épisode choisi par saison, rafraîchissement après « saison vue ».
+    val epRs = rememberLazyListState()
+    val epIdx = remember(v) { HashMap<Int, Int>() }
+    var sTick by remember(v) { mutableStateOf(0) }
 
     val mainReq = remember(v) { FocusRequester() }
     val rowReqs = remember(v) { HashMap<String, FocusRequester>() }
     fun rq(k: String) = rowReqs.getOrPut(k) { FocusRequester() }
+    rowReqs["main"] = mainReq
+    // Retour du lecteur après un épisode : la sélection revient sur cet épisode.
+    val backEp = remember(v) { if (EpBack.forKey == vodKey(v)) EpBack.epId.also { EpBack.forKey = "" } else "" }
     val backSim = remember(v) { if (DetailBack.forKey == vodKey(v)) DetailBack.simIdx.also { DetailBack.forKey = "" } else -1 }
-    LaunchedEffect(v) { if (backSim >= 0) return@LaunchedEffect; delay(150); try { mainReq.requestFocus() } catch (e: Exception) { } }
+    LaunchedEffect(v) { if (backSim >= 0 || (ser && backEp.isNotEmpty())) return@LaunchedEffect; delay(150); try { mainReq.requestFocus() } catch (e: Exception) { } }
+    LaunchedEffect(d != null) {
+        val dd = d ?: return@LaunchedEffect
+        if (!ser || backEp.isEmpty()) return@LaunchedEffect
+        val e = seasons.flatMap { dd.eps[it].orEmpty() }.firstOrNull { it.id == backEp }
+        if (e == null) { try { mainReq.requestFocus() } catch (ex: Exception) { }; return@LaunchedEffect }
+        season = e.season
+        val idx = dd.eps[e.season].orEmpty().indexOfFirst { it.id == e.id }.coerceAtLeast(0)
+        epIdx[e.season] = idx
+        delay(120)
+        try { ls.scrollToItem(0) } catch (ex: Exception) { }
+        try { epRs.scrollToItem(idx) } catch (ex: Exception) { }
+        for (k in 0 until 8) { try { rq("sep#$idx").requestFocus(); break } catch (ex: Exception) { }; delay(30) }
+    }
     val scope = rememberCoroutineScope()
     // Retour d'un titre ouvert depuis « More like this » : écran 2, la rangée sur cette affiche, sélection dessus.
     LaunchedEffect(sims != null) {
@@ -1896,7 +1918,7 @@ private fun DetailPage(
         val i = backSim.coerceIn(0, l.size - 1)
         lastIn[1] = i
         delay(60)
-        try { ls.scrollToItem(1) } catch (e: Exception) { }
+        try { ls.scrollToItem(if (ser) 3 else 1) } catch (e: Exception) { }
         try { simRs.scrollToItem(i) } catch (e: Exception) { }
         for (k in 0 until 8) { try { rq("sim#$i").requestFocus(); break } catch (e: Exception) { }; delay(30) }
     }
@@ -1904,7 +1926,7 @@ private fun DetailPage(
     LaunchedEffect(person == null) {
         if (person != null || personIdx < 0) return@LaunchedEffect
         delay(150)
-        try { ls.scrollToItem(1) } catch (e: Exception) { }
+        try { ls.scrollToItem(if (ser) 3 else 1) } catch (e: Exception) { }
         delay(40)
         try { rq("cast#$personIdx").requestFocus() } catch (e: Exception) { try { mainReq.requestFocus() } catch (e2: Exception) { } }
     }
@@ -2088,125 +2110,163 @@ private fun DetailPage(
                     }
                 }
             }
-        } else
-        Column(Modifier.fillMaxSize().padding(start = 48.dp, top = 10.dp, end = 24.dp)) {
-            // En-tête : nom + heure, puis les saisons dans la barre verre (comme les autres écrans).
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.widthIn(max = 380.dp)) { PillTitle(v.title, nowMs) }
-                if (ser && seasons.isNotEmpty()) {
-                    Spacer(Modifier.width(18.dp))
-                    PillBar {
-                        LazyRow {
-                            items(seasons.size) { si ->
-                                val sn = seasons[si]
-                                val allDone = d?.eps?.get(sn).orEmpty().let { l -> l.isNotEmpty() && l.all { done(w(it)) } }
-                                var pf by remember { mutableStateOf(false) }
-                                Box(
-                                    Modifier.padding(horizontal = 2.dp).focusRequester(rq("season#$sn"))
-                                        .onFocusChanged { pf = it.isFocused; if (it.isFocused && season != sn) { season = sn; view = "eps" } }
-                                        .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { try { rq("ep#0").requestFocus() } catch (e: Exception) { } }
-                                ) { PillTab((if (allDone) "✓ " else "") + "Season $sn", sn == season, pf, hPad = 11.dp) }
+        } else {
+            // ---- Série : même page que les films (comme Netflix) : infos + boutons, saisons, épisodes ; écran 2 : distribution, similaires ----
+            val i = info
+            val eps = d?.eps?.get(season).orEmpty()
+            val seasonDone = eps.isNotEmpty() && eps.all { done(w(it)) }
+            val tx = remember(target?.id, watchTick, sTick) { target?.let { w(it) } }
+            val prog = if (part(tx)) (tx!!.first.toFloat() / tx.second).coerceIn(0f, 1f) else -1f
+            // Deux écrans fixes : page placée avant de déplacer la sélection.
+            fun go(key: String, item: Int) {
+                scope.launch {
+                    try { ls.scrollToItem(item) } catch (e: Exception) { }
+                    for (k in 0 until 6) { try { rq(key).requestFocus(); break } catch (e: Exception) { }; delay(16) }
+                }
+            }
+            fun epKey(): String {
+                val l = d?.eps?.get(season).orEmpty()
+                val idx = epIdx[season] ?: l.indexOfFirst { it.id == target?.id }.coerceAtLeast(0)
+                return "sep#${idx.coerceIn(0, (l.size - 1).coerceAtLeast(0))}"
+            }
+            androidx.compose.foundation.lazy.LazyColumn(state = ls, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 300.dp)) {
+                item(key = "head") {
+                    Column(Modifier.fillMaxWidth().padding(start = 48.dp, top = 10.dp, end = 24.dp)) {
+                        PillTitle("Series", nowMs)
+                        Spacer(Modifier.height(6.dp))
+                        TitleOrLogo(v.title, i?.logo.orEmpty(), i != null, 64.dp, 0.42f)
+                        InfoMeta(v, i)
+                        // Épisode choisi : son titre et son résumé ; sinon le résumé de la série.
+                        val fe = focEp
+                        if (fe != null) {
+                            val m = meta[fe.season]?.get(fe.num)
+                            Text("S${fe.season} · E${fe.num}  " + (m?.name?.ifBlank { null } ?: fe.title), color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp).widthIn(max = 620.dp))
+                            Text((m?.plot?.ifBlank { null } ?: fe.plot).ifBlank { " " }, color = Th.text.copy(alpha = 0.85f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp).widthIn(max = 620.dp).height(38.dp))
+                        } else {
+                            Text(" ", fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
+                            Text(i?.plot.orEmpty().ifBlank { " " }, color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp).widthIn(max = 620.dp).height(38.dp))
+                        }
+                        Row(Modifier.padding(top = 12.dp).onPreviewKeyEvent { ev ->
+                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && seasons.isNotEmpty()) { go("season#$season", 0); true } else false
+                        }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            HBtn(mainLabel, "play", mainReq, prog, onFocused = { focEp = null; if (ls.firstVisibleItemIndex != 0) scope.launch { try { ls.scrollToItem(0) } catch (e: Exception) { } } }) { EpBack.forKey = vodKey(v); EpBack.epId = target?.id.orEmpty(); mainAct() }
+                            val first = all.firstOrNull()
+                            if (first != null && target != null && first.id != target.id)
+                                HBtn("Play S${first.season} · E${first.num}", "restart", null, onFocused = { focEp = null }) { EpBack.forKey = vodKey(v); EpBack.epId = first.id; onPlayEp(v, first, true) }
+                            if (eps.isNotEmpty()) HBtn(if (seasonDone) "Season watched" else "Mark season watched", "eye", null, onFocused = { focEp = null }) {
+                                for (e in eps) {
+                                    val id = epRecId(v.src, e)
+                                    if (seasonDone) Watch.clear(ctx, id) else { val du = if (e.durMs > 0L) e.durMs else 1L; Watch.set(ctx, id, du, du) }
+                                }
+                                sTick++
                             }
                         }
                     }
                 }
-            }
-            // ---------- Haut ----------
-            Box(Modifier.fillMaxWidth().height(214.dp).padding(top = 8.dp)) {
-                when (view) {
-                    "eps" -> Column {
-                        val eps = d?.eps?.get(season).orEmpty()
-                        val rs = rememberLazyListState()
-                        val ti = eps.indexOfFirst { it.id == target?.id }
-                        LaunchedEffect(season, d) { if (ti > 0) try { rs.scrollToItem(ti) } catch (e: Exception) { } else try { rs.scrollToItem(0) } catch (e: Exception) { } }
-                        LazyRow(
-                            state = rs, modifier = Modifier.fillMaxWidth().height(206.dp),
-                            contentPadding = PaddingValues(top = 10.dp, end = 120.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            if (d == null) item { Box(Modifier.padding(top = 40.dp, start = 40.dp)) { VLoading("") } }
-                            items(eps.size, key = { eps[it].id }) { i ->
-                                val e = eps[i]
-                                val x = remember(e.id, watchTick) { w(e) }
-                                val m = meta[season]?.get(e.num)
-                                EpCard(e, m?.name?.ifBlank { null } ?: e.title, m?.still?.ifBlank { null } ?: sharpImg(e.img), x, rq(if (e.id == target?.id) "ep#t" else "ep#$i").also { if (i == 0) rowReqs["ep#0"] = it },
-                                    onFocused = { focEp = e; focSim = null; scope.launch { try { rs.animateScrollToItem(i) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex } } },
-                                    onLong = { onPlayEp(v, e, true) }) { onPlayEp(v, e, !part(x)) }
-                            }
-                        }
-                    }
-                    "cast" -> Column {
-                        Text("Cast & Crew", color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        val l = cast
-                        if (l == null) Box(Modifier.padding(top = 40.dp, start = 40.dp)) { VLoading("") }
-                        else if (l.isEmpty()) Text("No cast information found.", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 20.dp))
-                        else LazyRow(contentPadding = PaddingValues(top = 12.dp, end = 120.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            items(l.size) { i -> CastCard(l[i], rq("cast#$i")) { focEp = null; focSim = null } }
-                        }
-                    }
-                    "similar" -> Column {
-                        Text("Similar titles", color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        val l = sims
-                        if (l == null) Box(Modifier.padding(top = 40.dp, start = 40.dp)) { VLoading("") }
-                        else if (l.isEmpty()) Text("None of the similar titles are available from your provider.", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 20.dp))
-                        else {
-                            val rs = rememberLazyListState()
-                            LazyRow(state = rs, contentPadding = PaddingValues(top = 22.dp, end = 120.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                items(l.size, key = { vodKey(l[it]) }) { i ->
-                                    val x = l[i]
-                                    VCard(x, null, rq("sim#$i"), {}, {
-                                        focSim = x; focEp = null
-                                        scope.launch { try { rs.animateScrollToItem(i) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex } }
-                                    }) { onOpen(x) }
+                // Saisons : la saison sélectionnée montre ses épisodes juste dessous.
+                item(key = "seasons") {
+                    if (seasons.isNotEmpty()) Box(Modifier.padding(start = 44.dp, top = 16.dp).onPreviewKeyEvent { ev ->
+                        if (ev.type != KeyEventType.KeyDown) false
+                        else if (ev.key == Key.DirectionDown && eps.isNotEmpty()) { go(epKey(), 0); true }
+                        else if (ev.key == Key.DirectionUp) { go("main", 0); true }
+                        else false
+                    }) {
+                        PillBar {
+                            LazyRow {
+                                items(seasons.size) { si ->
+                                    val sn = seasons[si]
+                                    val allDone = remember(d, sn, watchTick, sTick) { d?.eps?.get(sn).orEmpty().let { l -> l.isNotEmpty() && l.all { done(w(it)) } } }
+                                    var pf by remember { mutableStateOf(false) }
+                                    Box(
+                                        Modifier.padding(horizontal = 2.dp).focusRequester(rq("season#$sn"))
+                                            .onFocusChanged { pf = it.isFocused; if (it.isFocused) { focEp = null; if (season != sn) season = sn } }
+                                            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { if (eps.isNotEmpty()) go(epKey(), 0) }
+                                    ) { PillTab((if (allDone) "✓ " else "") + "Season $sn", sn == season, pf, hPad = 11.dp) }
                                 }
                             }
                         }
                     }
-                    else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
-                        // Film : grand logo
-                        val i = info
-                        if (i != null) TitleOrLogo(v.title, i.logo, true, 96.dp, 0.5f)
+                }
+                item(key = "eps") {
+                    Box(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                        if (d == null) Box(Modifier.padding(start = 48.dp, top = 30.dp)) { VLoading("") }
+                        else LazyRow(state = epRs, contentPadding = PaddingValues(start = 8.dp, end = 200.dp, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->
+                                if (ev.type != KeyEventType.KeyDown) false
+                                else if (ev.key == Key.DirectionUp) { go("season#$season", 0); true }
+                                else if (ev.key == Key.DirectionDown && !cast.isNullOrEmpty()) { go("cast#${lastIn[0]}", 3); true }
+                                else if (ev.key == Key.DirectionDown && !sims.isNullOrEmpty()) { go("sim#${lastIn[1]}", 3); true }
+                                else ev.key == Key.DirectionDown
+                            }) {
+                            items(eps.size, key = { eps[it].id }) { ei ->
+                                val e = eps[ei]
+                                val x = remember(e.id, watchTick, sTick) { w(e) }
+                                val m = meta[season]?.get(e.num)
+                                EpCard(e, m?.name?.ifBlank { null } ?: e.title, m?.still?.ifBlank { null } ?: sharpImg(e.img), x, rq("sep#$ei"),
+                                    onFocused = {
+                                        focEp = e; epIdx[season] = ei
+                                        if (ls.firstVisibleItemIndex != 0) scope.launch { try { ls.scrollToItem(0) } catch (ex: Exception) { } }
+                                        scope.launch { try { epRs.animateScrollToItem(ei) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex } }
+                                    },
+                                    onLong = { EpBack.forKey = vodKey(v); EpBack.epId = e.id; onPlayEp(v, e, true) }) { EpBack.forKey = vodKey(v); EpBack.epId = e.id; onPlayEp(v, e, !part(x)) }
+                            }
+                        }
                     }
                 }
-            }
-
-            // ---------- Bas : boutons à gauche, fiche à droite ----------
-            Row(Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp)) {
-                Column(Modifier.width(250.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val clear = { focEp = null; focSim = null }
-                    DBtn(mainLabel, "play", mainReq, clear) { mainAct() }
-                    // Plusieurs versions : bouton « Version » (affiche celle choisie)
-                    if (versions.size > 1) DBtn("Version · " + verLabel(v), "list", null, clear) { verOpen = true }
-                    if (movieResumable) DBtn("Play from start", "restart", null, clear) { onPlayMovie(v, true) }
-                    if (ser) DBtn("Episodes", "list", null, clear) { showView("eps", if (target != null && target.season == season) "ep#t" else "ep#0") }
-                    DBtn("Cast & Crew", "people", null, clear) { showView("cast", "cast#0") }
-                    DBtn("Similar titles", "grid", null, clear) { showView("similar", "sim#0") }
+                item(key = "cast") {
+                    Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
+                        Text("Cast & crew", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
+                        // 7 acteurs puis le créateur (8 acteurs s'il n'y en a pas) : la rangée tient à l'écran.
+                        val l = cast?.let { a ->
+                            val actors = a.filter { !it.crew }
+                            val cr = a.firstOrNull { it.crew && (it.role == "Creator" || it.role == "Director") }
+                            if (cr != null) actors.take(7) + cr else actors.take(8)
+                        }
+                        when {
+                            l == null -> Box(Modifier.padding(start = 48.dp, top = 16.dp)) { VLoading("") }
+                            l.isEmpty() -> Text("No cast information found.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
+                            else -> LazyRow(state = castRs, contentPadding = PaddingValues(start = 6.dp, end = 60.dp, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->
+                                    if (ev.type != KeyEventType.KeyDown) false
+                                    else if (ev.key == Key.DirectionDown && !sims.isNullOrEmpty()) { go("sim#${lastIn[1]}", 3); true }
+                                    else if (ev.key == Key.DirectionUp && eps.isNotEmpty()) { go(epKey(), 0); true }
+                                    else if (ev.key == Key.DirectionUp) { go("main", 0); true }
+                                    else ev.key == Key.DirectionDown
+                                }) {
+                                items(l.size) { ci ->
+                                    CastCircle(l[ci], rq("cast#$ci"), { lastIn[0] = ci; focEp = null }) {
+                                        if (l[ci].pid.isNotBlank()) { PersonBack.avIdx.remove(l[ci].pid); personIdx = ci; person = l[ci] }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-                Spacer(Modifier.width(28.dp))
-                Column(Modifier.weight(1f).clipToBounds()) {
-                    val e = focEp
-                    val sx = focSim
-                    when {
-                        e != null && view == "eps" -> {
-                            val m = meta[e.season]?.get(e.num)
-                            // Titre et résumé des épisodes : ceux de TMDB (anglais) d'abord, ceux du fournisseur sinon.
-                            val title = m?.name?.ifBlank { null } ?: e.title
-                            Text("S${"%02d".format(e.season)}E${"%02d".format(e.num)}  " + title, color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val dur = if (e.durMs > 0L) e.durMs else (m?.runtime ?: 0) * 60000L
-                            Text(listOfNotNull(durLabel(dur).ifBlank { null }, m?.air?.let { airLabel(it) }?.ifBlank { null }).joinToString(" · "), color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-                            Text(m?.plot?.ifBlank { null } ?: e.plot, color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-                        }
-                        sx != null && view == "similar" -> {
-                            val i = simInfo
-                            TitleOrLogo(sx.title, i?.logo.orEmpty(), i != null, 52.dp, 0.6f)
-                            InfoMeta(sx, i)
-                            if (i != null) Text(i.plot, color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                        }
-                        else -> {
-                            val i = info
-                            if (view != "info") TitleOrLogo(v.title, i?.logo.orEmpty(), i != null, 52.dp, 0.6f)
-                            InfoMeta(v, i)
-                            if (i != null && i.plot.isNotBlank()) Text(i.plot, color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = if (view == "info") 6 else 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                            if (i != null && i.cast.isNotBlank()) Text(i.cast.split(",").map { it.trim() }.filter { it.isNotEmpty() }.take(3).joinToString(", "), color = Th.sub, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+                item(key = "sim") {
+                    Column(Modifier.fillMaxWidth().padding(top = 20.dp)) {
+                        Text("More like this", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
+                        val l = sims
+                        when {
+                            l == null -> Box(Modifier.padding(start = 48.dp, top = 16.dp)) { VLoading("") }
+                            l.isEmpty() -> Text("None of the similar series are available from your provider.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
+                            else -> Box(Modifier.fillMaxWidth()) {
+                                LazyRow(state = simRs, contentPadding = PaddingValues(start = 8.dp, end = 200.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->
+                                        if (ev.type != KeyEventType.KeyDown) false
+                                        else if (ev.key == Key.DirectionUp && !cast.isNullOrEmpty()) { go("cast#${lastIn[0]}", 3); true }
+                                        else if (ev.key == Key.DirectionUp && eps.isNotEmpty()) { go(epKey(), 0); true }
+                                        else ev.key == Key.DirectionDown
+                                    }) {
+                                    items(l.size, key = { vodKey(l[it]) }) { si ->
+                                        val x = l[si]
+                                        VCard(x, null, rq("sim#$si"), {}, {
+                                            lastIn[1] = si; focEp = null
+                                            scope.launch { try { simRs.animateScrollToItem(si) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                        }) { DetailBack.forKey = vodKey(v); DetailBack.simIdx = si; onOpen(x) }
+                                    }
+                                }
+                                EdgeFade(Modifier.matchParentSize(), base)
+                            }
                         }
                     }
                 }
