@@ -1146,7 +1146,7 @@ fun ChannelEditor(
     val pside = PSide("Channel") { compact -> ChanSideCard(e, now, compact) }
     val navItems = (if (nowTitle.isNotBlank()) listOf("find" to "Find better picture") else emptyList()) +
         listOf("edit" to "Edit channel", "cat" to "Category", "move" to "Move", "vis" to "Show / Hide")
-    val snav = SNav(sec, navFocus, navItems, head = { ChanHead(e) }, focusId = navAt, focusGo = true, noGo = setOf("find", "move")) { id ->
+    val snav = SNav(sec, navFocus, navItems, head = { ChanHead(e) }, focusId = navAt) { id ->
         navAt = id
         when (id) {
             "find" -> { PicFind.title = nowTitle; onClose() }
@@ -1423,7 +1423,7 @@ fun CategoryEditor(
             sec, navFocus,
             listOf("edit" to "Edit category", "newcat" to "New category", "move" to "Move", "country" to "Country", "vis" to "Show / Hide", "del" to "Delete"),
             head = { CatSideCard(cur, countryLabel(countryOf(cur, cfg)) + if (cfg.catCountry.containsKey(cur)) "" else " (auto)", inCat.size, inCat.count { it.hidden }) },
-            focusId = navAt, focusGo = true, noGo = setOf("newcat", "move", "del")
+            focusId = navAt
         ) { id ->
             navAt = id
             when (id) {

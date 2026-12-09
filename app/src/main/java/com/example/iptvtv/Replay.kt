@@ -216,15 +216,25 @@ fun ReplayScreen(
     val today = remember { dayStart(System.currentTimeMillis()) }
     val scope = rememberCoroutineScope()
 
+    // Changement de chaîne : l'ancienne liste reste affichée jusqu'à ce que la nouvelle soit prête (pas de « Loading… » éclair).
+    // apiId = la chaîne dont la liste est affichée ; selId = la chaîne choisie dans l'en-tête.
     var api by remember { mutableStateOf<List<Prog>?>(null) }
+    var apiId by remember { mutableStateOf(selId) }
+    var slow by remember { mutableStateOf(false) }
     LaunchedEffect(selId) {
-        api = null
         val c = sel ?: return@LaunchedEffect
+        slow = false
+        val sj = launch { delay(400); slow = true }
         delay(150)
-        api = ReplayData.load(c)
+        val r = ReplayData.load(c)
+        sj.cancel()
+        api = r; apiId = c.id
+        slow = false
     }
-    val items = remember(api, selId, epg) {
-        val c = sel
+    val stale = apiId != selId
+    val dimA by androidx.compose.animation.core.animateFloatAsState(if (stale && slow) 0.4f else 1f, label = "rpdim")
+    val items = remember(api, apiId, epg) {
+        val c = list.firstOrNull { it.id == apiId }
         if (c == null) emptyList() else {
             val xml = ReplayStore.get(ctx, c.epgId) + (epg.progs[c.epgId] ?: emptyList())
             buildItems(c, xml, api, System.currentTimeMillis())
@@ -241,6 +251,8 @@ fun ReplayScreen(
         if (ri >= 0) ri else shown.lastIndex
     }
     var focIdx by remember { mutableStateOf(-1) }
+    // Nouvelle liste affichée : la sélection repart de la carte d'arrivée.
+    LaunchedEffect(apiId) { focIdx = -1 }
     val foc = shown.getOrNull(focIdx) ?: shown.getOrNull(targetIdx)
     val chipReqs = remember(list) { List(list.size) { FocusRequester() } }
     val chipJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
@@ -250,7 +262,7 @@ fun ReplayScreen(
     var firstOpen by remember { mutableStateOf(true) }
 
     // Ouverture (ou retour du lecteur) : la sélection va sur le ruban. Changement de chaîne : elle reste sur l'onglet.
-    LaunchedEffect(selId, api != null) {
+    LaunchedEffect(apiId, api != null) {
         if (api == null || shown.isEmpty()) return@LaunchedEffect
         val t = targetIdx
         if (firstOpen || restore != 0L) {
@@ -275,8 +287,8 @@ fun ReplayScreen(
         try { cardReqs.getOrNull(i)?.requestFocus() } catch (e: Exception) { }
     }
     // Chaîne sans rien à revoir : la sélection reste sur les chaînes de l'en-tête.
-    LaunchedEffect(api, selId) {
-        if (api != null && shown.isEmpty()) {
+    LaunchedEffect(api, apiId) {
+        if (api != null && !stale && shown.isEmpty()) {
             delay(150)
             try { chipReqs.getOrNull(list.indexOfFirst { it.id == selId })?.requestFocus() } catch (e: Exception) { }
         }
@@ -319,7 +331,7 @@ fun ReplayScreen(
             Row(
                 Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp)
                     .onPreviewKeyEvent {
-                        if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && it.key == androidx.compose.ui.input.key.Key.DirectionDown && shown.isNotEmpty()) { focusRibbon(); true } else false
+                        if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && it.key == androidx.compose.ui.input.key.Key.DirectionDown && shown.isNotEmpty()) { if (!stale) focusRibbon(); true } else false
                     },
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -360,12 +372,12 @@ fun ReplayScreen(
                                         chipJob[0]?.cancel()
                                         chipJob[0] = scope.launch {
                                             delay(300)
-                                            if (selId != c.id) { selId = c.id; ReplayState.chId = c.id; ReplayState.progStart = 0L; restore = 0L; focIdx = -1 }
+                                            if (selId != c.id) { selId = c.id; ReplayState.chId = c.id; ReplayState.progStart = 0L; restore = 0L }
                                         }
                                     } else if (was && !fs.isFocused) chipJob[0]?.cancel()
                                 }
                                 .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {
-                                    if (selId != c.id) { selId = c.id; ReplayState.chId = c.id; ReplayState.progStart = 0L; restore = 0L; focIdx = -1 }
+                                    if (selId != c.id) { selId = c.id; ReplayState.chId = c.id; ReplayState.progStart = 0L; restore = 0L }
                                 }
                         ) {
                             PillTab(niceName(c.name), c.id == selId, cf, active = chipsFocus, icon = c.icon, invert = c.invert, hPad = 11.dp)
@@ -382,10 +394,10 @@ fun ReplayScreen(
             }
 
             // 3. Le programme sélectionné
-            val c = sel!!
+            val c = list.firstOrNull { it.id == apiId } ?: sel!!
             // Zone d'infos : hauteur limitée (le reste de l'écran), contenu compact pour ne jamais déborder sur le ruban.
             // Les boutons sont fixés en bas de la zone : ils ne bougent plus selon la longueur du titre / de la description.
-            Box(Modifier.padding(start = 48.dp, top = 16.dp).width(400.dp).weight(1f)) {
+            Box(Modifier.padding(start = 48.dp, top = 16.dp).width(400.dp).weight(1f).graphicsLayer { alpha = dimA }) {
             Column(Modifier.fillMaxSize().padding(bottom = 40.dp).clipToBounds()
                 // Mesuré sans limite de hauteur : rien n'est jamais écrasé (le surplus éventuel est coupé, pas comprimé).
                 .wrapContentHeight(Alignment.Top, unbounded = true)) {
@@ -414,7 +426,9 @@ fun ReplayScreen(
                         SlowDesc(p.desc, Modifier.padding(top = 6.dp).fillMaxWidth().height(76.dp))
                     }
                 } else {
-                    Text(if (api == null) "Loading…" else "Nothing to replay yet on this channel.", color = Th.sub, fontSize = 16.sp)
+                    // Le message n'apparaît que si le chargement dure (plus de 0,4 s).
+                    if (api != null) Text("Nothing to replay yet on this channel.", color = Th.sub, fontSize = 16.sp)
+                    else if (slow) Text("Loading…", color = Th.sub, fontSize = 16.sp)
                 }
             }
             if (foc != null) Box(Modifier.align(Alignment.BottomStart)) {
@@ -453,7 +467,7 @@ fun ReplayScreen(
                 val span = (nowMs - ws).coerceAtLeast(1L)
                 val fp = foc?.p
                 val frac = if (fp == null) 1f else ((fp.start - ws).toFloat() / span).coerceIn(0f, 1f)
-                Column(Modifier.fillMaxWidth().padding(start = 48.dp, end = 48.dp, top = 8.dp)) {
+                Column(Modifier.fillMaxWidth().padding(start = 48.dp, end = 48.dp, top = 8.dp).graphicsLayer { alpha = dimA }) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text((if (dayStart(ws) == today) "Today " else "Yesterday ") + hm(ws), color = Th.sub, fontSize = 12.sp)
                         Spacer(Modifier.weight(1f))
@@ -466,11 +480,11 @@ fun ReplayScreen(
                     }
                 }
                 // Nouvelle liste à chaque chaîne, déjà placée sur la bonne carte : pas d'aller-retour.
-                key(selId) {
+                key(apiId) {
                 val rowState = rememberLazyListState(initialFirstVisibleItemIndex = (targetIdx - 1).coerceAtLeast(0))
                 androidx.compose.foundation.lazy.LazyRow(
                     state = rowState,
-                    modifier = Modifier.fillMaxWidth().height(184.dp)
+                    modifier = Modifier.fillMaxWidth().height(184.dp).graphicsLayer { alpha = dimA }
                         .onFocusChanged { ribbonFocus = it.hasFocus }
                         .onPreviewKeyEvent {
                             if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && it.key == androidx.compose.ui.input.key.Key.DirectionUp) {

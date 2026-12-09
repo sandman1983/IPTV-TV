@@ -3341,7 +3341,12 @@ private fun VSearchField(value: String, onChange: (String) -> Unit, req: FocusRe
 // Chargement : un cercle qui tourne (couleur du thème), avec un petit texte éventuel.
 @Composable
 private fun VLoading(text: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    // N'apparaît que si le chargement dure plus de 0,4 s, en fondu : un chargement rapide ne fait plus « clignoter » l'écran.
+    var show by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(400); show = true }
+    val a by androidx.compose.animation.core.animateFloatAsState(if (show) 1f else 0f, androidx.compose.animation.core.tween(250), label = "vload")
+    if (!show && a == 0f) return
+    Column(Modifier.graphicsLayer { alpha = a }, horizontalAlignment = Alignment.CenterHorizontally) {
         androidx.compose.material3.CircularProgressIndicator(color = Th.sel, strokeWidth = 3.dp, modifier = Modifier.size(34.dp))
         if (text.isNotBlank()) Text(text, color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp))
     }
