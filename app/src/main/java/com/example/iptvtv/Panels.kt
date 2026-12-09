@@ -191,9 +191,10 @@ private fun ToolIcon(label: String, col: Color) {
 // Une section de la colonne de gauche : même sélection que les listes (blanche + cadre verre en Contraste élevé).
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun SNavItem(id: String, label: String, active: Boolean, focusMe: BooleanArray? = null, icon: Boolean = true, onFocusGo: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun SNavItem(id: String, label: String, active: Boolean, focusMe: BooleanArray? = null, icon: Boolean = true, onFocusGo: (() -> Unit)? = null, ext: FocusRequester? = null, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val fr = remember { FocusRequester() }
+    val own = remember { FocusRequester() }
+    val fr = ext ?: own
     val goScope = rememberCoroutineScope()
     val goJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     // À l'ouverture des réglages : le focus va sur la section (colonne de gauche), pas dans la liste.
@@ -472,16 +473,22 @@ fun PanelShell(
                 if (snav != null) {
                     // Haut / Bas restent dans la colonne des sections.
                     val fid = snav.focusId ?: snav.active
+                    // Gauche depuis la liste : retour sur la section ouverte (pas celle qui se trouve à la même hauteur).
+                    val navReqs = remember(snav.items) { snav.items.associate { it.first to FocusRequester() } }
                     // Défile si les sections sont nombreuses (ex. catégories du multiview).
                     Column(
                         Modifier.weight(1f, fill = false)
-                            .focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up || d == androidx.compose.ui.focus.FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default } }
+                            .focusProperties {
+                                enter = { navReqs[fid] ?: FocusRequester.Default }
+                                exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up || d == androidx.compose.ui.focus.FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default }
+                            }
+                            .focusGroup()
                             .verticalScroll(androidx.compose.foundation.rememberScrollState())
                             .padding(bottom = 18.dp)
                     ) {
                         for ((id, lab) in snav.items) SNavItem(id, lab, snav.active == id, if (id == fid) snav.focusNav else null, snav.icons,
                             // La sélection reste dans la colonne : la liste de droite ne prend pas le focus (focusNav).
-                            onFocusGo = if (snav.focusGo && id !in snav.noGo) ({ snav.focusNav[0] = true; snav.go(id) }) else null) { snav.go(id) }
+                            onFocusGo = if (snav.focusGo && id !in snav.noGo) ({ snav.focusNav[0] = true; snav.go(id) }) else null, ext = navReqs[id]) { snav.go(id) }
                     }
                 } else {
                     // Ce qu'on modifie ; sur les pages à outils (plusieurs éléments cochés), seulement les outils.
