@@ -3,6 +3,7 @@
 package com.example.iptvtv
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -261,6 +263,8 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
     val used = (vol.first - vol.second).coerceAtLeast(0L)
 
     val scope = rememberCoroutineScope()
+    val tabReqs = remember { List(3) { FocusRequester() } }
+    val tabJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     val lsCont = androidx.compose.foundation.lazy.rememberLazyListState()
     val lsSched = androidx.compose.foundation.lazy.rememberLazyListState()
     val lsDone = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -397,8 +401,24 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
         ) {
             Text("Recordings", color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
             Spacer(Modifier.width(18.dp))
-            listOf("All" to 0, "Scheduled" to 2, "Recorded" to 3).forEach { (l, v) ->
-                TopTab(l, tab == v, hPad = 10.dp) { tab = v }
+            // Même barre de verre que le reste de l'app ; l'onglet s'ouvre quand on s'y pose (0,3 s, comme Google TV),
+            // l'onglet actif garde son soulignement. En remontant, on revient sur l'onglet actif.
+            val tabVals = listOf("All" to 0, "Scheduled" to 2, "Recorded" to 3)
+            PillBar(Modifier.focusProperties { enter = { tabReqs[tabVals.indexOfFirst { it.second == tab }.coerceAtLeast(0)] } }.focusGroup()) {
+                Row {
+                    tabVals.forEachIndexed { ti, (l, v) ->
+                        var tf by remember { mutableStateOf(false) }
+                        Box(
+                            Modifier.focusRequester(tabReqs[ti])
+                                .onFocusChanged {
+                                    tf = it.isFocused
+                                    tabJob[0]?.cancel()
+                                    if (it.isFocused && tab != v) tabJob[0] = scope.launch { delay(300); tab = v }
+                                }
+                                .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { tab = v }
+                        ) { PillTab(l, tab == v, tf, hPad = 12.dp) }
+                    }
+                }
             }
             Spacer(Modifier.weight(1f))
             Column(Modifier.width(172.dp)) {

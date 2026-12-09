@@ -346,12 +346,12 @@ private val ACCENT: Color get() = Th.sel
 private val G_GOLD: Color get() = Th.sel
 
 @Composable
-private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null, req: FocusRequester? = null, onFocused: () -> Unit = {}, active: Boolean = true, onClick: () -> Unit) {
+private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null, req: FocusRequester? = null, onFocused: () -> Unit = {}, active: Boolean = true, onBlur: () -> Unit = {}, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
     Box(
         Modifier.zIndex(if (f) 1f else 0f)
-            .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
+            .onFocusChanged { val was = f; f = it.isFocused; if (it.isFocused) onFocused() else if (was) onBlur() }
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onPreviewKeyEvent { if (onLong == null) false else okLong(it, fired, onClick, onLong) }
             .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onClick() }
@@ -633,6 +633,12 @@ fun EpgGrid(
     // La barre des catégories a-t-elle le focus ? (sinon la catégorie choisie n'est qu'un contour)
     var chipsFocus by remember { mutableStateOf(false) }
     val chipReq = remember { FocusRequester() }
+    // Catégories du guide : la grille change quand on s'arrête 0,3 s sur une pastille (sans OK).
+    val chipJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    fun chipGo(c: String) {
+        chipJob[0]?.cancel()
+        if (cat != c) chipJob[0] = scope.launch { delay(300); cat = c }
+    }
     var gridFocus by remember { mutableStateOf(false) }
     fun focusChips() {
         val ci = if (cat.isEmpty()) 0 else (cats.indexOf(cat) + 1).coerceAtLeast(0)
@@ -770,8 +776,9 @@ fun EpgGrid(
                 // Pays (s'il y en a plusieurs) : globe + séparateur, comme dans la liste horizontale.
                 if (countryName.isNotEmpty()) item { GCountry(countryName, onCountry) }
                 // La catégorie qui a le focus reste en 3e position : jamais collée au bord (ni dans le fondu).
-                item { GChip("All", cat.isEmpty(), null, if (cat.isEmpty()) chipReq else null, { scope.launch { try { chipState.animateScrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }, chipsFocus) { cat = "" } }
-                itemsIndexed(cats) { ci, c2 -> GChip(c2, cat == c2, { onEditCat(c2) }, if (cat == c2) chipReq else null, { scope.launch { try { chipState.animateScrollToItem((ci + 1 + (if (countryName.isNotEmpty()) 1 else 0) - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }, chipsFocus) { cat = c2 } }
+                // Catégorie ouverte en s'y posant (0,3 s, comme Google TV) ; le pays reste sur OK (il ouvre un choix).
+                item { GChip("All", cat.isEmpty(), null, if (cat.isEmpty()) chipReq else null, { chipGo(""); scope.launch { try { chipState.animateScrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }, chipsFocus, onBlur = { chipJob[0]?.cancel() }) { cat = "" } }
+                itemsIndexed(cats) { ci, c2 -> GChip(c2, cat == c2, { onEditCat(c2) }, if (cat == c2) chipReq else null, { chipGo(c2); scope.launch { try { chipState.animateScrollToItem((ci + 1 + (if (countryName.isNotEmpty()) 1 else 0) - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }, chipsFocus, onBlur = { chipJob[0]?.cancel() }) { cat = c2 } }
             }
             }
         }

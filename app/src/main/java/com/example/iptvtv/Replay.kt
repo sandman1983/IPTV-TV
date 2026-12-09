@@ -243,6 +243,7 @@ fun ReplayScreen(
     var focIdx by remember { mutableStateOf(-1) }
     val foc = shown.getOrNull(focIdx) ?: shown.getOrNull(targetIdx)
     val chipReqs = remember(list) { List(list.size) { FocusRequester() } }
+    val chipJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     val coOff = if (countryName.isNotEmpty()) 1 else 0
     val chipState = rememberLazyListState(initialFirstVisibleItemIndex = (list.indexOfFirst { it.id == selId } - 1 + coOff).coerceAtLeast(0))
     var ribbonFocus by remember { mutableStateOf(false) }
@@ -351,8 +352,17 @@ fun ReplayScreen(
                             Modifier.padding(horizontal = 2.dp)
                                 .focusRequester(chipReqs[i])
                                 .onFocusChanged { fs ->
+                                    val was = cf
                                     cf = fs.isFocused
                                     if (fs.hasFocus) scope.launch { try { chipState.animateScrollToItem((i - 1 + coOff).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                    // Comme le guide : la chaîne s'ouvre quand on s'arrête 0,3 s dessus (sans OK) ; le pays reste sur OK.
+                                    if (fs.isFocused && selId != c.id) {
+                                        chipJob[0]?.cancel()
+                                        chipJob[0] = scope.launch {
+                                            delay(300)
+                                            if (selId != c.id) { selId = c.id; ReplayState.chId = c.id; ReplayState.progStart = 0L; restore = 0L; focIdx = -1 }
+                                        }
+                                    } else if (was && !fs.isFocused) chipJob[0]?.cancel()
                                 }
                                 .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {
                                     if (selId != c.id) { selId = c.id; ReplayState.chId = c.id; ReplayState.progStart = 0L; restore = 0L; focIdx = -1 }

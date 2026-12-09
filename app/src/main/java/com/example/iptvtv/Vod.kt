@@ -1328,6 +1328,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     var pillNav by remember { mutableStateOf(false) }
     var onPill by remember { mutableStateOf(false) }       // la sélection est dans la barre du haut
     val catsPill = remember { FocusRequester() }
+    val pillJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     val homePill = remember { FocusRequester() }
     LaunchedEffect(built != null, mode, fullBuilt) {
         val b = built ?: return@LaunchedEffect
@@ -1463,8 +1464,15 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             PillDivider()
                         }
                         // Page principale / Catégories (Films et Séries sont deux entrées du menu de gauche).
-                        HeadPill("Home", mode == "home", req = homePill) { if (mode != "home") { pillNav = true; openHome() } }
-                        HeadPill("Categories", mode == "cats", req = catsPill) { if (mode != "cats") { pillNav = true; openCats() } }
+                        // Accueil / Catégories : la page change quand on s'arrête 0,5 s sur la pastille (sans OK).
+                        HeadPill("Home", mode == "home", req = homePill, onFocus = { on ->
+                            pillJob[0]?.cancel()
+                            if (on && mode != "home") pillJob[0] = scope.launch { delay(500); if (mode != "home") { pillNav = true; openHome() } }
+                        }) { pillJob[0]?.cancel(); if (mode != "home") { pillNav = true; openHome() } }
+                        HeadPill("Categories", mode == "cats", req = catsPill, onFocus = { on ->
+                            pillJob[0]?.cancel()
+                            if (on && mode != "cats") pillJob[0] = scope.launch { delay(500); if (mode != "cats") { pillNav = true; openCats() } }
+                        }) { pillJob[0]?.cancel(); if (mode != "cats") { pillNav = true; openCats() } }
                         if (mode == "cats") {
                             PillDivider()
                             HeadPill("Sort: " + SORT_LABELS[sortMode.coerceIn(0, 2)], false) { VodPrefs.setSort(ctx, (sortMode + 1) % 3) }
@@ -3428,7 +3436,7 @@ private fun PickTile(ratio: Float, url: String, label: String, req: FocusRequest
 
 // Onglet de la barre du haut (même pilule que le Replay et le Guide).
 @Composable
-private fun HeadPill(label: String, selected: Boolean, globe: Boolean = false, req: FocusRequester? = null, onClick: () -> Unit) {
+private fun HeadPill(label: String, selected: Boolean, globe: Boolean = false, req: FocusRequester? = null, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit) {
     // Sélection verre (comme les boutons) : la pastille pleine et dorée était trop vive ici.
     var f by remember { mutableStateOf(false) }
     val sh = RoundedCornerShape(9.dp)
@@ -3436,7 +3444,7 @@ private fun HeadPill(label: String, selected: Boolean, globe: Boolean = false, r
     Box(
         Modifier.padding(horizontal = 2.dp)
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
-            .onFocusChanged { f = it.isFocused }
+            .onFocusChanged { val was = f; f = it.isFocused; if (it.isFocused != was) onFocus(it.isFocused) }
             .clip(sh).background(if (f) btnBg(true) else Color.Transparent)
             .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
             .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onClick() }

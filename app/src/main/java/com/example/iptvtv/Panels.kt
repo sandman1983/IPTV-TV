@@ -78,6 +78,7 @@ class SNav(
     val head: (@Composable () -> Unit)? = null,
     val focusId: String? = null,
     val icons: Boolean = true,      // false : sections sans icône (ex. catégories)
+    val focusGo: Boolean = false,   // true : la section s'ouvre quand on s'y pose (0,3 s), sans OK (réglages, audio & sous-titres)
     val go: (String) -> Unit
 )
 val LocalSNav = androidx.compose.runtime.compositionLocalOf<SNav?> { null }
@@ -189,9 +190,11 @@ private fun ToolIcon(label: String, col: Color) {
 // Une section de la colonne de gauche : même sélection que les listes (blanche + cadre verre en Contraste élevé).
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun SNavItem(id: String, label: String, active: Boolean, focusMe: BooleanArray? = null, icon: Boolean = true, onClick: () -> Unit) {
+private fun SNavItem(id: String, label: String, active: Boolean, focusMe: BooleanArray? = null, icon: Boolean = true, onFocusGo: (() -> Unit)? = null, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fr = remember { FocusRequester() }
+    val goScope = rememberCoroutineScope()
+    val goJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     // À l'ouverture des réglages : le focus va sur la section (colonne de gauche), pas dans la liste.
     if (focusMe != null && focusMe[0]) {
         LaunchedEffect(Unit) {
@@ -209,7 +212,11 @@ private fun SNavItem(id: String, label: String, active: Boolean, focusMe: Boolea
             .background(if (f) (if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else if (active) Th.text.copy(alpha = 0.07f) else Color.Transparent)
             .then(if (f) Modifier.glassFrame(RoundedCornerShape(9.dp), width = 2.dp) else Modifier)
             .focusRequester(fr)
-            .onFocusChanged { f = it.isFocused }
+            .onFocusChanged {
+                f = it.isFocused
+                goJob[0]?.cancel()
+                if (it.isFocused && !active && onFocusGo != null) goJob[0] = goScope.launch { delay(300); onFocusGo() }
+            }
             .onPreviewKeyEvent { holdGuard(it) }
             .clickable { onClick() }
             .padding(horizontal = 12.dp),
@@ -471,7 +478,9 @@ fun PanelShell(
                             .verticalScroll(androidx.compose.foundation.rememberScrollState())
                             .padding(bottom = 18.dp)
                     ) {
-                        for ((id, lab) in snav.items) SNavItem(id, lab, snav.active == id, if (id == fid) snav.focusNav else null, snav.icons) { snav.go(id) }
+                        for ((id, lab) in snav.items) SNavItem(id, lab, snav.active == id, if (id == fid) snav.focusNav else null, snav.icons,
+                            // La sélection reste dans la colonne : la liste de droite ne prend pas le focus (focusNav).
+                            onFocusGo = if (snav.focusGo) ({ snav.focusNav[0] = true; snav.go(id) }) else null) { snav.go(id) }
                     }
                 } else {
                     // Ce qu'on modifie ; sur les pages à outils (plusieurs éléments cochés), seulement les outils.
@@ -923,7 +932,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
     }
     val snav = SNav(sec, navFocus, navItems, head = {
         Text("Audio & subtitles", color = Th.sel, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }, focusId = sec) { sec = it }
+    }, focusId = sec, focusGo = true) { sec = it }
     PanelDialogHost(onClose) {
         // Pas de voile gris : la vidéo reste nette à gauche.
         val dw = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
@@ -1768,7 +1777,7 @@ fun SettingsHub(
         page == "about" -> "about"
         else -> "display"
     }
-    val snav = if (page.isEmpty()) null else SNav(sec, navFocus) { page = it }
+    val snav = if (page.isEmpty()) null else SNav(sec, navFocus, focusGo = true) { page = it }
     CompositionLocalProvider(LocalPMem provides pmem, LocalSNav provides snav) {
     when (page) {
         "" -> PanelShell("Settings", { back() }) {
