@@ -2428,7 +2428,8 @@ private fun DetailPage(
                         else if (ev.key == Key.DirectionUp) { go("main", 0); true }
                         else false
                     }) {
-                        PillBar {
+                        // La barre des saisons prend la place restante (et défile) : le nombre d'épisodes garde toujours sa place.
+                        PillBar(Modifier.weight(1f, fill = false)) {
                             LazyRow {
                                 items(seasons.size) { si ->
                                     val sn = seasons[si]
@@ -2443,7 +2444,9 @@ private fun DetailPage(
                             }
                         }
                         // Nombre d'épisodes de la saison, à côté des saisons.
-                        if (eps.isNotEmpty()) Text(if (eps.size == 1) "1 episode" else "${eps.size} episodes", color = Th.sub, fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterVertically).padding(start = 14.dp))
+                        // Une seule ligne : sans place (beaucoup de saisons), le texte se repliait lettre par lettre
+                        // et devenait très haut, ce qui poussait la rangée d'épisodes hors de l'écran.
+                        if (eps.isNotEmpty()) Text(if (eps.size == 1) "1 episode" else "${eps.size} episodes", color = Th.sub, fontSize = 13.sp, maxLines = 1, softWrap = false, modifier = Modifier.align(Alignment.CenterVertically).padding(start = 14.dp, end = 24.dp))
                     }
                 }
                 item(key = "eps") {
