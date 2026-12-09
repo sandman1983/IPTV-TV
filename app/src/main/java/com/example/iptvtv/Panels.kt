@@ -191,7 +191,7 @@ private fun ToolIcon(label: String, col: Color) {
 // Une section de la colonne de gauche : même sélection que les listes (blanche + cadre verre en Contraste élevé).
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun SNavItem(id: String, label: String, active: Boolean, focusMe: BooleanArray? = null, icon: Boolean = true, onFocusGo: (() -> Unit)? = null, ext: FocusRequester? = null, onFocused: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun SNavItem(id: String, label: String, active: Boolean, focusMe: BooleanArray? = null, icon: Boolean = true, onFocusGo: (() -> Unit)? = null, ext: FocusRequester? = null, onFocused: (() -> Unit)? = null, mark: Boolean = active, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val own = remember { FocusRequester() }
     val fr = ext ?: own
@@ -225,7 +225,7 @@ private fun SNavItem(id: String, label: String, active: Boolean, focusMe: Boolea
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val ink = if (f) (if (Th.solidFocus) Th.focusText else Th.text) else if (active) Th.text else Th.sub
+        val ink = if (f) (if (Th.solidFocus) Th.focusText else Th.text) else if (mark) Th.text else Th.sub
         if (icon) {
             SNavIcon(id, ink)
             Spacer(Modifier.width(12.dp))
@@ -236,7 +236,7 @@ private fun SNavItem(id: String, label: String, active: Boolean, focusMe: Boolea
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
         )
         // Petite barre dorée : la section ouverte (sans fond : seule la sélection a un fond)
-        if (active) Box(Modifier.width(4.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(if (f && Th.solidFocus) Th.focusText else Th.sel))
+        if (mark) Box(Modifier.width(4.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(if (f && Th.solidFocus) Th.focusText else Th.sel))
     }
 }
 
@@ -580,10 +580,14 @@ fun ColumnScope.SNavItems(snav: SNav) {
     // La colonne a-t-elle déjà la sélection ? Alors on ne « rappelle » plus la section ouverte
     // (en parcourant vite, elle reprenait la sélection : ça descendait, remontait puis redescendait).
     val inCol = remember { booleanArrayOf(false) }
+    // Petite barre dorée : dans la colonne, elle suit la sélection tout de suite (la page suit 0,3 s après) ;
+    // hors de la colonne, elle reste sur la section ouverte.
+    var colFoc by remember { mutableStateOf(false) }
+    var focId by remember { mutableStateOf<String?>(null) }
     val scrollJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     Column(
         Modifier.weight(1f, fill = false)
-            .onFocusChanged { inCol[0] = it.hasFocus }
+            .onFocusChanged { inCol[0] = it.hasFocus; colFoc = it.hasFocus }
             .focusProperties {
                 enter = { navReqs[fid] ?: FocusRequester.Default }
                 // Haut / Bas restent dans la colonne des sections.
@@ -601,7 +605,9 @@ fun ColumnScope.SNavItems(snav: SNav) {
                     scope.launch { delay(250); snav.focusNav[0] = false }
                 }) else null,
                 ext = navReqs[id],
+                mark = if (colFoc && snav.focusGo) focId == id else snav.active == id,
                 onFocused = {
+                    focId = id
                     val t = ((i - 3) * rowPx).toInt().coerceIn(0, sc.maxValue)
                     if (t != sc.value) { scrollJob[0]?.cancel(); scrollJob[0] = scope.launch { try { sc.animateScrollTo(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }
                 }
@@ -715,12 +721,13 @@ fun PItem(
                     val c = co[0]
                     if (c != null && c.isAttached) {
                         val r = c.boundsInWindow()
-                        val m = with(dens) { 30.dp.toPx() }
-                        val over = r.bottom - (pl.bottom - m)
-                        val under = (pl.top + m) - r.top
+                        // Comme les catégories de la liste des chaînes : la sélection reste sur la 4e ligne et la liste glisse dessous ;
+                        // au début et à la fin de la liste, elle va jusqu'au bord.
+                        val rowH = r.height + with(dens) { 6.dp.toPx() }
+                        val d = r.top - (pl.top + 3f * rowH)
                         try {
-                            if (over > 1f) pl.state.animateScrollBy(over)
-                            else if (under > 1f && pl.state.canScrollBackward) pl.state.animateScrollBy(-under)
+                            if (d > 1f && pl.state.canScrollForward) pl.state.animateScrollBy(d)
+                            else if (d < -1f && pl.state.canScrollBackward) pl.state.animateScrollBy(d)
                         } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                     }
                 }

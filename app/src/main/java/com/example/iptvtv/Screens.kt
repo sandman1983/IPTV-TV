@@ -85,8 +85,10 @@ fun fcolor(normal: Color, focused: Color = Color(0xFF14213D)): Color =
         if (LocalRowFocused.current) Th.mapFocused(focused, lt) else Th.mapNormal(normal, lt)
     }
 
-// Tuile au repos des listes en verre (liste des chaînes, catégories, Up next) : noire, très peu transparente.
-val TILE_DARK = Color(0xE0000000)
+// Tuile au repos des listes en verre (liste des chaînes, catégories, Up next) : noire, assez transparente pour laisser voir la vidéo.
+val TILE_DARK = Color(0x9E000000)
+// Fond de la liste des chaînes : plus léger que les autres panneaux, la vidéo reste bien visible derrière.
+val CH_BG: Color get() = if (Th.perf) Th.guideBgP else Th.guideBg.copy(alpha = 0.6f)
 
 @Composable
 fun FocusRow(
@@ -571,7 +573,7 @@ fun ChannelPanel(
                 delay(60)
                 try { catFr.requestFocus() } catch (ex: Exception) { }
             }
-            if (srcIds.size > 1) Column(Modifier.width(200.dp).fillMaxHeight().background(Th.guideBgP)) {
+            if (srcIds.size > 1) Column(Modifier.width(200.dp).fillMaxHeight().background(CH_BG)) {
                 ColTitle("Sources")
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val rowH2 = maxHeight / 8
@@ -589,7 +591,7 @@ fun ChannelPanel(
                     }
                 }
             }
-            Column(Modifier.width(220.dp).fillMaxHeight().background(Th.guideBgP)) {
+            Column(Modifier.width(220.dp).fillMaxHeight().background(CH_BG)) {
                 ColTitle(if (selCo.isEmpty()) "Categories" else countryLabel(selCo))
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val rowH2 = maxHeight / 8
@@ -667,7 +669,7 @@ fun ChannelPanel(
         Column(
             Modifier.width(450.dp).fillMaxHeight()
                 .graphicsLayer { alpha = if (shown) 1f else 0f }
-                .background(Th.guideBgP)
+                .background(CH_BG)
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("‹", color = Th.sub, fontSize = 24.sp, lineHeight = 26.sp, modifier = Modifier.padding(horizontal = 8.dp))
@@ -768,7 +770,7 @@ fun ChannelPanel(
                 }
             }
         }
-        if (!cols) Box(Modifier.weight(1f).fillMaxHeight().background(Th.guideBgP)) {
+        if (!cols) Box(Modifier.weight(1f).fillMaxHeight().background(CH_BG)) {
             Column(Modifier.fillMaxSize().padding(24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 110.dp)) {
                 if (fc.icon.isNotBlank()) {

@@ -3165,7 +3165,8 @@ private fun SearchPage(
             val sc by androidx.compose.animation.core.animateFloatAsState(1f + 0.35f * lvl, androidx.compose.animation.core.tween(120), label = "micLvl")
             val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "micRing")
             val ring by inf.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1400), androidx.compose.animation.core.RepeatMode.Restart), label = "ring")
-            Box(Modifier.fillMaxSize().zIndex(5f).padding(start = 280.dp).background(Color(0x99000000)), contentAlignment = Alignment.Center) {
+            // Au centre de l'écran, tout l'écran légèrement assombri derrière.
+            Box(Modifier.fillMaxSize().zIndex(5f).background(Color(0x99000000)), contentAlignment = Alignment.Center) {
                 val gold = Th.sel
                 androidx.compose.foundation.Canvas(Modifier.size(220.dp)) {
                     val c = center
