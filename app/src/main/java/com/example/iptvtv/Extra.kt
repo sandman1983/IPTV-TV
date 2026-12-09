@@ -684,7 +684,8 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
         // Deux colonnes : catégories à gauche (sans icône), chaînes de la catégorie à droite (picon + nom).
         val mvCats = remember(channels) { channels.map { it.cat }.distinct() }
         var mvCat by remember(pi) { mutableStateOf(slots[pi]?.cat?.takeIf { it in mvCats } ?: mvCats.firstOrNull().orEmpty()) }
-        val mvNav = SNav(mvCat, booleanArrayOf(false), mvCats.map { it to it }, head = { PanelHead("View ${pi + 1}") }, icons = false) { mvCat = it }
+        val mvNavF = remember(pi) { booleanArrayOf(false) }
+        val mvNav = SNav(mvCat, mvNavF, mvCats.map { it to it }, head = { PanelHead("View ${pi + 1}") }, icons = false, focusGo = true) { mvCat = it }
         DarkZone()
         PanelDialogHost({ picking = -1 }) {
             CompositionLocalProvider(LocalSNav provides mvNav) {

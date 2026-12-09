@@ -2868,7 +2868,8 @@ private fun SeriesPanel(v: Vod, s: Source?, onPlay: (Ep, Boolean) -> Unit, onClo
         }
     }
     var season by remember(d) { mutableStateOf(target?.season ?: seasons.firstOrNull() ?: 1) }
-    val nav = SNav(season.toString(), booleanArrayOf(false), seasons.map { it.toString() to "Season $it" }, head = { PanelHead(v.title) }, icons = false) { season = it.toIntOrNull() ?: 1 }
+    val navF = remember(d) { booleanArrayOf(false) }
+    val nav = SNav(season.toString(), navF, seasons.map { it.toString() to "Season $it" }, head = { PanelHead(v.title) }, icons = false, focusGo = true) { season = it.toIntOrNull() ?: 1 }
     DarkZone()
     PanelDialogHost(onClose) {
         CompositionLocalProvider(LocalSNav provides nav) {

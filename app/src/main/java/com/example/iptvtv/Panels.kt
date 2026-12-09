@@ -79,6 +79,7 @@ class SNav(
     val focusId: String? = null,
     val icons: Boolean = true,      // false : sections sans icône (ex. catégories)
     val focusGo: Boolean = false,   // true : la section s'ouvre quand on s'y pose (0,3 s), sans OK (réglages, audio & sous-titres)
+    val noGo: Set<String> = emptySet(), // sections qui font une action (Move, Delete...) : elles restent sur OK
     val go: (String) -> Unit
 )
 val LocalSNav = androidx.compose.runtime.compositionLocalOf<SNav?> { null }
@@ -480,7 +481,7 @@ fun PanelShell(
                     ) {
                         for ((id, lab) in snav.items) SNavItem(id, lab, snav.active == id, if (id == fid) snav.focusNav else null, snav.icons,
                             // La sélection reste dans la colonne : la liste de droite ne prend pas le focus (focusNav).
-                            onFocusGo = if (snav.focusGo) ({ snav.focusNav[0] = true; snav.go(id) }) else null) { snav.go(id) }
+                            onFocusGo = if (snav.focusGo && id !in snav.noGo) ({ snav.focusNav[0] = true; snav.go(id) }) else null) { snav.go(id) }
                     }
                 } else {
                     // Ce qu'on modifie ; sur les pages à outils (plusieurs éléments cochés), seulement les outils.
@@ -1145,7 +1146,7 @@ fun ChannelEditor(
     val pside = PSide("Channel") { compact -> ChanSideCard(e, now, compact) }
     val navItems = (if (nowTitle.isNotBlank()) listOf("find" to "Find better picture") else emptyList()) +
         listOf("edit" to "Edit channel", "cat" to "Category", "move" to "Move", "vis" to "Show / Hide")
-    val snav = SNav(sec, navFocus, navItems, head = { ChanHead(e) }, focusId = navAt) { id ->
+    val snav = SNav(sec, navFocus, navItems, head = { ChanHead(e) }, focusId = navAt, focusGo = true, noGo = setOf("find", "move")) { id ->
         navAt = id
         when (id) {
             "find" -> { PicFind.title = nowTitle; onClose() }
@@ -1422,7 +1423,7 @@ fun CategoryEditor(
             sec, navFocus,
             listOf("edit" to "Edit category", "newcat" to "New category", "move" to "Move", "country" to "Country", "vis" to "Show / Hide", "del" to "Delete"),
             head = { CatSideCard(cur, countryLabel(countryOf(cur, cfg)) + if (cfg.catCountry.containsKey(cur)) "" else " (auto)", inCat.size, inCat.count { it.hidden }) },
-            focusId = navAt
+            focusId = navAt, focusGo = true, noGo = setOf("newcat", "move", "del")
         ) { id ->
             navAt = id
             when (id) {
