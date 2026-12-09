@@ -133,12 +133,18 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
     // Menu fermé avec l'écran : il n'a plus la sélection.
     DisposableEffect(Unit) { onDispose { RailNav.hasFocus = false } }
     // Retour d'un écran ouvert depuis le menu : la sélection revient sur cet élément.
+    // (Recherche, Multiview, Réglages → Retour : le menu s'ouvre sur leur icône, comme Netflix / Google TV ; Retour encore = l'Accueil.)
+    // Essais rapprochés dès l'arrivée : l'accueil ne prend plus la sélection avant (plus d'éclair sur la 1re carte).
     LaunchedEffect(Unit) {
         val b = RailNav.back
-        if (b.isNotEmpty() && b != active) {
+        if (b == active) RailNav.back = ""
+        else if (b.isNotEmpty()) {
+            for (k in 0 until 24) {
+                delay(40)
+                try { req(b).requestFocus() } catch (e: Exception) { }
+                if (RailNav.hasFocus) break
+            }
             RailNav.back = ""
-            delay(350)
-            try { req(b).requestFocus() } catch (e: Exception) { }
         }
     }
     // Sortie du menu : retour exactement sur l'élément quitté (pas sur celui qui est à la même hauteur).

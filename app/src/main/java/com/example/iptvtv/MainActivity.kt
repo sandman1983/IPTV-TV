@@ -1572,7 +1572,8 @@ fun Home(
         if (restoreTitle.isEmpty()) {
             for (wait in listOf(600L, 500L, 800L, 1200L)) {
                 delay(wait)
-                if (homeAny || RailNav.hasFocus) break
+                // Retour d'un écran ouvert depuis le menu : la sélection va sur le menu, pas sur une carte.
+                if (homeAny || RailNav.hasFocus || RailNav.back.isNotEmpty()) break
                 try { rowReqs.firstOrNull()?.requestFocus() } catch (e: Exception) { }
             }
         }
@@ -1584,7 +1585,7 @@ fun Home(
         if (nRows == 0 || restoreTitle.isNotEmpty()) return@LaunchedEffect
         repeat(25) {
             delay(200)
-            if (homeAny || RailNav.hasFocus) return@LaunchedEffect
+            if (homeAny || RailNav.hasFocus || RailNav.back.isNotEmpty()) return@LaunchedEffect
             try { rowReqs.firstOrNull()?.requestFocus() } catch (e: Exception) { }
         }
     }
