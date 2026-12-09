@@ -1769,7 +1769,10 @@ fun CardRow(
     var restoreDone by remember { mutableStateOf(false) }
     // Recalculé si la liste de la rangée change (ex. "Continue watching" mis à jour au retour).
     val restoreK = if (restoreId != HomeNav.NONE && !restoreDone) list.indexOfFirst { it.id == restoreId } else -1
-    val st = rememberLazyListState(initialFirstVisibleItemIndex = restoreK.coerceAtLeast(0))
+    // Carte gardée par la rangée (comme Netflix / Google TV : en revenant dans une rangée, on retrouve la carte quittée).
+    val memId = if (rowTitle.isNotEmpty()) HomeRowMem.ch[rowTitle] else null
+    val memK = if (memId != null) list.indexOfFirst { it.id == memId } else -1
+    val st = rememberLazyListState(initialFirstVisibleItemIndex = (if (restoreK >= 0) restoreK else memK).coerceAtLeast(0))
     val peekPx = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
     val sc = rememberCoroutineScope()
     val ownReq = remember { FocusRequester() }
@@ -1812,14 +1815,28 @@ fun CardRow(
     val bmp = remember { EdgeBump() }
     val bumpPx = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
     val curIdx = remember { intArrayOf(-1) }
+    fun reqAt(i: Int): FocusRequester = if (i == 0) firstReq else if (i == restoreK) restoreReq else cardReqs.getOrPut(i) { FocusRequester() }
+    // Carte d'entrée : celle à restaurer (retour du lecteur), sinon celle gardée si elle est à l'écran, sinon la première.
+    fun enterReq(): FocusRequester? = when {
+        restoreK > 0 && !kFocused -> restoreReq
+        memK > 0 && st.layoutInfo.visibleItemsInfo.any { it.index == memK } -> reqAt(memK)
+        firstReady -> firstReq
+        else -> null
+    }
+    val enterFn = rememberUpdatedState({ enterReq() })
+    DisposableEffect(rowIdx) {
+        val f = { enterFn.value() }
+        if (rowIdx >= 0) HomeRowMem.enter[rowIdx] = f
+        onDispose { if (HomeRowMem.enter[rowIdx] === f) HomeRowMem.enter.remove(rowIdx) }
+    }
     LazyRow(
         state = st,
         modifier = Modifier
             .bump(bmp)
-            .focusProperties { enter = { if (restoreK > 0 && !kFocused) restoreReq else if (firstReady) firstReq else FocusRequester.Default } }
+            .focusProperties { enter = { enterReq() ?: FocusRequester.Default } }
             .focusGroup()
             .onPreviewKeyEvent { ev ->
-                // Bas : toujours la première carte de la rangée suivante (jamais un saut vers la droite).
+                // Bas : la carte gardée par la rangée suivante (sa première la 1re fois), jamais un saut vers la droite.
                 val nxt = rowIdx + 1
                 if (ev.type == KeyEventType.KeyDown) userMoved = true
                 if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionRight && list.isNotEmpty() && curIdx[0] == list.lastIndex) {
@@ -1829,12 +1846,11 @@ fun CardRow(
                 if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && reqs != null && rowIdx >= 0 &&
                     nxt < reqs.size && ready != null && ready.getOrElse(nxt) { false }
                 ) {
-                    try { reqs[nxt].requestFocus(); true } catch (e: Exception) { false }
+                    try { (HomeRowMem.enter[nxt]?.invoke() ?: reqs[nxt]).requestFocus(); true } catch (e: Exception) { try { reqs[nxt].requestFocus(); true } catch (e2: Exception) { false } }
                 } else false
             }
             .onFocusChanged {
-                // Leaving the row: put it back at its first card, so coming back always starts there.
-                if (hadFocus && !it.hasFocus) sc.launch { try { st.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                // En quittant la rangée, elle garde sa position : on y revient sur la même carte.
                 hadFocus = it.hasFocus
             },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1851,8 +1867,8 @@ fun CardRow(
                     }
                 }
             }
-            val myReq = if (i == 0) firstReq else if (i == restoreK) restoreReq else cardReqs.getOrPut(i) { FocusRequester() }
-            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; HomeNav.stamp++; onPlay(c) }, { onEdit(c) }, myReq, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (it) { HomeNav.lastReq = myReq; curIdx[0] = i }; if (i == restoreK && restoreK >= 0) kFocused = it }) {
+            val myReq = reqAt(i)
+            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; HomeNav.stamp++; onPlay(c) }, { onEdit(c) }, myReq, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (it) { HomeNav.lastReq = myReq; curIdx[0] = i; if (rowTitle.isNotEmpty()) HomeRowMem.ch[rowTitle] = c.id }; if (i == restoreK && restoreK >= 0) kFocused = it }) {
                 onRowFocus()
                 // Défilement doux et régulier : la carte choisie se place toujours au même endroit,
                 // avec un bout de la carte précédente visible à gauche (sauf la première carte).
@@ -1870,6 +1886,12 @@ fun CardRow(
             }
         }
     }
+}
+
+// Carte gardée par chaque rangée de l'accueil (titre de la rangée → chaîne), et la carte d'entrée de chaque rangée à l'écran.
+object HomeRowMem {
+    val ch = HashMap<String, Int>()
+    val enter = HashMap<Int, () -> FocusRequester?>()
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)

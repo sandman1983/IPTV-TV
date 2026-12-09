@@ -1307,6 +1307,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     val bumpPx = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
     var moving by remember { mutableStateOf(false) }
     // Change de rangée : la rangée cible repart du début, monte en haut de la zone (la suivante dépasse en bas), puis reçoit la sélection.
+    // Chaque rangée garde l'affiche où on l'a laissée (comme Netflix / Google TV) ; -1 = la tuile « See all ».
+    val rowIdx = remember { HashMap<String, Int>() }
     fun goRow(t: Int) {
         val r = rows.getOrNull(t) ?: return
         if (moving) return
@@ -1314,10 +1316,15 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         scope.launch {
             try {
                 focRowKey = r.key
-                try { rowStates[r.key]?.scrollToItem(0) } catch (e: Exception) { }
+                val ix = rowIdx[r.key] ?: 0
+                val k = if (ix < 0) "${r.key}#all" else "${r.key}#${ix.coerceAtMost(r.films.lastIndex.coerceAtLeast(0))}"
+                // La rangée garde son défilement ; on ne la déplace que si l'affiche gardée n'est plus visible.
+                val rs = rowStates[r.key]
+                val li = if (ix < 0) r.films.size else ix
+                if (rs != null && rs.layoutInfo.visibleItemsInfo.none { it.index == li }) { try { rs.scrollToItem(li) } catch (e: Exception) { } }
                 try { colState.animateScrollToItem(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                 delay(16)
-                try { reqFor("${r.key}#0").requestFocus() } catch (e: Exception) { }
+                try { reqFor(k).requestFocus() } catch (e: Exception) { try { reqFor("${r.key}#0").requestFocus() } catch (e2: Exception) { } }
             } finally { moving = false }
         }
     }
@@ -1703,6 +1710,16 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                                                 azJob[0]?.cancel()
                                                 azJob[0] = scope.launch { delay(200); try { gridState.scrollToItem(at - at % 4) } catch (e: Exception) { } }
                                             }
+                                        }.onPreviewKeyEvent { ev ->
+                                            // Gauche : le premier titre de cette lettre (celui que la lettre vient d'amener), pas l'affiche à la même hauteur.
+                                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft) {
+                                                azJob[0]?.cancel()
+                                                scope.launch {
+                                                    try { gridState.scrollToItem(at - at % 4) } catch (e: Exception) { }
+                                                    for (k in 0 until 6) { try { reqFor("grid#$at").requestFocus(); break } catch (e: Exception) { }; delay(16) }
+                                                }
+                                                true
+                                            } else false
                                         }.clickable { try { reqFor("grid#$at").requestFocus() } catch (e: Exception) { } } else Modifier),
                                     contentAlignment = Alignment.Center
                                 ) { Text(ch.toString(), color = if (at == null) Th.sub.copy(alpha = 0.35f) else if (lf) btnInk(true) else Th.text.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
@@ -1760,7 +1777,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                                     val w = remember(v, watchTick) { Watch.get(ctx, vodRecId(v)) }
                                     val rk = "${row.key}#$i"
                                     VCard(v, w, reqFor(rk), { lastFocus[0] = rk; menuRowCat = row.cat; vodMenu = v }, {
-                                        foc = v; focList = row.films; focRowKey = row.key; lastFocus[0] = rk
+                                        foc = v; focList = row.films; focRowKey = row.key; lastFocus[0] = rk; rowIdx[row.key] = i
                                         scope.launch {
                                             try { colState.animateScrollToItem(ri) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                                         }
@@ -1773,7 +1790,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                                 // Rangée épinglée plus longue que 50 : la suite dans la vue Catégories.
                                 val c = row.cat
                                 if (c != null && row.total > row.films.size) item(key = "all") {
-                                    SeeAllTile(row.total, reqFor("${row.key}#all"), { focRowKey = row.key; lastFocus[0] = "${row.key}#all" }) {
+                                    SeeAllTile(row.total, reqFor("${row.key}#all"), { focRowKey = row.key; lastFocus[0] = "${row.key}#all"; rowIdx[row.key] = -1 }) {
                                         browseKey = c.key; VodState.cat = c.key; openCats()
                                     }
                                 }
@@ -3101,12 +3118,27 @@ private fun SearchPage(
     }
     LaunchedEffect(Unit) { if (person != null) return@LaunchedEffect; delay(150); try { (reqs[lastFocus[0]] ?: rq("key#a")).requestFocus() } catch (e: Exception) { try { rq("key#a").requestFocus() } catch (e2: Exception) { } } }
 
-    // Vers les résultats : toujours le début (les personnes s'il y en a, sinon la 1re affiche), grille remise en haut.
+    // Vers les résultats : l'affiche quittée si la recherche n'a pas changé (comme Netflix) ;
+    // nouvelle recherche : le début (les personnes s'il y en a, sinon la 1re affiche), grille remise en haut.
+    val resMem = remember { arrayOf("", "") }      // [dernière affiche / personne choisie, recherche à ce moment-là]
+    val side = remember { arrayOf("") }            // "" = le clavier (lastKey) ; sinon le genre quitté
+    fun resSig() = query.trim() + "|" + (genre?.first ?: "")
+    fun memRes(k: String) { resMem[0] = k; resMem[1] = resSig() }
     fun toResults() {
-        val key = if (query.trim().length >= 2 && people.isNotEmpty()) "ppl#0" else "sres#0"
+        val back = resMem[0].takeIf { it.isNotEmpty() && resMem[1] == resSig() }
+        val key = back ?: if (query.trim().length >= 2 && people.isNotEmpty()) "ppl#0" else "sres#0"
         scope.launch {
-            try { sgs.scrollToItem(0) } catch (e: Exception) { }
+            val gi = if (key.startsWith("sres#")) key.removePrefix("sres#").toIntOrNull() ?: 0 else 0
+            try { sgs.scrollToItem(gi - gi % 5) } catch (e: Exception) { }
             for (k in 0 until 6) { try { rq(key).requestFocus(); break } catch (e: Exception) { }; delay(16) }
+        }
+    }
+    // Gauche depuis le bord des résultats : la touche (ou le genre) quittée, pas celle à la même hauteur.
+    fun toSide() {
+        val k = side[0].ifEmpty { lastKey }
+        scope.launch {
+            if (k.startsWith("genre#")) k.removePrefix("genre#").toIntOrNull()?.let { try { genreRs.scrollToItem((it - 2).coerceAtLeast(0)) } catch (e: Exception) { } }
+            for (t in 0 until 5) { try { rq(k).requestFocus(); break } catch (e: Exception) { }; delay(16) }
         }
     }
     // Retour : d'abord le clavier (résultats remis en haut, texte gardé) ; Retour sur le clavier : on quitte la recherche.
@@ -3128,7 +3160,7 @@ private fun SearchPage(
             // Clavier compact (touches serrées) : plus de place pour les genres dessous.
             Column(Modifier.width(212.dp).fillMaxHeight()) {
                 val keys = ('a'..'z').map { it.toString() } + ('1'..'9').map { it.toString() } + listOf("0")
-                Column(Modifier.onFocusChanged { onKeys = it.hasFocus }.onPreviewKeyEvent { ev ->
+                Column(Modifier.onFocusChanged { onKeys = it.hasFocus; if (it.hasFocus) side[0] = "" }.onPreviewKeyEvent { ev ->
                     // Droite depuis le bord du clavier : le début des résultats (pas l'affiche à la même hauteur).
                     if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionRight && lastKey in setOf("key#f", "key#l", "key#r", "key#x", "key#4", "key#0", "key#del")) { toResults(); true } else false
                 }) {
@@ -3167,7 +3199,7 @@ private fun SearchPage(
                         Text(
                             g.second, color = if (gf && Th.solidFocus) Th.focusText else if (gf || genre?.first == g.first) Th.text else Th.sub,
                             fontSize = 15.sp, fontWeight = if (gf || genre?.first == g.first) FontWeight.Bold else FontWeight.Normal,
-                            modifier = Modifier.fillMaxWidth().focusRequester(rq("genre#$gi")).onFocusChanged { gf = it.isFocused; if (it.isFocused) lastFocus[0] = "genre#$gi" }
+                            modifier = Modifier.fillMaxWidth().focusRequester(rq("genre#$gi")).onFocusChanged { gf = it.isFocused; if (it.isFocused) { lastFocus[0] = "genre#$gi"; side[0] = "genre#$gi" } }
                                 .clip(sh).background(if (gf) btnBg(true) else Color.Transparent)
                                 .then(if (gf) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
                                 .clickable { genre = g; onQuery("") }
@@ -3200,10 +3232,11 @@ private fun SearchPage(
                 }
                 if (typed && people.isNotEmpty()) {
                     Text("People", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-                    LazyRow(contentPadding = PaddingValues(start = 2.dp, end = 60.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LazyRow(modifier = Modifier.onPreviewKeyEvent { ev -> if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && lastFocus[0] == "ppl#0") { toSide(); true } else false },
+                        contentPadding = PaddingValues(start = 2.dp, end = 60.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(people.size) { i ->
                             val pr = people[i]
-                            CastCircle(pr, rq("ppl#$i"), { lastFocus[0] = "ppl#$i" }) {
+                            CastCircle(pr, rq("ppl#$i"), { lastFocus[0] = "ppl#$i"; memRes("ppl#$i") }) {
                                 if (pr.pid.isNotBlank()) {
                                     VodRecent.add(ctx, kind, query); recents = VodRecent.get(ctx, kind)
                                     PersonBack.avIdx.remove(pr.pid); personIdx = i; person = pr
@@ -3231,6 +3264,8 @@ private fun SearchPage(
                     columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(5),
                     // Haut / Bas gérés ici : la ligne choisie est d'abord placée tout en haut, puis sélectionnée (pas de bout d'affiche au-dessus).
                     modifier = Modifier.width(636.dp).fillMaxHeight().onPreviewKeyEvent { ev ->   // 5 × 112 + 4 × 16 + 12
+                        if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && lastFocus[0].startsWith("sres#") &&
+                            (lastFocus[0].removePrefix("sres#").toIntOrNull() ?: 1) % 5 == 0) { toSide(); return@onPreviewKeyEvent true }
                         if (ev.type != KeyEventType.KeyDown || (ev.key != Key.DirectionDown && ev.key != Key.DirectionUp)) return@onPreviewKeyEvent false
                         if (!lastFocus[0].startsWith("sres#")) return@onPreviewKeyEvent false
                         val i = lastFocus[0].removePrefix("sres#").toIntOrNull() ?: return@onPreviewKeyEvent false
@@ -3258,7 +3293,7 @@ private fun SearchPage(
                         val k = "sres#$i"
                         Box(contentAlignment = Alignment.Center) {
                             VCard(v, w, rq(k), { lastFocus[0] = k; onLongPoster(v) }, {
-                                lastFocus[0] = k
+                                lastFocus[0] = k; memRes(k)
                                 val pad = with(sdens) { 14.dp.roundToPx() }
                                 sscope.launch { delay(80); try { if (sgs.firstVisibleItemIndex != i - i % 5 || sgs.firstVisibleItemScrollOffset != 0) sgs.animateScrollToItem(i - i % 5) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                             }) {
