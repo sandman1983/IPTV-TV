@@ -1,0 +1,2640 @@
+package com.example.iptvtv
+
+import android.os.Bundle
+import android.util.Xml
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.PlayerView
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.widget.Toast
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.zIndex
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.media3.common.C
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import org.xmlpull.v1.XmlPullParser
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.zip.GZIPInputStream
+
+private val MUTED = Color(0xFFB0B8C8)
+
+data class Channel(
+    val id: Int, val name: String, val icon: String, val epgId: String, val cat: String,
+    val hidden: Boolean = false, val url: String = "", val src: String = "",
+    val invert: Boolean = false,
+    // Replay (catchup) : nombre de jours gardés par le fournisseur, 0 = pas de replay.
+    val arch: Int = 0
+)
+
+// Inverse les couleurs du logo (RVB), en gardant la transparence.
+fun invFilter(on: Boolean): androidx.compose.ui.graphics.ColorFilter? =
+    if (!on) null else androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+        androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
+            -1f, 0f, 0f, 0f, 255f,
+            0f, -1f, 0f, 0f, 255f,
+            0f, 0f, -1f, 0f, 255f,
+            0f, 0f, 0f, 1f, 0f
+        ))
+    )
+
+data class Prog(
+    val title: String, val sub: String, val cat: String, val icon: String,
+    val start: Long, val stop: Long, val desc: String = ""
+)
+
+data class GuideCh(val id: String, val name: String, val icon: String)
+
+// Chaînes supprimées (avec "Delete hidden channels"), pour les afficher dans "Show / Hide".
+object DeletedChans { var list: List<Channel> = emptyList() }
+
+// Guide : liste de programmes par chaîne ; "en cours" et "à suivre" sont calculés à l'heure actuelle.
+class Epg(val progs: Map<String, List<Prog>>, val chans: List<GuideCh> = emptyList()) {
+    val icons: Map<String, String> by lazy {
+        chans.filter { it.icon.isNotBlank() }.associate { it.id to it.icon }
+    }
+
+    // "En cours" calculé une seule fois par chaîne pour ce guide, puis relu instantanément.
+    // Le guide est recréé toutes les 30 s (touch), donc la réponse n'a jamais plus de 30 s de retard.
+    private val nowCache = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private object NoProg
+
+    // Premier programme qui finit après l'instant t (les listes sont triées par heure de début).
+    private fun firstEndingAfter(l: List<Prog>, t: Long): Int {
+        var lo = 0
+        var hi = l.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (l[mid].stop <= t) lo = mid + 1 else hi = mid
+        }
+        return lo
+    }
+
+    fun now(id: String): Prog? {
+        val c = nowCache[id]
+        if (c != null) return c as? Prog
+        val t = System.currentTimeMillis()
+        val l = progs[id]
+        var found: Prog? = null
+        if (l != null && l.isNotEmpty()) {
+            var i = firstEndingAfter(l, t)
+            // Quelques programmes peuvent se chevaucher : on vérifie les suivants proches.
+            while (i < l.size && i < firstEndingAfter(l, t) + 4) {
+                val p = l[i]
+                if (p.start <= t && t < p.stop) { found = p; break }
+                if (p.start > t) break
+                i++
+            }
+        }
+        nowCache[id] = found ?: NoProg
+        return found
+    }
+
+    fun upcoming(id: String, n: Int): List<Prog> {
+        val t = System.currentTimeMillis()
+        val l = progs[id] ?: return emptyList()
+        var i = firstEndingAfter(l, t)
+        while (i < l.size && l[i].start <= t) i++
+        return if (i >= l.size) emptyList() else l.subList(i, minOf(l.size, i + n)).toList()
+    }
+
+    fun touch(): Epg = Epg(progs, chans)
+}
+
+// Doublons d'un même guide : deux programmes qui commencent exactement à la même heure sur une chaîne.
+// On garde celui qui a une image, puis la plus longue description. Les programmes courts ne sont pas touchés.
+fun dedupEpg(e: Epg): Epg = Epg(
+    e.progs.mapValues { (_, l) ->
+        l.groupBy { it.start }.values.map { g ->
+            if (g.size == 1) g[0]
+            else g.maxWithOrNull(compareBy<Prog>({ it.icon.isNotBlank() }, { it.desc.length }, { it.title.length }))!!
+        }.sortedBy { it.start }.let { sorted ->
+            // Fournisseur fautif : fin == début (durée nulle). On prend le début du programme suivant comme fin.
+            sorted.mapIndexed { i, p ->
+                if (p.stop > p.start) p
+                else {
+                    val nx = sorted.drop(i + 1).firstOrNull { it.start > p.start }
+                    p.copy(stop = nx?.start ?: (p.start + 60 * 60000L))
+                }
+            }
+        }
+    },
+    e.chans
+)
+
+// Décale les horaires des chaînes concernées (clé : ID EPG, valeur : minutes).
+fun shiftEpg(e: Epg, sh: Map<String, Int>): Epg {
+    if (sh.isEmpty() || sh.values.all { it == 0 }) return e
+    return Epg(e.progs.mapValues { (id, l) ->
+        val m = sh[id] ?: 0
+        if (m == 0) l else l.map { it.copy(start = it.start + m * 60000L, stop = it.stop + m * 60000L) }
+    }, e.chans)
+}
+
+// Fusionne deux guides : le premier a la priorité.
+fun mergeEpg(a: Epg, b: Epg): Epg {
+    val ids = a.chans.map { it.id }.toHashSet()
+    return Epg(b.progs + a.progs, a.chans + b.chans.filter { it.id !in ids })
+}
+
+private var startChecked = false
+
+fun norm(h: String): String {
+    val t = h.trim().trimEnd('/')
+    return if (t.startsWith("http")) t else "http://$t"
+}
+
+fun get(url: String): String = URL(url).openStream().bufferedReader().use { it.readText() }
+
+fun JSONObject.str(k: String): String = if (isNull(k)) "" else optString(k)
+
+fun hm(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
+
+// Heure précédée du jour quand ce n'est pas aujourd'hui.
+fun dayHm(ms: Long): String {
+    val f = SimpleDateFormat("yyyyMMdd", Locale.US)
+    return if (f.format(Date(ms)) == f.format(Date())) hm(ms)
+    else SimpleDateFormat("EEE d MMM HH:mm", Locale.ENGLISH).format(Date(ms))
+}
+
+fun parseDate(f: SimpleDateFormat, s: String?): Long =
+    try { f.parse(s ?: "")?.time ?: 0L } catch (ex: Exception) { 0L }
+
+// Après un appui long qui ouvre un panneau, la touche OK est encore enfoncée : les composants
+// du nouveau panneau doivent ignorer ses répétitions et son relâchement.
+object HoldGuard {
+    @Volatile var block = false
+    @Volatile var since = 0L
+}
+
+// Renvoie true si l'événement doit être ignoré (suite d'un appui long déjà traité).
+// - Les répétitions (touche maintenue) sont toujours ignorées tant que la garde est active.
+// - Quand une nouvelle fenêtre s'ouvre, l'ancienne reçoit un faux "relâchement" : on l'ignore pendant 0,3 s.
+// - Un vrai nouvel appui (repeatCount 0) est accepté après 0,45 s.
+fun holdGuard(ev: KeyEvent): Boolean {
+    val k = ev.key
+    if (k != Key.DirectionCenter && k != Key.Enter && k != Key.NumPadEnter) return false
+    if (!HoldGuard.block) return false
+    val age = System.currentTimeMillis() - HoldGuard.since
+    if (ev.type == KeyEventType.KeyDown) {
+        // Nouvel appui accepté dès 0,45 s (avant : 1,2 s, il fallait attendre avant que OK réponde).
+        if (ev.nativeKeyEvent.repeatCount == 0 && age > 450) {
+            HoldGuard.block = false
+            return false
+        }
+        return true
+    }
+    if (ev.type == KeyEventType.KeyUp && age > 300) HoldGuard.block = false
+    return true
+}
+
+// Appui court sur OK = onShort, appui long (environ 0,5 s) = onLong.
+fun okLong(ev: KeyEvent, fired: BooleanArray, onShort: () -> Unit, onLong: () -> Unit): Boolean {
+    val k = ev.key
+    if (k != Key.DirectionCenter && k != Key.Enter && k != Key.NumPadEnter) return false
+    val rc = ev.nativeKeyEvent.repeatCount
+    if (ev.type == KeyEventType.KeyDown) {
+        if (rc == 0) {
+            fired[0] = false
+        } else if (rc == 1 && !fired[0]) {
+            fired[0] = true
+            HoldGuard.block = true
+            HoldGuard.since = System.currentTimeMillis()
+            onLong()
+        }
+        return true
+    }
+    if (ev.type == KeyEventType.KeyUp) {
+        if (!fired[0]) onShort()
+        fired[0] = false
+        return true
+    }
+    return false
+}
+
+// Lit un guide XMLTV (.gz ou non) en flux : chaînes du guide (nom, logo) et, pour chaque chaîne,
+// tous les programmes de la fenêtre [maintenant - 3 h ; maintenant + 36 h].
+class EpgFilter(val ids: Set<String>, val keys: Set<String>)
+
+// Chaînes à garder : celles de la playlist (ID EPG, ID choisi à la main ou nom reconnu comme dans le rapprochement automatique).
+fun mkEpgFilter(chs: List<Channel>, ov: Map<Int, Ov>): EpgFilter {
+    val ids = HashSet<String>()
+    val keys = HashSet<String>()
+    for (c in chs) {
+        if (c.epgId.isNotBlank()) ids.add(c.epgId)
+        val k1 = mkey(c.name)
+        val k2 = mkey(c.name.substringAfterLast('|').substringAfterLast(':'))
+        if (k1.isNotEmpty()) keys.add(k1)
+        if (k2.isNotEmpty()) keys.add(k2)
+    }
+    for (o in ov.values) if (o.epg.isNotBlank()) ids.add(o.epg)
+    return EpgFilter(ids, keys)
+}
+
+// Balises de mise en forme Kodi ([COLOR tomato]…[/COLOR], [B], [I], [CR]…) présentes dans certains guides (dobleM).
+private val KODI_RX = Regex("\\[/?(COLOR|B|I|UPPERCASE|LOWERCASE|CAPITALIZE|LIGHT|TABS)(\\s[^\\]]*)?\\]", RegexOption.IGNORE_CASE)
+private val COMMA_RX = Regex(",(?=\\S)")
+private val SEASON_RX = Regex("\\s+T(\\d{1,4})\\s*$")
+private val SPORT_RX = Regex("deport|sport|cricket|críquet", RegexOption.IGNORE_CASE)
+private // Titre qui n'est qu'un identifiant ("paris-premiere", "rmc-story") : minuscules reliées par des tirets.
+val SLUG_RX = Regex("^[a-z0-9]+(?:-[a-z0-9]+)+$")
+val EP_RX = Regex("\\s*\\bT(\\d{1,4})\\s*E(\\d{1,5})\\s*$")
+fun kodiClean(s: String): String {
+    if (s.indexOf('[') < 0) return s
+    return KODI_RX.replace(s.replace("[CR]", "\n", ignoreCase = true), "").replace(Regex("[ \\t]{2,}"), " ").trim()
+}
+
+// "(Entretenimiento,Concurso) Programa…" : enlève le genre entre parenthèses au début de la description
+// quand c'est le même que la ligne du genre (espaces et majuscules ignorés). "(2019)", "(Doblada)"… restent.
+// Le genre peut être au début de la description ou au début d'une des 3 premières lignes ("2026 | 16" puis "(Información,Política) …").
+// Fiches techniques ajoutées par certains guides à la description (· Dirección: …, · País: …, Réalisateur : …) : retirées.
+private val CREDIT_BULLET_RX = Regex("""[ \t]*[·•][ \t]*[^·•:\n]{2,30}:[^·•\n]*""")
+private val CREDIT_LINE_RX = Regex(
+    """(?im)^[ \t]*(director(a|es)?|dirección|direccion|reparto|intérpretes|interpretes|país|pais|producción|produccion|productora|guion|guión|música|musica|fotografía|fotografia|montaje|réalisateur|realisateur|réalisation|realisation|scénario|scenario|pays|avec|acteurs|casting|production|musique|cast|country|writer|writers|producer|year|año|annee|année)[ \t]*:.*$"""
+)
+fun dropCredits(d: String): String {
+    if (d.isEmpty()) return d
+    val t = d.replace(CREDIT_BULLET_RX, "").replace(CREDIT_LINE_RX, "")
+    return t.replace(Regex("""\n{2,}"""), "\n").trim()
+}
+
+fun dropGenre(d: String, cat: String): String {
+    if (cat.isBlank() || d.indexOf('(') < 0) return d
+    fun k(x: String) = x.filter { !it.isWhitespace() }.lowercase()
+    val kc = k(cat)
+    var start = 0
+    for (n in 0 until 3) {
+        var i = start
+        while (i < d.length && (d[i] == ' ' || d[i] == '\t')) i++
+        if (i < d.length && d[i] == '(') {
+            val end = d.indexOf(')', i)
+            if (end > i && end - i < 120 && k(d.substring(i + 1, end)) == kc) {
+                var j = end + 1
+                while (j < d.length && (d[j] == ' ' || d[j] == '\t')) j++
+                return d.substring(0, i) + d.substring(j)
+            }
+        }
+        val nl = d.indexOf('\n', start)
+        if (nl < 0) break
+        start = nl + 1
+    }
+    return d
+}
+
+suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dispatchers.IO) {
+    val raw = URL(url).openStream().buffered()
+    raw.mark(2)
+    val b1 = raw.read()
+    val b2 = raw.read()
+    raw.reset()
+    val input = if (b1 == 0x1f && b2 == 0x8b) GZIPInputStream(raw) else raw
+    val fmt = SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US)
+    val now = System.currentTimeMillis()
+    val progs = HashMap<String, ArrayList<Prog>>()
+    val chans = ArrayList<GuideCh>()
+    val keepCh = HashSet<String>()
+    // Chaînes avec replay : on garde aussi les programmes des dernières 24 h (les autres : 3 h).
+    val pastCh = HashSet<String>()
+    // Textes identiques (rediffusions, genres, images) gardés une seule fois en mémoire.
+    val pool = HashMap<String, String>()
+    fun one(x: String): String = if (x.isEmpty()) x else pool.getOrPut(x) { x }
+    val p = Xml.newPullParser()
+    p.setInput(input, null)
+    var inCh = false
+    var chId = ""
+    var chName = ""
+    var chIcon = ""
+    var ch = ""
+    var st = 0L
+    var sp = 0L
+    var title = ""
+    var sub = ""
+    var desc = ""
+    var cat = ""
+    var icon = ""
+    var inProg = false
+    var ev = p.eventType
+    while (ev != XmlPullParser.END_DOCUMENT) {
+        if (ev == XmlPullParser.START_TAG) {
+            val n = p.name
+            if (n == "channel") {
+                inCh = true
+                chId = p.getAttributeValue(null, "id") ?: ""
+                chName = ""
+                chIcon = ""
+            } else if (n == "display-name" && inCh) {
+                val t = p.nextText()
+                if (chName.isEmpty()) chName = t
+            } else if (n == "icon" && inCh) {
+                chIcon = p.getAttributeValue(null, "src") ?: ""
+            } else if (n == "programme") {
+                inProg = true
+                ch = p.getAttributeValue(null, "channel") ?: ""
+                st = parseDate(fmt, p.getAttributeValue(null, "start"))
+                sp = parseDate(fmt, p.getAttributeValue(null, "stop"))
+                title = ""
+                sub = ""
+                desc = ""
+                cat = ""
+                icon = ""
+            } else if (n == "title" && inProg) {
+                // Plusieurs <title> : on garde le premier vrai titre ; un titre "nom-de-chaine" ne remplace jamais un vrai.
+                val t = p.nextText()
+                if (t.isNotBlank() && (title.isBlank() || (SLUG_RX.matches(title.trim()) && !SLUG_RX.matches(t.trim())))) title = t
+            } else if (n == "sub-title" && inProg) {
+                sub = p.nextText()
+            } else if (n == "desc" && inProg) {
+                desc = p.nextText()
+            } else if (n == "category" && inProg) {
+                val t = p.nextText()
+                if (cat.isEmpty()) cat = t
+            } else if (n == "icon" && inProg) {
+                icon = p.getAttributeValue(null, "src") ?: ""
+            }
+        } else if (ev == XmlPullParser.END_TAG) {
+            val n = p.name
+            if (n == "channel" && inCh) {
+                chans.add(GuideCh(chId, chName, chIcon))
+                if (chId in Catchup.pastIds || mkey(chName) in Catchup.pastKeys) pastCh.add(chId)
+                if (only == null || chId in only.ids || mkey(chName) in only.keys || mkey(chId) in only.keys) keepCh.add(chId)
+                inCh = false
+            } else if (n == "programme") {
+                inProg = false
+                // Chaînes avec replay : 7 jours de passé gardés (vignettes et textes de l'écran Replay).
+                val pastH = if (ch in pastCh || ch in Catchup.pastIds) 7 * 24 + 1 else 3
+                if (sp > now - pastH * 3600000L && st < now + 36 * 3600000L && (only == null || ch in keepCh || ch in only.ids)) {
+                    // Guides faits pour Kodi : on enlève [COLOR …], [B], [I]… ; "T3 E73" passe du titre à la ligne du dessous.
+                    val c = kodiClean(cat).replace(COMMA_RX, ", ")
+                    var t = kodiClean(title)
+                    // Seul titre = identifiant de chaîne ("paris-premiere") : on prend le nom de l'épisode à la place.
+                    var subUsed = false
+                    if (SLUG_RX.matches(t) && kodiClean(sub).isNotBlank()) { t = kodiClean(sub); subUsed = true }
+                    var ep = ""
+                    val m = EP_RX.find(t)
+                    if (m != null && m.range.first > 0) { ep = "T" + m.groupValues[1] + " E" + m.groupValues[2]; t = t.substring(0, m.range.first).trim() }
+                    else {
+                        // Saison seule ("Así se hace (MAX) T20") ; pas pour le sport, où "T20" fait partie du nom (cricket).
+                        val m2 = SEASON_RX.find(t)
+                        if (m2 != null && m2.range.first > 0 && !SPORT_RX.containsMatchIn(c)) { ep = "T" + m2.groupValues[1]; t = t.substring(0, m2.range.first).trim() }
+                    }
+                    val d = dropCredits(dropGenre(kodiClean(desc), c))
+                    // Sans sous-titre : la ligne montre seulement l'épisode (la description n'est plus répétée dessous).
+                    val sb = if (subUsed) "" else kodiClean(sub)
+                    val line = if (sb.isNotBlank()) listOf(ep, sb).filter { it.isNotBlank() }.joinToString(" · ") else ep.ifBlank { d }
+                    progs.getOrPut(ch) { ArrayList() }.add(Prog(one(t), one(line), one(c), one(icon), st, sp, one(d.take(1500))))
+                }
+            }
+        }
+        ev = p.next()
+    }
+    input.close()
+    for (l in progs.values) l.sortBy { it.start }
+    dedupEpg(Epg(progs, chans))
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Cache des logos : mémoire + disque (200 Mo), en ignorant les en-têtes "no-cache" des serveurs
+        try {
+            coil.Coil.setImageLoader(
+                coil.ImageLoader.Builder(applicationContext)
+                    .memoryCache {
+                        // Vignettes gardées en mémoire : 15 % de la mémoire de l'app, 64 Mo au plus.
+                        val cap = minOf(64L * 1024 * 1024, (Runtime.getRuntime().maxMemory() * 0.15).toLong()).toInt()
+                        coil.memory.MemoryCache.Builder(applicationContext).maxSizeBytes(cap).build()
+                    }
+                    .diskCache {
+                        coil.disk.DiskCache.Builder()
+                            .directory(applicationContext.filesDir.resolve("img_cache"))
+                            .maxSizeBytes(200L * 1024 * 1024)
+                            .build()
+                    }
+                    .respectCacheHeaders(false)
+                    // Logos SVG (source picons/picons).
+                    .components { add(coil.decode.SvgDecoder.Factory()) }
+                    // Images sans transparence (vignettes) : 2 fois moins de mémoire.
+                    .allowRgb565(true)
+                    .crossfade(false)
+                    .build()
+            )
+        } catch (e: Exception) { }
+        Th.load(this)
+        Catchup.load(this)
+        // Retour après que le système a fermé l'écran (mais pas l'app) : si les chaînes ne sont plus en mémoire,
+        // on remontre l'écran de démarrage plutôt qu'un accueil vide qui ne répond pas.
+        if (SplashState.done && AppMem.channels.isEmpty()) SplashState.done = false
+        if (!SplashState.done) SplashState.ready = false
+        setContent {
+            var splash by remember { mutableStateOf(!SplashState.done) }
+            Box(
+                Modifier.fillMaxSize().onPreviewKeyEvent { splash }
+            ) {
+                App()
+                if (splash) SplashScreen { SplashState.done = true; splash = false }
+            }
+        }
+    }
+
+    // Compose can throw while moving focus during a fast scroll (a known library bug).
+    // Ignore that single key press instead of closing the app.
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        return try {
+            super.dispatchKeyEvent(event)
+        } catch (e: IllegalStateException) {
+            true
+        }
+    }
+}
+
+fun activityOf(c: Context): Activity? {
+    var x = c
+    while (x is ContextWrapper) {
+        if (x is Activity) return x
+        x = x.baseContext
+    }
+    return null
+}
+
+// Chaînes et guide gardés tant que l'app vit : un écran recréé par le système les retrouve sans attendre.
+object AppMem {
+    @Volatile var channels: List<Channel> = emptyList()
+    @Volatile var epg: Epg? = null
+    @Volatile var key: String = ""          // sources / guides de ces données
+    @Volatile var lastSync: Long = 0L
+    @Volatile var report: List<String> = emptyList()
+}
+
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+fun ReminderBox(r: Rec, modifier: Modifier, onWatch: () -> Unit, onClose: () -> Unit) {
+    DarkZone()
+    val fr = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        for (k in 0 until 5) {
+            delay(100)
+            try { fr.requestFocus(); break } catch (ex: Exception) { }
+        }
+    }
+    // Même chose que la boîte de sortie : la sélection reste dans la boîte.
+    Column(modifier.focusProperties { exit = { FocusRequester.Cancel } }.focusGroup().width(360.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)) {
+        Text("Reminder", color = Th.sel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(r.title, color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(r.chName + " · " + hm(r.start), color = MUTED, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FocusRow(onWatch, Modifier.width(140.dp).focusRequester(fr), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text("Watch", color = fcolor(Color.White), fontSize = 16.sp) }
+            FocusRow(onClose, Modifier.width(140.dp), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text("Dismiss", color = fcolor(Color.White), fontSize = 16.sp) }
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+fun App() {
+    val ctx = LocalContext.current
+    var sources by remember { mutableStateOf(loadSources(ctx)) }
+    var cfg by remember { mutableStateOf(loadCfg(ctx)) }
+    var hist by remember { mutableStateOf(loadHist(ctx)) }
+    // Repris de la mémoire de l'app : si l'écran est recréé (retour avec le bouton Home), l'accueil s'affiche tout de suite.
+    var channels by remember { mutableStateOf(AppMem.channels) }
+    var epgRaw by remember { mutableStateOf(AppMem.epg ?: Epg(emptyMap())) }
+    SideEffect { AppMem.channels = channels; AppMem.epg = epgRaw }
+    // Décalage horaire du guide, réglé par chaîne (heure d'été / d'hiver).
+    // Décalages et images choisies : calculés seulement quand le guide ou ces réglages changent
+    // (pas à chaque rafraîchissement de 30 s, qui ne fait que recalculer "en cours").
+    val epgBase = remember(epgRaw.progs, epgRaw.chans, cfg.epgShift, cfg.pics) { applyPics(shiftEpg(epgRaw, cfg.epgShift), cfg.pics) }
+    val epg = remember(epgRaw, epgBase) { if (epgBase === epgRaw) epgRaw else epgBase.touch() }
+    var status by remember { mutableStateOf("") }
+    var report by remember { mutableStateOf<List<String>>(emptyList()) }
+    var reload by remember { mutableStateOf(0) }
+    var bg by remember { mutableStateOf<Channel?>(null) }
+    var full by remember { mutableStateOf(false) }
+    var screen by remember { mutableStateOf("") }
+    // Écran d'où l'on a ouvert Recherche / Réglages / Multiview depuis le menu : Retour y revient (et non toujours à l'accueil).
+    var menuFrom by remember { mutableStateOf("") }
+    var settingsPage by remember { mutableStateOf("") }
+    var lastSync by remember { mutableStateOf(AppMem.lastSync) }
+    SideEffect { AppMem.lastSync = lastSync }
+    var editCh by remember { mutableStateOf<Int?>(null) }
+    var editCat by remember { mutableStateOf<String?>(null) }
+    var crash by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        CrashLog.install(ctx)
+        crash = withContext(Dispatchers.IO) { CrashLog.take(ctx) }
+    }
+    var weather by remember { mutableStateOf("") }
+    var resumeTick by remember { mutableStateOf(0) }
+    var miniStart by remember { mutableStateOf(true) }
+    var fromGuide by remember { mutableStateOf(false) }
+    // Direct lancé depuis l'écran Replay : Retour y ramène.
+    var fromReplay by remember { mutableStateOf(false) }
+    var quietStart by remember { mutableStateOf(false) }
+    var playErr by remember { mutableStateOf("") }
+    var errShow by remember { mutableStateOf(false) }
+    // Le message d'erreur n'apparaît que si le problème dure (les coupures brèves se rétablissent seules),
+    // puis il disparaît tout seul au bout de quelques secondes.
+    LaunchedEffect(playErr) {
+        errShow = false
+        if (playErr.isNotEmpty()) {
+            delay(6000)
+            errShow = true
+            delay(10000)
+            errShow = false
+        }
+    }
+    var reminder by remember { mutableStateOf<Rec?>(null) }
+    val recs = remember(Dvr.tick) { loadRecs(ctx) }
+    val cfgNow by rememberUpdatedState(cfg)
+
+    val mainHdr = remember { HdrHolder().also { StreamStats.main = it } }
+    val exo = remember {
+        val http = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setUserAgent("VLC/3.0.18 LibVLC/3.0.18")
+            .setConnectTimeoutMs(15000)
+            .setReadTimeoutMs(15000)
+        val extractors = androidx.media3.extractor.DefaultExtractorsFactory()
+            .setTsExtractorFlags(
+                androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
+                    androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+            )
+        val load = androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            // Démarrage plus rapide : l'image part après ~1 s de données (au lieu de 3 s).
+            // Après un blocage, on attend un peu plus (3 s) pour repartir sans saccades.
+            // La "Playback buffer" (réglage) reste la réserve maximale accumulée pendant la lecture.
+            .setBufferDurationsMs(
+                PlayerPrefs.bufferSec(ctx) * 1000, PlayerPrefs.bufferSec(ctx) * 3000,
+                1000, 3000.coerceAtMost(PlayerPrefs.bufferSec(ctx) * 1000)
+            )
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
+        val renderers = PlayerPrefs.renderers(ctx)
+        ExoPlayer.Builder(ctx, renderers)
+            .setLoadControl(load)
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(StreamHdr.factory(ctx, mainHdr), extractors)
+            )
+            .build()
+    }
+    // Reconnexion automatique (3 essais espacés de 3 s) sauf erreurs 4xx (accès refusé, introuvable).
+    val retries = remember { intArrayOf(0) }
+    DisposableEffect(exo) {
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        val l = object : Player.Listener {
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                if ((error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ||
+                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED
+                ) && retries[0] >= 1
+                ) {
+                    // Deux échecs de suite : la sortie 5.1 est refusée, on passe en stéréo (le 5.1 / passthrough reste essayé en premier)
+                    exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                        .setMaxAudioChannelCount(2)
+                        .build()
+                }
+                val code = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode ?: 0
+                // 456 / 458 / 429 : serveur occupé ou connexion précédente pas encore fermée -> un seul nouvel essai.
+                val busy = code == 456 || code == 458 || code == 429
+                val canRetry = if (code in 400..499) busy && retries[0] < 1 else retries[0] < 3
+                if (!canRetry) { playErr = friendlyError(error); return }
+                // Pendant le nouvel essai, pas de message d'erreur à l'écran.
+                playErr = ""
+                val wait = if (retries[0] == 0) 1000L else 3000L
+                retries[0]++
+                handler.postDelayed({
+                    try {
+                        exo.prepare()
+                        exo.playWhenReady = true
+                    } catch (ex: Exception) { }
+                }, wait)
+            }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY) { retries[0] = 0; playErr = "" }
+            }
+        }
+        exo.addListener(l)
+        onDispose { handler.removeCallbacksAndMessages(null); exo.removeListener(l) }
+    }
+    // Surveillance du flux (comme Sparkle) : roue de chargement pendant l'attente, et reconnexion complète
+    // si le flux reste bloqué 5 s (chargement sans fin) ou si l'image est figée (la position n'avance plus).
+    // Au plus 3 tentatives d'affilée ; le compteur repart à zéro après 20 s de lecture normale.
+    var bufShow by remember { mutableStateOf(false) }
+    LaunchedEffect(exo) {
+        var stuckMs = 0L
+        var frozenMs = 0L
+        var okMs = 0L
+        var attempts = 0
+        var lastPos = -1L
+        var lastItem: Any? = null
+        var hadReady = false
+        while (true) {
+            delay(500)
+            val playing = exo.playWhenReady && exo.currentMediaItem != null
+            val st = exo.playbackState
+            // Nouvelle chaîne (zapping) : le chargement normal du début ne montre pas la roue.
+            val item = exo.currentMediaItem
+            if (item !== lastItem) { lastItem = item; hadReady = false }
+            if (st == Player.STATE_READY) hadReady = true
+            val buffering = playing && st == Player.STATE_BUFFERING
+            // Roue seulement pour un vrai blocage : la chaîne jouait déjà et attend depuis plus d'1,5 s.
+            bufShow = buffering && hadReady && stuckMs >= 1500
+            if (buffering) stuckMs += 500 else stuckMs = 0
+            val pos = try { exo.currentPosition } catch (e: Exception) { -1L }
+            if (playing && st == Player.STATE_READY) {
+                if (pos == lastPos) { frozenMs += 500; okMs = 0 } else { frozenMs = 0; okMs += 500 }
+            } else frozenMs = 0
+            lastPos = pos
+            if (okMs >= 20000) attempts = 0
+            if ((stuckMs >= 5000 || frozenMs >= 5000) && attempts < 3) {
+                attempts++
+                stuckMs = 0
+                frozenMs = 0
+                okMs = 0
+                try {
+                    // Réouverture complète, comme si on quittait la chaîne et qu'on y revenait.
+                    val item = exo.currentMediaItem
+                    if (item != null) {
+                        exo.stop()
+                        exo.setMediaItem(item)
+                        exo.prepare()
+                        exo.playWhenReady = true
+                    }
+                } catch (ex: Exception) { }
+            }
+        }
+    }
+    DisposableEffect(exo) { onDispose { exo.release() } }
+    // Réglages du lecteur appliqués au démarrage et à chaque retour des réglages
+    LaunchedEffect(screen) { applyPlayerPrefs(ctx, exo) }
+    // Pendant les enregistrements, la chaîne en direct est arrêtée ; elle redémarre à la sortie (sauf si une lecture d'enregistrement l'a arrêtée)
+    val wasRecs = remember { booleanArrayOf(false) }
+    // Films / Séries aussi (toujours) : l'écran cache la chaîne,
+    // elle ne garderait que le son et une connexion au fournisseur ; elle reprend en revenant.
+    LaunchedEffect(screen, cfg.bgSound) {
+        if (liveOff(screen, cfg.bgSound)) {
+            wasRecs[0] = true
+            try { exo.stop() } catch (e: Exception) { }
+        } else if (wasRecs[0]) {
+            wasRecs[0] = false
+            if (bg != null) resumeTick++
+        }
+    }
+
+    // Liste toute prête : refaite seulement quand ce qui touche les chaînes change
+    // (modifs, ordre, suppression, priorité des logos, playlist, logos du guide) ; pas pour le thème, le tampon, etc.
+    remember(channels) { NamePfx.update(detectPrefixes(channels)); 0 }
+    val all = remember(channels, cfg.ov, cfg.order, cfg.deleted, cfg.logoPrio, epg.chans) { applyCfg(channels, cfg, epg.icons) }
+    // Chaînes supprimées, gardées à part pour pouvoir les rétablir depuis "Show / Hide".
+    DeletedChans.list = remember(channels, cfg.ov, cfg.deleted, cfg.logoPrio, epg.chans) {
+        if (cfg.deleted.isEmpty()) emptyList()
+        else { val d = cfg.deleted.toHashSet(); applyCfg(channels.filter { it.id in d }, cfg.copy(deleted = emptyList()), epg.icons) }
+    }
+    // Rapprochement automatique des chaînes sans ID EPG valide, à chaque chargement du guide.
+    LaunchedEffect(epg.chans, channels) {
+        if (epg.chans.isNotEmpty() && channels.isNotEmpty()) {
+            val r = autoMatch(all, cfg, epg.chans)
+            if (r.second > 0) { cfg = r.first; saveCfg(ctx, r.first) }
+        }
+    }
+    val shown = remember(all) { all.filter { !it.hidden } }
+    val shownC = remember(shown, cfg.country, cfg.catCountry) { filterCountry(shown, cfg.country, cfg).ifEmpty { shown } }
+    // Replay : à chaque mise à jour du guide, les programmes des chaînes avec archive sont mémorisés
+    // (le guide XML ne garde pas les jours passés ; l'écran Replay les retrouve ainsi avec leurs vignettes).
+    LaunchedEffect(epg.progs, all) {
+        if (epg.progs.isNotEmpty()) {
+            val arc = all.filter { it.arch > 0 }
+            if (arc.isNotEmpty()) withContext(Dispatchers.IO) { ReplayStore.update(ctx, epg, arc) }
+        }
+    }
+    val onCycleCountry = { cfg = cycleCountry(cfg, shown); saveCfg(ctx, cfg) }
+    // Écran Replay : seulement les pays qui ont des chaînes avec replay (les autres sont sautés).
+    // Son choix de pays lui est propre ; à l'ouverture il part du pays de l'accueil s'il a du replay.
+    val replayCountries = remember(shown, cfg.catCountry) { countriesPresent(shown.filter { Catchup.liveOk(it) }, cfg) }
+    var replayCountry by remember { mutableStateOf<String?>(null) }
+    val rc = replayCountry ?: when {
+        replayCountries.size <= 1 -> ""
+        cfg.country.isEmpty() || cfg.country in replayCountries -> cfg.country
+        else -> replayCountries.first()
+    }
+    val onCycleReplayCountry = {
+        val l = listOf("") + replayCountries
+        replayCountry = l[(l.indexOf(rc).coerceAtLeast(0) + 1) % l.size]
+    }
+    SeriesState.keys = remember(cfg.series) { cfg.series.map { seriesKey(it.chId, it.title) }.toSet() }
+    // Règles de série : programme automatiquement les futurs épisodes trouvés dans le guide.
+    LaunchedEffect(epg, cfg.series, all) {
+        if (cfg.series.isNotEmpty()) {
+            val now = System.currentTimeMillis()
+            val skip = ctx.getSharedPreferences("series_skip", 0).getStringSet("s", emptySet()) ?: emptySet()
+            val have = loadRecs(ctx).map { it.id }.toHashSet()
+            for (rule in cfg.series) {
+                val ch = all.firstOrNull { it.id == rule.chId } ?: continue
+                val k = mkey(rule.title)
+                for (p in epg.progs[ch.epgId] ?: emptyList()) {
+                    if (p.start > now && mkey(p.title) == k) {
+                        val id = "${ch.id}_${p.start}_rec"
+                        if (id !in have && id !in skip) { Dvr.schedule(ctx, ch, p, "rec"); have.add(id) }
+                    }
+                }
+            }
+        }
+    }
+    // Si le guide est filtré sur mes chaînes, un ID EPG choisi à la main n'est pas dans les données chargées : on recharge le guide.
+    val epgIdsKey = cfg.ov.values.map { it.epg }.filter { it.isNotBlank() }.toSortedSet().joinToString("|")
+    var epgIdsSeen by remember { mutableStateOf(epgIdsKey) }
+    LaunchedEffect(epgIdsKey) {
+        if (epgIdsKey != epgIdsSeen) {
+            epgIdsSeen = epgIdsKey
+            delay(1500)
+            val missing = epgIdsKey.split("|").any { it.isNotBlank() && !epg.progs.containsKey(it) }
+            if (cfg.epgMine && missing && !SyncState.busy) reload++
+        }
+    }
+    val cur = bg?.let { b -> all.firstOrNull { it.id == b.id } ?: b }
+
+    var recPlayId by remember { mutableStateOf("") }
+    // Replay d'un programme passé (lu dans le lecteur des enregistrements).
+    var catchRec by remember { mutableStateOf<Rec?>(null) }
+    var catchBack by remember { mutableStateOf("guide") }
+    fun play(c: Channel) {
+        // Chaîne d'un autre pays (ex. ouverte depuis le Replay ou la recherche) : l'app passe sur ce pays,
+        // comme l'onglet pays du guide. Le numéro est juste et le zapping reste dans ce pays.
+        val co = countryOf(c.cat, cfg)
+        if (cfg.country.isNotEmpty() && co.isNotEmpty() && co != cfg.country) {
+            cfg = cfg.copy(country = co)
+            saveCfg(ctx, cfg)
+        }
+        bg = c
+        hist = pushHist(hist, c.id)
+        saveHist(ctx, hist)
+    }
+
+    fun recAct(act: String, id: String) {
+                        val r = recs.firstOrNull { it.id == id }
+                        if (r != null) {
+                            when (act) {
+                                "play" -> {
+                                    recPlayId = r.id
+                                    screen = "recplay"
+                                }
+                                "stop" -> Dvr.stop(r.id)
+                                "cancel" -> Dvr.remove(ctx, r.id)
+                                "delete" -> Dvr.delete(ctx, r)
+                            }
+                        }
+                    
+    }
+
+    LaunchedEffect(Unit) { Dvr.cleanup(ctx) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val now = System.currentTimeMillis()
+            val c = cfgNow
+            for (r in loadRecs(ctx)) {
+                if (r.state != "scheduled") continue
+                if (r.kind == "rec") {
+                    if (now >= r.stop + c.recStop * 60000L) {
+                        Dvr.update(ctx, r.id) { it.copy(state = "failed", note = "Missed (app was not running)") }
+                    } else if (now >= r.start - c.recStart * 60000L) {
+                        Dvr.start(ctx, r, c)
+                    }
+                } else if (c.remOn) {
+                    if (now >= r.stop) {
+                        Dvr.update(ctx, r.id) { it.copy(state = "done") }
+                    } else if (now >= r.start - 60000L) {
+                        Dvr.update(ctx, r.id) { it.copy(state = "done") }
+                        reminder = r
+                    }
+                }
+            }
+            delay(10000)
+        }
+    }
+    LaunchedEffect(reminder) {
+        if (reminder != null) {
+            delay(45000)
+            reminder = null
+        }
+    }
+
+    // Retour : plus de double appui pour quitter (on quitte avec "Exit" en bas du menu, ou le bouton Home).
+    fun onRootBack(normal: () -> Unit) {
+        normal()
+    }
+    // Accueil : Retour = la chaîne en cours en plein écran (sinon rien).
+    BackHandler(enabled = screen == "" && !(cur != null && full) && sources.isNotEmpty()) {
+        onRootBack {
+            if (cur != null) { full = true; quietStart = true }
+        }
+    }
+
+    // Coupe le son quand l'app passe en arrière-plan ; reprend la chaîne au retour.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val stopped = BooleanArray(1)
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                // Arrêt complet (pas seulement pause) : la connexion au serveur est fermée.
+                // Beaucoup de fournisseurs n'acceptent qu'une connexion : une ancienne restée ouverte bloquait le flux au retour.
+                try { exo.stop() } catch (e: Exception) { }
+                stopped[0] = true
+            } else if (event == Lifecycle.Event.ON_START && stopped[0]) {
+                stopped[0] = false
+                resumeTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+
+    // Au démarrage : la dernière chaîne regardée joue en fond de l'accueil.
+    LaunchedEffect(all) {
+        if (bg == null) {
+            val id = hist.firstOrNull()
+            if (id != null) bg = all.firstOrNull { it.id == id }
+        }
+    }
+    // Format d'image retenu pour cette chaîne.
+    LaunchedEffect(bg?.id) { bg?.let { PicMode.load(ctx, it.id) } }
+    LaunchedEffect(bg?.id, resumeTick) {
+        // Pas de chaîne en direct pendant les enregistrements (ex. retour de l'écran d'accueil Android)
+        val c = if (liveOff(screen, cfg.bgSound)) null else bg
+        if (c != null) {
+            resetTracks(exo)
+            retries[0] = 0
+            playErr = ""
+            try {
+                val su = StreamHdr.split(c.url)
+                mainHdr.cur = su.second
+                exo.setMediaItem(MediaItem.fromUri(su.first))
+                exo.prepare()
+                exo.playWhenReady = true
+            } catch (e: IllegalStateException) {
+                // e.g. a DASH (.mpd) stream: this player build cannot open it. Do not crash.
+                exo.stop()
+                Toast.makeText(ctx, "This channel's stream type is not supported (" + c.name + ")", Toast.LENGTH_LONG).show()
+            }
+        } else {
+            exo.pause()
+        }
+    }
+    LaunchedEffect(full, cfg.bgSound) { exo.volume = if (!full && !cfg.bgSound) 0f else 1f }
+
+    // Météo (Open-Meteo) pour la ville choisie, actualisée toutes les 30 minutes.
+    LaunchedEffect(cfg.city) {
+        if (cfg.city.isBlank()) {
+            weather = ""
+        } else {
+            while (true) {
+                weather = fetchWeather(cfg.city.trim())
+                delay(30 * 60 * 1000L)
+            }
+        }
+    }
+
+    // Signale à l'écran de démarrage que l'accueil est prêt.
+    LaunchedEffect(channels.size, status, sources) {
+        SplashState.ready = sources.none { it.enabled } ||
+            (channels.isNotEmpty() && !status.startsWith("Loading"))
+    }
+
+    // Rafraîchit l'affichage "en cours / à suivre" toutes les 30 s.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30000)
+            epgRaw = epgRaw.touch()
+        }
+    }
+
+    // Chargement des sources et des guides, puis rechargement des guides toutes les 30 minutes.
+    LaunchedEffect(sources, cfg.epgs, cfg.epgMine, cfg.ownEpgOnly, cfg.guideShift, reload) {
+        val sources = sources.filter { it.enabled }
+        val cacheKey = sources.joinToString("|") { "${it.id}${it.type}${it.host}${it.user}${it.pass}${it.url}${it.epg}${it.output}${it.useAuth}" } +
+            "#" + cfg.epgs.joinToString("|") + (if (cfg.epgMine) "#mine" else "") + (if (cfg.ownEpgOnly) "#own" else "") +
+            cfg.guideShift.filter { it.value != 0 }.entries.sortedBy { it.key }.joinToString("") { "#gs${it.key}${it.value}" }
+        val force = reload > 0
+        // 0 = synchronisation périodique désactivée
+        val maxAge = if (cfg.syncHours > 0) cfg.syncHours * 3600_000L else Long.MAX_VALUE / 4
+        PlayerPrefs.srcInsecure = sources.any { it.insecure }
+        PlayerPrefs.applyInsecure(PlayerPrefs.bool(ctx, "insecure", false) || PlayerPrefs.srcInsecure)
+        val firstRun = !startChecked
+        startChecked = true
+        SyncState.busy = false
+        var haveCache = false
+        var fresh = false
+        // Écran recréé (retour avec le bouton Home) : les données en mémoire sont déjà les bonnes.
+        // On ne relit pas le cache (relecture lourde qui remplaçait toutes les rangées et bloquait le menu).
+        val mem = !force && AppMem.key == cacheKey && channels.isNotEmpty() && (epgRaw.progs.isNotEmpty() || epgRaw.chans.isNotEmpty())
+        if (mem) {
+            haveCache = true
+            fresh = System.currentTimeMillis() - lastSync < maxAge
+            status = ""
+            report = AppMem.report
+        } else if (!force) {
+            val cc = withContext(Dispatchers.IO) { GuideCache.loadChannels(ctx, cacheKey) }
+            val ce = withContext(Dispatchers.IO) { GuideCache.loadEpg(ctx, cacheKey) }
+            if (cc != null && ce != null) {
+                channels = cc.first
+                epgRaw = dedupEpg(ce.first)
+                lastSync = ce.second
+                haveCache = true
+                fresh = System.currentTimeMillis() - ce.second < maxAge && !(cfg.updateOnStart && firstRun)
+                status = ""
+                report = listOf("Loaded from cache")
+                AppMem.key = cacheKey; AppMem.report = report
+            }
+        }
+        suspend fun fetchGuides(urls: List<String>, into: MutableList<String>, show: Boolean, list: List<Channel>): Epg {
+            val only = if (cfg.epgMine && list.isNotEmpty()) mkEpgFilter(list, cfg.ov) else null
+            // Chaînes avec replay : leur guide garde le passé récent (pour revoir les programmes).
+            val arc = list.filter { it.arch > 0 }
+            Catchup.pastIds = (arc.map { it.epgId } + arc.mapNotNull { cfg.ov[it.id]?.epg }).filter { it.isNotBlank() }.toHashSet()
+            Catchup.pastKeys = arc.map { mkey(it.name) }.filter { it.isNotEmpty() }.toHashSet()
+            var g = Epg(emptyMap())
+            var n = 0
+            for (u in urls) {
+                n++
+                if (show) status = "Loading guide $n/${urls.size}…"
+                try {
+                    val e = loadEpg(u, only).let { x -> val m = cfg.guideShift[u] ?: 0; if (m == 0) x else shiftEpg(x, x.progs.keys.associateWith { m }) }
+                    g = mergeEpg(g, e)
+                    into.add("OK - Guide $n : ${e.chans.size} channels, ${e.progs.size} with programmes")
+                } catch (ex: Exception) {
+                    into.add("ERROR - Guide $n : ${ex.message}")
+                }
+            }
+            return g
+        }
+
+        var guideUrls: List<String> = emptyList()
+        if (!(haveCache && fresh)) {
+            SyncState.busy = true
+            // Cache missing or old: refresh (silently when cached data is already shown).
+            if (!haveCache) status = "Loading channels…"
+            val chs = ArrayList<Channel>()
+            val urls = ArrayList<String>(cfg.epgs)
+            val rep = ArrayList<String>()
+            for (s in sources) {
+                try {
+                    val r = loadSource(ctx, s)
+                    chs.addAll(r.first)
+                    // Option « mes guides seulement » : le guide du fournisseur n'est pas chargé (sauf adresse saisie à la main dans la source).
+                    if (!cfg.ownEpgOnly) urls.add(s.epg.ifBlank { r.second }) else if (s.epg.isNotBlank()) urls.add(s.epg)
+                    rep.add("OK - ${s.name} : ${r.first.size} channels")
+                } catch (ex: Exception) {
+                    rep.add("ERROR - ${s.name} : ${ex.message}")
+                }
+            }
+            val seen = HashSet<Int>()
+            val newCh = chs.map { c ->
+                var id = c.id
+                while (!seen.add(id)) id++
+                if (id == c.id) c else c.copy(id = id)
+            }
+            guideUrls = urls.filter { it.isNotBlank() }.distinct()
+            val okAll = rep.none { it.startsWith("ERROR") }
+            if (newCh.isNotEmpty() || !haveCache) channels = newCh
+            val g = fetchGuides(guideUrls, rep, !haveCache, newCh)
+            if (g.progs.isNotEmpty() || g.chans.isNotEmpty() || !haveCache) epgRaw = g
+            lastSync = System.currentTimeMillis()
+            report = rep.toList()
+            AppMem.key = cacheKey; AppMem.report = report
+            status = if (rep.any { it.startsWith("ERROR") }) "A source failed: see Settings > Sources" else ""
+            if (okAll && newCh.isNotEmpty()) {
+                withContext(Dispatchers.IO) {
+                    GuideCache.saveChannels(ctx, cacheKey, newCh)
+                    if (g.progs.isNotEmpty() || g.chans.isNotEmpty()) GuideCache.saveEpg(ctx, cacheKey, g)
+                }
+            }
+            SyncState.busy = false
+            delay(maxAge)
+        } else {
+            // Rebuild the guide URL list (needed for later refreshes) without downloading channels again.
+            guideUrls = (cfg.epgs + sources.map { it.epg }).filter { it.isNotBlank() }.distinct()
+            delay(if (cfg.syncHours > 0) (maxAge - (System.currentTimeMillis() - lastSync)).coerceAtLeast(60_000L) else maxAge)
+        }
+        while (true) {
+            if (guideUrls.isEmpty()) {
+                val u = ArrayList<String>(cfg.epgs)
+                for (s in sources) {
+                    if (s.epg.isNotBlank()) u.add(s.epg)
+                    else if (!cfg.ownEpgOnly) try { u.add(loadSource(ctx, s).second) } catch (ex: Exception) { }
+                }
+                guideUrls = u.filter { it.isNotBlank() }.distinct()
+            }
+            SyncState.busy = true
+            val g2 = fetchGuides(guideUrls, ArrayList(), false, channels)
+            SyncState.busy = false
+            if (g2.progs.isNotEmpty() || g2.chans.isNotEmpty()) {
+                epgRaw = g2
+                lastSync = System.currentTimeMillis()
+                withContext(Dispatchers.IO) { GuideCache.saveEpg(ctx, cacheKey, g2) }
+            }
+            delay(maxAge)
+        }
+    }
+
+    MaterialTheme(colorScheme = if (Th.light) androidx.compose.material3.lightColorScheme() else darkColorScheme()) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            // Lecteur vidéo toujours présent en fond : aperçu à l'accueil, plein écran en lecture.
+            // Zoom / Fill : la zone vidéo est agrandie au-delà de l'écran (centrée).
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            AndroidView(
+                factory = {
+                    PlayerView(it).apply {
+                        player = exo
+                        useController = false
+                        // Le message d'erreur est affiché par notre propre boîte (en bas à gauche).
+                        setErrorMessageProvider { _ -> android.util.Pair(0, "") }
+                        findViewById<android.widget.TextView>(androidx.media3.ui.R.id.exo_error_message)?.apply {
+                            setBackgroundColor(0)
+                            setPadding(0, 0, 0, 0)
+                            textSize = 0f
+                        }
+                    }
+                },
+                // Format d'image de la chaîne (Fit / Zoom / Fill).
+                // Chaîne arrêtée (Films, Séries, enregistrements…) : la vue est cachée, sinon sa dernière image figée
+                // apparaissait un instant en sortant d'une vidéo.
+                update = {
+                    it.resizeMode = PicMode.resize(PicMode.main); SubStyle.size; SubStyle.bg; SubStyle.apply(it)
+                    it.visibility = if (liveOff(screen, cfg.bgSound)) android.view.View.INVISIBLE else android.view.View.VISIBLE
+                },
+                modifier = Modifier.requiredSize(maxWidth * PicMode.scaleX(PicMode.main), maxHeight * PicMode.scaleY(PicMode.main))
+            )
+            }
+            // Roue de chargement quand le flux attend des données (plein écran uniquement).
+            if (bufShow && full && screen == "") {
+                androidx.compose.material3.CircularProgressIndicator(
+                    color = Th.sel, strokeWidth = 4.dp,
+                    modifier = Modifier.align(Alignment.Center).size(56.dp)
+                )
+            }
+            // Menu vertical : mêmes actions depuis tous les écrans.
+            RailNav.hasReplay = replayCountries.isNotEmpty()
+            RailNav.hasVod = sources.any { it.enabled && it.type == "xtream" }
+            RailNav.countryName = countryLabel(cfg.country)
+            RailNav.onCountry = onCycleCountry
+            RailNav.go = { d ->
+                when (d) {
+                    "home" -> { full = false; fromGuide = false; fromReplay = false; screen = "" }
+                    "guide" -> screen = "guide"
+                    "replay" -> { replayCountry = null; screen = "replay" }
+                    "movies", "vod" -> screen = "movies"
+                    "series" -> screen = "series"
+                    "recs" -> screen = "recs"
+                    "multi" -> { menuFrom = fromScreen(screen); screen = "multi" }
+                    "search" -> { menuFrom = fromScreen(screen); screen = "search" }
+                    "settings" -> { menuFrom = fromScreen(screen); settingsPage = ""; screen = "settings" }
+                    // Quitter (menu de gauche) : l'app se ferme tout de suite.
+                    "exit" -> {
+                        // Sortie complète : l'écran se ferme puis l'app s'arrête vraiment (rien ne reste en mémoire,
+                        // le prochain lancement repart à zéro avec l'écran de démarrage).
+                        RailNav.back = ""
+                        try { exo.stop() } catch (e: Exception) { }
+                        SplashState.done = false
+                        AppMem.channels = emptyList(); AppMem.epg = null; AppMem.key = ""
+                        activityOf(ctx)?.finishAndRemoveTask()
+                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 400)
+                    }
+                }
+            }
+            when {
+                sources.isEmpty() || screen == "settings" -> CompositionLocalProvider(LocalThemed provides true) { SettingsHub(
+                    if (sources.isEmpty()) "src_type" else settingsPage,
+                    sources, cfg, all, epg.chans, report, lastSync, recs,
+                    { a, i -> recAct(a, i) },
+                    { l -> saveSources(ctx, l); sources = l },
+                    { cfg = it; saveCfg(ctx, it) },
+                    { reload++ },
+                    sources.isNotEmpty(),
+                    { screen = menuFrom; menuFrom = "" }
+                ) }
+                screen == "recs" -> CompositionLocalProvider(LocalThemed provides true) { RecordingsScreen(recs, all, epg, cfg.dvrUri, { a, i -> recAct(a, i) }) { screen = "" } }
+                screen == "movies" || screen == "series" || screen == "vod" -> CompositionLocalProvider(LocalThemed provides true) {
+                    // Films et Séries : deux entrées du menu, même écran.
+                    val vk = if (screen == "series") "series" else "movie"
+                    VodScreen(vk, sources.filter { it.enabled && it.type == "xtream" }, cfg, { r -> catchRec = r; if (screen != "catchplay") catchBack = screen; screen = "catchplay" }) { screen = "" }
+                }
+                screen == "catchplay" -> key(catchRec?.id) { RecPlayerScreen(exo, catchRec, emptyList(), { }) { screen = catchBack } }
+                screen == "replay" -> CompositionLocalProvider(LocalThemed provides true) {
+                    ReplayScreen(if (rc.isEmpty()) shown else filterCountry(shown, rc, cfg), epg, { ch -> play(ch); full = true; quietStart = false; miniStart = false; fromGuide = false; fromReplay = true; screen = "" }, { ch, p ->
+                        val u = Catchup.url(ch, p)
+                        if (u != null) {
+                            catchRec = Rec("cu_${ch.id}_${p.start}", ch.id, ch.name, u, p.title, p.start, p.stop, "catchup", "done", path = u, thumb = p.icon, logo = ch.icon)
+                            catchBack = "replay"
+                            screen = "catchplay"
+                        }
+                    }, countryName = if (replayCountries.size <= 1) "" else countryLabel(rc), onCountry = onCycleReplayCountry) { screen = "" }
+                }
+                screen == "recplay" -> key(recPlayId) { RecPlayerScreen(exo, recs.firstOrNull { it.id == recPlayId }, recs, { recPlayId = it }) { screen = "recs" } }
+                screen == "multi" -> MultiviewScreen(exo, shown, epg, cur) { screen = menuFrom; menuFrom = "" }
+                screen == "search" -> run {
+                    SearchScreen(shown, epg, recs, cfg.remOn, cur?.id, { play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; screen = "" }, { screen = "recs" },
+                        { ch, p, act ->
+                            when (act) {
+                                "rec" -> Dvr.schedule(ctx, ch, p, "rec")
+                                "rem" -> Dvr.schedule(ctx, ch, p, "rem")
+                                "unrec" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rec")
+                                "unrem" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rem")
+                                "series" -> { cfg = toggleSeries(cfg, ch, p.title, true); saveCfg(ctx, cfg) }
+                                "unseries" -> { cfg = toggleSeries(cfg, ch, p.title, false); saveCfg(ctx, cfg) }
+                            }
+                        }) { screen = menuFrom; menuFrom = "" }
+                }
+                screen == "guide" -> EpgGrid(
+                    shownC, epg, cur, cfg.showNums, recs, cfg.remOn, cfg.dvrUri.isNotBlank(),
+                    { play(it); full = true; quietStart = false; miniStart = false; fromGuide = true; fromReplay = false; screen = "" },
+                    { ch, p, act ->
+                        when (act) {
+                            "rec" -> Dvr.schedule(ctx, ch, p, "rec")
+                            "rem" -> Dvr.schedule(ctx, ch, p, "rem")
+                            "unrec" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rec")
+                            "unrem" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rem")
+                            "series" -> { cfg = toggleSeries(cfg, ch, p.title, true); saveCfg(ctx, cfg) }
+                            "unseries" -> { cfg = toggleSeries(cfg, ch, p.title, false); saveCfg(ctx, cfg) }
+                        }
+                    },
+                    { editCh = it.id },
+                    { editCat = it },
+                    editCh != null || PicFind.title != null,
+                    // Onglet pays dans la barre du guide seulement s'il y a des pays à choisir.
+                    countryName = if (countriesPresent(shown, cfg).isEmpty()) "" else countryLabel(cfg.country), onCountry = onCycleCountry,
+                    onCatchup = { ch, p ->
+                        val u = Catchup.url(ch, p)
+                        if (u != null) {
+                            catchRec = Rec("cu_${ch.id}_${p.start}", ch.id, ch.name, u, p.title, p.start, p.stop, "catchup", "done", path = u, thumb = p.icon, logo = ch.icon)
+                            catchBack = "guide"
+                            screen = "catchplay"
+                        }
+                    }
+                ) {
+                    if (fromGuide) { fromGuide = false; full = false } else miniStart = true
+                    screen = ""
+                }
+                cur != null && full -> PlayerScreen(
+                    recs, { ch, p, act ->
+                        when (act) {
+                            "rec" -> Dvr.schedule(ctx, ch, p, "rec")
+                            "rem" -> Dvr.schedule(ctx, ch, p, "rem")
+                            "unrec" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rec")
+                            "unrem" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rem")
+                            "series" -> { cfg = toggleSeries(cfg, ch, p.title, true); saveCfg(ctx, cfg) }
+                            "unseries" -> { cfg = toggleSeries(cfg, ch, p.title, false); saveCfg(ctx, cfg) }
+                        }
+                    },
+                    sources,
+                    cur, exo, shownC, epg, all, cfg, reminder != null, weather, miniStart, quietStart, hist, { cfg = it; saveCfg(ctx, it) }, { play(it) }, { screen = "guide" },
+                    { hist = it; saveHist(ctx, it) },
+                    panelAll = shown
+                ) {
+                    if (fromReplay) { fromReplay = false; full = false; screen = "replay" }
+                    else if (fromGuide) screen = "guide" else onRootBack { full = false }
+                }
+                else -> CompositionLocalProvider(LocalThemed provides true) { Home(
+                    shownC, sources, epg, status, hist, cur,
+                    { play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false },
+                    { screen = "search" }, { settingsPage = ""; screen = "settings" }, { settingsPage = "sources"; screen = "settings" },
+                    { editCh = it.id },
+                    { screen = "guide" },
+                    { screen = "recs" }, { screen = "multi" },
+                    cfg.merge,
+                    countryName = countryLabel(cfg.country), onCountry = onCycleCountry,
+                    onReplay = { replayCountry = null; screen = "replay" },
+                    onHist = { hist = it; saveHist(ctx, it) }
+                ) }
+            }
+            val ec = editCh
+            if (ec != null) {
+                ChannelEditor(ec, all, cfg, epg.chans, { cfg = it; saveCfg(ctx, it) }, nowTitle = remember(ec) { PicFind.forMenu.also { PicFind.forMenu = null } ?: all.firstOrNull { it.id == ec }?.let { epg.now(it.epgId)?.title }.orEmpty() }, now = remember(ec) { all.firstOrNull { it.id == ec }?.let { epg.now(it.epgId) } }) { editCh = null }
+            }
+            val ecat = editCat
+            if (ecat != null) {
+                CategoryEditor(ecat, all, cfg, { cfg = it; saveCfg(ctx, it) }) { editCat = null }
+            }
+            // "Find better picture" (ouvert depuis le menu d'un programme ou d'une carte de l'accueil).
+            val pft = PicFind.title
+            if (pft != null) {
+                PicFinder(pft, cfg.pics[picKey(pft)], { url ->
+                    cfg = cfg.copy(pics = if (url == null) cfg.pics - picKey(pft) else cfg.pics + (picKey(pft) to url))
+                    saveCfg(ctx, cfg)
+                }) { PicFind.title = null }
+            }
+            val cr = crash
+            if (cr != null) {
+                val fr2 = remember { FocusRequester() }
+                LaunchedEffect(Unit) {
+                    delay(150)
+                    try { fr2.requestFocus() } catch (ex: Exception) { }
+                }
+                Column(
+                    Modifier.align(Alignment.Center).width(760.dp).clip(RoundedCornerShape(12.dp))
+                        .background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(18.dp)
+                ) {
+                    Text("The app closed unexpectedly last time", color = Color(0xFFFFB4A9), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Please take a photo of this and send it to Claude:", color = MUTED, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
+                    Text(cr.take(1400), color = Th.text, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 28, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(10.dp))
+                    FocusRow({ crash = null }, Modifier.width(160.dp).focusRequester(fr2), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) {
+                        Text("Close", color = fcolor(Color.White), fontSize = 16.sp)
+                    }
+                }
+            }
+            if (playErr.isNotEmpty() && errShow && screen != "settings") {
+                val parts = playErr.split("\n")
+                Column(
+                    Modifier.align(Alignment.TopEnd).padding(24.dp).width(440.dp)
+                        .clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)
+                ) {
+                    Text("Stream problem", color = Th.sel, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(parts.first(), color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
+                    if (parts.size > 1) {
+                        Text(parts.drop(1).joinToString(" "), color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            }
+            val rm = reminder
+            if (rm != null) {
+                ReminderBox(
+                    rm, Modifier.align(Alignment.TopEnd).padding(24.dp),
+                    {
+                        val ch = all.firstOrNull { it.id == rm.chId }
+                        reminder = null
+                        if (ch != null) {
+                            play(ch)
+                            full = true; quietStart = false
+                            miniStart = false
+                            screen = ""
+                        }
+                    },
+                    { reminder = null }
+                )
+            }
+        }
+    }
+}
+
+class HomeRow(val header: Boolean, val title: String, val chans: List<Channel>)
+
+// Catégorie des chaînes d'événements (nom "Events", majuscules ignorées).
+// Le caractère invisible ajouté aux catégories de même nom dans un autre pays (ex. « Events » en France) est ignoré.
+fun isEventsCat(cat: String): Boolean {
+    val c = cat.replace("\u200B", "")
+    return c.trim().equals("events", true) || niceName(c).trim().equals("events", true)
+}
+
+// Textes de remplissage connus (espagnol, français, anglais).
+private val FILLER_RX = Regex("por determinar|sin emisi[oó]n|fin de emisi[oó]n|pr[oó]ximamente|no event|no hay evento|^\\s*termin[ée]\\b|^\\s*finalizado|^\\s*ended\\b|^\\s*full.?time\\b|le plus grand des spectacles|^\\s*bein sports\\s*$|pas d'?\\s*[ée]v[ée]nement|aucun [ée]v[ée]nement|fin des programmes|vivez en direct les [ée]v[èée]nements|programmes? [àa] venir|[ée]v[èée]nements? [àa] venir|retrouvez (tous )?vos [ée]v[èée]nements", RegexOption.IGNORE_CASE)
+
+// Vrai événement maintenant ? Un titre répété juste avant ou juste après sur la même chaîne = remplissage.
+fun isRealEvent(epg: Epg, c: Channel): Boolean {
+    val p = epg.now(c.epgId) ?: return false
+    val t = p.title.trim()
+    if (t.isEmpty() || FILLER_RX.containsMatchIn(t)) return false
+    // Un titre répété juste avant/après est du remplissage, même avec "en direct" dedans ("Vivez en direct les évènements de CANAL+").
+    val l = epg.progs[c.epgId] ?: return true
+    val i = l.indexOfFirst { it.start == p.start && it.title == p.title }
+    if (i < 0) return true
+    val same = { k: Int -> k in l.indices && l[k].title.trim().equals(t, true) }
+    return !(same(i - 1) || same(i + 1))
+}
+
+// Une section par source (si plusieurs), puis une rangée par catégorie.
+fun buildRows(ch: List<Channel>, sources: List<Source>, merge: Boolean = false): List<HomeRow> {
+    val out = ArrayList<HomeRow>()
+    if (merge) {
+        for ((cat, l) in ch.groupBy { it.cat }) out.add(HomeRow(false, cat, l))
+        return out
+    }
+    val multi = sources.size > 1
+    val bySrc = ch.groupBy { it.src }
+    val order = sources.map { it.id } + bySrc.keys.filter { k -> sources.none { it.id == k } }
+    for (sid in order) {
+        val list = bySrc[sid] ?: continue
+        for ((cat, l) in list.groupBy { it.cat }) out.add(HomeRow(false, cat, l))
+    }
+    return out
+}
+
+// Onglet de l'en-tête : le carré blanc (sans coins arrondis) grandit quand il est sélectionné.
+// Les identifiants de chaînes peuvent être négatifs : "aucune carte" = NONE (et non -1).
+object HomeNav { const val NONE = Int.MIN_VALUE; var last = -1; var cardId = NONE; var cardRow = -1; var cardRowTitle = ""; var stamp = 0
+    // Dernière carte sélectionnée sur l'accueil (le menu y ramène la sélection).
+    var lastReq: FocusRequester? = null
+}
+
+
+// Petits pictogrammes des onglets : 0 accueil, 1 guide, 2 enregistrements, 3 multi-vues.
+@Composable
+fun TabGlyph(kind: Int, col: Color) {
+    androidx.compose.foundation.Canvas(Modifier.size(17.dp)) {
+        val w = size.width
+        val h = size.height
+        val rr = androidx.compose.ui.geometry.CornerRadius(w * 0.08f)
+        fun box(x0: Float, y0: Float, x1: Float, y1: Float) =
+            drawRoundRect(col, androidx.compose.ui.geometry.Offset(x0 * w, y0 * h), androidx.compose.ui.geometry.Size((x1 - x0) * w, (y1 - y0) * h), rr)
+        when (kind) {
+            0 -> {
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.5f, h * 0.06f); lineTo(w * 0.97f, h * 0.5f); lineTo(w * 0.84f, h * 0.5f)
+                    lineTo(w * 0.84f, h * 0.92f); lineTo(w * 0.6f, h * 0.92f); lineTo(w * 0.6f, h * 0.62f)
+                    lineTo(w * 0.4f, h * 0.62f); lineTo(w * 0.4f, h * 0.92f); lineTo(w * 0.16f, h * 0.92f)
+                    lineTo(w * 0.16f, h * 0.5f); lineTo(w * 0.03f, h * 0.5f); close()
+                }
+                drawPath(p, col)
+            }
+            1 -> {
+                box(0.04f, 0.10f, 0.40f, 0.32f); box(0.47f, 0.10f, 0.96f, 0.32f)
+                box(0.04f, 0.40f, 0.62f, 0.62f); box(0.69f, 0.40f, 0.96f, 0.62f)
+                box(0.04f, 0.70f, 0.28f, 0.92f); box(0.35f, 0.70f, 0.96f, 0.92f)
+            }
+            2 -> {
+                drawCircle(col, w * 0.44f, center, style = androidx.compose.ui.graphics.drawscope.Stroke(w * 0.11f))
+                drawCircle(col, w * 0.21f, center)
+            }
+            4 -> {
+                // Replay : flèche circulaire
+                val sw = w * 0.13f
+                val r = w / 2f - sw
+                drawArc(
+                    col, startAngle = 270f, sweepAngle = 290f, useCenter = false,
+                    topLeft = androidx.compose.ui.geometry.Offset(center.x - r, center.y - r),
+                    size = androidx.compose.ui.geometry.Size(r * 2f, r * 2f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                )
+                val top = center.y - r
+                drawPath(androidx.compose.ui.graphics.Path().apply {
+                    moveTo(center.x - r * 0.55f, top); lineTo(center.x + r * 0.1f, top - r * 0.45f); lineTo(center.x + r * 0.1f, top + r * 0.45f); close()
+                }, col)
+                // Petit triangle "lecture" au centre
+                drawPath(androidx.compose.ui.graphics.Path().apply {
+                    moveTo(center.x - r * 0.25f, center.y - r * 0.35f); lineTo(center.x + r * 0.4f, center.y); lineTo(center.x - r * 0.25f, center.y + r * 0.35f); close()
+                }, col)
+            }
+            else -> {
+                box(0.05f, 0.05f, 0.46f, 0.46f); box(0.54f, 0.05f, 0.95f, 0.46f)
+                box(0.05f, 0.54f, 0.46f, 0.95f); box(0.54f, 0.54f, 0.95f, 0.95f)
+            }
+        }
+    }
+}
+
+@Composable
+fun TopTab(label: String, selected: Boolean, req: FocusRequester? = null, icon: Int = -1, hPad: androidx.compose.ui.unit.Dp = 12.dp, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val sc by animateFloatAsState(if (f) 1.12f else 1f, label = "tab")
+    Box(
+        Modifier.padding(horizontal = 3.dp).zIndex(if (f) 1f else 0f)
+            .graphicsLayer { scaleX = sc; scaleY = sc }
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (f) Th.selTint else Color.Transparent)
+            .then(if (f) Modifier.border(2.dp, Th.sel, RoundedCornerShape(9.dp)) else Modifier)
+            .then(if (req != null) Modifier.focusRequester(req) else Modifier)
+            .onFocusChanged { f = it.isFocused }
+            .clickable { onClick() }
+            .padding(horizontal = hPad, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        val tc = if (f || selected) Th.sel else Th.sub
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon >= 0) {
+                TabGlyph(icon, tc)
+                Spacer(Modifier.width(7.dp))
+            }
+            Text(
+                label, color = tc, fontSize = 15.sp,
+                fontWeight = if (selected || f) FontWeight.Bold else FontWeight.Normal, maxLines = 1
+            )
+        }
+    }
+}
+
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+fun Home(
+    ch: List<Channel>, sources: List<Source>, epg: Epg, status: String, hist: List<Int>, cur: Channel?,
+    onPlay: (Channel) -> Unit, onSearch: () -> Unit, onSettings: () -> Unit, onSources: () -> Unit,
+    onEdit: (Channel) -> Unit, onGuide: () -> Unit, onRecs: () -> Unit, onMulti: () -> Unit, merge: Boolean = false,
+    onSwitch: (Channel) -> Unit = {}, countryName: String = "", onCountry: () -> Unit = {},
+    onReplay: () -> Unit = {}, onHist: (List<Int>) -> Unit = {}
+) {
+    DarkZone()
+    // Continuer à regarder : OK maintenu = options de la rangée (retirer, vider) ; les autres rangées gardent la fiche de la chaîne.
+    var cwMenu by remember { mutableStateOf<Channel?>(null) }
+    var cwIn by remember { mutableStateOf(false) }       // menu ouvert depuis « Continue watching »
+    var cwClear by remember { mutableStateOf(false) }
+    val cp = cur?.let { epg.now(it.epgId) }
+    val pvc = rememberCardPreview(ch, cur?.id)
+    val recent = remember(hist, ch) { hist.mapNotNull { id -> ch.firstOrNull { it.id == id } } }
+    val baseRows = remember(ch, sources, merge) { buildRows(ch, sources, merge) }
+    // Catégorie "Events" : sur l'accueil, seulement les chaînes qui passent un vrai événement (pas le programme de remplissage).
+    val evIds = remember(baseRows, epg) {
+        val l = HashSet<Int>()
+        for (r in baseRows) if (!r.header && isEventsCat(r.title)) for (c in r.chans) if (isRealEvent(epg, c)) l.add(c.id)
+        l
+    }
+    val rows = remember(baseRows, evIds) {
+        baseRows.mapNotNull { r ->
+            if (r.header || !isEventsCat(r.title)) r
+            else r.chans.filter { it.id in evIds }.let { if (it.isEmpty()) null else HomeRow(false, r.title, it) }
+        }
+    }
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = run {
+            // Rangée retrouvée par son nom (et non par sa position, qui peut changer quand "Continue watching" se met à jour).
+            val t = if (HomeNav.cardId != HomeNav.NONE) HomeNav.cardRowTitle else ""
+            val hr = recent.isNotEmpty()
+            val base = (if (status.isNotBlank()) 1 else 0) + (if (hr) 1 else 0)
+            var idx = 0
+            if (t == "#recent" && hr) idx = base - 1
+            else if (t.isNotEmpty()) {
+                val i = rows.indexOfFirst { !it.header && it.title == t }
+                if (i >= 0) idx = base + i
+            }
+            // Retour d'un autre écran (Recherche, Réglages, Guide…) : la page reprend son défilement.
+            if (t.isEmpty()) HomeRowMem.listIdx else maxOf(idx, 0)
+        },
+        initialFirstVisibleItemScrollOffset = if (HomeNav.cardId != HomeNav.NONE) 0 else HomeRowMem.listOff
+    )
+    DisposableEffect(Unit) { onDispose { HomeRowMem.listIdx = listState.firstVisibleItemIndex; HomeRowMem.listOff = listState.firstVisibleItemScrollOffset } }
+    val homeScope = rememberCoroutineScope()
+    // Au retour d'un écran ouvert depuis l'en-tête (recherche, réglages, guide...), la sélection revient sur cet élément.
+    val hdr = remember { List(7) { FocusRequester() } }
+    val hasReplay = remember(ch) { ch.any { Catchup.liveOk(it) } }
+    LaunchedEffect(Unit) {
+        val k = HomeNav.last
+        if (k in 0..6) {
+            HomeNav.last = -1
+            delay(350)
+            try { hdr[k].requestFocus() } catch (e: Exception) { }
+        }
+    }
+    val baseIdx = (if (status.isNotBlank()) 1 else 0) + (if (recent.isNotEmpty()) 1 else 0)
+    // Retour du lecteur : on remet la sélection sur la carte lancée (même rangée).
+    val restoreTitle = remember { if (HomeNav.cardId != HomeNav.NONE) HomeNav.cardRowTitle else "" }
+    // Une demande de focus par rangée : "Bas" va toujours à la première carte de la rangée suivante.
+    val hasRecent = recent.isNotEmpty()
+    val rowNums = remember(rows, hasRecent) { var k = if (hasRecent) 1 else 0; rows.map { if (it.header) -1 else k++ } }
+    val nRows = (if (hasRecent) 1 else 0) + rows.count { !it.header }
+    val rowReqs = remember(nRows) { List(nRows) { FocusRequester() } }
+    val rowNumsNow = rememberUpdatedState(rowNums)
+    val rowsNow = rememberUpdatedState(rows)
+    val rowReqsNow = rememberUpdatedState(rowReqs)
+    DisposableEffect(Unit) {
+        // Sortie du menu : la carte quittée ; si l'accueil a été refait entre-temps (retour de Réglages…), la carte gardée
+        // par sa rangée (même rangée, même chaîne) au lieu de la plus proche.
+        val f = {
+            val r = HomeNav.lastReq
+            val ok = r != null && try { r.requestFocus(); true } catch (e: Exception) { false }
+            ok || run {
+                val t = HomeRowMem.lastRow
+                val rn = if (t == "#recent") 0 else rowNumsNow.value.getOrElse(rowsNow.value.indexOfFirst { !it.header && it.title == t }) { -1 }
+                val q = if (rn >= 0) (HomeRowMem.enter[rn]?.invoke() ?: rowReqsNow.value.getOrNull(rn)) else null
+                q != null && try { q.requestFocus(); true } catch (e: Exception) { false }
+            }
+        }
+        RailNav.returnFocus = f
+        onDispose { if (RailNav.returnFocus === f) RailNav.returnFocus = null }
+    }
+    val rowReady = remember(nRows) { BooleanArray(nRows) }
+    var homeFocus by remember { mutableStateOf(false) }
+    var homeAny by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (restoreTitle.isNotEmpty()) {
+            val ri = rows.indexOfFirst { !it.header && it.title == restoreTitle }
+            val li = if (restoreTitle == "#recent" && hasRecent) baseIdx - 1 else if (ri >= 0) baseIdx + ri else -1
+            if (li >= 0) { try { listState.scrollToItem(li) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+            // Filet de sécurité : si plus rien sur l'accueil n'a la sélection (ni carte ni onglet),
+            // on la remet sur la rangée de la carte lancée (sinon la première). Vérifié plusieurs fois.
+            val rn = if (restoreTitle == "#recent") 0 else rowNums.getOrElse(ri) { -1 }
+            val startId = HomeNav.cardId
+            val startStamp = HomeNav.stamp
+            for (wait in listOf(1200L, 1300L, 1500L, 2000L)) {
+                delay(wait)
+                if (HomeNav.stamp != startStamp) break
+                // Pas si le menu de gauche a la sélection (Gauche vient de l'ouvrir).
+                if (!homeAny && !RailNav.hasFocus && HomeNav.cardId == startId) {
+                    HomeNav.cardId = HomeNav.NONE
+                    try { (rowReqs.getOrNull(rn) ?: rowReqs.firstOrNull())?.requestFocus() } catch (e: Exception) { }
+                }
+            }
+        }
+    }
+    // Retour sur l'accueil sans carte à restaurer (ex. lecteur lancé depuis la liste des chaînes) :
+    // si rien n'a la sélection, on la met sur la première carte. Sinon le premier appui (Gauche)
+    // servait seulement à "trouver" une sélection et descendait sur la première rangée au lieu d'ouvrir le menu.
+    // (Après le retour sur un élément du menu, à 350 ms : s'il a pris la sélection, on ne touche à rien.)
+    LaunchedEffect(Unit) {
+        if (restoreTitle.isEmpty()) {
+            for (wait in listOf(600L, 500L, 800L, 1200L)) {
+                delay(wait)
+                // Retour d'un écran ouvert depuis le menu : la sélection va sur le menu, pas sur une carte.
+                if (homeAny || RailNav.hasFocus || RailNav.back.isNotEmpty()) break
+                try { rowReqs.firstOrNull()?.requestFocus() } catch (e: Exception) { }
+            }
+        }
+    }
+    // Premier lancement : les chaînes arrivent après l'accueil ; dès que les rangées existent,
+    // la sélection est posée sur la 1re carte de « Continue watching » (la chaîne en cours).
+    // Sans cela rien n'était sélectionné, et le premier Gauche descendait d'une rangée au lieu d'ouvrir le menu.
+    LaunchedEffect(nRows > 0) {
+        if (nRows == 0 || restoreTitle.isNotEmpty()) return@LaunchedEffect
+        repeat(25) {
+            delay(200)
+            if (homeAny || RailNav.hasFocus || RailNav.back.isNotEmpty()) return@LaunchedEffect
+            try { rowReqs.firstOrNull()?.requestFocus() } catch (e: Exception) { }
+        }
+    }
+    var lastRow by remember { mutableStateOf(-1) }
+    fun rowFocus(idx: Int) {
+        val aligned = listState.firstVisibleItemIndex == idx && listState.firstVisibleItemScrollOffset == 0
+        if (idx != lastRow || !aligned) {
+            lastRow = idx
+            homeScope.launch {
+                try {
+                    delay(70)
+                    listState.animateScrollToItem(idx.coerceAtLeast(0))
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                }
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize().onFocusChanged { homeAny = it.hasFocus }) {
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to Th.gradTop, 0.4f to Th.gradMid,
+                    0.62f to Th.bgMid, 1f to Th.bgBottom
+                )
+            )
+        )
+        // Fondu comme la liste horizontale : plus sombre à gauche et autour des infos du direct, la vidéo reste visible à droite.
+        val hb = Th.bgBottom
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to hb.copy(alpha = 0.92f), 0.32f to hb.copy(alpha = 0.80f), 0.51f to hb.copy(alpha = 0.50f), 0.69f to hb.copy(alpha = 0.18f), 0.87f to hb.copy(alpha = 0.04f), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().drawBehind {
+            drawRect(Brush.radialGradient(
+                0f to hb.copy(alpha = 0.55f), 0.45f to hb.copy(alpha = 0.30f), 0.75f to hb.copy(alpha = 0.08f), 1f to Color.Transparent,
+                center = androidx.compose.ui.geometry.Offset(0f, size.height * 0.32f), radius = size.width * 0.62f
+            ))
+        })
+        // Menu vertical à gauche : le contenu commence après lui.
+        Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
+            Box(Modifier.weight(0.42f).fillMaxWidth()) {
+                Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 8.dp)) {
+                    if (cur != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (cur.icon.isNotBlank()) {
+                                AsyncImage(
+                                    model = cur.icon, contentDescription = null, colorFilter = invFilter(cur.invert),
+                                    modifier = Modifier.padding(end = 10.dp).size(56.dp, 30.dp),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
+                            Text(niceName(cur.name), color = Th.sub, fontSize = 16.sp)
+                            Spacer(Modifier.width(10.dp))
+                            Box(Modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xFFE5484D)).padding(horizontal = 7.dp, vertical = 2.dp)) {
+                                Text("LIVE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Text(
+                            cp?.title ?: "", color = Th.text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        if (cp != null) {
+                            Row(Modifier.width(380.dp).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(hm(cp.start), color = Th.sub, fontSize = 14.sp)
+                                Bar(fracOf(cp, System.currentTimeMillis()), Modifier.weight(1f).padding(horizontal = 10.dp), 5.dp)
+                                Text("+${((cp.stop - System.currentTimeMillis()) / 60000).coerceAtLeast(0)} min", color = Th.sub, fontSize = 14.sp, maxLines = 1, softWrap = false)
+                            }
+                            val dsc = cp.desc.ifBlank { cp.sub }
+                            if (dsc.isNotBlank()) {
+                                Text(
+                                    dsc, color = Th.desc, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.width(380.dp).padding(top = 4.dp)
+                                )
+                            }
+                        }
+                    } else {
+                    }
+                }
+            }
+            BoxWithConstraints(Modifier.weight(0.58f).fillMaxWidth()) {
+            val rowH = maxHeight / 2.3f
+            LazyColumn(
+                Modifier.fillMaxSize()
+                    .onFocusChanged { homeFocus = it.hasFocus }
+                    // Haut sur la première rangée : ne fait rien (n'ouvre plus le menu de gauche).
+                    .focusProperties { exit = { if (it == androidx.compose.ui.focus.FocusDirection.Up) FocusRequester.Cancel else FocusRequester.Default } }
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        // Aperçu de la rangée suivante, avec un fondu tant qu'il reste des rangées en dessous
+                        if (listState.canScrollForward) drawRect(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(0.78f to Color.Black, 1f to Color.Transparent),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                    },
+                state = listState,
+                contentPadding = PaddingValues(start = 32.dp, end = 32.dp, top = 4.dp, bottom = maxHeight)
+            ) {
+                if (status.isNotBlank()) {
+                    item { Text(status, color = Color(0xFFFFB4A9), fontSize = 13.sp) }
+                }
+                if (recent.isNotEmpty()) {
+                    item {
+                        Column(Modifier.heightIn(min = rowH)) {
+                            Text(
+                                "CONTINUE WATCHING", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 2.dp)
+                            )
+                            key(recent.map { it.id }) {
+                                CardRow(recent, epg, onPlay, { cwIn = true; cwMenu = it }, { rowFocus(baseIdx - 1) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = 0, reqs = rowReqs, ready = rowReady, rowTitle = "#recent") { c, fo -> pvc.focus(c.id, fo) }
+                            }
+                        }
+                    }
+                }
+                itemsIndexed(rows) { ri, r ->
+                    if (r.header) {
+                        Text(
+                            r.title.uppercase(), color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)
+                        )
+                        Box(Modifier.fillMaxWidth().height(2.dp).background(Th.sel))
+                    } else {
+                        Column(Modifier.heightIn(min = rowH)) {
+                            Text(
+                                r.title.uppercase(), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 2.dp)
+                            )
+                            CardRow(r.chans, epg, onPlay, { cwIn = false; cwMenu = it }, { rowFocus(baseIdx + ri - (if (ri > 0 && rows[ri - 1].header) 1 else 0)) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = rowNums.getOrElse(ri) { -1 }, reqs = rowReqs, ready = rowReady, rowTitle = r.title) { c, fo -> pvc.focus(c.id, fo) }
+                        }
+                    }
+                }
+            }
+            }
+        }
+        SideRail("home")
+    }
+
+    val cm = cwMenu
+    if (cm != null) {
+        val close = { cwMenu = null; cwClear = false }
+        val side = PSide("Channel") { _ ->
+            Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
+                if (cm.icon.isNotBlank()) Box(Modifier.size(120.dp, 72.dp)) { ShadowLogo(cm.icon, cm.invert, Modifier.fillMaxSize(), halo = false) }
+                Text(niceName(cm.name), color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 3, modifier = Modifier.padding(top = 10.dp))
+                val np = epg.now(cm.epgId)?.title.orEmpty()
+                Text(if (cwIn) "Continue watching" else np, color = Th.sub, fontSize = 13.sp, maxLines = 2, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        // Même menu sur toutes les cartes de l'accueil : l'image d'abord (le plus utilisé), modifier la chaîne en bas.
+        val nowT = epg.now(cm.epgId)?.title.orEmpty()
+        if (!cwClear) PanelDialog("Options", close, actions = { PButton("Close", close) }, side = side) {
+            if (nowT.isNotBlank()) item { PItem("Find better picture", "", { cwMenu = null; PicFind.title = nowT }, autoFocus = true, leading = { f -> VMenuIcon("image", f) }) }
+            item { PItem("Watch", "", { cwMenu = null; onPlay(cm) }, autoFocus = nowT.isBlank(), leading = { f -> VMenuIcon("play", f) }) }
+            if (cwIn) item { PItem("Remove from Continue watching", "", {
+                // La sélection va sur la chaîne voisine (ou sur la rangée suivante si celle-ci se vide).
+                val i = hist.indexOf(cm.id)
+                val nh = hist.filter { it != cm.id }
+                val nb = recent.filter { it.id != cm.id }.getOrNull(i.coerceAtMost(recent.size - 2).coerceAtLeast(0))
+                if (nb != null) { HomeNav.cardRowTitle = "#recent"; HomeNav.cardId = nb.id }
+                cwMenu = null
+                onHist(nh)
+            }, leading = { f -> VMenuIcon("remove", f) }) }
+            if (cwIn) item { PItem("Clear Continue watching", "", { cwClear = true }, leading = { f -> VMenuIcon("clear", f) }) }
+            item { PItem("Edit channel", "", { cwMenu = null; onEdit(cm) }, leading = { f -> VMenuIcon("list", f) }) }
+        } else PanelDialog("Clear Continue watching?", close, actions = { PButton("Cancel", close) }, side = side) {
+            item { PItem("Yes, clear the row", "", { cwMenu = null; cwClear = false; onHist(emptyList()) }, leading = { f -> VMenuIcon("clear", f) }) }
+            item { PItem("No, keep it", "", close, autoFocus = true, leading = { f -> VMenuIcon("restart", f) }) }
+        }
+    }
+}
+
+// Carte de chaîne : image du programme, logo en bas à gauche, barre de progression, titre et suite.
+// Le cadre de sélection est dessiné autour de l'image (il ne cache pas la barre de progression).
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+fun CardRow(
+    list: List<Channel>, epg: Epg, onPlay: (Channel) -> Unit, onEdit: (Channel) -> Unit, onRowFocus: () -> Unit,
+    pv: ExoPlayer? = null, pvId: Int? = null, pvReady: Boolean = false,
+    rowIdx: Int = -1, reqs: List<FocusRequester>? = null, ready: BooleanArray? = null, rowTitle: String = "",
+    onCardFocus: (Channel, Boolean) -> Unit = { _, _ -> }
+) {
+    val restoreId = remember { if (rowTitle.isNotEmpty() && rowTitle == HomeNav.cardRowTitle) HomeNav.cardId else HomeNav.NONE }
+    var restoreDone by remember { mutableStateOf(false) }
+    // Recalculé si la liste de la rangée change (ex. "Continue watching" mis à jour au retour).
+    val restoreK = if (restoreId != HomeNav.NONE && !restoreDone) list.indexOfFirst { it.id == restoreId } else -1
+    // Carte gardée par la rangée (comme Netflix / Google TV : en revenant dans une rangée, on retrouve la carte quittée).
+    val memId = if (rowTitle.isNotEmpty()) HomeRowMem.ch[rowTitle] else null
+    val memK = if (memId != null) list.indexOfFirst { it.id == memId } else -1
+    val st = rememberLazyListState(initialFirstVisibleItemIndex = (if (restoreK >= 0) restoreK else memK).coerceAtLeast(0))
+    val peekPx = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
+    val sc = rememberCoroutineScope()
+    val ownReq = remember { FocusRequester() }
+    val firstReq = reqs?.getOrNull(rowIdx) ?: ownReq
+    var firstReady by remember { mutableStateOf(false) }
+    val restoreReq = remember { FocusRequester() }
+    val cardReqs = remember { HashMap<Int, FocusRequester>() }
+    var kFocused by remember { mutableStateOf(false) }
+    var userMoved by remember { mutableStateOf(false) }
+    val myStamp = remember { HomeNav.stamp }
+    LaunchedEffect(restoreK) {
+        if (restoreK >= 0) {
+            try {
+                delay(40)
+                // Plusieurs essais, et surveillance : si quelque chose reprend le focus juste après, on le remet.
+                var t = 0
+                var okAt = -1
+                while (t < 45 && !userMoved && !RailNav.hasFocus) {
+                    if (!kFocused) {
+                        okAt = -1
+                        try {
+                            st.scrollToItem(restoreK.coerceAtLeast(0))
+                            delay(80)
+                            (if (restoreK == 0) firstReq else restoreReq).requestFocus()
+                        } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                    } else {
+                        if (okAt < 0) okAt = t
+                        if (t - okAt >= 12) break
+                    }
+                    delay(120)
+                    t++
+                }
+                // N'efface que la carte qu'on restaurait : si une autre carte vient d'être lancée, on n'y touche pas.
+                if (kFocused || userMoved) { if (HomeNav.stamp == myStamp && HomeNav.cardId == restoreId) HomeNav.cardId = HomeNav.NONE; restoreDone = true }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        }
+    }
+    var hadFocus by remember { mutableStateOf(false) }
+    // Dernière carte + Droite : petit rebond (la sélection ne bouge pas).
+    val bmp = remember { EdgeBump() }
+    val bumpPx = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
+    val curIdx = remember { intArrayOf(-1) }
+    fun reqAt(i: Int): FocusRequester = if (i == 0) firstReq else if (i == restoreK) restoreReq else cardReqs.getOrPut(i) { FocusRequester() }
+    // Carte d'entrée : celle à restaurer (retour du lecteur), sinon celle gardée si elle est à l'écran, sinon la première.
+    fun enterReq(): FocusRequester? = when {
+        restoreK > 0 && !kFocused -> restoreReq
+        memK > 0 && st.layoutInfo.visibleItemsInfo.any { it.index == memK } -> reqAt(memK)
+        firstReady -> firstReq
+        else -> null
+    }
+    val enterFn = rememberUpdatedState({ enterReq() })
+    DisposableEffect(rowIdx) {
+        val f = { enterFn.value() }
+        if (rowIdx >= 0) HomeRowMem.enter[rowIdx] = f
+        onDispose { if (HomeRowMem.enter[rowIdx] === f) HomeRowMem.enter.remove(rowIdx) }
+    }
+    LazyRow(
+        state = st,
+        modifier = Modifier
+            .bump(bmp)
+            .focusProperties { enter = { enterReq() ?: FocusRequester.Default } }
+            .focusGroup()
+            .onPreviewKeyEvent { ev ->
+                // Bas : la carte gardée par la rangée suivante (sa première la 1re fois), jamais un saut vers la droite.
+                val nxt = rowIdx + 1
+                if (ev.type == KeyEventType.KeyDown) userMoved = true
+                if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionRight && list.isNotEmpty() && curIdx[0] == list.lastIndex) {
+                    bmp.hit(sc, bumpPx)
+                    return@onPreviewKeyEvent true
+                }
+                if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && reqs != null && rowIdx >= 0 &&
+                    nxt < reqs.size && ready != null && ready.getOrElse(nxt) { false }
+                ) {
+                    try { (HomeRowMem.enter[nxt]?.invoke() ?: reqs[nxt]).requestFocus(); true } catch (e: Exception) { try { reqs[nxt].requestFocus(); true } catch (e2: Exception) { false } }
+                } else false
+            }
+            .onFocusChanged {
+                // En quittant la rangée, elle garde sa position : on y revient sur la même carte.
+                hadFocus = it.hasFocus
+            },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = 8.dp, end = 70.dp, top = 8.dp, bottom = 10.dp)
+    ) {
+        itemsIndexed(list, key = { i, c -> "${c.id}_$i" }) { i, c ->
+            if (i == 0) {
+                DisposableEffect(Unit) {
+                    firstReady = true
+                    if (ready != null && rowIdx in ready.indices) ready[rowIdx] = true
+                    onDispose {
+                        firstReady = false
+                        if (ready != null && rowIdx in ready.indices) ready[rowIdx] = false
+                    }
+                }
+            }
+            val myReq = reqAt(i)
+            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; HomeNav.stamp++; onPlay(c) }, { onEdit(c) }, myReq, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (it) { HomeNav.lastReq = myReq; curIdx[0] = i; if (rowTitle.isNotEmpty()) { HomeRowMem.ch[rowTitle] = c.id; HomeRowMem.lastRow = rowTitle } }; if (i == restoreK && restoreK >= 0) kFocused = it }) {
+                onRowFocus()
+                // Défilement doux et régulier : la carte choisie se place toujours au même endroit,
+                // avec un bout de la carte précédente visible à gauche (sauf la première carte).
+                sc.launch {
+                    try {
+                        val it0 = st.layoutInfo.visibleItemsInfo.firstOrNull { v -> v.index == i }
+                        // Comme YouTube : la carte choisie se cale à gauche, l'aperçu des suivantes reste à droite.
+                        val target = 0f
+                        if (it0 != null) {
+                            val d = it0.offset - target
+                            if (kotlin.math.abs(d) > 1f) st.animateScrollBy(d, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                        } else st.animateScrollToItem(i)
+                    } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                }
+            }
+        }
+    }
+}
+
+// Carte gardée par chaque rangée de l'accueil (titre de la rangée → chaîne), et la carte d'entrée de chaque rangée à l'écran.
+object HomeRowMem {
+    val ch = HashMap<String, Int>()
+    val enter = HashMap<Int, () -> FocusRequester?>()
+    // Accueil quitté pour un autre écran : défilement de la page et dernière rangée choisie (on y revient tel quel).
+    var listIdx = 0; var listOff = 0; var lastRow = ""
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun ChannelCard(
+    c: Channel, epg: Epg, onClick: () -> Unit, onLong: () -> Unit, req: FocusRequester? = null,
+    pv: ExoPlayer? = null, pvReady: Boolean = false, onFocusState: (Boolean) -> Unit = {}, onFocus: () -> Unit = {}
+) {
+    var f by remember { mutableStateOf(false) }
+    val fired = remember { booleanArrayOf(true) }
+    val scale by animateFloatAsState(if (f) 1.06f else 1f, label = "cardScale")
+    val p = epg.now(c.epgId)
+    val outer = RoundedCornerShape(12.dp)
+    val inner = RoundedCornerShape(9.dp)
+    Column(
+        Modifier.width(176.dp)
+            .zIndex(if (f) 1f else 0f)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .then(if (req != null) Modifier.focusRequester(req) else Modifier)
+            .onFocusChanged { f = it.isFocused; onFocusState(it.isFocused); if (it.isFocused) onFocus() }
+            .onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
+            .clickable { onClick() }
+    ) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                .padding(3.dp)
+        ) {
+            // Carte "verre" aux couleurs du thème ; carte choisie : même cadre verre que la liste horizontale et le guide.
+            Box(Modifier.fillMaxSize().clip(inner).glass(inner, if (f) 1f else 0f).glassFrame(inner, if (f) 1f else 0f)) {
+                if (p != null && p.icon.isNotBlank()) {
+                    // Vignette décodée à 480 x 270 : nette sur la carte (même agrandie), mais légère en mémoire.
+                    val cardCtx = androidx.compose.ui.platform.LocalContext.current
+                    val req = remember(p.icon) {
+                        coil.request.ImageRequest.Builder(cardCtx).data(p.icon).size(480, 270)
+                            .precision(coil.size.Precision.INEXACT).build()
+                    }
+                    AsyncImage(
+                        model = req, contentDescription = null,
+                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
+                    )
+                } else {
+                    // Pas de vignette : fond aux couleurs du logo + symbole du genre (le logo reste en bas à gauche).
+                    ArtBg(logo = c.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty())
+                }
+                if (pv != null && f) {
+                    AndroidView(
+                        factory = { cx -> android.view.TextureView(cx).also { tv -> pv.setVideoTextureView(tv) } },
+                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (pvReady) 1f else 0f }
+                    )
+                }
+                if (c.icon.isNotBlank()) {
+                    CornerShade()
+                    AsyncImage(
+                        model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert),
+                        modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 12.dp)
+                            .size(48.dp, 26.dp),
+                        contentScale = ContentScale.Fit
+                    )
+                }
+                if (p != null) {
+                    Bar(
+                        fracOf(p, System.currentTimeMillis()),
+                        // Carte choisie : la barre se pose juste sur le bord intérieur du cadre verre (collée, mais pas cachée).
+                        Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                            .then(if (f) Modifier.padding(start = 2.5.dp, end = 2.5.dp, bottom = 2.5.dp) else Modifier),
+                        6.dp
+                    )
+                }
+            }
+        }
+        Text(
+            p?.title ?: niceName(c.name), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, softWrap = false, overflow = if (f) TextOverflow.Clip else TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp, start = 3.dp, end = 6.dp)
+                .then(if (f) Modifier.basicMarquee() else Modifier)
+        )
+        Row(Modifier.fillMaxWidth().padding(start = 3.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (p != null) {
+                // Nom de la chaîne à gauche, temps restant calé tout à droite.
+                // Nom de la chaîne en blanc atténué (la couleur d'accent est gardée pour la sélection).
+                Text(niceName(c.name), color = Th.text.copy(alpha = 0.78f), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                val left = ((p.stop - System.currentTimeMillis()) / 60000L).coerceAtLeast(0)
+                Text(
+                    "+" + (if (left >= 60) "${left / 60} h ${"%02d".format(left % 60)}" else "$left min"),
+                    color = Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 6.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+fun PlayerScreen(
+    recs: List<Rec>, onDvr: (Channel, Prog, String) -> Unit,
+    sources: List<Source>, c: Channel, exo: ExoPlayer, channels: List<Channel>, epg: Epg, all: List<Channel>, cfg: Cfg, exitAsk: Boolean, weather: String, startMini: Boolean, quiet: Boolean, hist: List<Int>,
+    onCfg: (Cfg) -> Unit, onZap: (Channel) -> Unit, onGuide: () -> Unit, onHist: (List<Int>) -> Unit,
+    panelAll: List<Channel>? = null, onBack: () -> Unit
+) {
+    val num = channels.indexOf(c) + 1
+    val pa = panelAll ?: channels
+    // Touches chiffres : on tape le numéro de la chaîne (le même que dans la liste), on y va après 1,5 s ou avec OK.
+    var numBuf by remember { mutableStateOf("") }
+    fun numGo() {
+        val n = numBuf.toIntOrNull() ?: 0
+        numBuf = ""
+        pa.getOrNull(n - 1)?.let { if (it.id != c.id) onZap(it) }
+    }
+    LaunchedEffect(numBuf) { if (numBuf.isNotEmpty()) { delay(1500); numGo() } }
+    val p = epg.now(c.epgId)
+    val ups = epg.upcoming(c.epgId, 4)
+    var evIdx by remember { mutableStateOf(-1) }
+    var dir by remember { mutableStateOf(1) }
+    var show by remember { mutableStateOf(true) }
+    var panel by remember { mutableStateOf(false) }
+    var fromPanel by remember { mutableStateOf(false) }
+    val born = remember { System.currentTimeMillis() }
+    var keepMini by remember { mutableStateOf(false) }
+    var mini by remember { mutableStateOf(startMini && !quiet) }
+    var miniTick by remember { mutableStateOf(0) }
+    val firstC = remember { booleanArrayOf(true) }
+    val okFired = remember { booleanArrayOf(true) }
+    var tracksOpen by remember { mutableStateOf(false) }
+    var tracks by remember { mutableStateOf(Tracks.EMPTY) }
+    var editId by remember { mutableStateOf<Int?>(null) }
+    var editCatP by remember { mutableStateOf<String?>(null) }
+    var focusId by remember { mutableStateOf(c.id) }
+    var refocus by remember { mutableStateOf(0) }
+    var tick by remember { mutableStateOf(0) }
+    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    var res by remember { mutableStateOf("") }
+    var quality by remember { mutableStateOf("") }
+    // Images par seconde (lues dans le flux) et débit mesuré (Mb/s, recalculé toutes les 3 s).
+    var vFps by remember { mutableStateOf(0) }
+    var mbps by remember { mutableStateOf(0f) }
+    LaunchedEffect(c.id) {
+        mbps = 0f
+        var lastB = StreamStats.main?.bytes ?: 0L
+        var lastBuf = exo.bufferedPosition
+        while (true) {
+            delay(3000)
+            val b = StreamStats.main?.bytes ?: 0L
+            val buf = exo.bufferedPosition
+            // Débit = données reçues / durée de vidéo qu'elles contiennent (et non / temps écoulé) :
+            // quand le lecteur remplit sa réserve à pleine vitesse, la valeur reste juste (plus de 69 Mb/s).
+            val dMedia = buf - lastBuf
+            val dB = b - lastB
+            if (dMedia >= 1000L && dB > 0L) {
+                val v = dB * 8f / dMedia / 1000f
+                if (v in 0.05f..60f) mbps = if (mbps <= 0f) v else mbps * 0.6f + v * 0.4f
+            }
+            if (dMedia >= 1000L || dMedia < 0L) { lastB = b; lastBuf = buf }
+        }
+    }
+    val fr = remember { FocusRequester() }
+
+    // Replay pendant le direct (chaînes avec archive) : retour en arrière par minutes, début du programme, retour au direct.
+    // Chaque saut redemande le flux au serveur à la bonne heure (1 à 2 s de chargement).
+    val canTs = Catchup.liveOk(c)
+    var tsT0 by remember { mutableStateOf(0L) }            // heure de début du flux en replay (0 = direct)
+    var tsPend by remember { mutableStateOf<Long?>(null) } // heure demandée, chargée après une courte pause
+    var tsUi by remember { mutableStateOf(0) }
+    var tsShow by remember { mutableStateOf(false) }
+    var tsPaused by remember { mutableStateOf(false) }
+    val tsOn = tsT0 != 0L || tsPend != null
+    // Pause du direct : heure de la pause (0 = pas en pause). À la reprise, le flux repart de là (replay).
+    var livePauseAt by remember { mutableStateOf(0L) }
+    val cNow by rememberUpdatedState(c)
+    fun tsCur(): Long = tsPend ?: if (tsT0 == 0L) (if (livePauseAt != 0L) livePauseAt else System.currentTimeMillis()) else tsT0 + exo.currentPosition.coerceAtLeast(0L)
+    fun progAt(t: Long): Prog? = epg.progs[c.epgId]?.lastOrNull { it.start <= t && t < it.stop }
+    fun goLive() {
+        val was = tsT0 != 0L
+        tsPend = null; tsT0 = 0L; tsPaused = false; tsShow = false; livePauseAt = 0L
+        if (was) try {
+            exo.setMediaItem(MediaItem.fromUri(StreamHdr.split(cNow.url).first))
+            exo.prepare()
+            exo.playWhenReady = true
+        } catch (e: Exception) { }
+    }
+    fun tsJump(t: Long) {
+        val now = System.currentTimeMillis()
+        if (t >= now - 30000L) { goLive(); if (!exo.playWhenReady) exo.playWhenReady = true; return }
+        livePauseAt = 0L
+        tsPend = t.coerceAtLeast(now - c.arch * 86400000L + 60000L)
+        show = false
+        tsShow = true
+        tsUi++
+    }
+    LaunchedEffect(tsPend) {
+        val t = tsPend ?: return@LaunchedEffect
+        delay(700)
+        val t0 = (t / 60000L) * 60000L
+        val behind = (System.currentTimeMillis() - t0) / 60000L
+        val u = Catchup.at(c, t0, behind + 120L) ?: return@LaunchedEffect
+        try {
+            exo.setMediaItem(MediaItem.fromUri(u))
+            exo.prepare()
+            exo.playWhenReady = true
+        } catch (e: Exception) { }
+        tsT0 = t0
+        tsPaused = false
+        tsPend = null
+    }
+    LaunchedEffect(tsUi) { delay(6000); if (!tsPaused) tsShow = false }
+    // Touches ⏪ ⏩ (mini lecteur ouvert) : 1 min, maintenu 5 min ; ⏩ s'arrête au direct.
+    fun tsKey(d: Int, rep: Int) {
+        if (!canTs) return
+        val step = (if (rep >= 3) 5 else 1) * 60000L
+        tsJump(tsCur() + d * step)
+    }
+    // ⏯ / bouton pause : en replay, pause / lecture ; en direct, vraie pause (la reprise repart de l'heure de la pause).
+    fun tsPauseToggle() {
+        if (tsOn) { tsPaused = !tsPaused; exo.playWhenReady = !tsPaused; return }
+        if (livePauseAt == 0L) {
+            livePauseAt = System.currentTimeMillis(); tsPaused = true; exo.playWhenReady = false
+        } else {
+            val at = livePauseAt
+            livePauseAt = 0L; tsPaused = false
+            if (canTs && System.currentTimeMillis() - at > 5000L) tsJump(at) else exo.playWhenReady = true
+        }
+    }
+    // Fin du flux d'archive (rattrapé le direct) : retour au direct.
+    DisposableEffect(exo) {
+        val l = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED && tsT0 != 0L) goLive() }
+        }
+        exo.addListener(l)
+        onDispose { exo.removeListener(l) }
+    }
+    // En quittant le lecteur pendant un replay : la chaîne repart en direct.
+    DisposableEffect(Unit) { onDispose { if (tsT0 != 0L) goLive() } }
+
+    LaunchedEffect(c.id) {
+        evIdx = -1
+        // Autre chaîne : le replay s'arrête (la nouvelle chaîne démarre en direct).
+        tsT0 = 0L; tsPend = null; tsPaused = false; tsShow = false
+        if (livePauseAt != 0L) { livePauseAt = 0L; exo.playWhenReady = true }
+        if (firstC[0]) {
+            firstC[0] = false
+            show = !startMini && !quiet
+        } else if (keepMini) {
+            // Chaîne choisie dans le mini lecteur : il reste ouvert (pas de barre d'info).
+            keepMini = false
+            mini = true
+            show = false
+        } else if (startMini && !quiet && System.currentTimeMillis() - born < 2000L) {
+            // Changement de chaîne juste après l'ouverture (clic sur une carte) : on garde le mini lecteur.
+            mini = true
+        } else {
+            mini = false
+            show = true
+            tick++
+        }
+    }
+    // Opening the mini player or the channel list hides the infobar for good (it must not come back when they close).
+    LaunchedEffect(mini, panel) { if (mini || panel) { show = false; evIdx = -1 } }
+    // Le mini lecteur reste ouvert pendant une pause.
+    LaunchedEffect(mini, miniTick, tsPaused) {
+        if (mini && !tsPaused) {
+            delay(8000)
+            mini = false
+        }
+    }
+    LaunchedEffect(panel, tracksOpen, editId, editCatP, exitAsk, mini) {
+        delay(100)
+        if (!panel && !tracksOpen && editId == null && editCatP == null && !exitAsk && !mini) { try { fr.requestFocus() } catch (ex: Exception) { } }
+    }
+    LaunchedEffect(Unit) { while (true) { nowMs = System.currentTimeMillis(); delay(1000) } }
+    LaunchedEffect(tick) { delay(8000L); show = false; evIdx = -1 }
+    DisposableEffect(exo) {
+        val l = object : Player.Listener {
+            override fun onTracksChanged(t: Tracks) {
+                tracks = t
+            }
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width <= 0) return
+                val f = exo.videoFormat
+                val fps = if (f != null && f.frameRate > 0f) "  ${f.frameRate.toInt()} fps" else ""
+                res = "${videoSize.width} x ${videoSize.height}$fps"
+                quality = if (videoSize.height >= 1080) "FHD" else if (videoSize.height >= 720) "HD" else "SD"
+                vFps = if (f != null && f.frameRate > 0f) Math.round(f.frameRate) else 0
+            }
+        }
+        exo.addListener(l)
+        l.onTracksChanged(exo.currentTracks)
+        l.onVideoSizeChanged(exo.videoSize)
+        onDispose { exo.removeListener(l) }
+    }
+    BackHandler {
+        if (panel) panel = false
+        else if (mini) mini = false
+        else if (evIdx >= 0) evIdx = -1
+        else if (tsOn) goLive()
+        else if (livePauseAt != 0L) { livePauseAt = 0L; tsPaused = false; exo.playWhenReady = true }
+        else if (fromPanel) { fromPanel = false; focusId = c.id; panel = true }
+        else onBack()
+    }
+
+    Box(
+        Modifier.fillMaxSize().focusRequester(fr).focusable().onPreviewKeyEvent {
+            val isOk = it.key == Key.DirectionCenter || it.key == Key.Enter || it.key == Key.NumPadEnter
+            val kc = it.nativeKeyEvent.keyCode
+            val digit = when (kc) {
+                in android.view.KeyEvent.KEYCODE_0..android.view.KeyEvent.KEYCODE_9 -> kc - android.view.KeyEvent.KEYCODE_0
+                in android.view.KeyEvent.KEYCODE_NUMPAD_0..android.view.KeyEvent.KEYCODE_NUMPAD_9 -> kc - android.view.KeyEvent.KEYCODE_NUMPAD_0
+                else -> -1
+            }
+            if (panel || tracksOpen || editId != null || editCatP != null || mini) {
+                false
+            } else if (digit >= 0) {
+                if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0 && numBuf.length < 4) numBuf += digit.toString()
+                true
+            } else if (isOk && numBuf.isNotEmpty()) {
+                if (it.type == KeyEventType.KeyUp) numGo()
+                true
+            } else if (isOk) {
+                okLong(it, okFired, { mini = true; miniTick++ }, { panel = true; focusId = c.id })
+            } else if (it.type != KeyEventType.KeyDown) {
+                false
+            } else if (it.key == Key.Back || it.key == Key.Escape) {
+                false
+            } else if (it.key == Key.MediaPlayPause || it.key == Key.MediaPlay || it.key == Key.MediaPause || it.key == Key.Info) {
+                // ⏯ (ou Info sur les télécommandes qui l'ont) : affiche / masque la barre d'info du programme en cours.
+                if (show) { show = false; evIdx = -1 } else { evIdx = -1; show = true; tick++ }
+                true
+            } else if (it.key == Key.MediaRewind || it.key == Key.MediaFastForward) {
+                // Plein écran : ⏪ ⏩ ne font rien (le replay se pilote dans le mini lecteur).
+                true
+            } else if (it.key == Key.DirectionRight) {
+                // Programmes suivants seulement quand la barre d'info est affichée (sinon Droite ne fait rien).
+                if (show) {
+                    if (evIdx < ups.size - 1) {
+                        dir = 1
+                        evIdx++
+                    }
+                    tick++
+                }
+                true
+            } else if (it.key == Key.DirectionLeft && evIdx >= 0) {
+                dir = -1
+                evIdx--
+                show = true
+                tick++
+                true
+            } else if (it.key == Key.DirectionLeft) {
+                // Au programme en cours : Gauche ne fait rien (le replay se pilote avec ⏪ ⏯ ⏩ dans le mini lecteur).
+                true
+            } else if (it.key == Key.Menu) {
+                tracksOpen = true
+                true
+            } else {
+                show = true
+                tick++
+                val i = channels.indexOf(c)
+                val n = channels.size
+                if (n > 0 && (it.key == Key.DirectionUp || it.key == Key.ChannelUp)) {
+                    onZap(channels[(i + 1) % n])
+                    true
+                } else if (n > 0 && (it.key == Key.DirectionDown || it.key == Key.ChannelDown)) {
+                    onZap(channels[(i - 1 + n) % n])
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+    ) {
+        // Numéro en cours de saisie (en haut à droite) avec la chaîne qu'il désigne.
+        if (numBuf.isNotEmpty()) {
+            val target = pa.getOrNull((numBuf.toIntOrNull() ?: 0) - 1)
+            Column(
+                Modifier.align(Alignment.TopEnd).padding(top = 28.dp, end = 40.dp).clip(RoundedCornerShape(12.dp))
+                    .background(Th.guideBg.copy(alpha = 0.92f)).border(1.dp, Th.text.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(numBuf, color = Th.text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Text(target?.name ?: "No channel", color = if (target != null) Th.sub else Th.sub.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
+            }
+        }
+        if (tsOn || livePauseAt != 0L) {
+            val cur = tsCur()
+            val bm = ((nowMs - cur) / 60000L).coerceAtLeast(0L)
+            val bTxt = if (bm >= 60) "−${bm / 60} h ${bm % 60} min" else "−$bm min"
+            // Repère permanent (pastille verre) : on n'est pas en direct.
+            Row(
+                Modifier.align(Alignment.TopEnd).padding(top = 28.dp, end = 40.dp).clip(RoundedCornerShape(18.dp))
+                    .background(Th.guideBg.copy(alpha = 0.88f)).border(1.dp, Th.text.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (tsPaused) TsGlyph(1, Th.sel, Modifier.padding(end = 8.dp).size(12.dp))
+                else ReplayIcon(Th.sel, 14.dp, Modifier.padding(end = 8.dp))
+                Text((if (tsPaused) "Paused · " else "") + bTxt, color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        SlideIn(show && !panel && !mini, false, Modifier.align(Alignment.BottomCenter)) {
+            BottomInfo(
+                c, num, p, ups, evIdx, dir, nowMs, res, weather, quality, vFps, mbps,
+                tracks.groups.count { it.type == C.TRACK_TYPE_AUDIO },
+                tracks.groups.count { it.type == C.TRACK_TYPE_TEXT }
+            )
+        }
+        if (mini && !panel) {
+            MiniPlayer(
+                channels, c, epg, nowMs,
+                { exo.playWhenReady && !tsPaused }, { tsPauseToggle() },
+                { onGuide() }, { miniTick++ },
+                onList = { mini = false; focusId = c.id; panel = true },
+                onZapDir = { d ->
+                    // Zapping normal : le mini lecteur se ferme, la barre de zapping s'affiche.
+                    val i = channels.indexOf(c)
+                    val n = channels.size
+                    if (n > 0) {
+                        mini = false
+                        keepMini = false
+                        show = true
+                        tick++
+                        onZap(channels[if (d > 0) (i + 1) % n else (i - 1 + n) % n])
+                    }
+                },
+                onTracks = { tracksOpen = true; miniTick++ },
+                onClose = { mini = false },
+                stats = listOf(quality, if (vFps > 0) "$vFps fps" else "", if (mbps >= 0.1f) "%.1f Mb/s".format(mbps) else "").filter { it.isNotBlank() }.joinToString(" · "),
+                // Replay : position regardée (0 = direct) et touches ⏪ ⏩.
+                canTs = canTs, tsPos = if (tsOn || livePauseAt != 0L) tsCur() else 0L,
+                onTsKey = { d, r -> tsKey(d, r); miniTick++ }
+            )
+        }
+        if (panel && Th.strip) {
+            ChannelStrip(
+                if (cfg.merge) pa.map { it.copy(src = "") } else pa,
+                if (cfg.merge) c.copy(src = "") else c, epg, nowMs, cfg.showNums,
+                cfg, cfg.country, editId != null || editCatP != null,
+                { onZap(it); panel = false; fromPanel = true }, { editId = it.id }, { editCatP = it },
+                { co -> onCfg(cfg.copy(country = co)) },
+                { panel = false }
+            )
+        } else if (panel) {
+            CompositionLocalProvider(LocalThemed provides true) { ChannelPanel(
+                if (cfg.merge) pa.map { it.copy(src = "") } else pa, sources,
+                if (cfg.merge) c.copy(src = "") else c, epg, nowMs, focusId, refocus,
+                cfg.showNums, { onZap(it); panel = false; fromPanel = true }, { editId = it.id }, { editCatP = it },
+                cfgG = cfg, country = cfg.country, onCountry = { onCfg(cfg.copy(country = it)) },
+                recs = recs, remOn = cfg.remOn, onDvr = onDvr,
+                onClose = { panel = false }
+            ) }
+        }
+        if (tracksOpen) {
+            val pctx = LocalContext.current
+            TracksDialog(tracks, exo, PicMode.main, { m -> PicMode.setMain(pctx, c.id, m) }) { tracksOpen = false }
+        }
+        val ecp = editCatP
+        if (ecp != null) CategoryEditor(ecp, all, cfg, onCfg) { editCatP = null; refocus++ }
+        val ed = editId
+        if (ed != null) {
+            ChannelEditor(ed, all, cfg, epg.chans, onCfg, now = remember(ed) { all.firstOrNull { it.id == ed }?.let { epg.now(it.epgId) } }) {
+                editId = null
+                focusId = ed
+                refocus++
+            }
+        }
+    }
+}
+
+
+fun wmoText(code: Int): String = when (code) {
+    0 -> "Clear"
+    1, 2 -> "Partly cloudy"
+    3 -> "Overcast"
+    45, 48 -> "Fog"
+    in 51..57 -> "Drizzle"
+    in 61..67 -> "Rain"
+    in 71..77 -> "Snow"
+    in 80..82 -> "Showers"
+    in 95..99 -> "Thunderstorm"
+    else -> ""
+}
+
+// Ville -> coordonnées (Open-Meteo) -> température actuelle. Retourne "" en cas d'échec.
+suspend fun fetchWeather(city: String): String = withContext(Dispatchers.IO) {
+    try {
+        val q = java.net.URLEncoder.encode(city, "UTF-8")
+        val g = JSONObject(get("https://geocoding-api.open-meteo.com/v1/search?name=$q&count=1&language=en"))
+        val r = g.optJSONArray("results") ?: return@withContext ""
+        val o = r.getJSONObject(0)
+        val lat = o.getDouble("latitude")
+        val lon = o.getDouble("longitude")
+        val label = o.optString("name") + (if (o.has("country")) ", " + o.optString("country") else "")
+        val w = JSONObject(get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code"))
+        val cur = w.getJSONObject("current")
+        val t = Math.round(cur.getDouble("temperature_2m")).toInt()
+        val txt = wmoText(cur.getInt("weather_code"))
+        label + "  ·  " + t + "°C" + (if (txt.isNotEmpty()) "  ·  " + txt else "")
+    } catch (ex: Exception) {
+        ""
+    }
+}
+
+// Apparition / disparition animée : glissement + fondu.
+@Composable
+fun SlideIn(visible: Boolean, fromTop: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(visible) { p.animateTo(if (visible) 1f else 0f, tween(320)) }
+    if (visible || p.value > 0.01f) {
+        Box(
+            modifier.graphicsLayer {
+                translationY = (1f - p.value) * size.height * 0.5f * (if (fromTop) -1f else 1f)
+                alpha = p.value
+            }
+        ) { content() }
+    }
+}
+
+@Composable
+fun Badge(t: String) {
+    Text(
+        t, color = Th.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+        modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(6.dp))
+            .background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF))
+            .padding(horizontal = 7.dp, vertical = 2.dp)
+    )
+}
+
+// Petit chevron dessiné (haut / bas) pour le numéro de chaîne.
+private fun Modifier.chevron(up: Boolean, col: Color): Modifier = this.drawBehind {
+    val w = size.width
+    val h = size.height
+    val st = 2.5.dp.toPx()
+    val y1 = if (up) h else 0f
+    val y2 = if (up) 0f else h
+    drawLine(col, androidx.compose.ui.geometry.Offset(0f, y1), androidx.compose.ui.geometry.Offset(w / 2f, y2), st, androidx.compose.ui.graphics.StrokeCap.Round)
+    drawLine(col, androidx.compose.ui.geometry.Offset(w / 2f, y2), androidx.compose.ui.geometry.Offset(w, y1), st, androidx.compose.ui.graphics.StrokeCap.Round)
+}
+
+// Bandeau du bas (style "zapping" TV) : vignette à gauche, numéro + flèches, nom de chaîne,
+// titre, heure + progression + badges. Droite = événements suivants, gauche = audio / sous-titres.
+@Composable
+fun BottomInfo(
+    c: Channel, num: Int, p: Prog?, ups: List<Prog>, evIdx: Int, dir: Int, nowMs: Long, res: String,
+    weather: String, quality: String, fps: Int, mbps: Float, audioN: Int, subN: Int
+) {
+    DarkZone()
+    val slide = remember { Animatable(0f) }
+    val first = remember { BooleanArray(1) { true } }
+    LaunchedEffect(evIdx, c.id) {
+        if (first[0]) {
+            first[0] = false
+        } else {
+            slide.snapTo(1f)
+            slide.animateTo(0f, tween(380))
+        }
+    }
+    val ev: Prog? = if (evIdx in ups.indices) ups[evIdx] else null
+    val sp: Prog? = ev ?: p
+    Column(
+        // Fondu plus sombre : le bandeau défilant de la chaîne ne se mélange plus au texte.
+        Modifier.fillMaxWidth().background(
+            Brush.verticalGradient(0f to Color.Transparent, 0.30f to Th.bgBottom.copy(alpha = 0.62f), 0.65f to Th.bgBottom.copy(alpha = 0.88f), 1f to Th.bgBottom.copy(alpha = 0.97f))
+        )
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(end = 28.dp, top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Vignette collée au bord gauche + numéro + texte (glissent quand on change d'événement)
+            Row(
+                Modifier.weight(1f).graphicsLayer {
+                    translationX = slide.value * dir * 90.dp.toPx()
+                    alpha = 1f - slide.value * 0.9f
+                },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.padding(start = 24.dp).width(150.dp).height(84.dp).clip(RoundedCornerShape(9.dp)).background(Th.cardBg)) {
+                    if (sp == null || sp.icon.isBlank()) ArtBg(logo = c.icon, cat = sp?.cat.orEmpty(), title = sp?.title.orEmpty())
+                    if (sp != null && sp.icon.isNotBlank()) {
+                        AsyncImage(
+                            model = sp.icon, contentDescription = null,
+                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
+                        )
+                    }
+                }
+                Column(Modifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(22.dp, 11.dp).chevron(true, Th.sub))
+                    Text("$num", color = Th.sel, fontSize = 32.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    Box(Modifier.size(22.dp, 11.dp).chevron(false, Th.sub))
+                }
+                Column(Modifier.weight(1f).height(88.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (c.icon.isNotBlank()) {
+                            AsyncImage(
+                                model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert),
+                                modifier = Modifier.height(20.dp).widthIn(max = 48.dp).padding(end = 8.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                        }
+                        Text(niceName(c.name), color = Th.sub, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (sp == null) {
+                        Text("No guide information", color = Th.sub, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
+                    } else {
+                        Text(
+                            sp.title, color = Th.text, fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                            if (ev == null) {
+                                Text("Now ${hm(nowMs)}", color = Th.sub, fontSize = 14.sp)
+                                Text("  |  ", color = Th.sub, fontSize = 15.sp)
+                                Text("${hm(sp.start)} - ${hm(sp.stop)}", color = Th.text, fontSize = 15.sp)
+                                Bar(fracOf(sp, nowMs), Modifier.padding(horizontal = 14.dp).weight(1f, fill = false).widthIn(min = 40.dp, max = 150.dp), 8.dp)
+                                Text("+${((sp.stop - nowMs) / 60000).coerceAtLeast(0)} min", color = Th.sel, fontSize = 14.sp, maxLines = 1, softWrap = false)
+                            } else {
+                                Text("${hm(sp.start)} - ${hm(sp.stop)}", color = Th.text, fontSize = 15.sp)
+                                Text("   in ${((sp.start - nowMs) / 60000).coerceAtLeast(0)} min", color = Th.sub, fontSize = 15.sp)
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            if (subN > 0) Badge("SUB")
+                            if (audioN > 1) Badge("AUDIO $audioN")
+                            if (quality.isNotBlank()) Badge(quality)
+                            if (fps > 0) Badge("$fps fps")
+                            if (mbps >= 0.1f) Badge("%.1f Mb/s".format(mbps))
+                        }
+                    }
+                }
+            }
+            if (ups.isNotEmpty()) {
+                Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("\u203A", color = Th.sub, fontSize = 30.sp)
+                    Text("  Up next", color = Th.sub, fontSize = 16.sp, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 2.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                Text(
+                    c.cat.uppercase(), color = Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 2.dp)
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                for (hint in listOf("\u2191\u2193  zap", "OK  mini player")) {
+                    Text(
+                        hint, color = Th.sel.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false
+                    )
+                }
+            }
+        }
+    }
+}
+
+
+// Message d'erreur lisible pour l'écran du lecteur.
+@OptIn(UnstableApi::class)
+fun friendlyError(e: androidx.media3.common.PlaybackException): String {
+    val http = e.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
+    if (http != null) {
+        return when (val c = http.responseCode) {
+            401 -> "Login refused (401)\nWrong username or password, or account expired"
+            403 -> "Access denied (403)\nAccount expired, too many connections, or channel blocked"
+            404 -> "Channel not found (404)\nThe stream no longer exists on the server"
+            407, 429 -> "Server busy ($c)\nToo many requests: try again in a moment"
+            in 500..599 -> "Server error ($c)\nThe provider's server has a problem"
+            else -> "Server answered with error $c"
+        }
+    }
+    return when (e.errorCode) {
+        androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+            "No response from the server\nThe stream is offline or too slow"
+        androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ->
+            "Cannot connect\nCheck your internet connection or the provider"
+        androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+        androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ->
+            "Invalid stream\nThe channel sends data the player cannot read"
+        androidx.media3.common.PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+        androidx.media3.common.PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ->
+            "Audio problem\nThe TV could not start the sound of this channel (retrying)"
+        androidx.media3.common.PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+        androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED ->
+            "Video format not supported by this TV"
+        else -> "Playback error\n" + e.errorCodeName
+    }
+}
+
+// Remis : utilisé par Lens.kt.
+// Heure et date en haut à droite (son propre état, pour ne pas redessiner tout l'accueil chaque seconde).
+@Composable
+fun HeaderClock() {
+    var t by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { t = System.currentTimeMillis(); delay(1000) } }
+    Column(horizontalAlignment = Alignment.End) {
+        Text(hm(t), color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        Text(SimpleDateFormat("EEE dd MMM", Locale.ENGLISH).format(Date(t)), color = Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false)
+    }
+}
+
+// Petites icônes : 0 début, 1 pause, 4 direct, autre = lecture.
+@Composable
+private fun TsGlyph(kind: Int, col: Color, modifier: Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width; val h = size.height
+        fun tri(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) {
+            drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(x1 * w, y1 * h); lineTo(x2 * w, y2 * h); lineTo(x3 * w, y3 * h); close() }, col)
+        }
+        when (kind) {
+            0 -> { drawRect(col, androidx.compose.ui.geometry.Offset(0.04f * w, 0.08f * h), androidx.compose.ui.geometry.Size(0.16f * w, 0.84f * h)); tri(0.96f, 0.08f, 0.96f, 0.92f, 0.26f, 0.5f) }
+            1 -> { drawRect(col, androidx.compose.ui.geometry.Offset(0.12f * w, 0.06f * h), androidx.compose.ui.geometry.Size(0.28f * w, 0.88f * h)); drawRect(col, androidx.compose.ui.geometry.Offset(0.60f * w, 0.06f * h), androidx.compose.ui.geometry.Size(0.28f * w, 0.88f * h)) }
+            4 -> { tri(0.04f, 0.08f, 0.04f, 0.92f, 0.74f, 0.5f); drawRect(col, androidx.compose.ui.geometry.Offset(0.80f * w, 0.08f * h), androidx.compose.ui.geometry.Size(0.16f * w, 0.84f * h)) }
+            else -> tri(0.2f, 0.04f, 0.2f, 0.96f, 0.96f, 0.5f)
+        }
+    }
+}
+
+// Écrans principaux (avec le menu de gauche) d'où l'on peut ouvrir Recherche / Réglages / Multiview : on y revient avec Retour.
+fun fromScreen(s: String): String = if (s in setOf("guide", "replay", "recs", "movies", "series", "vod")) s else ""
+
+// Écrans pendant lesquels la chaîne en direct est arrêtée (elle reprend à la sortie).
+fun liveOff(screen: String, bgSound: Boolean): Boolean =
+    screen == "recs" || screen == "recplay" || screen == "catchplay" ||
+    screen == "movies" || screen == "series" || screen == "vod"
