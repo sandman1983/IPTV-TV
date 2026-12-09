@@ -3033,6 +3033,19 @@ private fun RecentPill(text: String, req: FocusRequester, onClick: () -> Unit, o
     ) { Text(text, color = btnInk(f), fontSize = 14.sp, maxLines = 1) }
 }
 
+// Recherche quittée pour ouvrir un titre : au retour, tout est comme avant (genre choisi, défilement de la grille,
+// genres, dernière touche) et la sélection revient sur l'affiche ouverte — sans repasser par la 1re rangée.
+private object SearchKeep {
+    var kind = ""
+    var genre: Pair<Int, String>? = null
+    var genreList: List<Vod>? = null
+    var gridFirst = 0; var gridOff = 0
+    var genreFirst = 0
+    var lastKey = "key#a"
+    var back = false          // vrai : on revient d'une fiche ouverte depuis la recherche
+    fun clear() { genre = null; genreList = null; gridFirst = 0; gridOff = 0; genreFirst = 0; lastKey = "key#a"; back = false }
+}
+
 @Composable
 private fun SearchPage(
     kind: String, query: String, onQuery: (String) -> Unit, results: List<Vod>, trending: List<Vod>, films: List<Vod>,
@@ -3095,10 +3108,11 @@ private fun SearchPage(
 
     var recents by remember { mutableStateOf(VodRecent.get(ctx, kind)) }
     var askRemove by remember { mutableStateOf("") }
-    val genreRs = rememberLazyListState()
+    val keep = remember { SearchKeep.back && SearchKeep.kind == kind }
+    val genreRs = rememberLazyListState(if (keep) SearchKeep.genreFirst else 0)
     var onKeys by remember { mutableStateOf(false) }      // la sélection est sur le clavier
-    var lastKey by remember { mutableStateOf("key#a") }   // dernière touche choisie (Retour y revient)
-    val sgs = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    var lastKey by remember { mutableStateOf(if (keep) SearchKeep.lastKey else "key#a") }   // dernière touche choisie (Retour y revient)
+    val sgs = androidx.compose.foundation.lazy.grid.rememberLazyGridState(if (keep) SearchKeep.gridFirst else 0, if (keep) SearchKeep.gridOff else 0)
     // Personnes trouvées (acteurs / réalisateurs) : petite rangée au-dessus des titres.
     var people by remember { mutableStateOf<List<CastP>>(emptyList()) }
     LaunchedEffect(query) {
@@ -3114,10 +3128,13 @@ private fun SearchPage(
         delay(150)
         try { rq("ppl#$personIdx").requestFocus() } catch (e: Exception) { }
     }
-    var genre by remember { mutableStateOf<Pair<Int, String>?>(null) }
-    var genreList by remember { mutableStateOf<List<Vod>?>(null) }
+    var genre by remember { mutableStateOf<Pair<Int, String>?>(if (keep) SearchKeep.genre else null) }
+    // Retour d'une fiche : la liste du genre est déjà là (sinon la grille, vide un instant, remontait en haut).
+    var genreList by remember { mutableStateOf<List<Vod>?>(if (keep) SearchKeep.genreList else null) }
+    val genreKept = remember { booleanArrayOf(keep && SearchKeep.genreList != null) }
     LaunchedEffect(genre) {
         val g = genre ?: return@LaunchedEffect
+        if (genreKept[0]) { genreKept[0] = false; return@LaunchedEffect }
         genreList = null
         val l = VodGenres.get(ctx, kind, g.first)
         genreList = withContext(Dispatchers.Default) {
@@ -3131,7 +3148,20 @@ private fun SearchPage(
         genre != null -> Pair(genre!!.second, genreList.orEmpty())
         else -> Pair("Trending", trending)
     }
-    LaunchedEffect(Unit) { if (person != null) return@LaunchedEffect; delay(150); try { (reqs[lastFocus[0]] ?: rq("key#a")).requestFocus() } catch (e: Exception) { try { rq("key#a").requestFocus() } catch (e2: Exception) { } } }
+    LaunchedEffect(Unit) {
+        if (person != null) return@LaunchedEffect
+        val target = lastFocus[0]
+        SearchKeep.back = false
+        // Retour d'une fiche : on attend que l'affiche soit là (la liste d'un genre se recharge), sans toucher au défilement.
+        if (keep && target.startsWith("sres#")) {
+            for (k in 0 until 40) {
+                delay(75)
+                try { rq(target).requestFocus(); return@LaunchedEffect } catch (e: Exception) { }
+            }
+        }
+        delay(150)
+        try { (reqs[target] ?: rq(lastKey)).requestFocus() } catch (e: Exception) { try { rq(lastKey).requestFocus() } catch (e2: Exception) { } }
+    }
 
     // Vers les résultats : l'affiche quittée si la recherche n'a pas changé (comme Netflix) ;
     // nouvelle recherche : le début (les personnes s'il y en a, sinon la 1re affiche), grille remise en haut.
@@ -3159,8 +3189,8 @@ private fun SearchPage(
     // Retour : d'abord le clavier (résultats laissés où ils étaient, texte gardé) ; Retour sur le clavier : on quitte la recherche.
     BackHandler {
         if (!onKeys) {
-            try { rq(lastKey).requestFocus() } catch (e: Exception) { onBack() }
-        } else onBack()
+            try { rq(lastKey).requestFocus() } catch (e: Exception) { SearchKeep.clear(); onBack() }
+        } else { SearchKeep.clear(); onBack() }
     }
     val pp = person
     if (pp != null) {
@@ -3365,6 +3395,8 @@ private fun SearchPage(
                                 sscope.launch { delay(80); try { if (sgs.firstVisibleItemIndex != i - i % 5 || sgs.firstVisibleItemScrollOffset != 0) sgs.animateScrollToItem(i - i % 5) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                             }) {
                                 if (typed) { VodRecent.add(ctx, kind, query); recents = VodRecent.get(ctx, kind) }
+                                SearchKeep.kind = kind; SearchKeep.genre = genre; SearchKeep.genreList = genreList; SearchKeep.gridFirst = sgs.firstVisibleItemIndex; SearchKeep.gridOff = sgs.firstVisibleItemScrollOffset
+                                SearchKeep.genreFirst = genreRs.firstVisibleItemIndex; SearchKeep.lastKey = lastKey; SearchKeep.back = true
                                 onOpen(v)
                             }
                         }

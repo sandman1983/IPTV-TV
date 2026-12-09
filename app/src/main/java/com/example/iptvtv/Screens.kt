@@ -91,7 +91,10 @@ val TILE_DARK = Color(0xD1000000)   // 82 %
 val CH_BG: Color get() = if (Th.perf) Th.guideBgP else Th.guideBg.copy(alpha = 0.82f)
 // Côté infos : le sombre de la liste s'efface vers la droite (vers la vignette du programme), la vidéo y reste bien visible.
 val CH_FADE: Brush get() = if (Th.perf) Brush.horizontalGradient(listOf(Th.guideBgP, Th.guideBgP))
-    else Brush.horizontalGradient(0f to Th.guideBg.copy(alpha = 0.9f), 0.6f to Th.guideBg.copy(alpha = 0.72f), 1f to Th.guideBg.copy(alpha = 0.45f))
+    else Brush.horizontalGradient(
+        0f to Th.guideBg.copy(alpha = 0.9f), 0.35f to Th.guideBg.copy(alpha = 0.86f),
+        0.7f to Th.guideBg.copy(alpha = 0.66f), 1f to Th.guideBg.copy(alpha = 0.42f)
+    )
 
 @Composable
 fun FocusRow(
@@ -461,7 +464,12 @@ fun ChannelPanel(
         if (firstSel) firstSel = false else ls.scrollToItem(0)
     }
     Row(
-        Modifier.fillMaxSize().onPreviewKeyEvent { ev ->
+        // Le panneau entier apparaît d'un coup (liste et infos ensemble), sur un seul dégradé continu :
+        // plus de ligne de séparation entre la liste et les infos.
+        Modifier.fillMaxSize()
+            .graphicsLayer { alpha = if (shown) 1f else 0f }
+            .background(CH_FADE)
+            .onPreviewKeyEvent { ev ->
             val rc = ev.nativeKeyEvent.repeatCount
             if (holdGuard(ev)) {
                 true
@@ -578,7 +586,7 @@ fun ChannelPanel(
                 delay(60)
                 try { catFr.requestFocus() } catch (ex: Exception) { }
             }
-            if (srcIds.size > 1) Column(Modifier.width(200.dp).fillMaxHeight().background(CH_BG)) {
+            if (srcIds.size > 1) Column(Modifier.width(200.dp).fillMaxHeight()) {
                 ColTitle("Sources")
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val rowH2 = maxHeight / 8
@@ -596,7 +604,7 @@ fun ChannelPanel(
                     }
                 }
             }
-            Column(Modifier.width(220.dp).fillMaxHeight().background(CH_BG)) {
+            Column(Modifier.width(220.dp).fillMaxHeight()) {
                 ColTitle(if (selCo.isEmpty()) "Categories" else countryLabel(selCo))
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val rowH2 = maxHeight / 8
@@ -673,8 +681,6 @@ fun ChannelPanel(
         }
         Column(
             Modifier.width(450.dp).fillMaxHeight()
-                .graphicsLayer { alpha = if (shown) 1f else 0f }
-                .background(CH_BG)
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("‹", color = Th.sub, fontSize = 24.sp, lineHeight = 26.sp, modifier = Modifier.padding(horizontal = 8.dp))
@@ -775,7 +781,7 @@ fun ChannelPanel(
                 }
             }
         }
-        if (!cols) Box(Modifier.weight(1f).fillMaxHeight().background(CH_FADE)) {
+        if (!cols) Box(Modifier.weight(1f).fillMaxHeight()) {
             Column(Modifier.fillMaxSize().padding(24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 110.dp)) {
                 if (fc.icon.isNotBlank()) {
