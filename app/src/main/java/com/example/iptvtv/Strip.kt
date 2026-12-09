@@ -315,15 +315,17 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             // Fond plus opaque : le texte reste net même sur une image claire ; la carte choisie est plus claire, teintée de la couleur du thème.
             // Effet "verre" aux couleurs du thème : fond en dégradé diagonal (plus clair en haut à gauche, légère teinte
             // de la couleur d'accent), fin liseré clair en dégradé. La carte choisie : fond plus clair + cadre d'accent en fondu.
-            .background(
+            // Au repos : comme les tuiles de la liste des chaînes (noir 82 %) ; la carte choisie garde son verre, en fondu.
+            .background(TILE_DARK)
+            .then(if (g > 0.01f) Modifier.background(
                 Brush.linearGradient(
                     listOf(
-                        androidx.compose.ui.graphics.lerp(Th.cellLive, Th.sel, 0.10f).copy(alpha = 0.88f),
-                        Th.cell.copy(alpha = 0.92f)
+                        androidx.compose.ui.graphics.lerp(Th.cellLive, Th.sel, 0.10f).copy(alpha = 0.88f * g),
+                        Th.cell.copy(alpha = 0.92f * g)
                     ),
                     start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
                 )
-            )
+            ) else Modifier)
             .background(Th.selTint.copy(alpha = Th.selTint.alpha * g))
             // High Contrast : la carte choisie devient blanche (comme les tuiles du guide), en fondu
             .then(if (Th.solidFocus) Modifier.background(Th.focusBg.copy(alpha = g)) else Modifier)

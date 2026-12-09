@@ -1120,7 +1120,12 @@ fun App() {
                     }
                 },
                 // Format d'image de la chaîne (Fit / Zoom / Fill).
-                update = { it.resizeMode = PicMode.resize(PicMode.main); SubStyle.size; SubStyle.bg; SubStyle.apply(it) },
+                // Chaîne arrêtée (Films, Séries, enregistrements…) : la vue est cachée, sinon sa dernière image figée
+                // apparaissait un instant en sortant d'une vidéo.
+                update = {
+                    it.resizeMode = PicMode.resize(PicMode.main); SubStyle.size; SubStyle.bg; SubStyle.apply(it)
+                    it.visibility = if (liveOff(screen, cfg.bgSound)) android.view.View.INVISIBLE else android.view.View.VISIBLE
+                },
                 modifier = Modifier.requiredSize(maxWidth * PicMode.scaleX(PicMode.main), maxHeight * PicMode.scaleY(PicMode.main))
             )
             }

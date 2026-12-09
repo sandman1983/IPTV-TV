@@ -2098,6 +2098,7 @@ private fun DetailPage(
     // nombreuses saisons). Chaque saison garde aussi sa propre position, comme sur Netflix.
     val epRsMap = remember(v) { HashMap<Int, androidx.compose.foundation.lazy.LazyListState>() }
     val epRs = epRsMap.getOrPut(season) { androidx.compose.foundation.lazy.LazyListState() }
+    val seasonRs = androidx.compose.foundation.lazy.rememberLazyListState()
     val epIdx = remember(v) { HashMap<Int, Int>() }
     var sTick by remember(v) { mutableStateOf(0) }
     // Appui long sur un épisode : petit menu (Lire / Lire depuis le début / Marquer vu ou non vu).
@@ -2434,6 +2435,28 @@ private fun DetailPage(
             }
             // Vers les épisodes : la rangée est d'abord amenée sur l'épisode (après un changement de saison elle
             // pouvait être restée plus loin : l'épisode visé n'existait pas encore et Bas ne faisait rien).
+            // Barre des saisons : la saison choisie est toujours à l'écran (un peu en retrait du bord gauche).
+            fun seasonInView(animate: Boolean) {
+                val si = seasons.indexOf(season)
+                if (si < 0) return
+                val li = seasonRs.layoutInfo
+                val it0 = li.visibleItemsInfo.firstOrNull { it.index == si }
+                val ok = it0 != null && it0.offset >= li.viewportStartOffset && it0.offset + it0.size <= li.viewportEndOffset
+                if (!ok) scope.launch { try { if (animate) seasonRs.animateScrollToItem((si - 1).coerceAtLeast(0)) else seasonRs.scrollToItem((si - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+            }
+            // Bas depuis les boutons / Haut depuis les épisodes : d'abord la barre amène la saison choisie, puis elle est sélectionnée
+            // (avec beaucoup de saisons, la saison 10 était hors de l'écran et rien ne se passait).
+            fun goSeason() {
+                val si = seasons.indexOf(season)
+                scope.launch {
+                    try { ls.scrollToItem(0) } catch (e: Exception) { }
+                    if (si >= 0 && seasonRs.layoutInfo.visibleItemsInfo.none { it.index == si }) {
+                        try { seasonRs.scrollToItem((si - 1).coerceAtLeast(0)) } catch (e: Exception) { }
+                    }
+                    for (k2 in 0 until 8) { try { rq("season#$season").requestFocus(); break } catch (e: Exception) { }; delay(16) }
+                }
+            }
+            LaunchedEffect(season, seasons.size) { seasonInView(false) }
             fun goEp() {
                 val k = epKey()
                 val ix = k.substringAfter("#").toIntOrNull() ?: 0
@@ -2478,7 +2501,7 @@ private fun DetailPage(
                         val plot = if (fe != null) (lm?.plot?.ifBlank { null } ?: fe.plot) else i?.plot.orEmpty()
                         Text(plot.ifBlank { " " }, color = Th.text.copy(alpha = 0.88f), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).widthIn(max = 640.dp).height(40.dp))
                         Row(Modifier.padding(top = 12.dp).onPreviewKeyEvent { ev ->
-                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && seasons.isNotEmpty()) { go("season#$season", 0); true } else false
+                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && seasons.isNotEmpty()) { goSeason(); true } else false
                         }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             HBtn(mainLabel, "play", mainReq, prog, onFocused = { focEp = null; deep = false; if (ls.firstVisibleItemIndex != 0) scope.launch { try { ls.scrollToItem(0) } catch (e: Exception) { } } }) { EpBack.forKey = vodKey(v); EpBack.epId = target?.id.orEmpty(); mainAct() }
                             val first = all.firstOrNull()
@@ -2502,7 +2525,8 @@ private fun DetailPage(
                 }
                 // Saisons : la saison sélectionnée montre ses épisodes juste dessous.
                 item(key = "seasons") {
-                    if (seasons.isNotEmpty()) Row(Modifier.padding(start = 44.dp, top = 16.dp).onPreviewKeyEvent { ev ->
+                    // Largeur de l'écran : le nombre d'épisodes reste toujours visible à droite, même avec beaucoup de saisons.
+                    if (seasons.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(start = 44.dp, top = 16.dp).onPreviewKeyEvent { ev ->
                         if (ev.type != KeyEventType.KeyDown) false
                         else if (ev.key == Key.DirectionDown && eps.isNotEmpty()) { goEp(); true }
                         else if (ev.key == Key.DirectionUp) { go("main", 0); true }
@@ -2510,7 +2534,7 @@ private fun DetailPage(
                     }) {
                         // La barre des saisons prend la place restante (et défile) : le nombre d'épisodes garde toujours sa place.
                         PillBar(Modifier.weight(1f, fill = false)) {
-                            LazyRow {
+                            LazyRow(state = seasonRs) {
                                 items(seasons.size) { si ->
                                     val sn = seasons[si]
                                     val allDone = remember(d, sn, watchTick, sTick) { d?.eps?.get(sn).orEmpty().let { l -> l.isNotEmpty() && l.all { done(w(it)) } } }
@@ -2535,7 +2559,7 @@ private fun DetailPage(
                         else LazyRow(state = epRs, contentPadding = PaddingValues(start = 8.dp, end = 200.dp, top = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp),
                             modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->
                                 if (ev.type != KeyEventType.KeyDown) false
-                                else if (ev.key == Key.DirectionUp) { go("season#$season", 0); true }
+                                else if (ev.key == Key.DirectionUp) { goSeason(); true }
                                 else if (ev.key == Key.DirectionDown && !cast.isNullOrEmpty()) { go("cast#${lastIn[0]}", 3); true }
                                 else if (ev.key == Key.DirectionDown && !sims.isNullOrEmpty()) { go("sim#${lastIn[1]}", 3); true }
                                 else ev.key == Key.DirectionDown

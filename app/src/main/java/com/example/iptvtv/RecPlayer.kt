@@ -71,6 +71,8 @@ object UpNext {
 }
 // La carte « À suivre » apparaît pendant les dernières secondes (pas de repères de générique dans les flux IPTV).
 private const val UP_WIN = 30_000L
+// Compte à rebours de la carte (comme Netflix : court). Séries où « Watch credits » a été choisi : pas de compte à rebours.
+private const val UP_CD = 10
 private val RX_EP_LINE = Regex("^S\\d+ · E\\d+")
 
 private fun clockTxt(ms: Long): String {
@@ -148,14 +150,29 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     val trimTopReq = remember { FocusRequester() }
     // À suivre (séries) : carte en bas à droite avec compte à rebours, enchaîne à la fin.
     val up = remember(rec.id) { UpNext.get(rec.id) }
-    var upGone by remember(rec.id) { mutableStateOf(false) }
+    var upGone by remember(rec.id) { mutableStateOf(false) }     // Retour : ni carte ni enchaînement
+    var upHide by remember(rec.id) { mutableStateOf(false) }     // « Watch credits » : carte cachée, l'épisode suivant démarre à la fin
     val upReq = remember { FocusRequester() }
     val upLeft = (vdur - vpos).coerceAtLeast(0L)
-    val upShow = up != null && !upGone && !trimOpen && !confirm && !tracksOpen && err.isEmpty() && vdur > 120_000L &&
-        (upLeft <= UP_WIN || ended[0])
-    val upShowNow by rememberUpdatedState(upShow)
     // Épisodes d'une série : les pistes choisies (audio, sous-titres) sont reprises d'un épisode à l'autre.
     val trkKey = remember(rec.id) { if (rec.kind == "vod" && RX_EP_LINE.containsMatchIn(rec.chName)) "s:" + rec.title else "" }
+    // « Watch credits » gardé par série (sitcoms avec une scène après le générique) : la carte reste, sans compte à rebours.
+    val upPrefs = remember { ctx.getSharedPreferences("up_credits", 0) }
+    val creditsMode = remember(rec.id) { trkKey.isNotEmpty() && upPrefs.getBoolean(trkKey, false) }
+    val upShow = up != null && !upGone && !upHide && !trimOpen && !confirm && !tracksOpen && err.isEmpty() && vdur > 120_000L &&
+        (upLeft <= UP_WIN || ended[0])
+    val upShowNow by rememberUpdatedState(upShow)
+    var upCd by remember(rec.id) { mutableStateOf(UP_CD) }
+    LaunchedEffect(upShow) {
+        if (!upShow || creditsMode || up == null) return@LaunchedEffect
+        val t0 = System.currentTimeMillis()
+        while (true) {
+            val left = UP_CD - ((System.currentTimeMillis() - t0) / 1000L).toInt()
+            upCd = left.coerceAtLeast(0)
+            if (left <= 0) { if (upShowNow) { upGone = true; up.go() }; break }
+            delay(250)
+        }
+    }
     val trkDone = remember(rec.id) { booleanArrayOf(false) }
 
     fun poke() { show = true; touch++ }
@@ -573,8 +590,8 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
         if (upShow && up != null) {
             // « À suivre » compact (comme Netflix) : petite image à gauche, titre à droite, deux boutons de même hauteur.
             // Le bouton « Next episode » se remplit en doré pendant le compte à rebours.
-            val secs = ((upLeft + 999L) / 1000L).toInt()
-            val fill = if (ended[0]) 1f else (1f - upLeft.toFloat() / UP_WIN).coerceIn(0f, 1f)
+            val secs = upCd
+            val fill = if (ended[0] || creditsMode) -1f else (1f - upCd.toFloat() / UP_CD).coerceIn(0f, 1f)
             Column(
                 Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = if (show) 140.dp else 36.dp)
                     .width(340.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg.copy(alpha = 0.92f))
@@ -593,8 +610,15 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     }
                 }
                 Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    UpBtn(if (ended[0]) "Next episode" else "Next episode · $secs", fill, upReq, Modifier.weight(1f)) { upGone = true; up.go() }
-                    UpBtn("Watch credits", -1f, null, Modifier.weight(1f)) { upGone = true; try { root.requestFocus() } catch (e: Exception) { } }
+                    UpBtn(if (ended[0] || creditsMode) "Next episode" else "Next episode · $secs", fill, upReq, Modifier.weight(1f)) {
+                        // Série « avec générique » où l'on passe quand même à la suite : on revient au compte à rebours court.
+                        if (creditsMode) upPrefs.edit().remove(trkKey).apply()
+                        upGone = true; up.go()
+                    }
+                    UpBtn("Watch credits", -1f, null, Modifier.weight(1f)) {
+                        if (trkKey.isNotEmpty()) upPrefs.edit().putBoolean(trkKey, true).apply()
+                        upHide = true; try { root.requestFocus() } catch (e: Exception) { }
+                    }
                 }
             }
         }
@@ -653,13 +677,18 @@ private fun UpBtn(label: String, fill: Float, req: FocusRequester?, modifier: Mo
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }
             .clip(sh)
-            .background(if (f) pillFill() else Color(0x22FFFFFF))
-            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
+            // Même sélection verre que les autres boutons (plus de pastille dorée pleine).
+            .background(if (f) (if (Th.solidFocus) Th.focusBg else Color(0x26FFFFFF)) else Color(0x14FFFFFF))
+            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        if (fill >= 0f) Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(fill).background(Color.White.copy(alpha = if (f) 0.22f else 0.12f)))
-        Text(label, color = if (f) pillInk() else Th.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
+        // Compte à rebours : fine barre dorée qui se remplit en bas du bouton (comme la progression du bouton Reprendre).
+        if (fill >= 0f) Box(
+            Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 5.dp).fillMaxWidth().height(3.dp)
+                .clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.18f))
+        ) { Box(Modifier.fillMaxHeight().fillMaxWidth(fill).background(Th.sel)) }
+        Text(label, color = if (f && Th.solidFocus) Th.focusText else Th.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
     }
 }
 

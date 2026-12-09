@@ -469,6 +469,13 @@ fun ChannelPanel(
         Modifier.fillMaxSize()
             .graphicsLayer { alpha = if (shown) 1f else 0f }
             .background(CH_FADE)
+            // Coin en haut à droite (logo, heure, titre) : un voile sombre qui s'efface vers le milieu de l'écran.
+            .then(if (Th.perf) Modifier else Modifier.drawBehind {
+                drawRect(Brush.radialGradient(
+                    0f to Color.Black.copy(alpha = 0.6f), 0.45f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent,
+                    center = androidx.compose.ui.geometry.Offset(size.width, 0f), radius = size.width * 0.55f
+                ))
+            })
             .onPreviewKeyEvent { ev ->
             val rc = ev.nativeKeyEvent.repeatCount
             if (holdGuard(ev)) {
