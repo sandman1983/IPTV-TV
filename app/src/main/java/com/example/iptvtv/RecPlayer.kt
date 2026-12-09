@@ -154,6 +154,9 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     val upShow = up != null && !upGone && !trimOpen && !confirm && !tracksOpen && err.isEmpty() && vdur > 120_000L &&
         (upLeft <= UP_WIN || ended[0])
     val upShowNow by rememberUpdatedState(upShow)
+    // Épisodes d'une série : les pistes choisies (audio, sous-titres) sont reprises d'un épisode à l'autre.
+    val trkKey = remember(rec.id) { if (rec.kind == "vod" && RX_EP_LINE.containsMatchIn(rec.chName)) "s:" + rec.title else "" }
+    val trkDone = remember(rec.id) { booleanArrayOf(false) }
 
     fun poke() { show = true; touch++ }
     fun seekBy(d: Long) {
@@ -176,7 +179,10 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                 err = if (rec.kind == "vod") "This movie can't be played." else "This recording can't be played."
                 show = true
             }
-            override fun onTracksChanged(t: Tracks) { tracks = t; hdr = isHdr(player) }
+            override fun onTracksChanged(t: Tracks) {
+                tracks = t; hdr = isHdr(player)
+                if (!trkDone[0] && trkKey.isNotEmpty() && !t.isEmpty) { trkDone[0] = true; TrackMem.apply(ctx, trkKey, player, t) }
+            }
             override fun onVideoSizeChanged(s: androidx.media3.common.VideoSize) { vsz = s; hdr = isHdr(player) }
             override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) { cues = cueGroup.cues }
             override fun onPlaybackStateChanged(state: Int) {
@@ -592,7 +598,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                 }
             }
         }
-        if (tracksOpen) TracksDialog(tracks, player, PicMode.rec, { PicMode.rec = it }) { tracksOpen = false }
+        if (tracksOpen) TracksDialog(tracks, player, PicMode.rec, { PicMode.rec = it }, onPicked = { ty, g -> TrackMem.save(ctx, trkKey, ty, g) }) { tracksOpen = false }
         if (confirm) {
             // Même transparence que la boîte "Exit the app?" : pas de voile sur l'image.
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

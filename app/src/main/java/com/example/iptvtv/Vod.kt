@@ -2060,6 +2060,9 @@ private fun DetailPage(
     val epRs = epRsMap.getOrPut(season) { androidx.compose.foundation.lazy.LazyListState() }
     val epIdx = remember(v) { HashMap<Int, Int>() }
     var sTick by remember(v) { mutableStateOf(0) }
+    // Appui long sur un épisode : petit menu (Lire / Lire depuis le début / Marquer vu ou non vu).
+    var epMenu by remember(v) { mutableStateOf<Ep?>(null) }
+    var epMenuIdx by remember(v) { mutableStateOf(-1) }
 
     val mainReq = remember(v) { FocusRequester() }
     val rowReqs = remember(v) { HashMap<String, FocusRequester>() }
@@ -2149,6 +2152,30 @@ private fun DetailPage(
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.3f), 0.15f to base.copy(alpha = 0.1f), 0.55f to base.copy(alpha = 0.35f), 0.85f to base.copy(alpha = 0.88f), 1f to base)))
         }
 
+        val em = epMenu
+        if (em != null) {
+            val close = { epMenu = null }
+            val eid = epRecId(v.src, em)
+            val ex = remember(em.id, sTick, watchTick) { Watch.get(ctx, eid) }
+            val watched = done(ex)
+            val mm = meta[em.season]?.get(em.num)
+            val nm = mm?.name?.ifBlank { null } ?: epTitle(v.title, em)
+            PanelDialog("Options", close, actions = { PButton("Close", close) },
+                side = PSide("Episode") { _ -> VodSideCard("", "S${em.season} · E${em.num}", nm) }) {
+                item { PItem(if (part(ex)) "Resume" else "Play", "", { epMenu = null; EpBack.forKey = vodKey(v); EpBack.epId = em.id; onPlayEp(v, em, !part(ex)) }, autoFocus = true, leading = { f -> VMenuIcon("play", f) }) }
+                if (part(ex) || watched) item { PItem("Play from start", "", { epMenu = null; EpBack.forKey = vodKey(v); EpBack.epId = em.id; onPlayEp(v, em, true) }, leading = { f -> VMenuIcon("restart", f) }) }
+                item { PItem(if (watched) "Mark as unwatched" else "Mark as watched", "", {
+                    if (watched) Watch.clear(ctx, eid) else { val du = if (em.durMs > 0L) em.durMs else 1L; Watch.set(ctx, eid, du, du) }
+                    sTick++; epMenu = null
+                }, leading = { f -> VMenuIcon(if (watched) "unwatched" else "watched", f) }) }
+            }
+        }
+        // Menu de l'épisode refermé : la sélection revient sur sa carte.
+        LaunchedEffect(epMenu == null) {
+            if (epMenu != null || epMenuIdx < 0) return@LaunchedEffect
+            delay(120)
+            for (k in 0 until 6) { try { rq("sep#$epMenuIdx").requestFocus(); break } catch (e: Exception) { }; delay(30) }
+        }
         if (verOpen) {
             val close = { verOpen = false }
             PanelDialog("Versions", close, actions = { PButton("Close", close) }, side = PSide(if (ser) "Series" else "Movie") { _ -> VodSideCard(v.icon, stripLeadTags(v.title), v.year) }) {
@@ -2474,7 +2501,7 @@ private fun DetailPage(
                                         if (ls.firstVisibleItemIndex != 0) scope.launch { try { ls.scrollToItem(0) } catch (ex: Exception) { } }
                                         scope.launch { try { rowTo(epRs, ei, rDens, gapDp = 20.dp) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex } }
                                     },
-                                    onLong = { EpBack.forKey = vodKey(v); EpBack.epId = e.id; onPlayEp(v, e, true) },
+                                    onLong = { epMenuIdx = ei; epMenu = e },
                                     isNew = isRecentAir(m?.air)) { EpBack.forKey = vodKey(v); EpBack.epId = e.id; onPlayEp(v, e, !part(x)) }
                             }
                         }

@@ -204,3 +204,49 @@ object SubStyle {
         sv.setStyle(style)
     }
 }
+
+// ---------------------------------------------------------------------------
+// Pistes choisies, gardées par série (comme Netflix) : audio et sous-titres choisis sur un épisode
+// sont repris aux épisodes suivants (même langue, même type : « Forced », « Full »…), ou « Off ».
+// ---------------------------------------------------------------------------
+object TrackMem {
+    private const val SEP = "\u0001"
+    private fun sp(c: Context) = c.getSharedPreferences("trk_mem", 0)
+    private fun forced(f: androidx.media3.common.Format) = f.selectionFlags and C.SELECTION_FLAG_FORCED != 0
+
+    // g == null : sous-titres désactivés.
+    fun save(c: Context, key: String, type: Int, g: androidx.media3.common.Tracks.Group?) {
+        if (key.isBlank()) return
+        val v = if (g == null) "off" else {
+            val f = g.getTrackFormat(0)
+            listOf(f.language ?: "", f.label ?: "", if (forced(f)) "1" else "0").joinToString(SEP)
+        }
+        sp(c).edit().putString("$key|$type", v).apply()
+    }
+
+    @OptIn(UnstableApi::class)
+    fun apply(c: Context, key: String, exo: ExoPlayer, t: androidx.media3.common.Tracks) {
+        if (key.isBlank()) return
+        val b = exo.trackSelectionParameters.buildUpon()
+        var changed = false
+        for (type in listOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_TEXT)) {
+            val v = sp(c).getString("$key|$type", null) ?: continue
+            if (v == "off") {
+                if (type == C.TRACK_TYPE_TEXT) { b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true); changed = true }
+                continue
+            }
+            val p = v.split(SEP)
+            val lang = p.getOrElse(0) { "" }; val label = p.getOrElse(1) { "" }; val fz = p.getOrElse(2) { "0" } == "1"
+            val gs = t.groups.filter { it.type == type }
+            fun f(g: androidx.media3.common.Tracks.Group) = g.getTrackFormat(0)
+            val m = gs.firstOrNull { (f(it).language ?: "") == lang && (f(it).label ?: "") == label }
+                ?: gs.firstOrNull { (f(it).language ?: "") == lang && forced(f(it)) == fz }
+                ?: gs.firstOrNull { (f(it).language ?: "") == lang }
+            if (m != null) {
+                b.setTrackTypeDisabled(type, false).setOverrideForType(androidx.media3.common.TrackSelectionOverride(m.mediaTrackGroup, 0))
+                changed = true
+            }
+        }
+        if (changed) exo.trackSelectionParameters = b.build()
+    }
+}

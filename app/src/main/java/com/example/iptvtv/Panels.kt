@@ -891,7 +891,7 @@ object PicMode {
 
 @OptIn(UnstableApi::class)
 @Composable
-fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> Unit = {}, onClose: () -> Unit) {
+fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> Unit = {}, onPicked: (Int, Tracks.Group?) -> Unit = { _, _ -> }, onClose: () -> Unit) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { SubStyle.load(ctx) }
     val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
@@ -903,11 +903,13 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
             .setTrackTypeDisabled(g.type, false)
             .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0))
             .build()
+        onPicked(g.type, g)
     }
     fun textOff() {
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
+        onPicked(C.TRACK_TYPE_TEXT, null)
     }
     // Même panneau que les réglages et l'édition des chaînes (comme Plex / Google TV) :
     // sections avec icônes à gauche (la vidéo reste visible), choix à droite. S'ouvre sur Sous-titres, le réglage le plus changé.
@@ -1620,8 +1622,9 @@ fun SettingsHub(
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
             try {
-                ctx.contentResolver.openOutputStream(uri)?.use { it.write(exportConfig(sources, cfg).toByteArray()) }
-                msg = "Configuration exported."
+                // Sauvegarde complète : sources, réglages, et tout l'historique gardé sur l'appareil.
+                ctx.contentResolver.openOutputStream(uri)?.use { it.write(exportConfig(sources, cfg, exportPrefs(ctx)).toByteArray()) }
+                msg = "Backup saved."
             } catch (ex: Exception) {
                 msg = "Export failed : ${ex.message}"
             }
@@ -1661,7 +1664,10 @@ fun SettingsHub(
                 } else {
                     onSources(r.first)
                     onCfg(r.second)
-                    msg = "Configuration restored."
+                    // Historique, progression, titres cachés, réglages du lecteur… (fichiers de sauvegarde complets).
+                    val full = try { org.json.JSONObject(t).optJSONObject("prefs") } catch (e: Exception) { null }
+                    if (full != null) importPrefs(ctx, full)
+                    msg = if (full != null) "Backup restored. Restart the app to see everything." else "Configuration restored."
                 }
             } catch (ex: Exception) {
                 msg = "Restore failed : ${ex.message}"
@@ -1839,15 +1845,15 @@ fun SettingsHub(
             }
             item {
                 PItem(
-                    "Export configuration", "File with sources and settings (contains your credentials)",
+                    "Back up everything", "Sources, settings, watch history and progress (contains your credentials)",
                     {
-                        try { exporter.launch("iptv-config.json") } catch (ex: Exception) { msg = "No file browser on this TV." }
+                        try { exporter.launch("elite-tv-backup.json") } catch (ex: Exception) { msg = "No file browser on this TV." }
                     }
                 )
             }
             item {
                 PItem(
-                    "Restore configuration", "Reads a previously exported file",
+                    "Restore a backup", "Reads a backup file; restart the app afterwards",
                     {
                         try { importer.launch(arrayOf("*/*")) } catch (ex: Exception) { msg = "No file browser on this TV." }
                     }

@@ -209,12 +209,63 @@ fun saveCfg(c: Context, g: Cfg) {
 }
 
 // Export / restauration de la configuration (sources + réglages) au format JSON.
-fun exportConfig(sources: List<Source>, cfg: Cfg): String {
+fun exportConfig(sources: List<Source>, cfg: Cfg, prefs: JSONObject? = null): String {
     val a = JSONArray()
     for (s in sources) {
         a.put(srcToJson(s))
     }
-    return JSONObject().put("app", "iptv-tv").put("sources", a).put("cfg", cfgToJson(cfg)).toString(2)
+    val o = JSONObject().put("app", "iptv-tv").put("sources", a).put("cfg", cfgToJson(cfg))
+    if (prefs != null) o.put("prefs", prefs)
+    return o.toString(2)
+}
+
+// Sauvegarde complète : tout ce que l'app garde sur l'appareil (historique, progression des films et séries,
+// titres cachés, enregistrements, menu, réglages du lecteur…), en plus des sources et des réglages.
+// Les sources et la configuration ("src", "cfg") ont leur propre partie du fichier.
+private val PREFS_SKIP = setOf("cfg", "src")
+fun exportPrefs(c: Context): JSONObject {
+    val out = JSONObject()
+    val dir = java.io.File(c.applicationInfo.dataDir, "shared_prefs")
+    for (f in dir.listFiles().orEmpty()) {
+        if (!f.name.endsWith(".xml")) continue
+        val name = f.name.removeSuffix(".xml")
+        if (name in PREFS_SKIP || name.startsWith("WebView") || name.startsWith("androidx") || name.startsWith("com.google")) continue
+        val o = JSONObject()
+        for ((k, v) in c.getSharedPreferences(name, 0).all) {
+            val e = when (v) {
+                is String -> JSONArray().put("s").put(v)
+                is Int -> JSONArray().put("i").put(v)
+                is Long -> JSONArray().put("l").put(v)
+                is Boolean -> JSONArray().put("b").put(v)
+                is Float -> JSONArray().put("f").put(v.toDouble())
+                is Set<*> -> JSONArray().put("set").put(JSONArray(v.map { it.toString() }))
+                else -> null
+            }
+            if (e != null) o.put(k, e)
+        }
+        out.put(name, o)
+    }
+    return out
+}
+
+fun importPrefs(c: Context, all: JSONObject) {
+    for (name in all.keys()) {
+        if (name in PREFS_SKIP) continue
+        val o = all.optJSONObject(name) ?: continue
+        val ed = c.getSharedPreferences(name, 0).edit().clear()
+        for (k in o.keys()) {
+            val a = o.optJSONArray(k) ?: continue
+            when (a.optString(0)) {
+                "s" -> ed.putString(k, a.optString(1))
+                "i" -> ed.putInt(k, a.optInt(1))
+                "l" -> ed.putLong(k, a.optLong(1))
+                "b" -> ed.putBoolean(k, a.optBoolean(1))
+                "f" -> ed.putFloat(k, a.optDouble(1).toFloat())
+                "set" -> ed.putStringSet(k, a.optJSONArray(1)?.let { s -> (0 until s.length()).map { s.optString(it) }.toSet() } ?: emptySet())
+            }
+        }
+        ed.commit()
+    }
 }
 
 fun importConfig(text: String): Pair<List<Source>, Cfg>? {
