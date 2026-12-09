@@ -1002,7 +1002,7 @@ private fun SearchTab(label: String, count: String, sel: Boolean, req: FocusRequ
         Modifier.padding(horizontal = 2.dp).focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
             .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onFocus() }
-    ) { PillTab(label, sel, f, suffix = count, hPad = 13.dp) }
+    ) { PillTab(label, sel, f, suffix = count, hPad = 13.dp, follows = false) }
 }
 
 @Composable

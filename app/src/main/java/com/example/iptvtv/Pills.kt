@@ -49,8 +49,27 @@ fun PillTitle(title: String, nowMs: Long) {
 
 // La barre : fond translucide, fin liseré. Fondu à gauche / à droite SEULEMENT s'il reste des onglets cachés de ce côté
 // (au bout de la liste, le dernier onglet est net).
+// Onglet qui a le focus dans la barre (s'il s'ouvre au survol) : le soulignement doré le suit tout de suite,
+// sans attendre que la page change (comme la petite barre dorée des menus de gauche).
+class PillBarState { var focusTab by androidx.compose.runtime.mutableStateOf<Any?>(null) }
+val LocalPillBar = androidx.compose.runtime.compositionLocalOf<PillBarState?> { null }
+
+@Composable
+fun PillMark(follows: Boolean, focused: Boolean, selected: Boolean, bar: PillBarState? = LocalPillBar.current): Boolean {
+    val key = androidx.compose.runtime.remember { Any() }
+    if (bar != null && follows) {
+        androidx.compose.runtime.DisposableEffect(focused) {
+            if (focused) bar.focusTab = key
+            onDispose { if (bar.focusTab === key) bar.focusTab = null }
+        }
+    }
+    val ft = bar?.focusTab
+    return if (ft != null) ft === key else selected
+}
+
 @Composable
 fun PillBar(modifier: Modifier = Modifier, fadeStart: Boolean = false, fadeEnd: Boolean = false, content: @Composable () -> Unit) {
+    val barState = androidx.compose.runtime.remember { PillBarState() }
     val fs by androidx.compose.animation.core.animateFloatAsState(if (fadeStart) 1f else 0f, label = "pillFadeS")
     val fe by androidx.compose.animation.core.animateFloatAsState(if (fadeEnd) 1f else 0f, label = "pillFadeE")
     Box(
@@ -73,7 +92,7 @@ fun PillBar(modifier: Modifier = Modifier, fadeStart: Boolean = false, fadeEnd: 
             }
             .padding(horizontal = 4.dp, vertical = 2.dp),
         contentAlignment = Alignment.CenterStart
-    ) { content() }
+    ) { androidx.compose.runtime.CompositionLocalProvider(LocalPillBar provides barState) { content() } }
 }
 
 // Un onglet.
@@ -104,8 +123,9 @@ fun ShadowLogo(url: String, invert: Boolean, modifier: Modifier, halo: Boolean) 
 }
 
 @Composable
-fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifier = Modifier, active: Boolean = true, globe: Boolean = false, icon: String = "", invert: Boolean = false, hPad: androidx.compose.ui.unit.Dp = 16.dp, suffix: String = "", compact: Boolean = false) {
+fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifier = Modifier, active: Boolean = true, globe: Boolean = false, icon: String = "", invert: Boolean = false, hPad: androidx.compose.ui.unit.Dp = 16.dp, suffix: String = "", compact: Boolean = false, follows: Boolean = !globe) {
     val fill = pillFill()
+    val mark = PillMark(follows, focused, selected)
     Box(
         modifier
             .graphicsLayer {
@@ -150,7 +170,8 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
             // Soulignement lumineux de la catégorie choisie (place toujours réservée : rien ne bouge).
             Box(
                 Modifier.padding(top = if (compact) 1.dp else 2.dp).width(24.dp).height(if (compact) 2.dp else 3.dp).clip(RoundedCornerShape(2.dp))
-                    .background(if (selected) ink else Color.Transparent)
+                    // Doré (comme la barre des menus de gauche) ; sur la pastille du focus, la couleur du texte posé dessus.
+                    .background(if (!mark) Color.Transparent else if (focused) ink else Th.sel)
             )
         }
     }

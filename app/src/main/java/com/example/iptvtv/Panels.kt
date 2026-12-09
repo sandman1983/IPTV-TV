@@ -421,7 +421,12 @@ private fun SideBadge(t: String, c: Color) {
 // Position de la liste du panneau : permet de garder l'élément sélectionné entièrement visible (hors fondu).
 class ActScope(val req: FocusRequester) { var used = false }
 val LocalActScope = androidx.compose.runtime.compositionLocalOf<ActScope?> { null }
-class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) { var top = 0f; var bottom = 0f }
+class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
+    var top = 0f; var bottom = 0f
+    // Entrée dans la liste depuis la colonne de gauche : l'élément quitté, sinon l'élément de départ (chaîne en cours, 1er…), jamais le plus proche.
+    var last: FocusRequester? = null
+    var auto: FocusRequester? = null
+}
 val LocalPanelList = androidx.compose.runtime.compositionLocalOf<PanelList?> { null }
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -510,6 +515,7 @@ fun PanelShell(
                         // Deux colonnes : Haut en haut de la liste ne saute plus dans les sections ; Bas en bas va aux boutons (Save…).
                         .then(
                             if (two) Modifier.focusProperties {
+                                enter = { pl.last ?: pl.auto ?: FocusRequester.Default }
                                 exit = { d ->
                                     when (d) {
                                         androidx.compose.ui.focus.FocusDirection.Up, androidx.compose.ui.focus.FocusDirection.Right -> FocusRequester.Cancel
@@ -694,8 +700,15 @@ fun PItem(
     // Lu une seule fois : sinon, après une mise à jour de la liste, l'élément prenait le focus et le sortait de la colonne de gauche.
     val navFirst0 = LocalSNav.current?.focusNav?.get(0) == true
     val navFirst = remember { navFirst0 }
-    val autoFocus = if (navFirst) false else if (mem != null && saved != null) saved == title else autoFocus
+    val isEntry = if (mem != null && saved != null) saved == title else autoFocus
+    val autoFocus = if (navFirst) false else isEntry
     val onClick = if (mem != null) ({ mem.last[mem.page()] = title; onClick() }) else onClick
+    if (pl != null) {
+        DisposableEffect(isEntry) {
+            if (isEntry) pl.auto = fr
+            onDispose { if (pl.auto === fr) pl.auto = null; if (pl.last === fr) pl.last = null }
+        }
+    }
     if (autoFocus) {
         LaunchedEffect(Unit) {
             delay(120)
@@ -704,7 +717,7 @@ fun PItem(
     }
     Row(
         Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(9.dp))
-            .then(if (autoFocus) Modifier.focusRequester(fr) else Modifier)
+            .focusRequester(fr)
             // Fond uni du thème + fin liseré clair (sans dégradé)
             .background(Th.cell)
             .glassEdge(RoundedCornerShape(9.dp), if (f) 1f else 0f)
@@ -715,6 +728,7 @@ fun PItem(
             .onFocusChanged {
                 f = it.isFocused
                 if (it.isFocused) onFocus()
+                if (it.isFocused && pl != null) pl.last = fr
                 if (it.isFocused && pl != null) scope.launch {
                     // Garde l'élément sélectionné entièrement visible, loin du bord et du fondu.
                     delay(90)

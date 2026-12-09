@@ -1339,6 +1339,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     val catsPill = remember { FocusRequester() }
     val pillJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     val homePill = remember { FocusRequester() }
+    val headBar = remember { PillBarState() }
     LaunchedEffect(built != null, mode, fullBuilt) {
         val b = built ?: return@LaunchedEffect
         if (placed) return@LaunchedEffect
@@ -1469,26 +1470,26 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                         } else false
                     }) {
                         if (countries.size > 1) {
-                            HeadPill(countryLabel(country), false, globe = true) { cycleCountry() }
+                            HeadPill(countryLabel(country), false, globe = true, bar = headBar) { cycleCountry() }
                             PillDivider()
                         }
                         // Page principale / Catégories (Films et Séries sont deux entrées du menu de gauche).
                         // Accueil / Catégories : la page change quand on s'arrête 0,5 s sur la pastille (sans OK).
-                        HeadPill("Home", mode == "home", req = homePill, onFocus = { on ->
+                        HeadPill("Home", mode == "home", req = homePill, bar = headBar, follows = true, onFocus = { on ->
                             pillJob[0]?.cancel()
                             if (on && mode != "home") pillJob[0] = scope.launch { delay(500); if (mode != "home") { pillNav = true; openHome() } }
                         }) { pillJob[0]?.cancel(); if (mode != "home") { pillNav = true; openHome() } }
-                        HeadPill("Categories", mode == "cats", req = catsPill, onFocus = { on ->
+                        HeadPill("Categories", mode == "cats", req = catsPill, bar = headBar, follows = true, onFocus = { on ->
                             pillJob[0]?.cancel()
                             if (on && mode != "cats") pillJob[0] = scope.launch { delay(500); if (mode != "cats") { pillNav = true; openCats() } }
                         }) { pillJob[0]?.cancel(); if (mode != "cats") { pillNav = true; openCats() } }
                         if (mode == "cats") {
                             PillDivider()
-                            HeadPill("Sort: " + SORT_LABELS[sortMode.coerceIn(0, 2)], false) { VodPrefs.setSort(ctx, (sortMode + 1) % 3) }
+                            HeadPill("Sort: " + SORT_LABELS[sortMode.coerceIn(0, 2)], false, bar = headBar) { VodPrefs.setSort(ctx, (sortMode + 1) % 3) }
                             PillDivider()
                         }
                         // Recherche toujours en dernier (après le tri en vue Catégories).
-                        HeadPill("Search", mode == "search") { if (mode != "search") openSearch() }
+                        HeadPill("Search", mode == "search", bar = headBar) { if (mode != "search") openSearch() }
                     }
                 }
                 }
@@ -3257,7 +3258,28 @@ private fun SearchPage(
                         Spacer(Modifier.width(16.dp))
                         Text("Recent", color = Th.sub, fontSize = 13.sp)
                         Spacer(Modifier.width(8.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // Fondu doux aux deux bouts quand des recherches dépassent (plus de pastille coupée net).
+                        val recState = rememberLazyListState()
+                        LazyRow(
+                            state = recState,
+                            modifier = Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                                .drawWithContent {
+                                    drawContent()
+                                    val s0 = recState.canScrollBackward; val e0 = recState.canScrollForward
+                                    if (s0 || e0) {
+                                        val e = (40.dp.toPx() / size.width).coerceIn(0.01f, 0.3f)
+                                        drawRect(
+                                            Brush.horizontalGradient(
+                                                0f to (if (s0) Color.Transparent else Color.Black), e to Color.Black,
+                                                1f - e to Color.Black, 1f to (if (e0) Color.Transparent else Color.Black)
+                                            ),
+                                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                                        )
+                                    }
+                                },
+                            contentPadding = PaddingValues(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             items(recents.size) { i ->
                                 val q = recents[i]
                                 RecentPill(q, rq("recent#$i"), { genre = null; onQuery(q) }, { askRemove = q })
@@ -3513,9 +3535,10 @@ private fun PickTile(ratio: Float, url: String, label: String, req: FocusRequest
 
 // Onglet de la barre du haut (même pilule que le Replay et le Guide).
 @Composable
-private fun HeadPill(label: String, selected: Boolean, globe: Boolean = false, req: FocusRequester? = null, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit) {
+private fun HeadPill(label: String, selected: Boolean, globe: Boolean = false, req: FocusRequester? = null, onFocus: (Boolean) -> Unit = {}, bar: PillBarState? = null, follows: Boolean = false, onClick: () -> Unit) {
     // Sélection verre (comme les boutons) : la pastille pleine et dorée était trop vive ici.
     var f by remember { mutableStateOf(false) }
+    val mark = PillMark(follows, f, selected, bar)
     val sh = RoundedCornerShape(9.dp)
     val ink = if (f) btnInk(true) else if (selected) Th.text else Th.text.copy(alpha = 0.72f)
     Box(
@@ -3533,7 +3556,7 @@ private fun HeadPill(label: String, selected: Boolean, globe: Boolean = false, r
                 if (globe) { GlobeIcon(ink, Modifier.size(15.dp)); Spacer(Modifier.width(7.dp)) }
                 Text(label, color = ink, fontSize = 15.sp, maxLines = 1, softWrap = false, fontWeight = if (f || selected) FontWeight.ExtraBold else FontWeight.Medium)
             }
-            Box(Modifier.padding(top = 2.dp).width(24.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (selected) ink else Color.Transparent))
+            Box(Modifier.padding(top = 2.dp).width(24.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (!mark) Color.Transparent else if (f) ink else Th.sel))
         }
     }
 }

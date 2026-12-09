@@ -244,7 +244,7 @@ fun ChannelStrip(
                                 PillDivider()
                             }
                         } else {
-                            PillTab(if (c.isEmpty()) "All" else c, c == cat, inCats && i == chipIdx, active = inCats)
+                            PillTab(if (c.isEmpty()) "All" else c, c == cat, inCats && i == chipIdx, active = inCats, follows = false)
                         }
                     }
                 }
