@@ -211,7 +211,7 @@ private fun SNavItem(id: String, label: String, active: Boolean, focusMe: Boolea
     }
     Row(
         Modifier.fillMaxWidth().padding(vertical = 2.dp).height(44.dp).clip(RoundedCornerShape(9.dp))
-            .background(if (f) (if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else if (active) Th.text.copy(alpha = 0.07f) else Color.Transparent)
+            .background(if (f) (if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Color.Transparent)
             .then(if (f) Modifier.glassFrame(RoundedCornerShape(9.dp), width = 2.dp) else Modifier)
             .focusRequester(fr)
             .onFocusChanged {
@@ -235,8 +235,8 @@ private fun SNavItem(id: String, label: String, active: Boolean, focusMe: Boolea
             fontSize = 15.sp, fontWeight = if (active || f) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
         )
-        // Petite barre : la section ouverte
-        if (active) Box(Modifier.width(4.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(if (f && Th.solidFocus) Th.focusText else Th.text))
+        // Petite barre dorée : la section ouverte (sans fond : seule la sélection a un fond)
+        if (active) Box(Modifier.width(4.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(if (f && Th.solidFocus) Th.focusText else Th.sel))
     }
 }
 
@@ -577,8 +577,13 @@ fun ColumnScope.SNavItems(snav: SNav) {
     val sc = androidx.compose.foundation.rememberScrollState()
     val scope = rememberCoroutineScope()
     val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }   // 44 dp + 2 × 2 dp de marge
+    // La colonne a-t-elle déjà la sélection ? Alors on ne « rappelle » plus la section ouverte
+    // (en parcourant vite, elle reprenait la sélection : ça descendait, remontait puis redescendait).
+    val inCol = remember { booleanArrayOf(false) }
+    val scrollJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     Column(
         Modifier.weight(1f, fill = false)
+            .onFocusChanged { inCol[0] = it.hasFocus }
             .focusProperties {
                 enter = { navReqs[fid] ?: FocusRequester.Default }
                 // Haut / Bas restent dans la colonne des sections.
@@ -589,7 +594,7 @@ fun ColumnScope.SNavItems(snav: SNav) {
             .padding(bottom = 18.dp)
     ) {
         snav.items.forEachIndexed { i, (id, lab) ->
-            SNavItem(id, lab, snav.active == id, if (id == fid) snav.focusNav else null, snav.icons,
+            SNavItem(id, lab, snav.active == id, if (id == fid && !inCol[0]) snav.focusNav else null, snav.icons,
                 // La sélection reste dans la colonne : la liste de droite ne prend pas le focus (focusNav), puis on relâche.
                 onFocusGo = if (snav.focusGo && id !in snav.noGo) ({
                     snav.focusNav[0] = true; snav.go(id)
@@ -598,7 +603,7 @@ fun ColumnScope.SNavItems(snav: SNav) {
                 ext = navReqs[id],
                 onFocused = {
                     val t = ((i - 3) * rowPx).toInt().coerceIn(0, sc.maxValue)
-                    if (t != sc.value) scope.launch { try { sc.animateScrollTo(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                    if (t != sc.value) { scrollJob[0]?.cancel(); scrollJob[0] = scope.launch { try { sc.animateScrollTo(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }
                 }
             ) { snav.go(id) }
         }

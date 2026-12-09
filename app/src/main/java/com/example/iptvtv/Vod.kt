@@ -23,6 +23,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -3034,6 +3035,7 @@ private fun SearchPage(
     // Micro : on écoute dans l'app (comme la recherche des chaînes) : pas de fenêtre Google par-dessus ;
     // le texte s'écrit au fur et à mesure. Sans service de reconnaissance : la fenêtre d'Android en secours.
     var listening by remember { mutableStateOf(false) }
+    var rms by remember { mutableStateOf(0f) }        // niveau de la voix (le cercle du micro grandit avec)
     val mic = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
         val t = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!t.isNullOrBlank()) onQuery(t)
@@ -3054,9 +3056,9 @@ private fun SearchPage(
         sr.setRecognitionListener(object : android.speech.RecognitionListener {
             override fun onReadyForSpeech(p: android.os.Bundle?) {}
             override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(v: Float) {}
+            override fun onRmsChanged(v: Float) { rms = v }
             override fun onBufferReceived(b: ByteArray?) {}
-            override fun onEndOfSpeech() {}
+            override fun onEndOfSpeech() { rms = 0f }
             override fun onError(e: Int) { listening = false }
             override fun onEvent(t: Int, p: android.os.Bundle?) {}
             override fun onPartialResults(b: android.os.Bundle?) {
@@ -3122,7 +3124,6 @@ private fun SearchPage(
     // nouvelle recherche : le début (les personnes s'il y en a, sinon la 1re affiche), grille remise en haut.
     val resMem = remember { arrayOf("", "") }      // [dernière affiche / personne choisie, recherche à ce moment-là]
     val side = remember { arrayOf("") }            // "" = le clavier (lastKey) ; sinon le genre quitté
-    val genreJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     fun resSig() = query.trim() + "|" + (genre?.first ?: "")
     fun memRes(k: String) { resMem[0] = k; resMem[1] = resSig() }
     fun toResults() {
@@ -3155,6 +3156,35 @@ private fun SearchPage(
     }
 
     Box(Modifier.fillMaxSize().background(base)) {
+        // Écoute : un micro doré dans un cercle de verre qui grandit avec la voix (comme Google TV / YouTube),
+        // au milieu des résultats assombris. Retour = annuler.
+        if (listening) {
+            BackHandler { try { sr?.stopListening(); sr?.cancel() } catch (e: Exception) { }; listening = false }
+            val lvl = ((rms + 2f) / 12f).coerceIn(0f, 1f)
+            val sc by androidx.compose.animation.core.animateFloatAsState(1f + 0.35f * lvl, androidx.compose.animation.core.tween(120), label = "micLvl")
+            val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "micRing")
+            val ring by inf.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1400), androidx.compose.animation.core.RepeatMode.Restart), label = "ring")
+            Box(Modifier.fillMaxSize().zIndex(5f).padding(start = 280.dp).background(Color(0x99000000)), contentAlignment = Alignment.Center) {
+                val gold = Th.sel
+                androidx.compose.foundation.Canvas(Modifier.size(220.dp)) {
+                    val c = center
+                    val r0 = 52.dp.toPx()
+                    // Anneau qui s'élargit en continu (l'appli écoute), plus fort quand on parle.
+                    drawCircle(gold.copy(alpha = (0.45f * (1f - ring)) * (0.5f + lvl)), r0 * (1f + ring * 0.9f), c, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                    // Halo doux qui suit la voix.
+                    drawCircle(gold.copy(alpha = 0.16f), r0 * sc * 1.25f, c)
+                    // Cercle de verre.
+                    drawCircle(Color(0xCC1E2227), r0 * sc, c)
+                    drawCircle(gold.copy(alpha = 0.85f), r0 * sc, c, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                    // Le micro.
+                    val w = r0 * 0.9f
+                    val sw = 3.dp.toPx()
+                    drawRoundRect(gold, androidx.compose.ui.geometry.Offset(c.x - w * 0.16f, c.y - w * 0.5f), androidx.compose.ui.geometry.Size(w * 0.32f, w * 0.58f), androidx.compose.ui.geometry.CornerRadius(w * 0.16f))
+                    drawArc(gold, 0f, 180f, false, androidx.compose.ui.geometry.Offset(c.x - w * 0.3f, c.y - w * 0.22f), androidx.compose.ui.geometry.Size(w * 0.6f, w * 0.5f), style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                    drawLine(gold, androidx.compose.ui.geometry.Offset(c.x, c.y + w * 0.28f), androidx.compose.ui.geometry.Offset(c.x, c.y + w * 0.44f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+            }
+        }
         Row(Modifier.fillMaxSize().padding(start = 40.dp, top = 22.dp, end = 24.dp)) {
             // ---------- Clavier + genres ----------
             // Clavier compact (touches serrées) : plus de place pour les genres dessous.
@@ -3174,8 +3204,7 @@ private fun SearchPage(
                         KeyBtn("", 69.dp, rq("key#del"), icon = "del", onLong = { onQuery("") }, onFocused = { lastKey = "key#del" }) { if (query.isNotEmpty()) onQuery(query.dropLast(1)) }
                     }
                 }
-                if (listening) Text("Listening… speak now", color = Th.sel, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
-                Text("Genres", color = Th.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = if (listening) 6.dp else 14.dp, bottom = 4.dp, start = 4.dp))
+                Text("Genres", color = Th.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp, start = 4.dp))
                 val gl = if (ser) TV_GENRES else MOVIE_GENRES
                 // La sélection reste vers le haut (3e ligne) : la liste glisse dessous, rien n'est coupé.
                 androidx.compose.foundation.lazy.LazyColumn(state = genreRs, modifier = Modifier.weight(1f).onPreviewKeyEvent { ev ->
@@ -3195,19 +3224,14 @@ private fun SearchPage(
                     items(gl.size) { gi ->
                         val g = gl[gi]
                         var gf by remember { mutableStateOf(false) }
-                        val gScope = rememberCoroutineScope()
                         val sh = RoundedCornerShape(9.dp)
                         Text(
                             g.second, color = if (gf && Th.solidFocus) Th.focusText else if (gf || genre?.first == g.first) Th.text else Th.sub,
                             fontSize = 15.sp, fontWeight = if (gf || genre?.first == g.first) FontWeight.Bold else FontWeight.Normal,
                             modifier = Modifier.fillMaxWidth().focusRequester(rq("genre#$gi")).onFocusChanged {
                                 gf = it.isFocused
-                                genreJob[0]?.cancel()
-                                if (it.isFocused) {
-                                    lastFocus[0] = "genre#$gi"; side[0] = "genre#$gi"
-                                    // Comme les autres listes : le genre s'ouvre quand on s'y pose (0,3 s), sans OK.
-                                    if (genre?.first != g.first) genreJob[0] = gScope.launch { delay(300); genre = g; onQuery("") }
-                                }
+                                // Genres : sur OK (la liste vient d'internet et prend quelques secondes ; au survol, elle restait vide).
+                                if (it.isFocused) { lastFocus[0] = "genre#$gi"; side[0] = "genre#$gi" }
                             }
                                 .clip(sh).background(if (gf) btnBg(true) else Color.Transparent)
                                 .then(if (gf) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
