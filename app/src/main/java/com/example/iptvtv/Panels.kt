@@ -191,7 +191,7 @@ private fun ToolIcon(label: String, col: Color) {
 // Une section de la colonne de gauche : même sélection que les listes (blanche + cadre verre en Contraste élevé).
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun SNavItem(id: String, label: String, active: Boolean, focusMe: BooleanArray? = null, icon: Boolean = true, onFocusGo: (() -> Unit)? = null, ext: FocusRequester? = null, onClick: () -> Unit) {
+private fun SNavItem(id: String, label: String, active: Boolean, focusMe: BooleanArray? = null, icon: Boolean = true, onFocusGo: (() -> Unit)? = null, ext: FocusRequester? = null, onFocused: (() -> Unit)? = null, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val own = remember { FocusRequester() }
     val fr = ext ?: own
@@ -217,6 +217,7 @@ private fun SNavItem(id: String, label: String, active: Boolean, focusMe: Boolea
             .onFocusChanged {
                 f = it.isFocused
                 goJob[0]?.cancel()
+                if (it.isFocused) onFocused?.invoke()
                 if (it.isFocused && !active && onFocusGo != null) goJob[0] = goScope.launch { delay(300); onFocusGo() }
             }
             .onPreviewKeyEvent { holdGuard(it) }
@@ -460,36 +461,20 @@ fun PanelShell(
     val side = if (snav == null) LocalPSide.current else null
     val two = snav != null || side != null
     val toolsLeft = side != null && sideTools && actions != null
+    // Menu de gauche dessiné une seule fois par SNavFrame (il ne clignote plus en changeant de section) : ici, seulement la liste.
+    val hosted = LocalSNavHosted.current && snav != null
     Row(Modifier.fillMaxSize()) {
         if (!two) {
             Box(Modifier.weight(0.48f).fillMaxHeight().background(Th.scrim))
             Box(Modifier.width(1.dp).fillMaxHeight().background(Th.divider))
-        } else {
+        } else if (!hosted) {
             // Deux colonnes : la vidéo reste visible à gauche et se fond dans le panneau.
             Box(Modifier.weight(1f).fillMaxHeight().background(Brush.horizontalGradient(0f to Color.Transparent, 0.55f to Th.guideBg.copy(alpha = 0.55f), 1f to Th.guideBg)))
             Column(Modifier.width(196.dp).fillMaxHeight().background(Th.guideBg).padding(start = 14.dp, end = 10.dp, top = 28.dp)) {
                 if (snav?.head != null) Box(Modifier.padding(start = 6.dp, bottom = 16.dp)) { snav.head?.invoke() }
                 else Text(if (snav != null) "Settings" else if (toolsLeft) "Tools" else side!!.label, color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
                 if (snav != null) {
-                    // Haut / Bas restent dans la colonne des sections.
-                    val fid = snav.focusId ?: snav.active
-                    // Gauche depuis la liste : retour sur la section ouverte (pas celle qui se trouve à la même hauteur).
-                    val navReqs = remember(snav.items) { snav.items.associate { it.first to FocusRequester() } }
-                    // Défile si les sections sont nombreuses (ex. catégories du multiview).
-                    Column(
-                        Modifier.weight(1f, fill = false)
-                            .focusProperties {
-                                enter = { navReqs[fid] ?: FocusRequester.Default }
-                                exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up || d == androidx.compose.ui.focus.FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default }
-                            }
-                            .focusGroup()
-                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
-                            .padding(bottom = 18.dp)
-                    ) {
-                        for ((id, lab) in snav.items) SNavItem(id, lab, snav.active == id, if (id == fid) snav.focusNav else null, snav.icons,
-                            // La sélection reste dans la colonne : la liste de droite ne prend pas le focus (focusNav).
-                            onFocusGo = if (snav.focusGo && id !in snav.noGo) ({ snav.focusNav[0] = true; snav.go(id) }) else null, ext = navReqs[id]) { snav.go(id) }
-                    }
+                    SNavItems(snav)
                 } else {
                     // Ce qu'on modifie ; sur les pages à outils (plusieurs éléments cochés), seulement les outils.
                     if (!toolsLeft || side!!.keepCard) side!!.card(toolsLeft)
@@ -510,7 +495,7 @@ fun PanelShell(
             Box(Modifier.width(1.dp).fillMaxHeight().background(Th.divider))
         }
         Row(
-            (if (!two) Modifier.weight(0.52f) else Modifier.width(400.dp)).fillMaxHeight().background(Th.guideBg)
+            (if (!two) Modifier.weight(0.52f) else if (hosted) Modifier.fillMaxWidth() else Modifier.width(400.dp)).fillMaxHeight().background(Th.guideBg)
         ) {
             Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, end = 16.dp, top = 28.dp)) {
                 if (title.isNotEmpty()) {
@@ -582,10 +567,76 @@ fun PanelShell(
 }
 
 // Fenêtre modale (garde le focus de la télécommande dans le panneau).
+// Les sections de la colonne de gauche. La sélection reste sur la 4e ligne et c'est la colonne qui glisse dessous
+// (comme les catégories de la liste des chaînes) ; près de la fin, elle descend jusqu'au bas.
+@Composable
+fun ColumnScope.SNavItems(snav: SNav) {
+    val fid = snav.focusId ?: snav.active
+    // Gauche depuis la liste : retour sur la section ouverte (pas celle qui se trouve à la même hauteur).
+    val navReqs = remember(snav.items) { snav.items.associate { it.first to FocusRequester() } }
+    val sc = androidx.compose.foundation.rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }   // 44 dp + 2 × 2 dp de marge
+    Column(
+        Modifier.weight(1f, fill = false)
+            .focusProperties {
+                enter = { navReqs[fid] ?: FocusRequester.Default }
+                // Haut / Bas restent dans la colonne des sections.
+                exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up || d == androidx.compose.ui.focus.FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default }
+            }
+            .focusGroup()
+            .verticalScroll(sc)
+            .padding(bottom = 18.dp)
+    ) {
+        snav.items.forEachIndexed { i, (id, lab) ->
+            SNavItem(id, lab, snav.active == id, if (id == fid) snav.focusNav else null, snav.icons,
+                // La sélection reste dans la colonne : la liste de droite ne prend pas le focus (focusNav), puis on relâche.
+                onFocusGo = if (snav.focusGo && id !in snav.noGo) ({
+                    snav.focusNav[0] = true; snav.go(id)
+                    scope.launch { delay(250); snav.focusNav[0] = false }
+                }) else null,
+                ext = navReqs[id],
+                onFocused = {
+                    val t = ((i - 3) * rowPx).toInt().coerceIn(0, sc.maxValue)
+                    if (t != sc.value) scope.launch { try { sc.animateScrollTo(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                }
+            ) { snav.go(id) }
+        }
+    }
+}
+
+// Cadre à deux colonnes dont la colonne de gauche (les sections) est construite une seule fois :
+// en changeant de section, seul le côté droit change (comme les réglages d'Android TV / Apple TV) — plus de clignotement.
+val LocalSNavHosted = androidx.compose.runtime.compositionLocalOf { false }
+@Composable
+fun SNavFrame(snav: SNav?, content: @Composable () -> Unit) {
+    if (snav == null) {
+        CompositionLocalProvider(LocalSNav provides null) { content() }
+        return
+    }
+    CompositionLocalProvider(LocalSNav provides snav) {
+        Row(Modifier.fillMaxSize()) {
+            // La vidéo reste visible à gauche et se fond dans le panneau.
+            Box(Modifier.weight(1f).fillMaxHeight().background(Brush.horizontalGradient(0f to Color.Transparent, 0.55f to Th.guideBg.copy(alpha = 0.55f), 1f to Th.guideBg)))
+            Column(Modifier.width(196.dp).fillMaxHeight().background(Th.guideBg).padding(start = 14.dp, end = 10.dp, top = 28.dp)) {
+                val h = snav.head
+                if (h != null) Box(Modifier.padding(start = 6.dp, bottom = 16.dp)) { h() }
+                else Text("Settings", color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
+                SNavItems(snav)
+            }
+            Box(Modifier.width(1.dp).fillMaxHeight().background(Th.divider))
+            Box(Modifier.width(400.dp).fillMaxHeight()) {
+                CompositionLocalProvider(LocalSNavHosted provides true) { content() }
+            }
+        }
+    }
+}
+
 @Composable
 fun PanelDialogHost(onBack: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        content()
+        // Une fenêtre ouverte depuis un panneau à sections (ex. éditeur de chaîne depuis les réglages) dessine ses propres colonnes.
+        CompositionLocalProvider(LocalSNavHosted provides false) { content() }
     }
 }
 
@@ -945,7 +996,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
         // Pas de voile gris : la vidéo reste nette à gauche.
         val dw = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
         SideEffect { dw?.setDimAmount(0f) }
-        CompositionLocalProvider(LocalSNav provides snav) {
+        SNavFrame(snav) {
             key(sec) {
                 when (sec) {
                     "audio" -> PanelShell("Audio", onClose, false) {
@@ -1786,7 +1837,7 @@ fun SettingsHub(
         else -> "display"
     }
     val snav = if (page.isEmpty()) null else SNav(sec, navFocus, focusGo = true) { page = it }
-    CompositionLocalProvider(LocalPMem provides pmem, LocalSNav provides snav) {
+    CompositionLocalProvider(LocalPMem provides pmem) { SNavFrame(snav) {
     when (page) {
         "" -> PanelShell("Settings", { back() }) {
             item { PItem("Sources", "${sources.size} source(s) configured", { page = "sources" }, autoFocus = true) }
@@ -2389,7 +2440,7 @@ fun SettingsHub(
             item { PInfo("Elite TV · version 1.0") }
         }
     }
-    }
+    } }
 
     val ec = editCh
     if (ec != null) ChannelEditor(ec, all, cfg, guide, onCfg) { editCh = null }

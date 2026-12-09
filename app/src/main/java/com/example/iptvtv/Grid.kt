@@ -641,9 +641,15 @@ fun EpgGrid(
     }
     var gridFocus by remember { mutableStateOf(false) }
     fun focusChips() {
-        val ci = if (cat.isEmpty()) 0 else (cats.indexOf(cat) + 1).coerceAtLeast(0)
+        // Index de la pastille dans la barre (le pays, s'il est là, est la 1re pastille).
+        val ci = (if (cat.isEmpty()) 0 else (cats.indexOf(cat) + 1).coerceAtLeast(0)) + (if (countryName.isNotEmpty()) 1 else 0)
         scope.launch {
-            try { chipState.scrollToItem(ci) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+            // La barre ne bouge pas si la pastille est déjà entièrement visible (comme Netflix / Google TV) ;
+            // sinon elle vient à la même place que pendant le parcours (3e position).
+            val li = chipState.layoutInfo
+            val it0 = li.visibleItemsInfo.firstOrNull { it.index == ci }
+            val full = it0 != null && it0.offset >= li.viewportStartOffset && it0.offset + it0.size <= li.viewportEndOffset
+            if (!full) try { chipState.scrollToItem((ci - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
             delay(60)
             try { chipReq.requestFocus() } catch (e: Exception) { }
         }

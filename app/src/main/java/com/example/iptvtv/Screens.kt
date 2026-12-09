@@ -44,6 +44,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -1112,7 +1113,8 @@ fun SearchScreen(
     // Retour : d'abord le champ de recherche (liste remise en haut, texte, résultats et onglet gardés) ;
     // Retour depuis le champ : on quitte la recherche (comme la recherche des films).
     BackHandler {
-        if (!ff) { focIdx = 0; try { fr.requestFocus() } catch (e: Exception) { onBack() } }
+        // (La liste reste où elle était : en redescendant, on retrouve la carte quittée.)
+        if (!ff) { try { fr.requestFocus() } catch (e: Exception) { onBack() } }
         else onBack()
     }
     val ctx = LocalContext.current
@@ -1199,6 +1201,8 @@ fun SearchScreen(
     // Au plus 60 résultats affichés ; s'il y en a davantage, le compteur dit "60+".
     fun cnt(n: Int) = if (n > 60) "60+" else "$n"
     val tabReqs = remember { List(3) { FocusRequester() } }
+    val resReqs = remember { HashMap<Int, FocusRequester>() }
+    fun resReq(i: Int) = resReqs.getOrPut(i) { FocusRequester() }
     val now = System.currentTimeMillis()
     val shape = RoundedCornerShape(8.dp)
 
@@ -1287,7 +1291,12 @@ fun SearchScreen(
                     LazyColumn(
                         Modifier.fillMaxSize()
                             // Haut depuis la première carte : l'onglet choisi.
-                            .focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up) tabReqs[tab] else FocusRequester.Default } }
+                            .focusProperties {
+                                exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up) tabReqs[tab] else FocusRequester.Default }
+                                // En redescendant des onglets : la carte quittée (si elle est à l'écran), pas la plus proche.
+                                enter = { if (ls.layoutInfo.visibleItemsInfo.any { it.index == focIdx }) resReq(focIdx) else FocusRequester.Default }
+                            }
+                            .focusGroup()
                             .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                             .drawWithContent {
                                 drawContent()
@@ -1305,6 +1314,7 @@ fun SearchScreen(
                         // Chaînes : pas de pastille LIVE (toutes les chaînes sont en direct) ; temps restant au lieu du pourcentage.
                         0 -> itemsIndexed(chRes.take(60), key = { _, it -> it.second.id }) { ix, (n, c) ->
                             val p = epg.now(c.epgId)
+                            Box(Modifier.focusRequester(resReq(ix))) {
                             SearchRow(
                                 c, n, p?.title ?: "No information",
                                 if (p != null) "${hm(p.start)} – ${hm(p.stop)}" else "",
@@ -1313,26 +1323,31 @@ fun SearchScreen(
                                 false, p?.icon ?: "", { onPlay(c) },
                                 if (prev.pvId == c.id) prev.player else null, prev.ready, { if (it) focIdx = ix; if (p != null) prev.focus(c.id, it) }
                             )
+                            }
                         }
                         1 -> itemsIndexed(prRes.take(60)) { ix, (n, c, p) ->
                             val live = p.start <= now && now < p.stop
                             val day = if (java.text.SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(java.util.Date(p.start)) ==
                                 java.text.SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(java.util.Date(now))) ""
                                 else java.text.SimpleDateFormat("EEE d  ", Locale.getDefault()).format(java.util.Date(p.start))
+                            Box(Modifier.focusRequester(resReq(ix))) {
                             SearchRow(
                                 c, n, p.title, "$day${hm(p.start)} – ${hm(p.stop)}",
                                 if (live) fracOf(p, now) else null, if (live) "+${((p.stop - now) / 60000L).coerceAtLeast(0)} min" else null, live, p.icon, { if (live) onPlay(c) else dvrFor = Pair(c, p) },
                                 if (live && prev.pvId == c.id) prev.player else null, prev.ready, { if (it) focIdx = ix; if (live) prev.focus(c.id, it) },
                                 recs.any { it.id == "${c.id}_${p.start}_rec" && (it.state == "scheduled" || it.state == "recording") }
                             )
+                            }
                         }
                         else -> itemsIndexed(recRes.take(60), key = { _, it -> it.id }) { ix, r ->
                             val c = chans.firstOrNull { it.id == r.chId }
+                            Box(Modifier.focusRequester(resReq(ix))) {
                             SearchRow(
                                 c, 0, r.title, "${hm(r.start)} – ${hm(r.stop)}  ·  ${r.state}",
                                 null, null, false, r.thumb, { onRecs() },
                                 onFocusState = { if (it) focIdx = ix }
                             )
+                            }
                         }
                     }
                 }

@@ -164,8 +164,9 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
             Modifier.fillMaxHeight().width(w)
                 .background(if (open) Th.header else Th.headerP)
                 .onFocusChanged { open = it.hasFocus; RailNav.hasFocus = it.hasFocus }
-                // En entrant dans le menu : la sélection va sur l'écran en cours (Accueil sur l'accueil), pas sur l'élément le plus proche.
-                .focusProperties { enter = { reqs[active] ?: FocusRequester.Default } }
+                // En entrant dans le menu : la sélection va sur l'écran en cours (Accueil sur l'accueil), pas sur l'élément le plus proche ;
+                // au retour de Recherche / Réglages / Multiview : sur leur icône (sinon cette règle renvoyait la sélection sur Accueil).
+                .focusProperties { enter = { reqs[RailNav.back.takeIf { it.isNotEmpty() && it != active } ?: active] ?: FocusRequester.Default } }
                 // Sans groupe de focus, la règle "enter" n'était pas appliquée : Gauche allait sur l'élément à la même hauteur (Recherche).
                 .focusGroup()
                 .onPreviewKeyEvent {

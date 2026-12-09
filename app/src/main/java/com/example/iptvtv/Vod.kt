@@ -2890,7 +2890,7 @@ private fun SeriesPanel(v: Vod, s: Source?, onPlay: (Ep, Boolean) -> Unit, onClo
     val nav = SNav(season.toString(), navF, seasons.map { it.toString() to "Season $it" }, head = { PanelHead(v.title) }, icons = false, focusGo = true) { season = it.toIntOrNull() ?: 1 }
     DarkZone()
     PanelDialogHost(onClose) {
-        CompositionLocalProvider(LocalSNav provides nav) {
+        SNavFrame(nav) {
             val eps = d?.eps?.get(season).orEmpty()
             key(season, d != null) {
                 PanelShell(
@@ -3122,6 +3122,7 @@ private fun SearchPage(
     // nouvelle recherche : le début (les personnes s'il y en a, sinon la 1re affiche), grille remise en haut.
     val resMem = remember { arrayOf("", "") }      // [dernière affiche / personne choisie, recherche à ce moment-là]
     val side = remember { arrayOf("") }            // "" = le clavier (lastKey) ; sinon le genre quitté
+    val genreJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     fun resSig() = query.trim() + "|" + (genre?.first ?: "")
     fun memRes(k: String) { resMem[0] = k; resMem[1] = resSig() }
     fun toResults() {
@@ -3141,10 +3142,9 @@ private fun SearchPage(
             for (t in 0 until 5) { try { rq(k).requestFocus(); break } catch (e: Exception) { }; delay(16) }
         }
     }
-    // Retour : d'abord le clavier (résultats remis en haut, texte gardé) ; Retour sur le clavier : on quitte la recherche.
+    // Retour : d'abord le clavier (résultats laissés où ils étaient, texte gardé) ; Retour sur le clavier : on quitte la recherche.
     BackHandler {
         if (!onKeys) {
-            scope.launch { try { sgs.scrollToItem(0) } catch (e: Exception) { } }
             try { rq(lastKey).requestFocus() } catch (e: Exception) { onBack() }
         } else onBack()
     }
@@ -3195,11 +3195,20 @@ private fun SearchPage(
                     items(gl.size) { gi ->
                         val g = gl[gi]
                         var gf by remember { mutableStateOf(false) }
+                        val gScope = rememberCoroutineScope()
                         val sh = RoundedCornerShape(9.dp)
                         Text(
                             g.second, color = if (gf && Th.solidFocus) Th.focusText else if (gf || genre?.first == g.first) Th.text else Th.sub,
                             fontSize = 15.sp, fontWeight = if (gf || genre?.first == g.first) FontWeight.Bold else FontWeight.Normal,
-                            modifier = Modifier.fillMaxWidth().focusRequester(rq("genre#$gi")).onFocusChanged { gf = it.isFocused; if (it.isFocused) { lastFocus[0] = "genre#$gi"; side[0] = "genre#$gi" } }
+                            modifier = Modifier.fillMaxWidth().focusRequester(rq("genre#$gi")).onFocusChanged {
+                                gf = it.isFocused
+                                genreJob[0]?.cancel()
+                                if (it.isFocused) {
+                                    lastFocus[0] = "genre#$gi"; side[0] = "genre#$gi"
+                                    // Comme les autres listes : le genre s'ouvre quand on s'y pose (0,3 s), sans OK.
+                                    if (genre?.first != g.first) genreJob[0] = gScope.launch { delay(300); genre = g; onQuery("") }
+                                }
+                            }
                                 .clip(sh).background(if (gf) btnBg(true) else Color.Transparent)
                                 .then(if (gf) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
                                 .clickable { genre = g; onQuery("") }
