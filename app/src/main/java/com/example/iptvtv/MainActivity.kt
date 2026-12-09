@@ -1713,7 +1713,8 @@ fun Home(
                         )
                     },
                 state = listState,
-                contentPadding = PaddingValues(start = 32.dp, end = 32.dp, top = 4.dp, bottom = maxHeight)
+                // Pas de marge à droite : les rangées vont jusqu'au bord de l'écran (la dernière carte s'y efface).
+                contentPadding = PaddingValues(start = 32.dp, end = 0.dp, top = 4.dp, bottom = maxHeight)
             ) {
                 if (status.isNotBlank()) {
                     item { Text(status, color = Color(0xFFFFB4A9), fontSize = 13.sp) }
@@ -1866,6 +1867,7 @@ fun CardRow(
         state = st,
         modifier = Modifier
             .bump(bmp)
+            .fadeEnd(st)
             .focusProperties { enter = { enterReq() ?: FocusRequester.Default } }
             .focusGroup()
             .onPreviewKeyEvent { ev ->

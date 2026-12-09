@@ -238,3 +238,16 @@ class EdgeBump {
     }
 }
 fun Modifier.bump(b: EdgeBump): Modifier = this.graphicsLayer { translationX = b.x.value }
+
+
+// Rangée qui va jusqu'au bord droit de l'écran : la carte qui dépasse s'efface en douceur (au lieu d'être coupée net),
+// seulement s'il reste des cartes à droite (comme la liste horizontale des chaînes).
+fun Modifier.fadeEnd(st: androidx.compose.foundation.lazy.LazyListState): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (st.canScrollForward) {
+            val e = (64.dp.toPx() / size.width).coerceIn(0.01f, 0.3f)
+            drawRect(Brush.horizontalGradient(0f to Color.Black, 1f - e to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+        }
+    }

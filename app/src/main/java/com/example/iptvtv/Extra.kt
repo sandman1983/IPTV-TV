@@ -522,7 +522,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
                 if (showCont) item(key = "cont") {
                     Column {
                         SecHead("Continue watching", "Resume where you stopped")
-                        androidx.compose.foundation.lazy.LazyRow(state = lsCont, modifier = Modifier.focusProperties { enter = { rowEnter("cont") } }.focusGroup().endBump("cont", cont.lastOrNull()?.let { "c" + it.id }), horizontalArrangement = Arrangement.spacedBy(gap), contentPadding = rowPad) {
+                        androidx.compose.foundation.lazy.LazyRow(state = lsCont, modifier = Modifier.fadeEnd(lsCont).focusProperties { enter = { rowEnter("cont") } }.focusGroup().endBump("cont", cont.lastOrNull()?.let { "c" + it.id }), horizontalArrangement = Arrangement.spacedBy(gap), contentPadding = rowPad) {
                             itemsIndexed(cont, key = { _, it -> it.id }) { ix, r ->
                                 val wt = watch[r.id]!!
                                 val fr = wt.first.toFloat() / wt.second
@@ -550,7 +550,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
                     if (tab == 0) item(key = "sched") {
                         Column {
                             SecHead("Scheduled", "${sched.size} upcoming")
-                            androidx.compose.foundation.lazy.LazyRow(state = lsSched, modifier = Modifier.focusProperties { enter = { rowEnter("sched") } }.focusGroup().endBump("sched", sched.lastOrNull()?.let { "s" + it.id }), horizontalArrangement = Arrangement.spacedBy(gap), contentPadding = rowPad) {
+                            androidx.compose.foundation.lazy.LazyRow(state = lsSched, modifier = Modifier.fadeEnd(lsSched).focusProperties { enter = { rowEnter("sched") } }.focusGroup().endBump("sched", sched.lastOrNull()?.let { "s" + it.id }), horizontalArrangement = Arrangement.spacedBy(gap), contentPadding = rowPad) {
                                 itemsIndexed(sched, key = { _, it -> it.id }) { ix, r -> SchedCard(cw, r, ix, 0, lsSched, idxSched, sched, "sched") }
                             }
                         }
@@ -558,7 +558,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
                         val st = androidx.compose.foundation.lazy.rememberLazyListState()
                         Column {
                             SecHead(dayLabel(g.first().start, false), "${g.size} scheduled")
-                            androidx.compose.foundation.lazy.LazyRow(state = st, modifier = Modifier.focusProperties { enter = { rowEnter("s_" + g.first().id) } }.focusGroup().endBump("s_" + g.first().id, "s" + g.last().id), horizontalArrangement = Arrangement.spacedBy(gap), contentPadding = rowPad) {
+                            androidx.compose.foundation.lazy.LazyRow(state = st, modifier = Modifier.fadeEnd(st).focusProperties { enter = { rowEnter("s_" + g.first().id) } }.focusGroup().endBump("s_" + g.first().id, "s" + g.last().id), horizontalArrangement = Arrangement.spacedBy(gap), contentPadding = rowPad) {
                                 itemsIndexed(g, key = { _, it -> it.id }) { ix, r -> SchedCard(cw, r, ix, 0, st, gi, g, "s_" + g.first().id) }
                             }
                         }
@@ -568,7 +568,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
                     if (tab == 0) item(key = "done") {
                         Column {
                             SecHead("Recorded", "Newest first · Hold OK to delete or rename")
-                            androidx.compose.foundation.lazy.LazyRow(state = lsDone, modifier = Modifier.focusProperties { enter = { rowEnter("done") } }.focusGroup().endBump("done", done.lastOrNull()?.let { "d" + it.id }), horizontalArrangement = Arrangement.spacedBy(gap), contentPadding = rowPad) {
+                            androidx.compose.foundation.lazy.LazyRow(state = lsDone, modifier = Modifier.fadeEnd(lsDone).focusProperties { enter = { rowEnter("done") } }.focusGroup().endBump("done", done.lastOrNull()?.let { "d" + it.id }), horizontalArrangement = Arrangement.spacedBy(gap), contentPadding = rowPad) {
                                 itemsIndexed(done, key = { _, it -> it.id }) { ix, r -> DoneCard(cw, r, ix, 0, lsDone, idxDone, done, "done") }
                             }
                         }
@@ -576,7 +576,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
                         val st = androidx.compose.foundation.lazy.rememberLazyListState()
                         Column {
                             SecHead(dayLabel(g.first().start, true), if (gi == 0) "Newest first · Hold OK to delete or rename" else "${g.size} recorded")
-                            androidx.compose.foundation.lazy.LazyRow(state = st, modifier = Modifier.focusProperties { enter = { rowEnter("d_" + g.first().id) } }.focusGroup().endBump("d_" + g.first().id, "d" + g.last().id), horizontalArrangement = Arrangement.spacedBy(gap), contentPadding = rowPad) {
+                            androidx.compose.foundation.lazy.LazyRow(state = st, modifier = Modifier.fadeEnd(st).focusProperties { enter = { rowEnter("d_" + g.first().id) } }.focusGroup().endBump("d_" + g.first().id, "d" + g.last().id), horizontalArrangement = Arrangement.spacedBy(gap), contentPadding = rowPad) {
                                 itemsIndexed(g, key = { _, it -> it.id }) { ix, r -> DoneCard(cw, r, ix, 0, st, gi, g, "d_" + g.first().id) }
                             }
                         }
