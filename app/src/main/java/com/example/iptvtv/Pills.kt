@@ -51,7 +51,12 @@ fun PillTitle(title: String, nowMs: Long) {
 // (au bout de la liste, le dernier onglet est net).
 // Onglet qui a le focus dans la barre (s'il s'ouvre au survol) : le soulignement doré le suit tout de suite,
 // sans attendre que la page change (comme la petite barre dorée des menus de gauche).
-class PillBarState { var focusTab by androidx.compose.runtime.mutableStateOf<Any?>(null) }
+class PillBarState {
+    private val st = androidx.compose.runtime.mutableStateOf<Any?>(null)
+    var focusTab: Any?
+        get() = st.value
+        set(v) { st.value = v }
+}
 val LocalPillBar = androidx.compose.runtime.compositionLocalOf<PillBarState?> { null }
 
 @Composable
