@@ -106,6 +106,16 @@ fun ChannelStrip(
     LaunchedEffect(chipIdx, inCats) {
         if (inCats) try { cs.animateScrollToItem((chipIdx - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
     }
+    // Comme le guide : la catégorie s'ouvre quand on s'y pose (0,3 s), sans OK ; les chaînes repartent de la première.
+    // Le pays reste sur OK (il change la liste des catégories). OK sur une catégorie descend sur les chaînes.
+    LaunchedEffect(chipIdx, inCats) {
+        if (!inCats) return@LaunchedEffect
+        val c = chips.getOrNull(chipIdx) ?: return@LaunchedEffect
+        if (c == "#co" || c == cat) return@LaunchedEffect
+        delay(300)
+        cat = c
+        selId = listFor(c).firstOrNull()?.id ?: Int.MIN_VALUE
+    }
 
     val rootFr = remember { FocusRequester() }
     LaunchedEffect(editing) {
@@ -244,7 +254,7 @@ fun ChannelStrip(
                                 PillDivider()
                             }
                         } else {
-                            PillTab(if (c.isEmpty()) "All" else c, c == cat, inCats && i == chipIdx, active = inCats, follows = false)
+                            PillTab(if (c.isEmpty()) "All" else c, c == cat, inCats && i == chipIdx, active = inCats)
                         }
                     }
                 }
