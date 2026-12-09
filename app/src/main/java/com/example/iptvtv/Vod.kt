@@ -3583,8 +3583,17 @@ private fun VCard(v: Vod, w: Triple<Long, Long, Long>?, req: FocusRequester, onL
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.Center).padding(10.dp)
             )
             val img = lightPoster(VodPrefs.posterOv[vodKey(v)] ?: v.icon)
-            if (img.isNotBlank()) {
-                AsyncImage(model = img, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            // Affiche du fournisseur absente ou cassée : celle de TMDB (cherchée une fois, puis gardée sur l'appareil).
+            var bad by remember(img) { mutableStateOf(img.isBlank()) }
+            val pctx = LocalContext.current
+            var alt by remember(v) { mutableStateOf(PosterFix.cached(pctx, vodKey(v))) }
+            LaunchedEffect(bad, v) { if (bad && alt == null) alt = PosterFix.find(pctx, v) }
+            val shownImg = if (!bad) img else alt.orEmpty()
+            if (shownImg.isNotBlank()) {
+                AsyncImage(
+                    model = shownImg, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                    onError = { if (!bad) bad = true }
+                )
             }
             if (!f) Box(Modifier.fillMaxSize().background(Color(0x33000000)))
             // Barre de progression : au ras du bas ; affiche choisie : posée sur le bord intérieur du cadre (comme les cartes de l'accueil).
@@ -3742,6 +3751,51 @@ fun VMenuIcon(kind: String, f: Boolean) {
 
 // Affiches TMDB : taille w342, nette à la taille des cartes et bien plus légère que « original » ou w500.
 private val RX_TMDB_POSTER = Regex("(image\\.tmdb\\.org/t/p/)[^/]+/")
+// Affiches de secours TMDB pour les titres dont l'image du fournisseur manque ou ne se charge pas.
+// "" = cherché, rien trouvé (on ne recherche plus) ; absent = pas encore cherché.
+private object PosterFix {
+    private val map = HashMap<String, String>()
+    private var loaded = false
+    private var dirty = 0
+    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "poster_fix.json")
+    private fun load(c: android.content.Context) {
+        if (loaded) return
+        loaded = true
+        try { val f = file(c); if (f.exists()) { val o = JSONObject(f.readText()); for (k in o.keys()) map[k] = o.optString(k) } } catch (e: Exception) { }
+    }
+    fun cached(c: android.content.Context, k: String): String? = synchronized(map) { load(c); map[k] }
+    private fun save(c: android.content.Context) {
+        val o = JSONObject()
+        synchronized(map) { for ((k, v) in map) o.put(k, v); dirty = 0 }
+        try { file(c).writeText(o.toString()) } catch (e: Exception) { }
+    }
+    suspend fun find(c: android.content.Context, v: Vod): String = withContext(Dispatchers.IO) {
+        val k = vodKey(v)
+        cached(c, k)?.let { return@withContext it }
+        val key = Tmdb.key(c)
+        if (key.isBlank()) return@withContext ""
+        val ser = v.kind == "series"
+        val tp = if (ser) "tv" else "movie"
+        fun url(p: String?) = if (p.isNullOrBlank() || p == "null") "" else "https://image.tmdb.org/t/p/w342$p"
+        var res = ""
+        try {
+            // Le numéro TMDB (fournisseur ou fiche déjà lue), sinon une recherche par titre (avec l'année, puis sans).
+            val id = v.tmdb.takeIf { it.isNotBlank() && it != "0" } ?: VodData.cached(c, k)?.tmdbId.orEmpty()
+            if (id.isNotBlank()) res = url(VodData.tmdbGet(key, "$tp/$id?language=en-US")?.optString("poster_path"))
+            if (res.isEmpty()) {
+                val q = URLEncoder.encode(v.title, "UTF-8")
+                fun first(yp: String) = VodData.tmdbGet(key, "search/$tp?query=$q&include_adult=false$yp")?.optJSONArray("results")?.optJSONObject(0)?.optString("poster_path")
+                val yp = if (v.year.isBlank()) "" else if (ser) "&first_air_date_year=${v.year}" else "&year=${v.year}"
+                res = url(first(yp))
+                if (res.isEmpty() && yp.isNotEmpty()) res = url(first(""))
+            }
+        } catch (e: Exception) { return@withContext "" }   // erreur réseau : rien n'est gardé, on réessaiera
+        synchronized(map) { map[k] = res; dirty++ }
+        if (dirty >= 3) save(c)
+        res
+    }
+}
+
 private fun lightPoster(u: String): String = if (u.contains("image.tmdb.org/t/p/")) RX_TMDB_POSTER.replaceFirst(u, "$1w342/") else u
 
 
