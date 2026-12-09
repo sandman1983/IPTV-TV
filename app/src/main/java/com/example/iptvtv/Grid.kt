@@ -647,6 +647,42 @@ fun EpgGrid(
             GuideState.kIdx = ls.firstVisibleItemIndex; GuideState.kOff = ls.firstVisibleItemScrollOffset; GuideState.kH = hs.value
         }
     }
+    // Préchargement des vignettes (comme Netflix / Google TV) : l'image arrive avant la sélection.
+    val pfCtx = androidx.compose.ui.platform.LocalContext.current
+    fun pfProgs(ch: Channel, now: Long): List<Prog> =
+        mergeShorts((epg.progs[ch.epgId] ?: emptyList()).filter { it.stop > now && it.start < now + 12 * 3600000L })
+    // 1) Ouverture / catégorie / défilement : chaînes à l'écran puis 5 dessous et 5 dessus, programme actuel + 2 suivants.
+    val pfTop by remember { derivedStateOf { ls.firstVisibleItemIndex / 3 } }
+    LaunchedEffect(rows, pfTop) {
+        delay(350)
+        val now = System.currentTimeMillis()
+        val first = ls.firstVisibleItemIndex
+        val order = (first until first + 12) + ((first - 5) until first).reversed()
+        val urls = ArrayList<String>()
+        for (i in order) {
+            val ch = rows.getOrNull(i) ?: continue
+            pfProgs(ch, now).take(3).forEach { if (it.icon.isNotBlank()) urls.add(it.icon) }
+        }
+        PicPrefetch.run(pfCtx, urls)
+    }
+    // 2) Pendant le déplacement : voisins du programme choisi (gauche / droite) et même heure sur les chaînes au-dessus / en dessous.
+    LaunchedEffect(sel) {
+        val s = sel ?: return@LaunchedEffect
+        delay(250)
+        val now = System.currentTimeMillis()
+        val ri = rows.indexOfFirst { it.id == s.first.id }
+        if (ri < 0) return@LaunchedEffect
+        val urls = ArrayList<String>()
+        val own = pfProgs(s.first, now)
+        val pi = own.indexOfFirst { it.start == s.second?.start }
+        if (pi >= 0) for (d in listOf(1, -1, 2, 3)) own.getOrNull(pi + d)?.icon?.let { if (it.isNotBlank()) urls.add(it) }
+        val t = maxOf(s.second?.start ?: now, now)
+        for (d in listOf(1, -1, 2, -2, 3)) {
+            val ch = rows.getOrNull(ri + d) ?: continue
+            pfProgs(ch, now).firstOrNull { it.start <= t && t < it.stop }?.icon?.let { if (it.isNotBlank()) urls.add(it) }
+        }
+        PicPrefetch.run(pfCtx, urls)
+    }
     // Garde toujours 7 chaînes entières : la liste s'aligne sur la chaîne sélectionnée.
     val rowsNow by rememberUpdatedState(rows)
     // Changement de catégorie : la liste repart toujours de la première chaîne
