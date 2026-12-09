@@ -2027,6 +2027,8 @@ private fun DetailPage(
     // Vue du haut : épisodes (séries), distribution, similaires ; "info" = grand logo (films)
     var view by remember(v) { mutableStateOf(if (ser) "eps" else "info") }
     var focEp by remember(v) { mutableStateOf<Ep?>(null) }
+    // Séries : la sélection est-elle dans les saisons ou les épisodes ? (Retour remonte d'abord en haut de la page)
+    var deep by remember(v) { mutableStateOf(false) }
     var focSim by remember(v) { mutableStateOf<Vod?>(null) }
     var simInfo by remember(v) { mutableStateOf<VodInfo?>(null) }
     var cast by remember(v) { mutableStateOf<List<CastP>?>(null) }
@@ -2121,6 +2123,15 @@ private fun DetailPage(
     // L'écran 1 ne montre plus le début de l'écran 2 en bas (comme Netflix) : distribution et similaires y sont invisibles.
     val moreAt = if (ser) 3 else 1
     val onScreen2 by remember { derivedStateOf { ls.firstVisibleItemIndex >= moreAt } }
+    // Séries (comme Netflix / Apple TV) : Retour depuis les saisons ou les épisodes remonte en haut de la page,
+    // sur le bouton principal (Reprendre / Lecture) ; un 2e Retour ferme la page.
+    BackHandler(enabled = ser && deep && !onScreen2 && person == null && !verOpen) {
+        deep = false
+        scope.launch {
+            try { ls.scrollToItem(0) } catch (e: Exception) { }
+            for (k in 0 until 8) { try { mainReq.requestFocus(); break } catch (e: Exception) { }; delay(16) }
+        }
+    }
     BackHandler(enabled = onScreen2 && person == null && !verOpen) {
         scope.launch {
             try { ls.scrollToItem(0) } catch (e: Exception) { }
@@ -2460,11 +2471,11 @@ private fun DetailPage(
                         Row(Modifier.padding(top = 12.dp).onPreviewKeyEvent { ev ->
                             if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && seasons.isNotEmpty()) { go("season#$season", 0); true } else false
                         }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            HBtn(mainLabel, "play", mainReq, prog, onFocused = { focEp = null; if (ls.firstVisibleItemIndex != 0) scope.launch { try { ls.scrollToItem(0) } catch (e: Exception) { } } }) { EpBack.forKey = vodKey(v); EpBack.epId = target?.id.orEmpty(); mainAct() }
+                            HBtn(mainLabel, "play", mainReq, prog, onFocused = { focEp = null; deep = false; if (ls.firstVisibleItemIndex != 0) scope.launch { try { ls.scrollToItem(0) } catch (e: Exception) { } } }) { EpBack.forKey = vodKey(v); EpBack.epId = target?.id.orEmpty(); mainAct() }
                             val first = all.firstOrNull()
                             if (first != null && target != null && first.id != target.id)
-                                IconBtn("Play from S${first.season} · E${first.num}", "restart", null, onFocused = { focEp = null }) { EpBack.forKey = vodKey(v); EpBack.epId = first.id; onPlayEp(v, first, true) }
-                            if (eps.isNotEmpty()) IconBtn(if (seasonDone) "Season watched" else "Mark season watched", "eye", null, onFocused = { focEp = null }) {
+                                IconBtn("Play from S${first.season} · E${first.num}", "restart", null, onFocused = { focEp = null; deep = false }) { EpBack.forKey = vodKey(v); EpBack.epId = first.id; onPlayEp(v, first, true) }
+                            if (eps.isNotEmpty()) IconBtn(if (seasonDone) "Season watched" else "Mark season watched", "eye", null, onFocused = { focEp = null; deep = false }) {
                                 for (e in eps) {
                                     val id = epRecId(v.src, e)
                                     if (seasonDone) Watch.clear(ctx, id) else { val du = if (e.durMs > 0L) e.durMs else 1L; Watch.set(ctx, id, du, du) }
@@ -2472,9 +2483,9 @@ private fun DetailPage(
                                 sTick++
                             }
                             // Versions de la série (VF, VOSTFR, 4K…, autre catégorie du fournisseur) : comme pour les films.
-                            if (versions.size > 1) IconBtn("Versions", "list", null, badge = "${versions.size}", onFocused = { focEp = null }) { verOpen = true }
+                            if (versions.size > 1) IconBtn("Versions", "list", null, badge = "${versions.size}", onFocused = { focEp = null; deep = false }) { verOpen = true }
                             // Écran 2 (distribution, séries similaires) : son propre bouton ; Retour revient ici.
-                            if (!cast.isNullOrEmpty() || !sims.isNullOrEmpty()) IconBtn("Cast & more like this", "people", rq("more"), onFocused = { focEp = null }) {
+                            if (!cast.isNullOrEmpty() || !sims.isNullOrEmpty()) IconBtn("Cast & more like this", "people", rq("more"), onFocused = { focEp = null; deep = false }) {
                                 if (!cast.isNullOrEmpty()) go("cast#${lastIn[0]}", 3) else go("sim#${lastIn[1]}", 3)
                             }
                         }
@@ -2497,7 +2508,7 @@ private fun DetailPage(
                                     var pf by remember { mutableStateOf(false) }
                                     Box(
                                         Modifier.padding(horizontal = 2.dp).focusRequester(rq("season#$sn"))
-                                            .onFocusChanged { pf = it.isFocused; if (it.isFocused) { focEp = null; if (season != sn) season = sn } }
+                                            .onFocusChanged { pf = it.isFocused; if (it.isFocused) { focEp = null; deep = true; if (season != sn) season = sn } }
                                             .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { if (eps.isNotEmpty()) goEp() }
                                     ) { PillTab((if (allDone) "✓ " else "") + "Season $sn", sn == season, pf, hPad = 11.dp, compact = true) }
                                 }
@@ -2526,7 +2537,7 @@ private fun DetailPage(
                                 val m = meta[season]?.get(e.num)
                                 EpCard(e, m?.name?.ifBlank { null } ?: e.title, m?.still?.ifBlank { null } ?: sharpImg(e.img), x, rq("sep#$ei"),
                                     onFocused = {
-                                        focEp = e; epIdx[season] = ei
+                                        focEp = e; epIdx[season] = ei; deep = true
                                         if (ls.firstVisibleItemIndex != 0) scope.launch { try { ls.scrollToItem(0) } catch (ex: Exception) { } }
                                         scope.launch { try { rowTo(epRs, ei, rDens, gapDp = 20.dp) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex } }
                                     },

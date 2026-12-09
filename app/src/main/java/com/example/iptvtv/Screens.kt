@@ -86,12 +86,12 @@ fun fcolor(normal: Color, focused: Color = Color(0xFF14213D)): Color =
     }
 
 // Tuile au repos des listes en verre (liste des chaînes, catégories, Up next) : noire, assez transparente pour laisser voir la vidéo.
-val TILE_DARK = Color(0xC4000000)
+val TILE_DARK = Color(0xD1000000)   // 82 %
 // Fond de la liste des chaînes : plus léger que les autres panneaux, la vidéo reste bien visible derrière.
 val CH_BG: Color get() = if (Th.perf) Th.guideBgP else Th.guideBg.copy(alpha = 0.82f)
 // Côté infos : le sombre de la liste s'efface vers la droite (vers la vignette du programme), la vidéo y reste bien visible.
 val CH_FADE: Brush get() = if (Th.perf) Brush.horizontalGradient(listOf(Th.guideBgP, Th.guideBgP))
-    else Brush.horizontalGradient(0f to Th.guideBg.copy(alpha = 0.82f), 0.55f to Th.guideBg.copy(alpha = 0.45f), 1f to Th.guideBg.copy(alpha = 0.2f))
+    else Brush.horizontalGradient(0f to Th.guideBg.copy(alpha = 0.9f), 0.6f to Th.guideBg.copy(alpha = 0.72f), 1f to Th.guideBg.copy(alpha = 0.45f))
 
 @Composable
 fun FocusRow(
@@ -252,8 +252,10 @@ fun AutoScrollText(
                     )
                 }
         ) {
+            // Blanc avec une ombre douce : lisible même sur une vidéo claire.
             Text(
-                text, color = Color(0xFFD5DAE3), fontSize = fontSz, lineHeight = line,
+                text, color = Color.White, fontSize = fontSz, lineHeight = line,
+                style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), androidx.compose.ui.geometry.Offset(0f, 2f), 6f)),
                 modifier = Modifier.fillMaxWidth().verticalScroll(st)
             )
         }
@@ -864,9 +866,9 @@ fun ChannelPanel(
                 Column(
                     Modifier.fillMaxWidth().graphicsLayer { scaleX = boxScale; scaleY = boxScale }
                         .clip(RoundedCornerShape(14.dp))
-                        // Au repos : comme les tuiles (presque noir + liseré des cartes) ; parcouru : le verre de la sélection.
-                        .background(if (browsing) Th.cell else TILE_DARK)
-                        .then(if (browsing) Modifier.glassFrame(RoundedCornerShape(14.dp), width = 2.dp) else Modifier.glassEdge(RoundedCornerShape(14.dp)))
+                        // Même fond sombre et même liseré au repos et quand on le parcourt : seul le léger agrandissement le signale.
+                        .background(TILE_DARK)
+                        .glassEdge(RoundedCornerShape(14.dp))
                         .padding(horizontal = 12.dp, vertical = if (Th.upList) 6.dp else 12.dp)
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
