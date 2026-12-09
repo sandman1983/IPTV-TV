@@ -85,6 +85,9 @@ fun fcolor(normal: Color, focused: Color = Color(0xFF14213D)): Color =
         if (LocalRowFocused.current) Th.mapFocused(focused, lt) else Th.mapNormal(normal, lt)
     }
 
+// Tuile au repos des listes en verre (liste des chaînes, catégories, Up next) : noire, très peu transparente.
+val TILE_DARK = Color(0xE0000000)
+
 @Composable
 fun FocusRow(
     onClick: () -> Unit,
@@ -126,7 +129,9 @@ fun FocusRow(
                 }
             }
             .clip(RoundedCornerShape(tileCorner))
-            .background(if (f && !soft) fbg else tcol)
+            // Verre : tuiles au repos presque noires avec le fin liseré des cartes de l'accueil ; la sélection garde le verre.
+            .background(if (f && !soft) fbg else if (glass && !f) TILE_DARK else tcol)
+            .then(if (glass && !f) Modifier.glassEdge(RoundedCornerShape(tileCorner)) else Modifier)
             .then(if (f && soft) Modifier.background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
             .then(
                 if (f && glass) Modifier.glassFrame(RoundedCornerShape(tileCorner))
@@ -854,8 +859,9 @@ fun ChannelPanel(
                 Column(
                     Modifier.fillMaxWidth().graphicsLayer { scaleX = boxScale; scaleY = boxScale }
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Th.cell)
-                        .then(if (browsing) Modifier.glassFrame(RoundedCornerShape(14.dp), width = 2.dp) else Modifier)
+                        // Au repos : comme les tuiles (presque noir + liseré des cartes) ; parcouru : le verre de la sélection.
+                        .background(if (browsing) Th.cell else TILE_DARK)
+                        .then(if (browsing) Modifier.glassFrame(RoundedCornerShape(14.dp), width = 2.dp) else Modifier.glassEdge(RoundedCornerShape(14.dp)))
                         .padding(horizontal = 12.dp, vertical = if (Th.upList) 6.dp else 12.dp)
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
