@@ -1089,10 +1089,19 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     var lists by remember { mutableStateOf<Map<String, List<TItem>>?>(VodLists.mem[kind]?.second) }
     LaunchedEffect(Unit) { lists = try { VodLists.get(ctx, kind) } catch (e: Exception) { emptyMap() } }
 
-    // Pays : seulement ceux qui ont des films.
+    // Pays : seulement ceux qui ont des films. Gardés sur l'appareil : la pastille du pays s'affiche tout de suite,
+    // sans attendre que le catalogue (des milliers de titres) soit relu.
+    val coPrefs = remember { ctx.getSharedPreferences("vod_ui", 0) }
+    val savedCo = remember(kind) { coPrefs.getString("co_$kind", "").orEmpty().split(",").filter { it.isNotBlank() } }
     val countries = remember(catalog, cfg.catCountry, VodPrefs.cc) {
-        val has = catalog?.cats.orEmpty().filter { it.src in srcIds }.map { vodCountry(it, cfg, VodPrefs.cc) }.toHashSet()
-        COUNTRY_CODES.filter { it in has }
+        if (catalog == null) savedCo
+        else {
+            val has = catalog?.cats.orEmpty().filter { it.src in srcIds }.map { vodCountry(it, cfg, VodPrefs.cc) }.toHashSet()
+            COUNTRY_CODES.filter { it in has }
+        }
+    }
+    LaunchedEffect(countries, catalog != null) {
+        if (catalog != null && countries != savedCo) coPrefs.edit().putString("co_$kind", countries.joinToString(",")).apply()
     }
     var country by remember { mutableStateOf(VodState.country ?: "") }
     LaunchedEffect(countries) {
