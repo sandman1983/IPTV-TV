@@ -334,7 +334,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
                 1.dp,
                 Brush.linearGradient(
                     // Liseré un peu plus marqué : chaque carte se détache du fond sombre.
-                    listOf(Color.White.copy(alpha = 0.5f * (1f - g)), Th.sel.copy(alpha = 0.28f * (1f - g)), Color.White.copy(alpha = 0.14f * (1f - g))),
+                    listOf(Color.White.copy(alpha = 0.65f * (1f - g)), Th.sel.copy(alpha = 0.38f * (1f - g)), Color.White.copy(alpha = 0.24f * (1f - g))),
                     start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
                 ),
                 shape

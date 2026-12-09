@@ -677,9 +677,10 @@ private fun UpBtn(label: String, fill: Float, req: FocusRequester?, modifier: Mo
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }
             .clip(sh)
-            // Choisi : verre nettement plus clair + cadre doré ; l'autre : presque noir, sans cadre (on voit tout de suite lequel OK va lancer).
-            .background(if (f) (if (Th.solidFocus) Th.focusBg else Color(0x4DFFFFFF)) else Color(0xCC000000))
-            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
+            // Choisi : verre nettement plus clair + cadre doré (on voit tout de suite lequel OK va lancer).
+            // Pas choisi : gris foncé, un cran plus clair que la carte, avec le fin liseré des tuiles (on voit sa forme).
+            .background(if (f) (if (Th.solidFocus) Th.focusBg else Color(0x4DFFFFFF)) else Color(0x1FFFFFFF))
+            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
