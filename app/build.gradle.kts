@@ -25,7 +25,10 @@ android {
         // Version "release" : beaucoup plus fluide (pas de mode débogage). Même clé que la version debug,
         // donc elle s'installe par-dessus et garde tous les réglages.
         getByName("release") {
-            isMinifyEnabled = false
+            // R8 : code réduit et optimisé (app plus légère et plus fluide), ressources inutilisées retirées.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             isDebuggable = false
             signingConfig = signingConfigs.getByName("debug")
         }
