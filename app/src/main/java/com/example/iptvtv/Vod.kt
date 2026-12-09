@@ -2388,8 +2388,12 @@ private fun DetailPage(
                                     color = Th.sel, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
+                                // Date de diffusion (TMDB), comme Apple TV / Plex : « Oct 3, 2024 » ; pas encore diffusé : « Airs Dec 12, 2026 ».
+                                val air = lm?.air.orEmpty().take(10)
+                                val airTxt = if (air.length == 10) (if (air > java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())) "Airs " else "") + airLabel(air) else null
                                 val durTxt = listOfNotNull(
                                     if (le.durMs > 0L) durLabel(le.durMs) else null,
+                                    airTxt,
                                     if (part(lx)) "${((lx!!.second - lx.first) / 60000L).coerceAtLeast(1L)} min left" else if (done(lx)) "Watched" else null
                                 ).joinToString(" · ")
                                 if (durTxt.isNotBlank()) Text("  ·  $durTxt", color = Th.sub, fontSize = 13.sp, maxLines = 1, softWrap = false)
@@ -2470,7 +2474,8 @@ private fun DetailPage(
                                         if (ls.firstVisibleItemIndex != 0) scope.launch { try { ls.scrollToItem(0) } catch (ex: Exception) { } }
                                         scope.launch { try { rowTo(epRs, ei, rDens, gapDp = 20.dp) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex } }
                                     },
-                                    onLong = { EpBack.forKey = vodKey(v); EpBack.epId = e.id; onPlayEp(v, e, true) }) { EpBack.forKey = vodKey(v); EpBack.epId = e.id; onPlayEp(v, e, !part(x)) }
+                                    onLong = { EpBack.forKey = vodKey(v); EpBack.epId = e.id; onPlayEp(v, e, true) },
+                                    isNew = isRecentAir(m?.air)) { EpBack.forKey = vodKey(v); EpBack.epId = e.id; onPlayEp(v, e, !part(x)) }
                             }
                         }
                     }
@@ -2662,6 +2667,17 @@ private fun sScore(qw: List<String>, tw: List<String>): Int {
 private fun firstGenre(g: String?): String? = g?.split(',', '/')?.firstOrNull()?.trim()?.ifBlank { null }
 
 // "2026-11-18" → "Nov 18, 2026"
+// Diffusé ces 7 derniers jours (date TMDB « 2026-12-03 »), pas dans le futur.
+private fun isRecentAir(air: String?): Boolean {
+    val a = air.orEmpty().take(10)
+    if (a.length != 10) return false
+    return try {
+        val t = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(a)!!.time
+        val now = System.currentTimeMillis()
+        t <= now && now - t <= 7L * 24 * 3600 * 1000
+    } catch (e: Exception) { false }
+}
+
 private fun airLabel(s: String): String = try {
     java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.ENGLISH).format(java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(s)!!)
 } catch (e: Exception) { s }
@@ -2722,7 +2738,7 @@ private fun DIcon(kind: String, col: Color) {
 // Épisode (comme la maquette) : image 16:9, badge « E5 » en haut à gauche, ✓ en haut à droite si vu,
 // titre sur l'image (dégradé sombre en bas) et barre de progression dorée.
 @Composable
-private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long>?, req: FocusRequester, onFocused: () -> Unit, onLong: () -> Unit, onClick: () -> Unit) {
+private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long>?, req: FocusRequester, onFocused: () -> Unit, onLong: () -> Unit, isNew: Boolean = false, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
     // Agrandissement depuis le bas au centre, et 20 dp entre les cartes : la carte choisie ne touche plus ses voisines.
@@ -2747,6 +2763,11 @@ private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long
         Text(
             "E${e.num}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.TopStart).padding(7.dp).clip(RoundedCornerShape(5.dp)).background(Color(0x99000000)).padding(horizontal = 7.dp, vertical = 2.dp)
+        )
+        // « NEW » : épisode diffusé ces 7 derniers jours et pas encore vu (comme Apple TV).
+        if (isNew && !done) Text(
+            "NEW", color = Color(0xFF111418), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp,
+            modifier = Modifier.align(Alignment.TopEnd).padding(7.dp).clip(RoundedCornerShape(5.dp)).background(Th.sel).padding(horizontal = 7.dp, vertical = 2.dp)
         )
         if (done) Box(
             Modifier.align(Alignment.TopEnd).padding(7.dp).size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0x99000000)),
