@@ -1558,7 +1558,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 }
 
                 // ---- Vue Catégories : liste A–Z à gauche, grille d'affiches à droite ----
-                mode == "cats" -> Row(Modifier.fillMaxSize().padding(bottom = 30.dp)) {
+                // Jusqu'au bas de l'écran : les affiches passent sous le fondu (plus de bande noire ni de coupure nette).
+                mode == "cats" -> Row(Modifier.fillMaxSize()) {
                     // Liste en boucle : Bas sur la dernière catégorie revient à la première (et Haut sur la première va à la dernière).
                     androidx.compose.foundation.lazy.LazyColumn(
                         state = catListState,
