@@ -61,9 +61,8 @@ object PlayerPrefs {
                 val soft = (mime.startsWith("video/") && vSoft) || (mime.startsWith("audio/") && aSoft)
                 if (soft) l.sortedByDescending { it.softwareOnly } else l
             }
-            val fld = DefaultRenderersFactory::class.java.getDeclaredField("mediaCodecSelector")
-            fld.isAccessible = true
-            fld.set(f, sel)
+            // Méthode officielle de Media3 (plus de réflexion : compatible R8 et futures versions).
+            f.setMediaCodecSelector(sel)
         } catch (t: Throwable) {
             // si cette version du lecteur ne le permet pas, on garde le décodage matériel
         }
