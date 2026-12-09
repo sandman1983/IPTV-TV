@@ -426,6 +426,9 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
     // Entrée dans la liste depuis la colonne de gauche : l'élément quitté, sinon l'élément de départ (chaîne en cours, 1er…), jamais le plus proche.
     var last: FocusRequester? = null
     var auto: FocusRequester? = null
+    // Position des éléments à l'écran : à défaut, on entre sur le premier élément visible (en haut).
+    val tops = HashMap<FocusRequester, Float>()
+    fun entry(): FocusRequester? = last ?: auto ?: tops.entries.filter { it.value >= top - 2f }.minByOrNull { it.value }?.key
 }
 val LocalPanelList = androidx.compose.runtime.compositionLocalOf<PanelList?> { null }
 
@@ -515,7 +518,7 @@ fun PanelShell(
                         // Deux colonnes : Haut en haut de la liste ne saute plus dans les sections ; Bas en bas va aux boutons (Save…).
                         .then(
                             if (two) Modifier.focusProperties {
-                                enter = { pl.last ?: pl.auto ?: FocusRequester.Default }
+                                enter = { pl.entry() ?: FocusRequester.Default }
                                 exit = { d ->
                                     when (d) {
                                         androidx.compose.ui.focus.FocusDirection.Up, androidx.compose.ui.focus.FocusDirection.Right -> FocusRequester.Cancel
@@ -586,6 +589,10 @@ fun ColumnScope.SNavItems(snav: SNav) {
     // La colonne a-t-elle déjà la sélection ? Alors on ne « rappelle » plus la section ouverte
     // (en parcourant vite, elle reprenait la sélection : ça descendait, remontait puis redescendait).
     val inCol = remember { booleanArrayOf(false) }
+    // La section ouverte ne reprend la sélection qu'à l'ouverture du panneau (sinon, Droite juste au moment
+    // où la page changeait : la sélection revenait sur la catégorie).
+    val opening = remember { booleanArrayOf(true) }
+    LaunchedEffect(Unit) { delay(700); opening[0] = false }
     // Petite barre dorée : dans la colonne, elle suit la sélection tout de suite (la page suit 0,3 s après) ;
     // hors de la colonne, elle reste sur la section ouverte.
     var colFoc by remember { mutableStateOf(false) }
@@ -604,7 +611,7 @@ fun ColumnScope.SNavItems(snav: SNav) {
             .padding(bottom = 18.dp)
     ) {
         snav.items.forEachIndexed { i, (id, lab) ->
-            SNavItem(id, lab, snav.active == id, if (id == fid && !inCol[0]) snav.focusNav else null, snav.icons,
+            SNavItem(id, lab, snav.active == id, if (id == fid && !inCol[0] && opening[0]) snav.focusNav else null, snav.icons,
                 // La sélection reste dans la colonne : la liste de droite ne prend pas le focus (focusNav), puis on relâche.
                 onFocusGo = if (snav.focusGo && id !in snav.noGo) ({
                     snav.focusNav[0] = true; snav.go(id)
@@ -706,7 +713,7 @@ fun PItem(
     if (pl != null) {
         DisposableEffect(isEntry) {
             if (isEntry) pl.auto = fr
-            onDispose { if (pl.auto === fr) pl.auto = null; if (pl.last === fr) pl.last = null }
+            onDispose { if (pl.auto === fr) pl.auto = null; if (pl.last === fr) pl.last = null; pl.tops.remove(fr) }
         }
     }
     if (autoFocus) {
@@ -724,7 +731,7 @@ fun PItem(
             .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
             // Sélection : même cadre verre que les listes et les cartes, en plus fin.
             .then(if (f) Modifier.glassFrame(RoundedCornerShape(9.dp), width = 2.dp) else Modifier)
-            .onGloballyPositioned { co[0] = it }
+            .onGloballyPositioned { co[0] = it; if (pl != null) pl.tops[fr] = it.boundsInWindow().top }
             .onFocusChanged {
                 f = it.isFocused
                 if (it.isFocused) onFocus()

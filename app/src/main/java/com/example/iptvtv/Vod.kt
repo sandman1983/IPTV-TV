@@ -3258,31 +3258,30 @@ private fun SearchPage(
                         Spacer(Modifier.width(16.dp))
                         Text("Recent", color = Th.sub, fontSize = 13.sp)
                         Spacer(Modifier.width(8.dp))
-                        // Fondu doux aux deux bouts quand des recherches dépassent (plus de pastille coupée net).
+                        // La pastille choisie se place au début (rien de coupé à gauche) ; à droite, un aperçu de la suivante dans un fondu.
                         val recState = rememberLazyListState()
                         LazyRow(
                             state = recState,
                             modifier = Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                                 .drawWithContent {
                                     drawContent()
-                                    val s0 = recState.canScrollBackward; val e0 = recState.canScrollForward
-                                    if (s0 || e0) {
-                                        val e = (40.dp.toPx() / size.width).coerceIn(0.01f, 0.3f)
+                                    val e0 = recState.layoutInfo.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size > recState.layoutInfo.viewportEndOffset } == true
+                                    if (e0) {
+                                        val e = (48.dp.toPx() / size.width).coerceIn(0.01f, 0.4f)
                                         drawRect(
-                                            Brush.horizontalGradient(
-                                                0f to (if (s0) Color.Transparent else Color.Black), e to Color.Black,
-                                                1f - e to Color.Black, 1f to (if (e0) Color.Transparent else Color.Black)
-                                            ),
+                                            Brush.horizontalGradient(0f to Color.Black, 1f - e to Color.Black, 1f to Color.Transparent),
                                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                                         )
                                     }
                                 },
-                            contentPadding = PaddingValues(horizontal = 4.dp),
+                            contentPadding = PaddingValues(start = 2.dp, end = 600.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             items(recents.size) { i ->
                                 val q = recents[i]
-                                RecentPill(q, rq("recent#$i"), { genre = null; onQuery(q) }, { askRemove = q })
+                                Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { try { recState.animateScrollToItem(i) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }) {
+                                    RecentPill(q, rq("recent#$i"), { genre = null; onQuery(q) }, { askRemove = q })
+                                }
                             }
                         }
                     }
@@ -3538,9 +3537,9 @@ private fun PickTile(ratio: Float, url: String, label: String, req: FocusRequest
 private fun HeadPill(label: String, selected: Boolean, globe: Boolean = false, req: FocusRequester? = null, onFocus: (Boolean) -> Unit = {}, bar: PillBarState? = null, follows: Boolean = false, onClick: () -> Unit) {
     // Sélection verre (comme les boutons) : la pastille pleine et dorée était trop vive ici.
     var f by remember { mutableStateOf(false) }
-    val mark = PillMark(follows, f, selected, bar)
     val sh = RoundedCornerShape(9.dp)
-    val ink = if (f) btnInk(true) else if (selected) Th.text else Th.text.copy(alpha = 0.72f)
+    val mark = PillMark(follows, f, selected, bar)
+    val ink = if (f) btnInk(true) else if (mark) Th.text else Th.text.copy(alpha = 0.72f)
     Box(
         Modifier.padding(horizontal = 2.dp)
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
@@ -3554,7 +3553,7 @@ private fun HeadPill(label: String, selected: Boolean, globe: Boolean = false, r
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (globe) { GlobeIcon(ink, Modifier.size(15.dp)); Spacer(Modifier.width(7.dp)) }
-                Text(label, color = ink, fontSize = 15.sp, maxLines = 1, softWrap = false, fontWeight = if (f || selected) FontWeight.ExtraBold else FontWeight.Medium)
+                Text(label, color = ink, fontSize = 15.sp, maxLines = 1, softWrap = false, fontWeight = if (f || mark) FontWeight.ExtraBold else FontWeight.Medium)
             }
             Box(Modifier.padding(top = 2.dp).width(24.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (!mark) Color.Transparent else if (f) ink else Th.sel))
         }

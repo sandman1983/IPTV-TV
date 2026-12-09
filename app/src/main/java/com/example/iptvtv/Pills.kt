@@ -152,7 +152,7 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
             .padding(start = hPad, end = hPad, top = if (compact) 1.dp else 3.dp, bottom = if (compact) 0.dp else 2.dp),
         contentAlignment = Alignment.Center
     ) {
-        val ink = if (focused) pillInk() else if (selected) Th.text else Th.text.copy(alpha = 0.72f)
+        val ink = if (focused) pillInk() else if (mark) Th.text else Th.text.copy(alpha = 0.72f)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (globe) {
@@ -167,7 +167,7 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
                 }
                 Text(
                     label, color = ink, fontSize = if (compact) 14.sp else 15.sp, maxLines = 1, softWrap = false,
-                    fontWeight = if (focused || selected) FontWeight.ExtraBold else FontWeight.Medium
+                    fontWeight = if (focused || mark) FontWeight.ExtraBold else FontWeight.Medium
                 )
                 // Petit complément atténué (ex. nombre de résultats).
                 if (suffix.isNotEmpty()) Text("  $suffix", color = ink.copy(alpha = 0.6f), fontSize = 14.sp, maxLines = 1, softWrap = false)

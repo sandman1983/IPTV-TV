@@ -86,9 +86,12 @@ fun fcolor(normal: Color, focused: Color = Color(0xFF14213D)): Color =
     }
 
 // Tuile au repos des listes en verre (liste des chaînes, catégories, Up next) : noire, assez transparente pour laisser voir la vidéo.
-val TILE_DARK = Color(0x9E000000)
+val TILE_DARK = Color(0xC4000000)
 // Fond de la liste des chaînes : plus léger que les autres panneaux, la vidéo reste bien visible derrière.
-val CH_BG: Color get() = if (Th.perf) Th.guideBgP else Th.guideBg.copy(alpha = 0.6f)
+val CH_BG: Color get() = if (Th.perf) Th.guideBgP else Th.guideBg.copy(alpha = 0.82f)
+// Côté infos : le sombre de la liste s'efface vers la droite (vers la vignette du programme), la vidéo y reste bien visible.
+val CH_FADE: Brush get() = if (Th.perf) Brush.horizontalGradient(listOf(Th.guideBgP, Th.guideBgP))
+    else Brush.horizontalGradient(0f to Th.guideBg.copy(alpha = 0.82f), 0.55f to Th.guideBg.copy(alpha = 0.45f), 1f to Th.guideBg.copy(alpha = 0.2f))
 
 @Composable
 fun FocusRow(
@@ -770,7 +773,7 @@ fun ChannelPanel(
                 }
             }
         }
-        if (!cols) Box(Modifier.weight(1f).fillMaxHeight().background(CH_BG)) {
+        if (!cols) Box(Modifier.weight(1f).fillMaxHeight().background(CH_FADE)) {
             Column(Modifier.fillMaxSize().padding(24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 110.dp)) {
                 if (fc.icon.isNotBlank()) {
