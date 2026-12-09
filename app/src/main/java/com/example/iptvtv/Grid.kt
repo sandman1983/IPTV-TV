@@ -307,6 +307,10 @@ fun MiniPlayer(
 // Catégorie choisie dans le guide : conservée quand on revient du lecteur.
 object GuideState {
     var cat: String = ""
+    // Guide quitté pour un autre écran (Réglages, Recherche…) : on le retrouve tel quel au retour.
+    // (Pas quand on lance une chaîne : au retour du lecteur, le guide revient sur la chaîne en cours.)
+    var keep = false
+    var kCat = ""; var kCh = Int.MIN_VALUE; var kProg = 0L; var kIdx = 0; var kOff = 0; var kH = 0
 }
 
 private const val DPM = 4
@@ -607,20 +611,41 @@ fun EpgGrid(
     val span = TOTAL_MIN + pastMin
     val winEnd = winStart + span * 60000L
     // La catégorie n'est mémorisée que si on lance une chaîne depuis le guide ; sinon on revient sur la chaîne en cours.
+    // Seulement au retour de Recherche / Réglages / Multiview (le menu va rouvrir sur leur icône) ;
+    // ouvert depuis le menu ou le mini lecteur, le guide repart de la chaîne en cours.
+    val kept = remember { (GuideState.keep && RailNav.back.isNotEmpty() && RailNav.back != "guide").also { GuideState.keep = false } }
     var cat by remember {
-        mutableStateOf(GuideState.cat.takeIf { c -> c.isEmpty() || chans.any { it.cat == c && it.id == current?.id } } ?: "")
+        mutableStateOf(
+            if (kept) GuideState.kCat
+            else GuideState.cat.takeIf { c -> c.isEmpty() || chans.any { it.cat == c && it.id == current?.id } } ?: ""
+        )
     }
-    val play: (Channel) -> Unit = { ch -> GuideState.cat = cat; onPlay(ch) }
+    val played = remember { booleanArrayOf(false) }
+    val play: (Channel) -> Unit = { ch -> GuideState.cat = cat; played[0] = true; onPlay(ch) }
     val cats = remember(chans) { chans.map { it.cat }.distinct() }
     if (cat.isNotEmpty() && cat !in cats) cat = ""
     val rows = remember(chans, cat) { if (cat.isEmpty()) chans else chans.filter { it.cat == cat } }
     val numOf = remember(chans) { chans.withIndex().associate { it.value.id to it.index + 1 } }
-    val hs = rememberScrollState()
+    val hs = rememberScrollState(if (kept) GuideState.kH else 0)
     var vw by remember { mutableStateOf(0) }
     val startIdx = rows.indexOfFirst { it.id == current?.id }.coerceAtLeast(0)
-    val ls = rememberLazyListState(initialFirstVisibleItemIndex = (startIdx - 3).coerceAtLeast(0))
+    val ls = rememberLazyListState(
+        initialFirstVisibleItemIndex = if (kept) GuideState.kIdx else (startIdx - 3).coerceAtLeast(0),
+        initialFirstVisibleItemScrollOffset = if (kept) GuideState.kOff else 0
+    )
     var sel by remember {
-        mutableStateOf<Pair<Channel, Prog?>?>(if (current != null) Pair(current, epg.now(current.epgId)) else null)
+        val kc = if (kept) rows.firstOrNull { it.id == GuideState.kCh } else null
+        mutableStateOf<Pair<Channel, Prog?>?>(
+            if (kc != null) Pair(kc, epg.progs[kc.epgId]?.firstOrNull { it.start == GuideState.kProg } ?: epg.now(kc.epgId))
+            else if (current != null) Pair(current, epg.now(current.epgId)) else null
+        )
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            GuideState.keep = !played[0]
+            GuideState.kCat = cat; GuideState.kCh = sel?.first?.id ?: Int.MIN_VALUE; GuideState.kProg = sel?.second?.start ?: 0L
+            GuideState.kIdx = ls.firstVisibleItemIndex; GuideState.kOff = ls.firstVisibleItemScrollOffset; GuideState.kH = hs.value
+        }
     }
     // Garde toujours 7 chaînes entières : la liste s'aligne sur la chaîne sélectionnée.
     val rowsNow by rememberUpdatedState(rows)
@@ -660,7 +685,17 @@ fun EpgGrid(
     // (sinon la sélection tombait sur une autre catégorie à la même hauteur, et la changeait).
     var lastChips by remember { mutableStateOf(false) }
     LaunchedEffect(chipsFocus, gridFocus) { if (chipsFocus) lastChips = true else if (gridFocus) lastChips = false }
-    val retNow = androidx.compose.runtime.rememberUpdatedState({ if (lastChips) { focusChips(); true } else false })
+    var wrapId by remember { mutableStateOf<Int?>(null) }
+    // Programme à reprendre après l'éditeur / "Find better picture" (heure de début), sinon celui en cours.
+    var wrapProg by remember { mutableStateOf<Long?>(null) }
+    // Sortie du menu : la catégorie (si on venait des catégories), sinon le programme choisi (même chaîne, même programme).
+    val retNow = androidx.compose.runtime.rememberUpdatedState({
+        if (lastChips) { focusChips(); true }
+        else {
+            val s = sel
+            if (s != null && rows.any { it.id == s.first.id }) { wrapProg = s.second?.start; wrapId = s.first.id; true } else false
+        }
+    })
     DisposableEffect(Unit) {
         val f = { retNow.value() }
         RailNav.returnFocus = f
@@ -684,9 +719,6 @@ fun EpgGrid(
             }
         }
     }
-    var wrapId by remember { mutableStateOf<Int?>(null) }
-    // Programme à reprendre après l'éditeur / "Find better picture" (heure de début), sinon celui en cours.
-    var wrapProg by remember { mutableStateOf<Long?>(null) }
     val req = remember { FocusRequester() }
     // Après l'éditeur de chaîne : si la chaîne a été masquée, la sélection passe à sa voisine (suivante, sinon précédente).
     val prevRows = remember { arrayOf(rows) }
@@ -733,6 +765,8 @@ fun EpgGrid(
     // (elle partait dans le menu de gauche juste après l'ouverture depuis le mini lecteur), on la remet.
     val userKey = remember { booleanArrayOf(false) }
     LaunchedEffect(Unit) {
+        // Retour d'un autre écran : le menu s'ouvre sur l'icône quittée ; la grille garde sa sélection pour la sortie du menu.
+        if (kept) return@LaunchedEffect
         delay(200)
         for (k in 0 until 25) {
             if (userKey[0]) break

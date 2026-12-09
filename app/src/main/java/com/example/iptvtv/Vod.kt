@@ -1246,10 +1246,25 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     var afterMenu by remember { mutableStateOf(false) }
     val lastFocus = remember { arrayOf("") }
     // Sortie du menu de gauche : retour sur l'affiche (ou la catégorie) quittée.
+    // Page refaite au retour de Réglages / Recherche : l'affiche n'a pas encore de sélection ; on la remet en place (placeNow).
+    var placeNow by remember { mutableStateOf(0) }
+    val forcePlace = remember { booleanArrayOf(false) }
     DisposableEffect(Unit) {
-        val f = { val r = reqs[lastFocus[0]]; if (r == null) false else try { r.requestFocus(); true } catch (e: Exception) { false } }
+        val f = {
+            val r = reqs[lastFocus[0]]
+            val ok = r != null && try { r.requestFocus(); true } catch (e: Exception) { false }
+            ok || run { forcePlace[0] = true; placeNow++; true }
+        }
         RailNav.returnFocus = f
         onDispose { if (RailNav.returnFocus === f) RailNav.returnFocus = null }
+    }
+    // En quittant la page (autre écran du menu) : l'affiche choisie est gardée pour le retour.
+    val keepNow = rememberUpdatedState(Pair(foc, focRowKey))
+    DisposableEffect(Unit) {
+        onDispose {
+            val (fv, rk) = keepNow.value
+            if (fv != null) { VodState.vodId = fv.id; VodState.src = fv.src; VodState.rowKey = rk }
+        }
     }
 
     fun play(v: Vod, fromStart: Boolean) {
@@ -1349,12 +1364,16 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     val pillJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     val homePill = remember { FocusRequester() }
     val headBar = remember { PillBarState() }
-    LaunchedEffect(built != null, mode, fullBuilt) {
+    LaunchedEffect(built != null, mode, fullBuilt, placeNow) {
         val b = built ?: return@LaunchedEffect
-        if (placed) return@LaunchedEffect
+        if (placed && !forcePlace[0]) return@LaunchedEffect
         // Catégories / recherche : on attend la liste complète (la page gardée n'a que les rangées de l'accueil).
         if (mode != "home" && !fullBuilt) return@LaunchedEffect
         placed = true
+        // Retour de Recherche / Réglages / Multiview : le menu s'ouvre sur leur icône ; la page ne lui reprend pas la sélection.
+        // En quittant le menu (Retour / Droite), la page se remet sur l'affiche gardée (forcePlace).
+        if (!forcePlace[0] && (RailNav.hasFocus || (RailNav.back.isNotEmpty() && RailNav.back != "movies" && RailNav.back != "series"))) return@LaunchedEffect
+        forcePlace[0] = false
         if (mode == "search") {
             delay(500)
             val ri = results.indexOfFirst { it.id == VodState.vodId && it.src == VodState.src }

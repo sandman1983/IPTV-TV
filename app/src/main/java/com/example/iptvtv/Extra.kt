@@ -201,10 +201,17 @@ private fun SecHead(title: String, sub: String) {
 // ---------------------------------------------------------------------------
 // Enregistrements : onglets, reprise de lecture, programmés, enregistrés
 // ---------------------------------------------------------------------------
+// Enregistrements quittés pour un autre écran (Réglages, Recherche…) : onglet, défilement et carte choisie retrouvés au retour.
+object RecKeep {
+    var keep = false; var tab = 0; var last = ""; val rowLast = HashMap<String, String>()
+    var lcIdx = 0; var lcOff = 0; var cont = 0; var sched = 0; var done = 0
+}
+
 @Composable
 fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri: String, onAct: (String, String) -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
-    var tab by remember { mutableStateOf(0) }
+    val kept = remember { (RecKeep.keep && RailNav.back.isNotEmpty() && RailNav.back != "recs").also { RecKeep.keep = false } }
+    var tab by remember { mutableStateOf(if (kept) RecKeep.tab else 0) }
     // Retour : depuis Scheduled / Recorded on revient d'abord sur All
     BackHandler { if (tab != 0) tab = 0 else RailNav.focusMenu?.invoke() ?: onBack() }   // en haut : Retour ouvre le menu
     var menu by remember { mutableStateOf<Rec?>(null) }
@@ -267,9 +274,9 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
     val scope = rememberCoroutineScope()
     val tabReqs = remember { List(3) { FocusRequester() } }
     val tabJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
-    val lsCont = androidx.compose.foundation.lazy.rememberLazyListState()
-    val lsSched = androidx.compose.foundation.lazy.rememberLazyListState()
-    val lsDone = androidx.compose.foundation.lazy.rememberLazyListState()
+    val lsCont = androidx.compose.foundation.lazy.rememberLazyListState(if (kept) RecKeep.cont else 0)
+    val lsSched = androidx.compose.foundation.lazy.rememberLazyListState(if (kept) RecKeep.sched else 0)
+    val lsDone = androidx.compose.foundation.lazy.rememberLazyListState(if (kept) RecKeep.done else 0)
     // Comme à l'accueil : la carte sélectionnée avance, la précédente reste visible à gauche, la suivante dépasse à droite
     fun snap(ls: androidx.compose.foundation.lazy.LazyListState, idx: Int, n: Int) {
         scope.launch {
@@ -296,8 +303,8 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
     var pend by remember { mutableStateOf("") }
     val reqs = remember { mutableMapOf<String, FocusRequester>() }
     // Mémoire de la sélection (comme Netflix / Google TV) : chaque rangée garde sa carte, et l'écran la dernière carte choisie.
-    val rowLast = remember { HashMap<String, String>() }
-    val lastCard = remember { arrayOf("") }
+    val rowLast = remember { HashMap<String, String>().also { if (kept) it.putAll(RecKeep.rowLast) } }
+    val lastCard = remember { arrayOf(if (kept) RecKeep.last else "") }
     fun memo(rk: String, k: String) { rowLast[rk] = k; lastCard[0] = k }
     // La carte existe-t-elle encore dans sa rangée ? (supprimée, ou sortie de « Continue watching »)
     fun alive(k: String): Boolean {
@@ -356,8 +363,21 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
     val showDone = (tab == 0 || tab == 3) && done.isNotEmpty()
     val idxSched = if (showCont) 1 else 0
     val idxDone = idxSched + (if (showSched) 1 else 0)
-    val lc = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(tab) { lastRow = -1; try { lc.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+    val lc = androidx.compose.foundation.lazy.rememberLazyListState(if (kept) RecKeep.lcIdx else 0, if (kept) RecKeep.lcOff else 0)
+    val tabFirst = remember { booleanArrayOf(kept) }
+    LaunchedEffect(tab) {
+        lastRow = -1
+        if (tabFirst[0]) { tabFirst[0] = false; return@LaunchedEffect }   // retour d'un autre écran : on garde le défilement
+        try { lc.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            RecKeep.keep = true; RecKeep.tab = tab; RecKeep.last = lastCard[0]
+            RecKeep.rowLast.clear(); RecKeep.rowLast.putAll(rowLast)
+            RecKeep.lcIdx = lc.firstVisibleItemIndex; RecKeep.lcOff = lc.firstVisibleItemScrollOffset
+            RecKeep.cont = lsCont.firstVisibleItemIndex; RecKeep.sched = lsSched.firstVisibleItemIndex; RecKeep.done = lsDone.firstVisibleItemIndex
+        }
+    }
     // Si l'élément (titre de section ou rangée) n'est pas entièrement visible, on le ramène en haut :
     // le titre ne reste jamais caché et la rangée suivante apparaît à moitié en bas.
     fun reveal(idx: Int) {

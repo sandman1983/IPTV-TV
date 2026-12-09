@@ -579,6 +579,8 @@ fun App() {
     var bg by remember { mutableStateOf<Channel?>(null) }
     var full by remember { mutableStateOf(false) }
     var screen by remember { mutableStateOf("") }
+    // Écran d'où l'on a ouvert Recherche / Réglages / Multiview depuis le menu : Retour y revient (et non toujours à l'accueil).
+    var menuFrom by remember { mutableStateOf("") }
     var settingsPage by remember { mutableStateOf("") }
     var lastSync by remember { mutableStateOf(AppMem.lastSync) }
     SideEffect { AppMem.lastSync = lastSync }
@@ -1142,6 +1144,9 @@ fun App() {
             RailNav.countryName = countryLabel(cfg.country)
             RailNav.onCountry = onCycleCountry
             RailNav.go = { d ->
+                // Navigation par le menu : ce n'est pas un retour du lecteur. La carte « lancée » ne doit plus être restaurée
+                // (sinon, au retour de Recherche / Réglages, l'accueil revenait sur « Continue watching »).
+                if (d != "home") HomeNav.cardId = HomeNav.NONE
                 when (d) {
                     "home" -> { full = false; fromGuide = false; fromReplay = false; screen = "" }
                     "guide" -> screen = "guide"
@@ -1149,9 +1154,9 @@ fun App() {
                     "movies", "vod" -> screen = "movies"
                     "series" -> screen = "series"
                     "recs" -> screen = "recs"
-                    "multi" -> screen = "multi"
-                    "search" -> screen = "search"
-                    "settings" -> { settingsPage = ""; screen = "settings" }
+                    "multi" -> { menuFrom = fromScreen(screen); screen = "multi" }
+                    "search" -> { menuFrom = fromScreen(screen); screen = "search" }
+                    "settings" -> { menuFrom = fromScreen(screen); settingsPage = ""; screen = "settings" }
                     // Quitter (menu de gauche) : l'app se ferme tout de suite.
                     "exit" -> {
                         // Sortie complète : l'écran se ferme puis l'app s'arrête vraiment (rien ne reste en mémoire,
@@ -1174,7 +1179,7 @@ fun App() {
                     { cfg = it; saveCfg(ctx, it) },
                     { reload++ },
                     sources.isNotEmpty(),
-                    { screen = "" }
+                    { screen = menuFrom; menuFrom = "" }
                 ) }
                 screen == "recs" -> CompositionLocalProvider(LocalThemed provides true) { RecordingsScreen(recs, all, epg, cfg.dvrUri, { a, i -> recAct(a, i) }) { screen = "" } }
                 screen == "movies" || screen == "series" || screen == "vod" -> CompositionLocalProvider(LocalThemed provides true) {
@@ -1194,7 +1199,7 @@ fun App() {
                     }, countryName = if (replayCountries.size <= 1) "" else countryLabel(rc), onCountry = onCycleReplayCountry) { screen = "" }
                 }
                 screen == "recplay" -> key(recPlayId) { RecPlayerScreen(exo, recs.firstOrNull { it.id == recPlayId }, recs, { recPlayId = it }) { screen = "recs" } }
-                screen == "multi" -> MultiviewScreen(exo, shown, epg, cur) { screen = "" }
+                screen == "multi" -> MultiviewScreen(exo, shown, epg, cur) { screen = menuFrom; menuFrom = "" }
                 screen == "search" -> run {
                     SearchScreen(shown, epg, recs, cfg.remOn, cur?.id, { play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; screen = "" }, { screen = "recs" },
                         { ch, p, act ->
@@ -1206,7 +1211,7 @@ fun App() {
                                 "series" -> { cfg = toggleSeries(cfg, ch, p.title, true); saveCfg(ctx, cfg) }
                                 "unseries" -> { cfg = toggleSeries(cfg, ch, p.title, false); saveCfg(ctx, cfg) }
                             }
-                        }) { screen = "" }
+                        }) { screen = menuFrom; menuFrom = "" }
                 }
                 screen == "guide" -> EpgGrid(
                     shownC, epg, cur, cfg.showNums, recs, cfg.remOn, cfg.dvrUri.isNotBlank(),
@@ -1517,15 +1522,19 @@ fun Home(
                 val i = rows.indexOfFirst { !it.header && it.title == t }
                 if (i >= 0) idx = base + i
             }
-            maxOf(idx, 0)
-        }
+            // Retour d'un autre écran (Recherche, Réglages, Guide…) : la page reprend son défilement.
+            if (t.isEmpty()) HomeRowMem.listIdx else maxOf(idx, 0)
+        },
+        initialFirstVisibleItemScrollOffset = if (HomeNav.cardId != HomeNav.NONE) 0 else HomeRowMem.listOff
     )
-    val homeScope = rememberCoroutineScope()
     DisposableEffect(Unit) {
-        val f = { val r = HomeNav.lastReq; if (r == null) false else try { r.requestFocus(); true } catch (e: Exception) { false } }
-        RailNav.returnFocus = f
-        onDispose { if (RailNav.returnFocus === f) RailNav.returnFocus = null }
+        onDispose {
+            HomeRowMem.listIdx = listState.firstVisibleItemIndex; HomeRowMem.listOff = listState.firstVisibleItemScrollOffset
+            // La carte de cet accueil n'existe plus : au retour, on passe par la rangée gardée (HomeRowMem.lastRow).
+            HomeNav.lastReq = null
+        }
     }
+    val homeScope = rememberCoroutineScope()
     // Au retour d'un écran ouvert depuis l'en-tête (recherche, réglages, guide...), la sélection revient sur cet élément.
     val hdr = remember { List(7) { FocusRequester() } }
     val hasReplay = remember(ch) { ch.any { Catchup.liveOk(it) } }
@@ -1545,6 +1554,25 @@ fun Home(
     val rowNums = remember(rows, hasRecent) { var k = if (hasRecent) 1 else 0; rows.map { if (it.header) -1 else k++ } }
     val nRows = (if (hasRecent) 1 else 0) + rows.count { !it.header }
     val rowReqs = remember(nRows) { List(nRows) { FocusRequester() } }
+    val rowNumsNow = rememberUpdatedState(rowNums)
+    val rowsNow = rememberUpdatedState(rows)
+    val rowReqsNow = rememberUpdatedState(rowReqs)
+    DisposableEffect(Unit) {
+        // Sortie du menu : la carte quittée ; si l'accueil a été refait entre-temps (retour de Réglages…), la carte gardée
+        // par sa rangée (même rangée, même chaîne) au lieu de la plus proche.
+        val f = {
+            val r = HomeNav.lastReq
+            val ok = r != null && try { r.requestFocus(); true } catch (e: Exception) { false }
+            ok || run {
+                val t = HomeRowMem.lastRow
+                val rn = if (t == "#recent") 0 else rowNumsNow.value.getOrElse(rowsNow.value.indexOfFirst { !it.header && it.title == t }) { -1 }
+                val q = if (rn >= 0) (HomeRowMem.enter[rn]?.invoke() ?: rowReqsNow.value.getOrNull(rn)) else null
+                q != null && try { q.requestFocus(); true } catch (e: Exception) { false }
+            }
+        }
+        RailNav.returnFocus = f
+        onDispose { if (RailNav.returnFocus === f) RailNav.returnFocus = null }
+    }
     val rowReady = remember(nRows) { BooleanArray(nRows) }
     var homeFocus by remember { mutableStateOf(false) }
     var homeAny by remember { mutableStateOf(false) }
@@ -1873,7 +1901,7 @@ fun CardRow(
                 }
             }
             val myReq = reqAt(i)
-            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; HomeNav.stamp++; onPlay(c) }, { onEdit(c) }, myReq, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (it) { HomeNav.lastReq = myReq; curIdx[0] = i; if (rowTitle.isNotEmpty()) HomeRowMem.ch[rowTitle] = c.id }; if (i == restoreK && restoreK >= 0) kFocused = it }) {
+            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; HomeNav.stamp++; onPlay(c) }, { onEdit(c) }, myReq, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (it) { HomeNav.lastReq = myReq; curIdx[0] = i; if (rowTitle.isNotEmpty()) { HomeRowMem.ch[rowTitle] = c.id; HomeRowMem.lastRow = rowTitle } }; if (i == restoreK && restoreK >= 0) kFocused = it }) {
                 onRowFocus()
                 // Défilement doux et régulier : la carte choisie se place toujours au même endroit,
                 // avec un bout de la carte précédente visible à gauche (sauf la première carte).
@@ -1897,6 +1925,8 @@ fun CardRow(
 object HomeRowMem {
     val ch = HashMap<String, Int>()
     val enter = HashMap<Int, () -> FocusRequester?>()
+    // Accueil quitté pour un autre écran : défilement de la page et dernière rangée choisie (on y revient tel quel).
+    var listIdx = 0; var listOff = 0; var lastRow = ""
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -2609,6 +2639,9 @@ private fun TsGlyph(kind: Int, col: Color, modifier: Modifier) {
         }
     }
 }
+
+// Écrans principaux (avec le menu de gauche) d'où l'on peut ouvrir Recherche / Réglages / Multiview : on y revient avec Retour.
+fun fromScreen(s: String): String = if (s in setOf("guide", "replay", "recs", "movies", "series", "vod")) s else ""
 
 // Écrans pendant lesquels la chaîne en direct est arrêtée (elle reprend à la sortie).
 fun liveOff(screen: String, bgSound: Boolean): Boolean =

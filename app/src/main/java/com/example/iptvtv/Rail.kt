@@ -57,6 +57,8 @@ object RailNav {
     var returnFocus: (() -> Boolean)? = null
     // Le menu a la sélection (l'accueil ne doit pas la lui reprendre).
     var hasFocus = false
+    // Le menu vient de s'ouvrir sur l'icône d'un écran quitté (Recherche, Réglages…) : Retour le referme sur l'écran affiché.
+    var returning = false
 }
 
 private class RailItem(val key: String, val label: String, val glyph: Int)
@@ -142,7 +144,7 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
             for (k in 0 until 24) {
                 delay(40)
                 try { req(b).requestFocus() } catch (e: Exception) { }
-                if (RailNav.hasFocus) break
+                if (RailNav.hasFocus) { RailNav.returning = true; break }
             }
             RailNav.back = ""
         }
@@ -163,7 +165,7 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
         Column(
             Modifier.fillMaxHeight().width(w)
                 .background(if (open) Th.header else Th.headerP)
-                .onFocusChanged { open = it.hasFocus; RailNav.hasFocus = it.hasFocus }
+                .onFocusChanged { open = it.hasFocus; RailNav.hasFocus = it.hasFocus; if (!it.hasFocus) RailNav.returning = false }
                 // En entrant dans le menu : la sélection va sur l'écran en cours (Accueil sur l'accueil), pas sur l'élément le plus proche ;
                 // au retour de Recherche / Réglages / Multiview : sur leur icône (sinon cette règle renvoyait la sélection sur Accueil).
                 .focusProperties { enter = { reqs[RailNav.back.takeIf { it.isNotEmpty() && it != active } ?: active] ?: FocusRequester.Default } }
@@ -174,7 +176,11 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
                     // Retour dans le menu : vers l'Accueil (le haut de l'app) ; sur l'Accueil, le menu se referme.
                     // (Avant : Retour refermait le menu sur l'écran, dont Retour rouvrait le menu… sans fin.)
                     if (it.key == Key.Back || it.key == Key.Escape) {
-                        if (it.type == KeyEventType.KeyUp) { if (active == "home") backToScreen() else { RailNav.back = "home"; RailNav.go("home") } }
+                        // Menu ouvert au retour de Recherche / Réglages : Retour le referme sur l'écran (sélection là où on l'avait laissée).
+                        if (it.type == KeyEventType.KeyUp) {
+                            if (active == "home" || RailNav.returning) { RailNav.returning = false; backToScreen() }
+                            else { RailNav.back = "home"; RailNav.go("home") }
+                        }
                         true
                     } else if (it.key == Key.DirectionRight) {
                         if (it.type == KeyEventType.KeyDown) backToScreen()

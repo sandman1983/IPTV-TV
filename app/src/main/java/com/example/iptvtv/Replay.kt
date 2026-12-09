@@ -49,7 +49,9 @@ import java.util.zip.GZIPOutputStream
 
 // Écran Replay (comme l'app Arte) : logos des chaînes avec archive, puis les jours, puis les programmes du jour.
 // Dernière sélection gardée (retour du lecteur au même endroit).
-object ReplayState { var chId = 0; var day = 0; var progStart = 0L }
+object ReplayState { var chId = 0; var day = 0; var progStart = 0L
+    // Replay quitté pour un autre écran (Réglages, Recherche…) : le programme choisi, retrouvé au retour.
+    var keep = false; var keepProg = 0L; var keepChips = false }
 
 // Guide mémorisé des chaînes avec replay : le guide XML ne contient que aujourd'hui et la suite,
 // on garde donc chaque jour ce qu'il contenait (titres, vignettes, textes), 8 jours au plus.
@@ -244,7 +246,9 @@ fun ReplayScreen(
     // Le ruban n'apparaît qu'une fois la liste complète (sinon il change sous les yeux et "saute").
     val shown = remember(items, nowMs, api) { if (api == null) emptyList() else items.filter { it.replay || (it.p.start <= nowMs && nowMs < it.p.stop) } }
     val cardReqs = remember(shown) { List(shown.size) { FocusRequester() } }
-    var restore by remember { mutableStateOf(ReplayState.progStart) }
+    // Retour de Recherche / Réglages / Multiview : on retrouve le programme choisi (le menu rouvre sur leur icône).
+    val kept = remember { (ReplayState.keep && RailNav.back.isNotEmpty() && RailNav.back != "replay").also { ReplayState.keep = false } }
+    var restore by remember { mutableStateOf(if (kept && ReplayState.keepProg != 0L) ReplayState.keepProg else ReplayState.progStart) }
     // Carte d'arrivée : celle relancée (retour du lecteur), sinon le direct (la dernière).
     val targetIdx = remember(shown) {
         val ri = if (restore != 0L) shown.indexOfFirst { it.p.start == restore } else -1
@@ -269,6 +273,8 @@ fun ReplayScreen(
             firstOpen = false
             restore = 0L
             focIdx = t
+            // Retour d'un autre écran : la sélection reste au menu ; elle reviendra sur ce programme en le quittant.
+            if (kept) return@LaunchedEffect
             delay(120)
             try { cardReqs[t].requestFocus() } catch (e: Exception) { }
         } else focIdx = t
@@ -299,7 +305,17 @@ fun ReplayScreen(
     // Retour : d'abord la chaîne en cours dans l'en-tête (comme les onglets de Netflix), puis le menu.
     BackHandler { if (!chipsFocus && list.isNotEmpty()) focusChip() else RailNav.focusMenu?.invoke() ?: onBack() }   // en haut : Retour ouvre le menu
     // Sortie du menu (Droite) : retour là où on était : la chaîne en cours de l'en-tête, ou le ruban.
-    var lastChips by remember { mutableStateOf(false) }
+    var lastChips by remember { mutableStateOf(kept && ReplayState.keepChips) }
+    val played = remember { booleanArrayOf(false) }
+    val keepNow = rememberUpdatedState(Triple(shown, focIdx, lastChips))
+    DisposableEffect(Unit) {
+        onDispose {
+            val (sh, fi, lc) = keepNow.value
+            ReplayState.keep = !played[0]
+            ReplayState.keepProg = sh.getOrNull(fi)?.p?.start ?: 0L
+            ReplayState.keepChips = lc
+        }
+    }
     LaunchedEffect(chipsFocus, ribbonFocus) { if (chipsFocus) lastChips = true else if (ribbonFocus) lastChips = false }
     val retNow = androidx.compose.runtime.rememberUpdatedState({
         if (lastChips && list.isNotEmpty()) { focusChip(); true } else if (shown.isNotEmpty()) { focusRibbon(); true } else false
@@ -437,7 +453,7 @@ fun ReplayScreen(
                     // Boutons (atteints avec Haut depuis le ruban) : Watch live, ou Resume + Play from start, ou Play from start.
                     val w = remember(c.id, p.start, foc, btnTick) { Watch.get(ctx, "cu_${c.id}_${p.start}") }
                     val canResume = !live && w != null && w.first > 5000L && w.second > 0L && w.first < w.second * 0.95
-                    val play = { ReplayState.chId = c.id; ReplayState.progStart = p.start; onPlay(c, p) }
+                    val play = { played[0] = true; ReplayState.chId = c.id; ReplayState.progStart = p.start; onPlay(c, p) }
                     Row(
                         Modifier.onPreviewKeyEvent {
                             if (it.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) false
@@ -450,7 +466,7 @@ fun ReplayScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         when {
-                            live -> RBtn("Watch live", btnReq) { onLive(c) }
+                            live -> RBtn("Watch live", btnReq) { played[0] = true; onLive(c) }
                             canResume -> {
                                 RBtn("Resume " + mmss(w!!.first), btnReq) { play() }
                                 RBtn("Play from start", null) { Watch.clear(ctx, "cu_${c.id}_${p.start}"); btnTick++; play() }
@@ -507,6 +523,7 @@ fun ReplayScreen(
                             focIdx = i
                             scope.launch { try { rowState.animateScrollToItem((i - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                         }) {
+                            played[0] = true
                             if (live) onLive(c)
                             else { ReplayState.chId = c.id; ReplayState.progStart = p.start; onPlay(c, p) }
                         }
