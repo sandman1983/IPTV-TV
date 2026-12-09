@@ -1557,6 +1557,13 @@ fun Home(
     val rowNumsNow = rememberUpdatedState(rowNums)
     val rowsNow = rememberUpdatedState(rows)
     val rowReqsNow = rememberUpdatedState(rowReqs)
+    // Carte gardée (dernière rangée choisie, sa carte) : au retour du plein écran ou d'un autre écran, la sélection y revient.
+    fun keptReq(): FocusRequester? {
+        val t = HomeRowMem.lastRow
+        if (t.isEmpty()) return null
+        val rn = if (t == "#recent") 0 else rowNumsNow.value.getOrElse(rowsNow.value.indexOfFirst { !it.header && it.title == t }) { -1 }
+        return if (rn >= 0) (HomeRowMem.enter[rn]?.invoke() ?: rowReqsNow.value.getOrNull(rn)) else null
+    }
     DisposableEffect(Unit) {
         // Sortie du menu : la carte quittée ; si l'accueil a été refait entre-temps (retour de Réglages…), la carte gardée
         // par sa rangée (même rangée, même chaîne) au lieu de la plus proche.
@@ -1564,9 +1571,7 @@ fun Home(
             val r = HomeNav.lastReq
             val ok = r != null && try { r.requestFocus(); true } catch (e: Exception) { false }
             ok || run {
-                val t = HomeRowMem.lastRow
-                val rn = if (t == "#recent") 0 else rowNumsNow.value.getOrElse(rowsNow.value.indexOfFirst { !it.header && it.title == t }) { -1 }
-                val q = if (rn >= 0) (HomeRowMem.enter[rn]?.invoke() ?: rowReqsNow.value.getOrNull(rn)) else null
+                val q = keptReq()
                 q != null && try { q.requestFocus(); true } catch (e: Exception) { false }
             }
         }
@@ -1603,11 +1608,13 @@ fun Home(
     // (Après le retour sur un élément du menu, à 350 ms : s'il a pris la sélection, on ne touche à rien.)
     LaunchedEffect(Unit) {
         if (restoreTitle.isEmpty()) {
-            for (wait in listOf(600L, 500L, 800L, 1200L)) {
+            // Retour du plein écran (ou d'un autre écran) : la carte gardée est sélectionnée tout de suite
+            // (avant, rien n'était sélectionné : le 1er appui servait à « trouver » une sélection, une rangée plus bas).
+            for (wait in listOf(150L, 250L, 400L, 600L, 800L, 1200L)) {
                 delay(wait)
                 // Retour d'un écran ouvert depuis le menu : la sélection va sur le menu, pas sur une carte.
                 if (homeAny || RailNav.hasFocus || RailNav.back.isNotEmpty()) break
-                try { rowReqs.firstOrNull()?.requestFocus() } catch (e: Exception) { }
+                try { (keptReq() ?: rowReqs.firstOrNull())?.requestFocus() } catch (e: Exception) { }
             }
         }
     }
@@ -1619,7 +1626,7 @@ fun Home(
         repeat(25) {
             delay(200)
             if (homeAny || RailNav.hasFocus || RailNav.back.isNotEmpty()) return@LaunchedEffect
-            try { rowReqs.firstOrNull()?.requestFocus() } catch (e: Exception) { }
+            try { (keptReq() ?: rowReqs.firstOrNull())?.requestFocus() } catch (e: Exception) { }
         }
     }
     var lastRow by remember { mutableStateOf(-1) }
