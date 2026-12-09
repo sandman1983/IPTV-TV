@@ -100,12 +100,25 @@ fun ChannelStrip(
     val ls = rememberLazyListState(initialFirstVisibleItemIndex = (selIdx - 2).coerceAtLeast(0))
     val cs = rememberLazyListState()
     // La carte choisie reste en 3e position ; la rangée défile.
-    LaunchedEffect(selIdx) {
+    // (Nouvelle catégorie : la rangée glisse en douceur jusqu'à la chaîne de départ.)
+    LaunchedEffect(selIdx, cat) {
         if (selIdx >= 0) try { ls.animateScrollToItem((selIdx - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
     }
+    // En descendant sur la barre : elle ne bouge pas si la catégorie est déjà entièrement visible (comme le guide) ;
+    // en la parcourant : la catégorie choisie reste en 3e position.
+    val enterCats = remember { booleanArrayOf(false) }
     LaunchedEffect(chipIdx, inCats) {
-        if (inCats) try { cs.animateScrollToItem((chipIdx - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+        if (!inCats) return@LaunchedEffect
+        if (enterCats[0]) {
+            enterCats[0] = false
+            val li = cs.layoutInfo
+            val it0 = li.visibleItemsInfo.firstOrNull { it.index == chipIdx }
+            if (it0 != null && it0.offset >= li.viewportStartOffset && it0.offset + it0.size <= li.viewportEndOffset) return@LaunchedEffect
+        }
+        try { cs.animateScrollToItem((chipIdx - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
     }
+    // Catégorie choisie : la chaîne en cours si elle en fait partie (comme Sky / TiviMate), sinon la première.
+    fun startOf(c: String): Int = listFor(c).let { l -> if (l.any { it.id == current.id }) current.id else l.firstOrNull()?.id ?: Int.MIN_VALUE }
     // Comme le guide : la catégorie s'ouvre quand on s'y pose (0,3 s), sans OK ; les chaînes repartent de la première.
     // Le pays reste sur OK (il change la liste des catégories). OK sur une catégorie descend sur les chaînes.
     LaunchedEffect(chipIdx, inCats) {
@@ -114,7 +127,7 @@ fun ChannelStrip(
         if (c == "#co" || c == cat) return@LaunchedEffect
         delay(300)
         cat = c
-        selId = listFor(c).firstOrNull()?.id ?: Int.MIN_VALUE
+        selId = startOf(c)
     }
 
     val rootFr = remember { FocusRequester() }
@@ -157,7 +170,7 @@ fun ChannelStrip(
                         // Une catégorie s'ouvre toujours sur sa première chaîne, sélection sur les chaînes.
                         okLong(ev, okFired, {
                             cat = c
-                            selId = listFor(c).firstOrNull()?.id ?: Int.MIN_VALUE
+                            selId = startOf(c)
                             inCats = false
                         }, { if (c.isNotEmpty()) onEditCat(c) })
                     }
@@ -174,7 +187,7 @@ fun ChannelStrip(
                     true
                 }
                 k == Key.DirectionDown -> {
-                    if (!inCats) { chipIdx = chipOfCat(); inCats = true }
+                    if (!inCats) { chipIdx = chipOfCat(); enterCats[0] = true; inCats = true }
                     true
                 }
                 k == Key.DirectionUp -> {
