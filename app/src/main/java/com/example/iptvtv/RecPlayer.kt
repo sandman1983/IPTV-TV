@@ -72,7 +72,7 @@ object UpNext {
 // La carte « À suivre » apparaît pendant les dernières secondes (pas de repères de générique dans les flux IPTV).
 private const val UP_WIN = 30_000L
 // Compte à rebours de la carte (comme Netflix : court). Séries où « Watch credits » a été choisi : pas de compte à rebours.
-private const val UP_CD = 10
+private const val UP_CD = 25
 private val RX_EP_LINE = Regex("^S\\d+ · E\\d+")
 
 private fun clockTxt(ms: Long): String {
@@ -671,15 +671,15 @@ private fun RpPill(label: String, req: FocusRequester?, icon: Int = -1, onClick:
 @Composable
 private fun UpBtn(label: String, fill: Float, req: FocusRequester?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val sh = RoundedCornerShape(18.dp)
+    val sh = RoundedCornerShape(9.dp)
     Box(
         modifier.height(36.dp)
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }
             .clip(sh)
-            // Même sélection verre que les autres boutons (plus de pastille dorée pleine).
-            .background(if (f) (if (Th.solidFocus) Th.focusBg else Color(0x26FFFFFF)) else Color(0x14FFFFFF))
-            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
+            // Choisi : verre nettement plus clair + cadre doré ; l'autre : presque noir, sans cadre (on voit tout de suite lequel OK va lancer).
+            .background(if (f) (if (Th.solidFocus) Th.focusBg else Color(0x4DFFFFFF)) else Color(0xCC000000))
+            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -688,7 +688,7 @@ private fun UpBtn(label: String, fill: Float, req: FocusRequester?, modifier: Mo
             Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 5.dp).fillMaxWidth().height(3.dp)
                 .clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.18f))
         ) { Box(Modifier.fillMaxHeight().fillMaxWidth(fill).background(Th.sel)) }
-        Text(label, color = if (f && Th.solidFocus) Th.focusText else Th.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
+        Text(label, color = if (f && Th.solidFocus) Th.focusText else if (f) Color.White else Th.text.copy(alpha = 0.6f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
     }
 }
 

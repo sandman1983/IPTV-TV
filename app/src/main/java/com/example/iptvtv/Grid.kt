@@ -418,7 +418,8 @@ private fun GBlock(
     Box(
         Modifier.offset(x = x).width(w).fillMaxHeight().padding(horizontal = 3.dp, vertical = 4.dp)
             .zIndex(if (f) 1f else 0f)
-            // Pas d'effet d'agrandissement dans la grille : défilement rapide plus fluide.
+            // Tuile choisie un peu plus grande (une seule tuile à la fois : le défilement reste fluide).
+            .graphicsLayer { val s = if (f) 1.05f else 1f; scaleX = s; scaleY = s }
             .clip(RoundedCornerShape(9.dp))
             // Tuiles sombres légèrement translucides (couleur du thème) : la vidéo se devine à peine, le texte reste net.
             // Couleurs du thème (gris, noir ou bleu nuit) assez opaques pour que le thème se voie malgré la vidéo.
@@ -426,7 +427,8 @@ private fun GBlock(
             .background(if (live) Th.cellLive.copy(alpha = 0.97f) else Th.cell.copy(alpha = 0.96f))
             .glassEdge(RoundedCornerShape(9.dp), if (f) 1f else 0f)
             .then(if (live) Modifier.background(G_GOLD.copy(alpha = 0.13f)) else Modifier)
-            .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else Color(0x22FFFFFF)) else Modifier)
+            // Trois niveaux de clarté : à venir sombre, en cours moyen, choisi nettement plus clair (pas seulement le cadre doré).
+            .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else Color(0x5CFFFFFF)) else Modifier)
             // Tuile choisie : même cadre "verre" que la carte choisie de la liste horizontale (reflet en haut + cadre fin en dégradé).
             .then(if (f) Modifier.background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f), 0.45f to Color.Transparent)) else Modifier)
             .then(
