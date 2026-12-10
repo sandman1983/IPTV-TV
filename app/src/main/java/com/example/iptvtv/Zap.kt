@@ -364,7 +364,9 @@ fun ChannelZap(
             }
             // Chaînes.
             Column(
-                Modifier.width(420.dp).fillMaxHeight().graphicsLayer { alpha = listA }
+                // Toute la colonne décalée de 8 dp vers la droite : la flèche ‹ de la carte reste entière à l'écran
+                // (avant, elle sortait du bord gauche) et ne touche pas le logo.
+                Modifier.padding(start = 8.dp).width(420.dp).fillMaxHeight().graphicsLayer { alpha = listA }
                     .then(if (glass) Modifier.drawBehind { zGlassPill(12.dp.toPx(), 10.dp.toPx(), 310.dp.toPx(), 10.dp.toPx(), pillFill, pillEdge) } else Modifier)
             ) {
                 if (glass) {
@@ -504,8 +506,9 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
         // Fond sombre sous le verre (comme les cartes Netflix sur fond clair) : lisible même là où la carte dépasse sur la vidéo.
         Box(
             Modifier.fillMaxSize().clip(shape)
-                .then(if (hc) Modifier.background(Th.focusBg) else Modifier.background(if (solid) Th.tile.copy(alpha = 0.90f) else Th.bgBottom.copy(alpha = 0.78f)).background(Color(0x26FFFFFF)))
-                .border(1.5.dp, Th.sel, shape)
+                // High Contrast : verre gris clair (88 %) comme la tuile choisie des listes, texte sombre ; cadre "verre" du thème.
+                .then(if (hc) Modifier.background(Color(0xE0DCE3EC)) else Modifier.background(if (solid) Th.tile.copy(alpha = 0.90f) else Th.bgBottom.copy(alpha = 0.78f)).background(Color(0x26FFFFFF)))
+                .then(if (hc) Modifier.glassFrame(shape, width = 2.dp) else Modifier.border(1.5.dp, Th.sel, shape))
         ) {
             Row(
                 // Changement de chaîne (comme Sky / Google TV / Netflix) : rien ne bouge dans la carte ; le texte change
