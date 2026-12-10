@@ -2518,9 +2518,8 @@ fun BottomInfo(
     val sp: Prog? = ev ?: p
     Column(
         // Fondu plus sombre : le bandeau défilant de la chaîne ne se mélange plus au texte.
-        Modifier.fillMaxWidth().background(
-            Brush.verticalGradient(0f to Color.Transparent, 0.30f to Th.bgBottom.copy(alpha = 0.62f), 0.65f to Th.bgBottom.copy(alpha = 0.88f), 1f to Th.bgBottom.copy(alpha = 0.97f))
-        )
+        // Le fondu commence plus haut (40 dp au-dessus du texte) : la ligne de la chaîne est déjà sur du sombre.
+        Modifier.fillMaxWidth().background(infoFade()).padding(top = 40.dp)
     ) {
         Row(
             Modifier.fillMaxWidth().padding(end = 28.dp, top = 4.dp),
@@ -2557,7 +2556,8 @@ fun BottomInfo(
                                 contentScale = ContentScale.Fit
                             )
                         }
-                        Text(niceName(c.name), color = Th.sub, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(niceName(c.name), color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TXT_SH, modifier = Modifier.weight(1f, fill = false))
+                        if (c.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 8.dp))
                     }
                     if (sp == null) {
                         Text("No guide information", color = Th.sub, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
@@ -2568,9 +2568,9 @@ fun BottomInfo(
                         )
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                             if (ev == null) {
-                                Text("Now ${hm(nowMs)}", color = Th.sub, fontSize = 14.sp)
-                                Text("  |  ", color = Th.sub, fontSize = 15.sp)
-                                Text("${hm(sp.start)} - ${hm(sp.stop)}", color = Th.text, fontSize = 15.sp)
+                                Text("Now ${hm(nowMs)}", color = Th.sub, fontSize = 14.sp, style = TXT_SH)
+                                Text("  |  ", color = Th.sub, fontSize = 15.sp, style = TXT_SH)
+                                Text("${hm(sp.start)} - ${hm(sp.stop)}", color = Th.text, fontSize = 15.sp, style = TXT_SH)
                                 Bar(fracOf(sp, nowMs), Modifier.padding(horizontal = 14.dp).weight(1f, fill = false).widthIn(min = 40.dp, max = 150.dp), 8.dp)
                                 Text("+${((sp.stop - nowMs) / 60000).coerceAtLeast(0)} min", color = Th.sel, fontSize = 14.sp, maxLines = 1, softWrap = false)
                             } else {

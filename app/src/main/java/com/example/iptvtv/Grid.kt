@@ -222,7 +222,7 @@ fun MiniPlayer(
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 // Fondu plus sombre : le bandeau défilant de la chaîne ne se mélange plus au texte.
-                .background(Brush.verticalGradient(0f to Color.Transparent, 0.30f to Th.bgBottom.copy(alpha = 0.62f), 0.65f to Th.bgBottom.copy(alpha = 0.88f), 1f to Th.bgBottom.copy(alpha = 0.97f)))
+                .background(infoFade())
                 .padding(start = 24.dp, end = 28.dp, top = 60.dp, bottom = 0.dp)
         ) {
             // Même bloc d'info que le bandeau de zapping : vignette, numéro, chaîne, titre, heure + barre.
@@ -247,16 +247,17 @@ fun MiniPlayer(
                                 contentScale = ContentScale.Fit
                             )
                         }
-                        Text(niceName(c.name), color = M_GRAY, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(niceName(c.name), color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TXT_SH, modifier = Modifier.weight(1f, fill = false))
+                        if (c.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 8.dp))
                     }
                     if (p == null) {
                         Text("No guide information", color = M_GRAY, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
                     } else {
                         Text(p.title, color = Th.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                            Text("Now ${hm(nowMs)}", color = M_GRAY, fontSize = 14.sp)
-                            Text("  |  ", color = M_GRAY, fontSize = 15.sp)
-                            Text("${hm(p.start)} - ${hm(p.stop)}", color = Th.text, fontSize = 15.sp)
+                            Text("Now ${hm(nowMs)}", color = M_GRAY, fontSize = 14.sp, style = TXT_SH)
+                            Text("  |  ", color = M_GRAY, fontSize = 15.sp, style = TXT_SH)
+                            Text("${hm(p.start)} - ${hm(p.stop)}", color = Th.text, fontSize = 15.sp, style = TXT_SH)
                             val left = ((p.stop - nowMs) / 60000L).coerceAtLeast(0)
                             Text("   +$left min", color = Th.sel, fontSize = 14.sp, maxLines = 1, softWrap = false)
                             if (stats.isNotBlank()) Text("      $stats", color = M_GRAY, fontSize = 12.sp, maxLines = 1, softWrap = false)
@@ -303,8 +304,8 @@ fun MiniPlayer(
                         )
                     } else if (noTsMsg) {
                         Text(
-                            "Time-shift not available on this channel", color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                            modifier = Modifier.align(Alignment.TopCenter).below(7.dp)
+                            "Time-shift not available on this channel", color = Th.text.copy(alpha = 0.85f), fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+                            modifier = Modifier.align(Alignment.TopCenter).below(4.dp)
                         )
                     }
                 }

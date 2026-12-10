@@ -13,6 +13,15 @@ import androidx.compose.ui.unit.dp
 
 val LocalThemed = androidx.compose.runtime.compositionLocalOf { true }
 
+// Ombre douce sous le petit texte posé sur la vidéo (bandeau d'info, mini lecteur) : lisible même sur une image claire.
+val TXT_SH = androidx.compose.ui.text.TextStyle(
+    shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), androidx.compose.ui.geometry.Offset(0f, 2f), 6f)
+)
+// Fondu sous le bandeau : sombre dès la ligne de la chaîne.
+fun infoFade(): androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+    0f to Color.Transparent, 0.22f to Th.bgBottom.copy(alpha = 0.72f), 0.5f to Th.bgBottom.copy(alpha = 0.9f), 1f to Th.bgBottom.copy(alpha = 0.97f)
+)
+
 // Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, 8 Frost, 9 Midnight, 10 Aurora.
 // Tous les écrans lisent ces couleurs ; quand le thème change, ils se redessinent tout seuls.
 object Th {

@@ -740,6 +740,8 @@ fun ChannelPanel(
                                             overflow = if (rf) TextOverflow.Clip else TextOverflow.Ellipsis,
                                             modifier = (if (rf) Modifier.basicMarquee() else Modifier).weight(1f, fill = false)
                                         )
+                                        // Chaîne avec replay : la même petite icône que dans le guide.
+                                        if (c.arch > 0) ReplayIcon(if (rfHc) Color(0xFF14213D) else GOLD, 12.dp, Modifier.padding(start = 6.dp))
                                         if (c.id == current.id) {
                                             Spacer(Modifier.width(8.dp))
                                             Row(

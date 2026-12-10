@@ -287,9 +287,10 @@ private fun StripHero(ch: Channel, p: Prog?, num: Int, showNums: Boolean, playin
             )
         }
         Text(
-            niceName(ch.name), color = Th.sub, fontSize = 16.sp, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+            niceName(ch.name), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, style = TXT_SH, modifier = Modifier.weight(1f, fill = false)
         )
+        if (ch.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 8.dp))
         if (playing) {
             Spacer(Modifier.width(10.dp))
             EqBars()
@@ -424,6 +425,10 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
         ) {
             CardLine(niceName(ch.name), nameCol, 14, if (hcF) FontWeight.Bold else FontWeight.SemiBold, focused, Modifier.weight(1f, fill = false))
+            if (ch.arch > 0) {
+                Spacer(Modifier.width(5.dp))
+                ReplayIcon(if (hcF) Color(0xFF0E1116) else Th.sel, 11.dp)
+            }
             if (playing) {
                 Spacer(Modifier.width(6.dp))
                 EqBars()
