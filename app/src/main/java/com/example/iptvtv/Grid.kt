@@ -141,6 +141,9 @@ private fun CtrlCircle(kind: Int, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
+// Bouton du mini lecteur à re-sélectionner quand on y revient (0 liste des chaînes, 1 guide).
+object MiniNav { var sel = 0 }
+
 @Composable
 fun MiniPlayer(
     channels: List<Channel>, c: Channel, epg: Epg, nowMs: Long,
@@ -160,7 +163,7 @@ fun MiniPlayer(
     val rootFr = remember { FocusRequester() }
     // Boutons : 0 liste des chaînes, 1 guide (grille), 2 lecture/pause, 3 langue (audio + sous-titres).
     // À l'ouverture la sélection est sur la liste des chaînes : OK une 2e fois l'ouvre.
-    var sel by remember { mutableStateOf(0) }
+    var sel by remember { mutableStateOf(MiniNav.sel.also { MiniNav.sel = 0 }) }
     var playing by remember { mutableStateOf(isPlaying()) }
     LaunchedEffect(Unit) {
         delay(60)
@@ -586,7 +589,7 @@ fun EpgGrid(
     chans: List<Channel>, epg: Epg, current: Channel?, showNums: Boolean,
     recs: List<Rec>, remOn: Boolean, dvrSet: Boolean,
     onPlay: (Channel) -> Unit, onDvr: (Channel, Prog, String) -> Unit, onEdit: (Channel) -> Unit, onEditCat: (String) -> Unit, editing: Boolean = false, countryName: String = "", onCountry: () -> Unit = {},
-    onCatchup: (Channel, Prog) -> Unit = { _, _ -> }, onBack: () -> Unit
+    onCatchup: (Channel, Prog) -> Unit = { _, _ -> }, backDirect: Boolean = false, onBack: () -> Unit
 ) {
     var dvrFor by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
     var toast by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -738,7 +741,9 @@ fun EpgGrid(
         onDispose { if (RailNav.returnFocus === f) RailNav.returnFocus = null }
     }
     // Retour : d'abord vers les catégories (si on est dans la grille), puis ferme le guide
-    BackHandler { if (gridFocus) focusChips() else RailNav.focusMenu?.invoke() ?: onBack() }   // en haut : Retour ouvre le menu
+    // Programmes : Retour remonte aux catégories. Catégories : Retour ouvre le menu,
+    // ou revient directement au mini lecteur si le guide a été ouvert depuis lui (comme Kodi / TiviMate).
+    BackHandler { if (gridFocus) focusChips() else if (backDirect) onBack() else RailNav.focusMenu?.invoke() ?: onBack() }   // en haut : Retour ouvre le menu
     LaunchedEffect(Unit) {
         snapshotFlow { sel?.first?.id }.collect { id ->
             if (id != null) {

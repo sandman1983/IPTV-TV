@@ -594,6 +594,8 @@ fun App() {
     var weather by remember { mutableStateOf("") }
     var resumeTick by remember { mutableStateOf(0) }
     var miniStart by remember { mutableStateOf(true) }
+    // Guide ouvert depuis le mini lecteur : Retour y revient directement.
+    var guideFromMini by remember { mutableStateOf(false) }
     var fromGuide by remember { mutableStateOf(false) }
     // Direct lancé depuis l'écran Replay : Retour y ramène.
     var fromReplay by remember { mutableStateOf(false) }
@@ -1147,6 +1149,7 @@ fun App() {
                 // Navigation par le menu : ce n'est pas un retour du lecteur. La carte « lancée » ne doit plus être restaurée
                 // (sinon, au retour de Recherche / Réglages, l'accueil revenait sur « Continue watching »).
                 if (d != "home") HomeNav.cardId = HomeNav.NONE
+                guideFromMini = false
                 when (d) {
                     "home" -> { full = false; fromGuide = false; fromReplay = false; screen = "" }
                     "guide" -> screen = "guide"
@@ -1215,7 +1218,7 @@ fun App() {
                 }
                 screen == "guide" -> EpgGrid(
                     shownC, epg, cur, cfg.showNums, recs, cfg.remOn, cfg.dvrUri.isNotBlank(),
-                    { play(it); full = true; quietStart = false; miniStart = false; fromGuide = true; fromReplay = false; screen = "" },
+                    { play(it); full = true; quietStart = false; miniStart = false; fromGuide = true; fromReplay = false; guideFromMini = false; screen = "" },
                     { ch, p, act ->
                         when (act) {
                             "rec" -> Dvr.schedule(ctx, ch, p, "rec")
@@ -1238,9 +1241,11 @@ fun App() {
                             catchBack = "guide"
                             screen = "catchplay"
                         }
-                    }
+                    },
+                    backDirect = guideFromMini
                 ) {
-                    if (fromGuide) { fromGuide = false; full = false } else miniStart = true
+                    if (guideFromMini) { guideFromMini = false; miniStart = true; MiniNav.sel = 1 }
+                    else if (fromGuide) { fromGuide = false; full = false } else miniStart = true
                     screen = ""
                 }
                 cur != null && full -> PlayerScreen(
@@ -1255,7 +1260,7 @@ fun App() {
                         }
                     },
                     sources,
-                    cur, exo, shownC, epg, all, cfg, reminder != null, weather, miniStart, quietStart, hist, { cfg = it; saveCfg(ctx, it) }, { play(it) }, { screen = "guide" },
+                    cur, exo, shownC, epg, all, cfg, reminder != null, weather, miniStart, quietStart, hist, { cfg = it; saveCfg(ctx, it) }, { play(it) }, { guideFromMini = true; screen = "guide" },
                     { hist = it; saveHist(ctx, it) },
                     panelAll = shown
                 ) {
@@ -2052,12 +2057,18 @@ fun PlayerScreen(
     var show by remember { mutableStateOf(true) }
     var panel by remember { mutableStateOf(false) }
     var fromPanel by remember { mutableStateOf(false) }
+    // Liste des chaînes ouverte depuis le mini lecteur : en la fermant (Retour), on revient au mini lecteur.
+    var panelFromMini by remember { mutableStateOf(false) }
     val born = remember { System.currentTimeMillis() }
     var keepMini by remember { mutableStateOf(false) }
     var mini by remember { mutableStateOf(startMini && !quiet) }
     var miniTick by remember { mutableStateOf(0) }
     val firstC = remember { booleanArrayOf(true) }
     val okFired = remember { booleanArrayOf(true) }
+    fun closePanel() {
+        panel = false
+        if (panelFromMini) { panelFromMini = false; MiniNav.sel = 0; mini = true; miniTick++ }
+    }
     var tracksOpen by remember { mutableStateOf(false) }
     var tracks by remember { mutableStateOf(Tracks.EMPTY) }
     var editId by remember { mutableStateOf<Int?>(null) }
@@ -2225,7 +2236,7 @@ fun PlayerScreen(
         onDispose { exo.removeListener(l) }
     }
     BackHandler {
-        if (panel) panel = false
+        if (panel) closePanel()
         else if (mini) mini = false
         else if (evIdx >= 0) evIdx = -1
         else if (tsOn) goLive()
@@ -2252,7 +2263,7 @@ fun PlayerScreen(
                 if (it.type == KeyEventType.KeyUp) numGo()
                 true
             } else if (isOk) {
-                okLong(it, okFired, { mini = true; miniTick++ }, { panel = true; focusId = c.id })
+                okLong(it, okFired, { mini = true; miniTick++ }, { panelFromMini = false; panel = true; focusId = c.id })
             } else if (it.type != KeyEventType.KeyDown) {
                 false
             } else if (it.key == Key.Back || it.key == Key.Escape) {
@@ -2344,7 +2355,7 @@ fun PlayerScreen(
                 channels, c, epg, nowMs,
                 { exo.playWhenReady && !tsPaused }, { tsPauseToggle() },
                 { onGuide() }, { miniTick++ },
-                onList = { mini = false; focusId = c.id; panel = true },
+                onList = { mini = false; focusId = c.id; panelFromMini = true; panel = true },
                 onZapDir = { d ->
                     // Zapping normal : le mini lecteur se ferme, la barre de zapping s'affiche.
                     val i = channels.indexOf(c)
@@ -2370,18 +2381,18 @@ fun PlayerScreen(
                 if (cfg.merge) pa.map { it.copy(src = "") } else pa,
                 if (cfg.merge) c.copy(src = "") else c, epg, nowMs, cfg.showNums,
                 cfg, cfg.country, editId != null || editCatP != null,
-                { onZap(it); panel = false; fromPanel = true }, { editId = it.id }, { editCatP = it },
+                { onZap(it); panel = false; panelFromMini = false; fromPanel = true }, { editId = it.id }, { editCatP = it },
                 { co -> onCfg(cfg.copy(country = co)) },
-                { panel = false }
+                { closePanel() }
             )
         } else if (panel) {
             CompositionLocalProvider(LocalThemed provides true) { ChannelPanel(
                 if (cfg.merge) pa.map { it.copy(src = "") } else pa, sources,
                 if (cfg.merge) c.copy(src = "") else c, epg, nowMs, focusId, refocus,
-                cfg.showNums, { onZap(it); panel = false; fromPanel = true }, { editId = it.id }, { editCatP = it },
+                cfg.showNums, { onZap(it); panel = false; panelFromMini = false; fromPanel = true }, { editId = it.id }, { editCatP = it },
                 cfgG = cfg, country = cfg.country, onCountry = { onCfg(cfg.copy(country = it)) },
                 recs = recs, remOn = cfg.remOn, onDvr = onDvr,
-                onClose = { panel = false }
+                onClose = { closePanel() }
             ) }
         }
         if (tracksOpen) {
