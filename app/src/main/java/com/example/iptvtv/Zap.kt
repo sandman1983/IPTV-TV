@@ -88,13 +88,12 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.zGlassPill(l: Float
     val cr = androidx.compose.ui.geometry.CornerRadius(26.dp.toPx())
     val o = androidx.compose.ui.geometry.Offset(l, t)
     val sz = androidx.compose.ui.geometry.Size(w, h)
-    // Teinte = couleur des tuiles du thème actif (comme les cartes de la liste), légèrement transparente.
+    // Exactement comme les tuiles au repos des listes : fond TILE_DARK + fin liseré "verre" (glassEdge).
     drawRoundRect(fill, o, sz, cr)
     drawRoundRect(
-        Brush.linearGradient(listOf(Color(0x24FFFFFF), Color(0x0DFFFFFF), Color(0x08FFFFFF)), start = o, end = androidx.compose.ui.geometry.Offset(l + w, t + h)),
-        o, sz, cr
+        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.30f), edge.copy(alpha = 0.16f), Color.White.copy(alpha = 0.04f)), start = o, end = androidx.compose.ui.geometry.Offset(l + w, t + h)),
+        o, sz, cr, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx())
     )
-    drawRoundRect(edge, o, sz, cr, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
 }
 
 private fun zEdge(y: Float, h: Float): Float {
@@ -318,8 +317,8 @@ fun ChannelZap(
         val base = Th.bgBottom
         // Présentation "pilule de verre" (option) : liste dans une pilule flottante, catégories dans une 2e pilule.
         val glass = Th.zapGlass
-        val pillFill = Th.tile.copy(alpha = 0.85f)
-        val pillEdge = if (Th.light) Color(0x33000000) else Color(0x38FFFFFF)
+        val pillFill = TILE_DARK
+        val pillEdge = Th.sel
         val headH = if (glass) 46.dp else Z_HEAD
         val catW by animateDpAsState(if (inCats) (if (glass) 202.dp else 220.dp) else 0.dp, tween(200), label = "zcat")
         val listA by animateFloatAsState(if (inCats) 0.55f else 1f, label = "zdim")
@@ -532,7 +531,10 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
     val ink = if (hc) Th.focusText else Th.text
     val inkSub = if (hc) Th.focusSub else Th.sub
     val acc = if (hc) Th.focusText else Th.sel
-    Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().height(Z_CARD - 8.dp)) {
+    // Pilule : la carte dépasse un peu du bord gauche de la pilule ; à droite elle dépasse comme avant.
+    Box(
+        Modifier.padding(start = if (solid) 6.dp else 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp).fillMaxWidth().height(Z_CARD - 8.dp)
+    ) {
         // Fond sombre sous le verre (comme les cartes Netflix sur fond clair) : lisible même là où la carte dépasse sur la vidéo.
         Box(
             Modifier.fillMaxSize().clip(shape)
