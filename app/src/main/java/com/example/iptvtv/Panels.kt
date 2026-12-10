@@ -607,6 +607,18 @@ fun ColumnScope.SNavItems(snav: SNav) {
                 exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up || d == androidx.compose.ui.focus.FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default }
             }
             .focusGroup()
+            // Même principe : la colonne avance d'une ligne avant que la sélection ne bouge (cadre fixe sur la 4e ligne).
+            .onPreviewKeyEvent { e ->
+                if (e.type == KeyEventType.KeyDown && (e.key == Key.DirectionDown || e.key == Key.DirectionUp)) {
+                    val i = snav.items.indexOfFirst { it.first == focId }
+                    val to = i + if (e.key == Key.DirectionDown) 1 else -1
+                    if (i >= 0 && to in snav.items.indices) {
+                        val t = ((to - 3) * rowPx).toInt().coerceIn(0, sc.maxValue)
+                        if (t != sc.value) { scrollJob[0]?.cancel(); sc.dispatchRawDelta((t - sc.value).toFloat()) }
+                    }
+                }
+                false
+            }
             .verticalScroll(sc)
             .padding(bottom = 18.dp)
     ) {
@@ -753,7 +765,21 @@ fun PItem(
                     }
                 }
             }
-            .onPreviewKeyEvent { if (holdGuard(it)) true else if (onLong != null) okLong(it, fired, onClick, onLong) else false }
+            .onPreviewKeyEvent {
+                // Sur la 4e ligne : la liste avance d'une ligne avant que la sélection ne bouge (même image) ;
+                // le cadre reste en place, plus de saut en deux temps.
+                if (pl != null && it.type == KeyEventType.KeyDown && (it.key == Key.DirectionDown || it.key == Key.DirectionUp)) {
+                    val c = co[0]
+                    if (c != null && c.isAttached) {
+                        val r = c.boundsInWindow()
+                        val rowH = r.height + with(dens) { 6.dp.toPx() }
+                        val line4 = pl.top + 3f * rowH
+                        if (it.key == Key.DirectionDown && r.top >= line4 - 2f && pl.state.canScrollForward) pl.state.dispatchRawDelta(rowH)
+                        else if (it.key == Key.DirectionUp && r.top <= line4 + 2f && pl.state.canScrollBackward) pl.state.dispatchRawDelta(-rowH)
+                    }
+                }
+                if (holdGuard(it)) true else if (onLong != null) okLong(it, fired, onClick, onLong) else false
+            }
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically

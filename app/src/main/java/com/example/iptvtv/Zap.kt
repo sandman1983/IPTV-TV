@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -67,7 +68,7 @@ object ZapState {
 
 // 7 chaînes à l'écran (lisible depuis le canapé) : 3 au-dessus, la carte, 3 en dessous.
 private val Z_ROW = 58.dp      // ligne compacte
-private val Z_HEAD = 46.dp     // en-tête (catégorie)
+private val Z_HEAD = 30.dp     // en-tête (catégorie) : fin, pour que la carte soit pile au milieu de l'écran
 private val Z_CARD = 132.dp    // carte de la chaîne choisie
 private const val Z_ABOVE = 3  // la carte reste toujours à la même hauteur : 3 lignes au-dessus
 private const val Z_BELOW = 3
@@ -159,7 +160,7 @@ fun ChannelZap(
         dirHolder[0] = 0
         if (d != 0) {
             slide.snapTo(d.toFloat())
-            slide.animateTo(0f, tween(160))
+            slide.animateTo(0f, tween(140))
         }
     }
     // Glissement dans la carte (Droite / Gauche sur les programmes).
@@ -258,8 +259,16 @@ fun ChannelZap(
         val listA by animateFloatAsState(if (inCats) 0.55f else 1f, label = "zdim")
         // Fondu sombre à gauche : la TV en direct reste visible sur le reste de l'écran.
         Box(
-            Modifier.fillMaxHeight().width(520.dp + catW).background(
-                Brush.horizontalGradient(0f to base.copy(alpha = 0.94f), 0.66f to base.copy(alpha = 0.86f), 1f to Color.Transparent)
+            // Sombre jusqu'au bord droit de la carte et de sa flèche (440 dp), puis court fondu doux (110 dp) vers la vidéo :
+            // la sélection et les lignes restent toujours sur le fond sombre (comme Sky / TiviMate).
+            Modifier.fillMaxHeight().width(550.dp + catW).background(
+                (440.dp + catW).let { sw ->
+                    val solid = sw / (550.dp + catW)
+                    Brush.horizontalGradient(
+                        0f to base.copy(alpha = 0.94f), solid to base.copy(alpha = 0.88f),
+                        solid + (1f - solid) * 0.5f to base.copy(alpha = 0.45f), 1f to Color.Transparent
+                    )
+                }
             )
         )
         Row(Modifier.fillMaxHeight()) {
@@ -318,14 +327,26 @@ fun ChannelZap(
                     val wrap = n > Z_ABOVE + Z_BELOW + 1
                     fun at(i: Int): Channel = list[((i % n) + n) % n]
                     Box(Modifier.fillMaxWidth().weight(1f)) {
-                        Column(Modifier.fillMaxWidth().graphicsLayer { translationY = if (wrap) slide.value * rowPx else 0f }) {
+                        Column(Modifier.fillMaxWidth()) {
                             if (wrap) {
-                                for (d in -Z_ABOVE..-1) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, d)
-                                ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id)
-                                for (d in 1..Z_BELOW) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, d)
+                                // La carte ne bouge jamais : seules les lignes au-dessus et en dessous glissent d'une ligne
+                                // (même hauteur partout : mouvement net, sans chevauchement). Chaque zone a une ligne de plus
+                                // de chaque côté, cachée, pour que rien n'apparaisse vide pendant le glissement.
+                                val ty = slide.value * rowPx
+                                Box(Modifier.fillMaxWidth().height(Z_ROW * Z_ABOVE).clipToBounds()) {
+                                    Column(Modifier.fillMaxWidth().offset(y = -Z_ROW).graphicsLayer { translationY = ty }) {
+                                        for (d in -(Z_ABOVE + 1)..0) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, if (d == 0) 1 else d)
+                                    }
+                                }
+                                ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id, slide.value)
+                                Box(Modifier.fillMaxWidth().height(Z_ROW * Z_BELOW).clipToBounds()) {
+                                    Column(Modifier.fillMaxWidth().offset(y = -Z_ROW).graphicsLayer { translationY = ty }) {
+                                        for (d in 0..(Z_BELOW + 1)) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, if (d == 0) 1 else d)
+                                    }
+                                }
                             } else {
                                 for (i in list.indices) {
-                                    if (i == selIdx) ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id)
+                                    if (i == selIdx) ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id, 0f)
                                     else ZRowSlot(list[i], epg, numOf, showNums, nowMs, current.id, i - selIdx)
                                 }
                             }
@@ -366,7 +387,8 @@ private fun ZRowSlot(ch: Channel?, epg: Epg, numOf: Map<Int, Int>, showNums: Boo
                 if (ch.id == curId) Text("  ▶", color = Th.sel, fontSize = 11.sp)
             }
             Text(p?.title ?: "", color = Th.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Box(Modifier.padding(top = 3.dp).fillMaxWidth().height(2.dp).background(Color(0x24FFFFFF))) {
+            // Barre courte (comme Sky / TiviMate), sous le titre du programme.
+            Box(Modifier.padding(top = 3.dp).width(120.dp).height(2.dp).background(Color(0x24FFFFFF))) {
                 if (p != null) Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(Th.sel))
             }
         }
@@ -377,7 +399,7 @@ private fun ZRowSlot(ch: Channel?, epg: Epg, numOf: Map<Int, Int>, showNums: Boo
 // Droite / Gauche font défiler les programmes dans la même carte. Petites flèches rondes sur les bords :
 // › s'il y a un programme suivant, ‹ quand on peut revenir vers "maintenant".
 @Composable
-private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, showNums: Boolean, nowMs: Long, playing: Boolean) {
+private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, showNums: Boolean, nowMs: Long, playing: Boolean, chg: Float) {
     val p = evs.getOrNull(ev)
     val next = evs.getOrNull(ev + 1)
     val live = p != null && p.start <= nowMs && nowMs < p.stop
@@ -391,9 +413,11 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
     Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().height(Z_CARD - 8.dp)) {
         Box(Modifier.fillMaxSize().clip(shape).background(if (hc) Th.focusBg else Color(0x26FFFFFF)).border(1.5.dp, Th.sel, shape)) {
             Row(
+                // Changement de chaîne : le contenu arrive en fondu rapide avec une petite montée (la carte, elle, reste en place).
                 Modifier.fillMaxSize().padding(start = 36.dp, end = 22.dp).graphicsLayer {
                     translationX = sl * 60.dp.toPx()
-                    alpha = 1f - kotlin.math.abs(sl) * 0.8f
+                    translationY = chg * 8.dp.toPx()
+                    alpha = (1f - kotlin.math.abs(sl) * 0.8f) * (1f - kotlin.math.abs(chg) * 0.85f)
                 },
                 verticalAlignment = Alignment.CenterVertically
             ) {

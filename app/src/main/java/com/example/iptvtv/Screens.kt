@@ -524,6 +524,18 @@ fun ChannelPanel(
                     wrapTo = if (toLast) list.last().id else list.first().id
                 }
                 true
+            } else if (ev.type == KeyEventType.KeyDown && upIdx < 0 && (ev.key == Key.DirectionUp || ev.key == Key.DirectionDown)) {
+                // Comme TiviMate / Sky : une fois sur la 4e ligne, la liste avance d'une ligne AVANT que la sélection ne bouge,
+                // dans la même image : le cadre reste en place et seules les chaînes passent dessous (plus de "saut" en deux temps).
+                val i = list.indexOfFirst { it.id == focused.id }
+                val to = i + if (ev.key == Key.DirectionDown) 1 else -1
+                if (i >= 0 && to in list.indices) {
+                    val target = (to - 3).coerceIn(0, (list.size - 8).coerceAtLeast(0))
+                    val h = ls.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: 0
+                    val rows = target - ls.firstVisibleItemIndex
+                    if (h > 0 && rows != 0 && kotlin.math.abs(rows) <= 1) ls.dispatchRawDelta(rows * h.toFloat() - ls.firstVisibleItemScrollOffset)
+                }
+                false
             } else if (upIdx >= 0 && (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter)) {
                 if (ev.type == KeyEventType.KeyUp && upIdx in ups.indices) dvrFor = Pair(fc, ups[upIdx])
                 true
