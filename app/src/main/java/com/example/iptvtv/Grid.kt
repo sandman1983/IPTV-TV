@@ -222,7 +222,8 @@ fun MiniPlayer(
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 // Fondu plus sombre : le bandeau défilant de la chaîne ne se mélange plus au texte.
-                .background(infoFade())
+                // Exactement le même fondu que le bandeau d'info (même hauteur depuis le bas de l'écran).
+                .infoFadeSame()
                 .padding(start = 24.dp, end = 28.dp, top = 60.dp, bottom = 0.dp)
         ) {
             // Même bloc d'info que le bandeau de zapping : vignette, numéro, chaîne, titre, heure + barre.

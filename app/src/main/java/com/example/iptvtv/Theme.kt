@@ -17,6 +17,22 @@ val LocalThemed = androidx.compose.runtime.compositionLocalOf { true }
 val TXT_SH = androidx.compose.ui.text.TextStyle(
     shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), androidx.compose.ui.geometry.Offset(0f, 2f), 6f)
 )
+// Hauteur (px) du fondu du bandeau d'info, mesurée à son affichage : le mini lecteur reprend exactement le même fondu,
+// à la même hauteur depuis le bas de l'écran (même s'il est plus grand).
+object InfoFadeH { var px = 0f }
+
+// Même fondu que le bandeau d'info, posé sur le bas de l'élément sur la hauteur du bandeau ; au-dessus, transparent.
+fun androidx.compose.ui.Modifier.infoFadeSame(): androidx.compose.ui.Modifier = this.drawBehind {
+    val h = if (InfoFadeH.px > 0f) InfoFadeH.px else 190.dp.toPx()
+    val top = (size.height - h).coerceAtLeast(0f)
+    drawRect(
+        androidx.compose.ui.graphics.Brush.verticalGradient(
+            0f to Color.Transparent, 0.30f to Th.bgBottom.copy(alpha = 0.70f), 0.65f to Th.bgBottom.copy(alpha = 0.91f), 1f to Th.bgBottom.copy(alpha = 0.97f),
+            startY = top, endY = size.height
+        )
+    )
+}
+
 // Fondu sous le bandeau : le dégradé d'origine, un peu plus sombre.
 fun infoFade(): androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
     0f to Color.Transparent, 0.30f to Th.bgBottom.copy(alpha = 0.70f), 0.65f to Th.bgBottom.copy(alpha = 0.91f), 1f to Th.bgBottom.copy(alpha = 0.97f)

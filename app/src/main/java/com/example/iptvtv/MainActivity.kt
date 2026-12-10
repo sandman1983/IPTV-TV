@@ -42,6 +42,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -2571,7 +2572,7 @@ fun BottomInfo(
     val sp: Prog? = ev ?: p
     Column(
         // Fondu plus sombre : le bandeau défilant de la chaîne ne se mélange plus au texte.
-        Modifier.fillMaxWidth().background(infoFade())
+        Modifier.fillMaxWidth().background(infoFade()).then(Modifier.onSizeChanged { InfoFadeH.px = it.height.toFloat() })
     ) {
         Row(
             Modifier.fillMaxWidth().padding(end = 28.dp, top = 4.dp),
