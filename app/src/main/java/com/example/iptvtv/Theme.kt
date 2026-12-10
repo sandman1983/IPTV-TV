@@ -84,7 +84,6 @@ object Th {
             // Deux thèmes : Original (ex-Black) et High Contrast. Les anciens choix (Dark, Midnight Teal…) reviennent à Original.
             "contrast" -> 7
             "frost" -> 8
-            "midnight" -> 9
             "aurora" -> 10
             else -> 2
         }

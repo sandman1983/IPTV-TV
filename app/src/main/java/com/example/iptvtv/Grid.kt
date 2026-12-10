@@ -706,6 +706,8 @@ fun EpgGrid(
     }
     // [0] = centre (px) of the selected tile, [1] = centre kept while moving Up/Down (-1 = none)
     val mids = remember { floatArrayOf(-1f, -1f, 0f) }
+    // Choix de la tuile d'arrivée de chaque ligne affichée (Haut / Bas gérés par le guide lui-même).
+    val rowPick = remember { HashMap<Int, (Float) -> FocusRequester>() }
     val chipState = androidx.compose.foundation.lazy.rememberLazyListState()
     // La barre des catégories a-t-elle le focus ? (sinon la catégorie choisie n'est qu'un contour)
     var chipsFocus by remember { mutableStateOf(false) }
@@ -938,6 +940,22 @@ fun EpgGrid(
                             focusChips()
                             return@onPreviewKeyEvent true
                         }
+                        // Haut / Bas : toujours la chaîne juste au-dessus / en dessous, sur le programme du même moment
+                        // (comme Google TV / Sky). Avant, la recherche automatique d'Android se perdait dans les très
+                        // petits programmes qui se chevauchent (ex. France 4) et partait sur une tuile plus loin dans la ligne.
+                        // Ligne pas encore affichée : la recherche normale prend le relais (elle fait défiler la liste).
+                        if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionUp || ev.key == Key.DirectionDown) && id != null) {
+                            val ri = rows.indexOfFirst { it.id == id }
+                            val ti = if (ev.key == Key.DirectionUp) ri - 1 else ri + 1
+                            val tr = rows.getOrNull(ti)
+                            if (ri >= 0 && tr != null) {
+                                val pk = rowPick[tr.id]
+                                if (pk != null) {
+                                    val ok = try { pk(mids[1]).requestFocus(); true } catch (e: Exception) { false }
+                                    if (ok) return@onPreviewKeyEvent true
+                                }
+                            }
+                        }
                         if (ev.type == KeyEventType.KeyDown && rows.size > 1 && id != null &&
                             ev.key == Key.DirectionDown && id == rows.last().id
                         ) {
@@ -1027,29 +1045,31 @@ fun EpgGrid(
                                         if (ch.arch > 0) ReplayIcon(Th.sel, 11.dp, Modifier.padding(start = 6.dp))
                                     }
                                 }
+                                // Tuile d'arrivée quand on entre dans cette ligne (Haut / Bas) : le programme en cours,
+                                // ou celui qui couvre le même moment que la tuile quittée (le plus proche, jamais plus loin dans la ligne).
+                                val pick: (Float) -> FocusRequester = { c ->
+                                    if (c < 0f || progs.isEmpty()) {
+                                        rr
+                                    } else {
+                                        var best = tgt
+                                        var bd = Float.MAX_VALUE
+                                        for ((qi, q) in progs.withIndex()) {
+                                            val qs = if (qi == 0 && q.start <= nowMs) winStart else maxOf(q.start, winStart)
+                                            val qe = minOf(q.stop, winEnd)
+                                            val x0 = with(density) { ((qs - winStart) / 60000f * DPM).dp.toPx() }
+                                            val x1 = with(density) { ((qe - winStart) / 60000f * DPM).dp.toPx() }.coerceAtLeast(x0 + 1f)
+                                            if (qi != tgt && (x1 < hs.value - vwE || x0 > hs.value + 2 * vwE)) continue
+                                            val d0 = if (c < x0) x0 - c else if (c > x1) c - x1 else 0f
+                                            if (d0 < bd) { bd = d0; best = qi }
+                                        }
+                                        if (best == tgt) rr else preqs[best]
+                                    }
+                                }
+                                SideEffect { rowPick[ch.id] = pick }
+                                DisposableEffect(ch.id) { onDispose { rowPick.remove(ch.id) } }
                                 Box(
                                     Modifier.weight(1f).fillMaxHeight()
-                                        .focusProperties {
-                                            enter = {
-                                                val c = mids[1]
-                                                if (c < 0f || progs.isEmpty()) {
-                                                    rr
-                                                } else {
-                                                    var best = tgt
-                                                    var bd = Float.MAX_VALUE
-                                                    for ((qi, q) in progs.withIndex()) {
-                                                        val qs = if (qi == 0 && q.start <= nowMs) winStart else maxOf(q.start, winStart)
-                                                        val qe = minOf(q.stop, winEnd)
-                                                        val x0 = with(density) { ((qs - winStart) / 60000f * DPM).dp.toPx() }
-                                                        val x1 = with(density) { ((qe - winStart) / 60000f * DPM).dp.toPx() }.coerceAtLeast(x0 + 1f)
-                                                        if (qi != tgt && (x1 < hs.value - vwE || x0 > hs.value + 2 * vwE)) continue
-                                                        val d0 = if (c < x0) x0 - c else if (c > x1) c - x1 else 0f
-                                                        if (d0 < bd) { bd = d0; best = qi }
-                                                    }
-                                                    if (best == tgt) rr else preqs[best]
-                                                }
-                                            }
-                                        }
+                                        .focusProperties { enter = { pick(mids[1]) } }
                                         .focusGroup()
                                         .horizontalScroll(hs)
                                 ) {
