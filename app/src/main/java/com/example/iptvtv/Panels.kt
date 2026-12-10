@@ -443,6 +443,7 @@ fun PanelShell(
     follow: Any? = null,          // change de valeur après un déplacement -> la liste suit l'élément
     followIndex: Int = -1,        // position (dans la liste) de l'élément à garder visible
     sideTools: Boolean = false,   // panneaux d'édition : les boutons vont dans la colonne de gauche (touche Gauche)
+    top: (@Composable () -> Unit)? = null,  // bloc fixe au-dessus de la liste (ne défile pas, jamais coupé), ex. aperçu
     content: LazyListScope.() -> Unit
 ) {
     if (backEnabled) BackHandler { onBack() }
@@ -513,6 +514,7 @@ fun PanelShell(
                         modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
                     )
                 }
+                if (top != null) top()
                 LazyColumn(
                     Modifier.weight(1f).fillMaxWidth()
                         // Deux colonnes : Haut en haut de la liste ne saute plus dans les sections ; Bas en bas va aux boutons (Save…).
@@ -1667,6 +1669,9 @@ private fun hoursLabel(h: Int): String = when (h) {
     else -> "$h hours"
 }
 
+// Dernière section des réglages (Sources, Channels…) : on y revient en rouvrant les réglages. Remise à zéro au redémarrage.
+object SetMem { var sec = "" }
+
 @Composable
 fun SettingsHub(
     startPage: String, sources: List<Source>, cfg: Cfg, all: List<Channel>, guide: List<GuideCh>,
@@ -1676,7 +1681,8 @@ fun SettingsHub(
 ) {
     val ctx = LocalContext.current
     // Les réglages s'ouvrent directement en deux colonnes (sur Sources, focus dans la colonne des sections).
-    var page by remember { mutableStateOf(if (startPage.isEmpty()) "sources" else startPage) }
+    // Rouverts : les réglages reviennent sur la dernière section visitée (tant que l'app tourne).
+    var page by remember { mutableStateOf(if (startPage.isEmpty()) SetMem.sec.ifEmpty { "sources" } else startPage) }
     val navFocus = remember { booleanArrayOf(startPage.isEmpty()) }
     var themeKeep by remember { mutableStateOf(-1) }
     var chFoc by remember { mutableStateOf(-1) }
@@ -1895,6 +1901,7 @@ fun SettingsHub(
         page == "about" -> "about"
         else -> "display"
     }
+    SideEffect { if (page.isNotEmpty()) SetMem.sec = sec }
     val snav = if (page.isEmpty()) null else SNav(sec, navFocus, focusGo = true) { page = it }
     CompositionLocalProvider(LocalPMem provides pmem) { SNavFrame(snav) {
     when (page) {
@@ -2453,9 +2460,11 @@ fun SettingsHub(
             { page = "display" },
             sub = { m -> when (m) { 0 -> "Logo and name side by side"; 1 -> "Bigger names, no logos"; else -> "Bigger logos, no names" } }
         )
-        "pick_chsel" -> PanelShell("Channel selection", { page = "display" }, scrollTo = 0) {
-            // Aperçu dessiné de la présentation qui a le focus.
-            item { ChSelPreview(if (chFoc >= 0) chFoc else chSelMode()) }
+        "pick_chsel" -> PanelShell(
+            "Channel selection", { page = "display" }, scrollTo = 0,
+            // Aperçu fixe en haut (ne défile pas avec les choix) : jamais coupé.
+            top = { ChSelPreview(if (chFoc >= 0) chFoc else chSelMode()) }
+        ) {
             for (m in 0..3) item {
                 PRadio(
                     CHSEL_NAMES[m], when (m) { 0 -> "Up next as a list"; 1 -> "Up next with thumbnails"; 2 -> "Programme pictures at the bottom, categories below"; else -> "Compact list in a floating tile, live TV stays visible" },
