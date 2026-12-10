@@ -2358,14 +2358,16 @@ fun PlayerScreen(
                 Text((if (tsPaused) "Paused · " else "") + bTxt, color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         }
-        SlideIn(show && !panel && !mini, false, Modifier.align(Alignment.BottomCenter)) {
+        // Bandeau -> mini lecteur (OK) : même mise en page, il "grandit" sur place, sans transition (comme Apple TV / Google TV).
+        SlideIn(show && !panel && !mini, false, Modifier.align(Alignment.BottomCenter), instantOut = mini) {
             BottomInfo(
                 c, num, p, ups, evIdx, dir, nowMs, res, weather, quality, vFps, mbps,
                 tracks.groups.count { it.type == C.TRACK_TYPE_AUDIO },
                 tracks.groups.count { it.type == C.TRACK_TYPE_TEXT }
             )
         }
-        Appear(mini && !panel, dy = 24.dp, modifier = Modifier.fillMaxSize()) {
+        // Mini lecteur : pas de transition (il apparaît et disparaît d'un coup, d'où qu'on vienne).
+        if (mini && !panel) {
             MiniPlayer(
                 channels, c, epg, nowMs,
                 { exo.playWhenReady && !tsPaused }, { tsPauseToggle() },
@@ -2476,13 +2478,15 @@ suspend fun fetchWeather(city: String): String = withContext(Dispatchers.IO) {
 
 // Apparition / disparition animée : glissement + fondu.
 @Composable
-fun SlideIn(visible: Boolean, fromTop: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+fun SlideIn(visible: Boolean, fromTop: Boolean, modifier: Modifier, instantOut: Boolean = false, content: @Composable () -> Unit) {
     // Comme Netflix / Google TV : court et discret (0,2 s, petite montée de 24 dp + fondu ; sortie 0,15 s).
+    // instantOut : disparaît d'un coup (le bandeau devient le mini lecteur, à la même place).
     val p = remember { Animatable(0f) }
     LaunchedEffect(visible) {
-        p.animateTo(if (visible) 1f else 0f, tween(if (visible) 220 else 150, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        if (!visible && instantOut) p.snapTo(0f)
+        else p.animateTo(if (visible) 1f else 0f, tween(if (visible) 220 else 150, easing = androidx.compose.animation.core.FastOutSlowInEasing))
     }
-    if (visible || p.value > 0.01f) {
+    if (visible || (p.value > 0.01f && !instantOut)) {
         Box(
             modifier.graphicsLayer {
                 translationY = (1f - p.value) * 24.dp.toPx() * (if (fromTop) -1f else 1f)
@@ -2496,21 +2500,29 @@ fun SlideIn(visible: Boolean, fromTop: Boolean, modifier: Modifier, content: @Co
 // depuis leur bord (dx / dy), 0,2 s ; sortie en fondu 0,15 s. Rouvert pendant sa sortie : il repart à neuf
 // (sélection et état remis en place, comme à une première ouverture).
 @Composable
-fun Appear(visible: Boolean, dx: androidx.compose.ui.unit.Dp = 0.dp, dy: androidx.compose.ui.unit.Dp = 0.dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun Appear(
+    visible: Boolean, dx: androidx.compose.ui.unit.Dp = 0.dp, dy: androidx.compose.ui.unit.Dp = 0.dp, modifier: Modifier = Modifier,
+    instantIn: Boolean = false, content: @Composable () -> Unit
+) {
     val p = remember { Animatable(0f) }
     val epoch = remember { intArrayOf(0) }
     val prev = remember { booleanArrayOf(false) }
-    if (visible && !prev[0]) epoch[0]++
+    // instantIn : apparaît d'un coup, sans transition (ex. le bandeau d'info devient le mini lecteur).
+    val inst = remember { booleanArrayOf(false) }
+    if (visible && !prev[0]) { epoch[0]++; inst[0] = instantIn }
+    if (!visible) inst[0] = false
     prev[0] = visible
     LaunchedEffect(visible) {
-        p.animateTo(if (visible) 1f else 0f, tween(if (visible) 200 else 150, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        if (visible && inst[0]) p.snapTo(1f)
+        else p.animateTo(if (visible) 1f else 0f, tween(if (visible) 200 else 150, easing = androidx.compose.animation.core.FastOutSlowInEasing))
     }
     if (visible || p.value > 0.01f) {
+        val k = if (visible && inst[0]) 1f else p.value
         Box(
             modifier.graphicsLayer {
-                translationX = (1f - p.value) * dx.toPx()
-                translationY = (1f - p.value) * dy.toPx()
-                alpha = p.value
+                translationX = (1f - k) * dx.toPx()
+                translationY = (1f - k) * dy.toPx()
+                alpha = k
             }
         ) { androidx.compose.runtime.key(epoch[0]) { content() } }
     }
