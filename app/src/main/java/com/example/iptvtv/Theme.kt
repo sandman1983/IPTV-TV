@@ -17,10 +17,30 @@ val LocalThemed = androidx.compose.runtime.compositionLocalOf { true }
 val TXT_SH = androidx.compose.ui.text.TextStyle(
     shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), androidx.compose.ui.geometry.Offset(0f, 2f), 6f)
 )
-// Fondu sous le bandeau : sombre dès la ligne de la chaîne.
+// Fondu sous le bandeau : le dégradé d'origine, un peu plus sombre.
 fun infoFade(): androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-    0f to Color.Transparent, 0.22f to Th.bgBottom.copy(alpha = 0.72f), 0.5f to Th.bgBottom.copy(alpha = 0.9f), 1f to Th.bgBottom.copy(alpha = 0.97f)
+    0f to Color.Transparent, 0.30f to Th.bgBottom.copy(alpha = 0.70f), 0.65f to Th.bgBottom.copy(alpha = 0.91f), 1f to Th.bgBottom.copy(alpha = 0.97f)
 )
+
+// Nom de chaîne sur la vidéo : blanc, fin contour sombre + ombre douce (lisible même sur une image très claire).
+@androidx.compose.runtime.Composable
+fun OutlinedName(
+    text: String, size: androidx.compose.ui.unit.TextUnit, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier
+) {
+    androidx.compose.foundation.layout.Box(modifier) {
+        androidx.compose.material3.Text(
+            text, color = Color.Black.copy(alpha = 0.75f), fontSize = size, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            style = androidx.compose.ui.text.TextStyle(
+                drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+            )
+        )
+        androidx.compose.material3.Text(
+            text, color = Color.White, fontSize = size, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = TXT_SH
+        )
+    }
+}
 
 // Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, 8 Frost, 9 Midnight, 10 Aurora.
 // Tous les écrans lisent ces couleurs ; quand le thème change, ils se redessinent tout seuls.
