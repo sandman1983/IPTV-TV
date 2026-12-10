@@ -2390,7 +2390,17 @@ fun PlayerScreen(
                 onTsKey = { d, r -> tsKey(d, r); miniTick++ }
             )
         }
-        if (panel && Th.strip) {
+        if (panel && Th.zap) {
+            ChannelZap(
+                if (cfg.merge) pa.map { it.copy(src = "") } else pa,
+                if (cfg.merge) c.copy(src = "") else c, epg, nowMs, cfg.showNums,
+                cfg, cfg.country, editId != null || editCatP != null,
+                recs, cfg.remOn, onDvr,
+                { onZap(it); panel = false; panelFromMini = false; fromPanel = true }, { editId = it.id }, { editCatP = it },
+                { co -> onCfg(cfg.copy(country = co)) },
+                { closePanel() }
+            )
+        } else if (panel && Th.strip) {
             ChannelStrip(
                 if (cfg.merge) pa.map { it.copy(src = "") } else pa,
                 if (cfg.merge) c.copy(src = "") else c, epg, nowMs, cfg.showNums,

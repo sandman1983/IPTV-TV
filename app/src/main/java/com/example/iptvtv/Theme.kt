@@ -73,6 +73,12 @@ object Th {
         strip = on
         ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("strip", on).apply()
     }
+    // 4e présentation : liste "Zapping" compacte à gauche (carte fixe, programmes suivants dans la carte).
+    var zap by mutableStateOf(false)
+    fun setZap(ctx: Context, on: Boolean) {
+        zap = on
+        ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("zap", on).apply()
+    }
 
     // Effet d'agrandissement des tuiles de la liste des chaînes (désactivé par défaut : plus fluide).
     var listGrow by mutableStateOf(false)
@@ -106,6 +112,7 @@ object Th {
         perf = false
         upList = ctx.getSharedPreferences("iptv_player", 0).getBoolean("uplist", true)
         strip = ctx.getSharedPreferences("iptv_player", 0).getBoolean("strip", false)
+        zap = ctx.getSharedPreferences("iptv_player", 0).getBoolean("zap", false)
         guideCh = ctx.getSharedPreferences("iptv_player", 0).getInt("guidech", 0)
         niceNames = true
         listGrow = false

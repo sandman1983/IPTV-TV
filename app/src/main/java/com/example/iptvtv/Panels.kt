@@ -2430,13 +2430,14 @@ fun SettingsHub(
         "pick_chsel" -> PanelShell("Channel selection", { page = "display" }, scrollTo = 0) {
             // Aperçu dessiné de la présentation qui a le focus.
             item { ChSelPreview(if (chFoc >= 0) chFoc else chSelMode()) }
-            for (m in 0..2) item {
+            for (m in 0..3) item {
                 PRadio(
-                    CHSEL_NAMES[m], when (m) { 0 -> "Up next as a list"; 1 -> "Up next with thumbnails"; else -> "Programme pictures at the bottom, categories below" },
+                    CHSEL_NAMES[m], when (m) { 0 -> "Up next as a list"; 1 -> "Up next with thumbnails"; 2 -> "Programme pictures at the bottom, categories below"; else -> "Compact list on the left, live TV stays visible" },
                     m == chSelMode(),
                     {
                         Th.setStrip(ctx, m == 2)
-                        if (m != 2) Th.setUpList(ctx, m == 0)
+                        Th.setZap(ctx, m == 3)
+                        if (m < 2) Th.setUpList(ctx, m == 0)
                         chFoc = -1
                         page = "display"
                     },
@@ -2485,8 +2486,8 @@ fun SettingsHub(
 
 // Présentation de la liste des chaînes : 0 liste, 1 liste avec vignettes, 2 cartes horizontales.
 private val GCH_NAMES = listOf("Logos and names", "Names only", "Logos only")
-private val CHSEL_NAMES = listOf("List", "List with thumbnails", "Horizontal cards")
-private fun chSelMode(): Int = if (Th.strip) 2 else if (Th.upList) 0 else 1
+private val CHSEL_NAMES = listOf("List", "List with thumbnails", "Horizontal cards", "Zapping list")
+private fun chSelMode(): Int = if (Th.zap) 3 else if (Th.strip) 2 else if (Th.upList) 0 else 1
 
 
 
@@ -2500,7 +2501,31 @@ fun ChSelPreview(m: Int) {
         Modifier.fillMaxWidth().padding(vertical = 6.dp).height(150.dp).clip(RoundedCornerShape(10.dp))
             .background(Color(0xFF2B4A36)).border(1.dp, Th.divider, RoundedCornerShape(10.dp))
     ) {
-        if (m == 2) {
+        if (m == 3) {
+            // Liste "Zapping" : colonne compacte à gauche, carte fixe au 1er tiers, la vidéo reste visible.
+            Box(Modifier.fillMaxHeight().width(170.dp).background(Brush.horizontalGradient(0f to Color(0xF0000000), 0.7f to Color(0xD9000000), 1f to Color.Transparent)))
+            Column(Modifier.padding(start = 10.dp, top = 10.dp).width(130.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.padding(start = 30.dp).width(60.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(pic))
+                for (i in 0..1) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(dim))
+                    Spacer(Modifier.width(6.dp))
+                    Box(Modifier.width(80.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(dim))
+                }
+                Row(
+                    Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(5.dp)).background(Color(0x33FFFFFF)).border(1.dp, Th.sel, RoundedCornerShape(5.dp)).padding(start = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.width(34.dp).height(19.dp).clip(RoundedCornerShape(3.dp)).background(pic))
+                    Spacer(Modifier.width(6.dp))
+                    Box(Modifier.width(60.dp).height(5.dp).clip(RoundedCornerShape(2.dp)).background(line))
+                }
+                for (i in 0..3) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(dim))
+                    Spacer(Modifier.width(6.dp))
+                    Box(Modifier.width(80.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(dim))
+                }
+            }
+        } else if (m == 2) {
             // Cartes horizontales : infos en haut à gauche, cartes et catégories en bas
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x55000000), 0.5f to Color(0x22000000), 1f to Color(0xEE000000))))
             Column(Modifier.padding(start = 12.dp, top = 12.dp)) {

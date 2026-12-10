@@ -1,0 +1,444 @@
+package com.example.iptvtv
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+
+// Catégorie choisie dans la liste "Zapping" : gardée pour la prochaine ouverture.
+object ZapState {
+    var cat: String = ""
+}
+
+private val Z_ROW = 48.dp      // ligne compacte
+private val Z_HEAD = 48.dp     // en-tête (catégorie)
+private val Z_CARD = 112.dp    // carte de la chaîne choisie
+private const val Z_ABOVE = 3  // la carte reste toujours à la même hauteur : 3 lignes au-dessus
+private const val Z_BELOW = 6
+
+// 4e présentation de la liste des chaînes ("Zapping", style Norigin / Sky) : colonne compacte à gauche sur la TV en direct.
+// La carte choisie reste à la même place (le 1er tiers de l'écran), la liste glisse à travers elle ; les autres lignes s'estompent.
+// Droite : programmes suivants dans la même carte ; Gauche : retour au direct, puis colonne des catégories.
+// Haut / Bas : chaînes (en boucle). OK : regarder (programme à venir : rappel / enregistrement). Appui long OK : éditer.
+@Composable
+fun ChannelZap(
+    all: List<Channel>, current: Channel, epg: Epg, nowMs: Long, showNums: Boolean,
+    cfgG: Cfg, country: String, editing: Boolean,
+    recs: List<Rec>, remOn: Boolean, onDvr: (Channel, Prog, String) -> Unit,
+    onPick: (Channel) -> Unit, onEdit: (Channel) -> Unit, onEditCat: (String) -> Unit,
+    onCountry: (String) -> Unit, onClose: () -> Unit
+) {
+    DarkZone()
+    // Pays : appliqué en sortant (comme les autres listes).
+    var selCo by remember { mutableStateOf(country) }
+    val onCountryNow by rememberUpdatedState(onCountry)
+    val selCoNow by rememberUpdatedState(selCo)
+    DisposableEffect(Unit) { onDispose { if (selCoNow != country) onCountryNow(selCoNow) } }
+    val coList = remember(all, cfgG.catCountry) { listOf("") + countriesPresent(all, cfgG) }
+    val allC = remember(all, selCo, cfgG.catCountry) { filterCountry(all, selCo, cfgG) }
+    val cats = remember(allC) { allC.map { it.cat }.distinct() }
+    val numOf = remember(all) { all.withIndex().associate { it.value.id to it.index + 1 } }
+
+    var cat by remember {
+        mutableStateOf(
+            ZapState.cat.takeIf { c -> c.isEmpty() || allC.any { it.cat == c && it.id == current.id } }
+                ?: (if (allC.any { it.id == current.id }) current.cat else "")
+        )
+    }
+    if (cat.isNotEmpty() && cat !in cats) cat = ""
+    val list = remember(allC, cat) { if (cat.isEmpty()) allC else allC.filter { it.cat == cat } }
+    fun listFor(c: String) = if (c.isEmpty()) allC else allC.filter { it.cat == c }
+    // Catégorie choisie : la chaîne en cours si elle en fait partie, sinon la première.
+    fun startOf(c: String): Int = listFor(c).let { l -> if (l.any { it.id == current.id }) current.id else l.firstOrNull()?.id ?: Int.MIN_VALUE }
+
+    // Chaîne choisie (par son id) ; si elle disparaît (masquée), on prend sa voisine.
+    var selId by remember { mutableStateOf(if (list.any { it.id == current.id }) current.id else (list.firstOrNull()?.id ?: Int.MIN_VALUE)) }
+    val prevList = remember { arrayOf(list) }
+    var selIdx = list.indexOfFirst { it.id == selId }
+    if (selIdx < 0 && list.isNotEmpty()) {
+        val old = prevList[0]
+        val pi = old.indexOfFirst { it.id == selId }
+        val ids = list.map { it.id }.toHashSet()
+        val nb = if (pi >= 0) (old.drop(pi + 1).firstOrNull { it.id in ids } ?: old.take(pi).lastOrNull { it.id in ids }) else null
+        selId = nb?.id ?: list.first().id
+        selIdx = list.indexOfFirst { it.id == selId }.coerceAtLeast(0)
+    }
+    if (selIdx >= 0) prevList[0] = list
+    val selCh = list.getOrNull(selIdx)
+
+    // Programmes de la chaîne choisie : 0 = maintenant, puis les suivants (Droite).
+    var ev by remember { mutableStateOf(0) }
+    val evs = remember(selCh?.id, nowMs / 60000L) {
+        if (selCh == null) emptyList() else listOfNotNull(epg.now(selCh.epgId)) + epg.upcoming(selCh.epgId, 6)
+    }
+    if (ev > 0 && ev >= evs.size) ev = (evs.size - 1).coerceAtLeast(0)
+
+    // Colonne des catégories : [pays] (s'il y en a plusieurs), All, catégories.
+    val hasCo = coList.size > 1
+    val chips = remember(cats, hasCo) { (if (hasCo) listOf("#co") else emptyList()) + listOf("") + cats }
+    var inCats by remember { mutableStateOf(false) }
+    var catIdx by remember { mutableStateOf(0) }
+    fun catOfIdx() = chips.indexOf(cat).coerceAtLeast(0)
+    // Comme partout : la catégorie s'ouvre quand on s'y pose 0,3 s (le pays reste sur OK).
+    LaunchedEffect(catIdx, inCats) {
+        if (!inCats) return@LaunchedEffect
+        val c = chips.getOrNull(catIdx) ?: return@LaunchedEffect
+        if (c == "#co" || c == cat) return@LaunchedEffect
+        delay(300)
+        cat = c
+        selId = startOf(c)
+        ev = 0
+    }
+    val cs = rememberLazyListState()
+    // La catégorie choisie reste en 4e ligne ; la colonne défile en douceur.
+    LaunchedEffect(catIdx, inCats) {
+        if (inCats) try { cs.animateScrollToItem((catIdx - 3).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+    }
+
+    // Glissement de la liste quand on change de chaîne (la carte reste en place, les lignes défilent).
+    val slide = remember { Animatable(0f) }
+    val dirHolder = remember { intArrayOf(0) }
+    LaunchedEffect(selId) {
+        val d = dirHolder[0]
+        dirHolder[0] = 0
+        if (d != 0) {
+            slide.snapTo(d.toFloat())
+            slide.animateTo(0f, tween(160))
+        }
+    }
+    // Glissement dans la carte (Droite / Gauche sur les programmes).
+    val evSlide = remember { Animatable(0f) }
+    val evDir = remember { intArrayOf(0) }
+    LaunchedEffect(ev, selId) {
+        val d = evDir[0]
+        evDir[0] = 0
+        if (d != 0) {
+            evSlide.snapTo(d.toFloat())
+            evSlide.animateTo(0f, tween(180))
+        }
+    }
+
+    var dvr by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
+    val rootFr = remember { FocusRequester() }
+    LaunchedEffect(editing, dvr) {
+        if (!editing && dvr == null) {
+            delay(80)
+            try { rootFr.requestFocus() } catch (e: Exception) { }
+        }
+    }
+    val okFired = remember { booleanArrayOf(true) }
+    fun move(d: Int) {
+        if (list.isEmpty()) return
+        dirHolder[0] = d
+        ev = 0
+        selId = list[(selIdx + d + list.size) % list.size].id
+    }
+
+    Box(
+        Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+            if (editing || dvr != null) return@onPreviewKeyEvent false
+            val k = e.key
+            val down = e.type == KeyEventType.KeyDown
+            val isOk = k == Key.DirectionCenter || k == Key.Enter || k == Key.NumPadEnter
+            when {
+                k == Key.Back || k == Key.Escape -> {
+                    // Catégories ouvertes : Retour les referme ; sinon Retour ferme la liste.
+                    if (e.type == KeyEventType.KeyUp) { if (inCats) inCats = false else onClose() }
+                    true
+                }
+                isOk && inCats -> {
+                    val c = chips.getOrNull(catIdx)
+                    if (c == null) true
+                    else if (c == "#co") {
+                        okLong(e, okFired, {
+                            val ci = coList.indexOf(selCo).coerceAtLeast(0)
+                            selCo = coList[(ci + 1) % coList.size]
+                            cat = ""
+                            selId = filterCountry(all, selCo, cfgG).firstOrNull()?.id ?: Int.MIN_VALUE
+                            ev = 0
+                        }, { })
+                    } else {
+                        okLong(e, okFired, {
+                            if (c != cat) { cat = c; selId = startOf(c); ev = 0 }
+                            inCats = false
+                        }, { if (c.isNotEmpty()) onEditCat(c) })
+                    }
+                }
+                isOk -> {
+                    val ch = selCh
+                    val p = evs.getOrNull(ev)
+                    if (ch == null) true
+                    // Programme à venir : rappel / enregistrement (comme le guide). Sinon : regarder.
+                    else if (ev > 0 && p != null && p.start > nowMs) okLong(e, okFired, { dvr = Pair(ch, p) }, { onEdit(ch) })
+                    else okLong(e, okFired, { ZapState.cat = cat; onPick(ch) }, { onEdit(ch) })
+                }
+                !down -> false
+                k == Key.DirectionUp || k == Key.ChannelUp -> {
+                    if (inCats) catIdx = (catIdx - 1).coerceAtLeast(0) else move(-1)
+                    true
+                }
+                k == Key.DirectionDown || k == Key.ChannelDown -> {
+                    if (inCats) catIdx = (catIdx + 1).coerceAtMost(chips.size - 1) else move(1)
+                    true
+                }
+                k == Key.DirectionRight -> {
+                    if (inCats) inCats = false
+                    else if (ev < evs.size - 1) { evDir[0] = 1; ev++ }
+                    true
+                }
+                k == Key.DirectionLeft -> {
+                    if (!inCats) {
+                        if (ev > 0) { evDir[0] = -1; ev-- }
+                        else { catIdx = catOfIdx(); inCats = true }
+                    }
+                    true
+                }
+                else -> false
+            }
+        }.focusRequester(rootFr).focusable()
+    ) {
+        val base = Th.bgBottom
+        val catW by animateDpAsState(if (inCats) 220.dp else 0.dp, tween(200), label = "zcat")
+        val listA by animateFloatAsState(if (inCats) 0.55f else 1f, label = "zdim")
+        // Fondu sombre à gauche : la TV en direct reste visible sur le reste de l'écran.
+        Box(
+            Modifier.fillMaxHeight().width(460.dp + catW).background(
+                Brush.horizontalGradient(0f to base.copy(alpha = 0.94f), 0.66f to base.copy(alpha = 0.86f), 1f to Color.Transparent)
+            )
+        )
+        Row(Modifier.fillMaxHeight()) {
+            // Catégories (glissent depuis le bord gauche).
+            Box(Modifier.fillMaxHeight().width(catW).clip(RoundedCornerShape(0.dp)).background(base.copy(alpha = 0.97f))) {
+                if (catW > 4.dp) Column(Modifier.width(220.dp).fillMaxHeight().padding(top = 18.dp)) {
+                    Text(
+                        "CATEGORIES", color = Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp,
+                        modifier = Modifier.padding(start = 24.dp, bottom = 10.dp)
+                    )
+                    LazyColumn(state = cs, modifier = Modifier.fillMaxSize()) {
+                        itemsIndexed(chips) { i, c ->
+                            val f = inCats && i == catIdx
+                            val on = c == cat
+                            Row(
+                                Modifier.padding(horizontal = 8.dp, vertical = 2.dp).fillMaxWidth().height(40.dp)
+                                    .clip(RoundedCornerShape(9.dp)).background(if (f) Color(0x22FFFFFF) else Color.Transparent)
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // Marque dorée : suit la sélection (la catégorie ouverte garde un liseré plus discret).
+                                Box(Modifier.width(4.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(if (f) Th.sel else if (on) Th.sel.copy(alpha = 0.35f) else Color.Transparent))
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    if (c == "#co") "◍  " + countryLabel(selCo) else if (c.isEmpty()) "All" else c,
+                                    color = if (f || on) Th.text else Th.sub, fontSize = 14.sp,
+                                    fontWeight = if (f) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            // Chaînes.
+            Column(Modifier.width(360.dp).fillMaxHeight().graphicsLayer { alpha = listA }) {
+                Row(Modifier.fillMaxWidth().height(Z_HEAD), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Text("‹", color = Th.sub, fontSize = 16.sp)
+                    Spacer(Modifier.width(16.dp))
+                    Text(
+                        (if (cat.isEmpty()) "All" else cat).uppercase(), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        letterSpacing = 3.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Text("›", color = Th.sub, fontSize = 16.sp)
+                }
+                if (selCh != null) {
+                    val density = LocalDensity.current
+                    val rowPx = with(density) { Z_ROW.toPx() }
+                    val n = list.size
+                    // En boucle seulement si la liste est assez longue (sinon des chaînes apparaîtraient deux fois).
+                    val wrap = n > Z_ABOVE + Z_BELOW + 1
+                    fun at(i: Int): Channel? = if (wrap) list[((i % n) + n) % n] else list.getOrNull(i)
+                    Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(0.dp))) {
+                        Column(Modifier.fillMaxWidth().graphicsLayer { translationY = slide.value * rowPx }) {
+                            for (d in -Z_ABOVE..-1) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, d)
+                            ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id)
+                            for (d in 1..Z_BELOW) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, d)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    val d = dvr
+    if (d != null) {
+        DvrMenu(
+            d.first, d.second, recs, remOn, nowMs, onDvr,
+            onWatch = { dvr = null; ZapState.cat = cat; onPick(d.first) }, onClose = { dvr = null }
+        )
+    }
+}
+
+// Ligne compacte : estompée selon la distance à la carte choisie.
+@Composable
+private fun ZRowSlot(ch: Channel?, epg: Epg, numOf: Map<Int, Int>, showNums: Boolean, nowMs: Long, curId: Int, dist: Int) {
+    if (ch == null) { Spacer(Modifier.height(Z_ROW)); return }
+    val a = when (kotlin.math.abs(dist)) { 1 -> 0.72f; 2 -> 0.56f; 3 -> 0.46f; else -> 0.38f }
+    val p = epg.now(ch.epgId)
+    Row(
+        Modifier.fillMaxWidth().height(Z_ROW).graphicsLayer { alpha = a }.padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (showNums) {
+            Text("${numOf[ch.id] ?: 0}", color = Th.sub, fontSize = 12.sp, maxLines = 1, modifier = Modifier.width(26.dp))
+        }
+        LogoCircle(ch, 32.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(niceName(ch.name), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (ch.arch > 0) ReplayIcon(Th.sel, 10.dp, Modifier.padding(start = 6.dp))
+                if (ch.id == curId) Text("  ▶", color = Th.sel, fontSize = 10.sp)
+            }
+            Text(p?.title ?: "", color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.padding(top = 3.dp).fillMaxWidth().height(2.dp).background(Color(0x24FFFFFF))) {
+                if (p != null) Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(Th.sel))
+            }
+        }
+    }
+}
+
+// Carte de la chaîne choisie : le logo dans un cercle à cheval sur le bord gauche de l'image du programme ;
+// Droite / Gauche font défiler les programmes dans la même carte (un bout de l'image suivante dépasse à droite).
+@Composable
+private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, showNums: Boolean, nowMs: Long, playing: Boolean) {
+    val p = evs.getOrNull(ev)
+    val next = evs.getOrNull(ev + 1)
+    val prev = if (ev > 0) evs.getOrNull(ev - 1) else null
+    val live = p != null && p.start <= nowMs && nowMs < p.stop
+    Box(
+        Modifier.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth().height(Z_CARD - 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0x26FFFFFF))
+            .border(1.5.dp, Th.sel, RoundedCornerShape(12.dp))
+    ) {
+        // Bout de l'image précédente à gauche (on peut revenir vers "maintenant").
+        if (prev != null) Box(Modifier.align(Alignment.CenterStart).width(8.dp).height(52.dp).clip(RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp)).background(Th.cardBg)) {
+            if (prev.icon.isNotBlank()) AsyncImage(prev.icon, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        // Bout de l'image suivante à droite.
+        if (next != null) Box(Modifier.align(Alignment.CenterEnd).width(18.dp).height(60.dp).clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp)).background(Th.cardBg)) {
+            if (next.icon.isNotBlank()) AsyncImage(next.icon, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.85f })
+        }
+        Row(
+            Modifier.fillMaxSize().padding(start = 26.dp, end = 26.dp).graphicsLayer {
+                translationX = sl * 60.dp.toPx()
+                alpha = 1f - kotlin.math.abs(sl) * 0.8f
+            },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.width(112.dp).height(63.dp)) {
+                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Th.cardBg)) {
+                    if (p == null || p.icon.isBlank()) ArtBg(logo = ch.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty())
+                    else AsyncImage(p.icon, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
+                // Logo dans un cercle, à cheval sur le bord gauche de l'image.
+                LogoCircle(ch, 40.dp, Modifier.align(Alignment.CenterStart).offset(x = (-20).dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (showNums) Text("$num  ", color = Th.sel, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(niceName(ch.name), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (ch.arch > 0) ReplayIcon(Th.sel, 11.dp, Modifier.padding(start = 6.dp))
+                    Spacer(Modifier.width(8.dp))
+                    if (live) Text("● NOW", color = Color(0xFFE5484D), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    else if (p != null) Text("NEXT", color = Th.sel, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                Text(p?.title ?: "No guide information", color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (p != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${hm(p.start)} – ${hm(p.stop)}", color = Th.desc, fontSize = 11.sp, maxLines = 1)
+                        if (live) {
+                            Box(Modifier.padding(horizontal = 8.dp).weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x2EFFFFFF))) {
+                                Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(Th.sel))
+                            }
+                            Text("+${((p.stop - nowMs) / 60000L).coerceAtLeast(0)} min", color = Th.sel, fontSize = 11.sp, maxLines = 1)
+                        } else {
+                            Text("   in ${((p.start - nowMs) / 60000L).coerceAtLeast(0)} min", color = Th.sub, fontSize = 11.sp, maxLines = 1)
+                        }
+                    }
+                    val line = if (live && next != null) "Next · ${hm(next.start)} ${next.title}" else if (!live) "OK: reminder / record" else ""
+                    if (line.isNotEmpty()) Text(line, color = Th.sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+// Logo de chaîne dans un cercle sombre à fin liseré clair (même taille pour tous les logos).
+@Composable
+fun LogoCircle(ch: Channel, s: Dp, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(s).clip(CircleShape).background(Color(0xFF14181F)).border(1.5.dp, Color(0x59FFFFFF), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        if (ch.icon.isNotBlank()) {
+            AsyncImage(
+                ch.icon, null, colorFilter = invFilter(ch.invert), contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(s * 0.18f)
+            )
+        } else {
+            Text(niceName(ch.name).take(3), color = Th.text, fontSize = (s.value * 0.28f).sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    }
+}
