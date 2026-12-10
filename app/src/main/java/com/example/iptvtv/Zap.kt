@@ -447,18 +447,22 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
     Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().height(Z_CARD - 8.dp)) {
         Box(Modifier.fillMaxSize().clip(shape).background(if (hc) Th.focusBg else Color(0x26FFFFFF)).border(1.5.dp, Th.sel, shape)) {
             Row(
-                // Changement de chaîne : le contenu arrive en fondu rapide avec une petite montée (la carte, elle, reste en place).
+                // Changement de chaîne (comme Sky / Google TV / Netflix) : rien ne bouge dans la carte ; le texte change
+                // tout de suite, seule l'image passe de l'ancienne à la nouvelle en fondu enchaîné (0,2 s).
+                // (Droite / Gauche sur les programmes : le contenu glisse, c'est voulu.)
                 Modifier.fillMaxSize().padding(start = 36.dp, end = 22.dp).graphicsLayer {
                     translationX = sl * 60.dp.toPx()
-                    translationY = chg * 8.dp.toPx()
-                    alpha = (1f - kotlin.math.abs(sl) * 0.8f) * (1f - kotlin.math.abs(chg) * 0.4f)
+                    alpha = 1f - kotlin.math.abs(sl) * 0.8f
                 },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.width(144.dp).height(81.dp)) {
                     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Th.cardBg)) {
-                        if (p == null || p.icon.isBlank()) ArtBg(logo = ch.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty())
-                        else AsyncImage(p.icon, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        val picKey = if (p == null || p.icon.isBlank()) "art|${ch.id}|${p?.title}" else p.icon
+                        androidx.compose.animation.Crossfade(targetState = picKey, animationSpec = tween(200), label = "zpic") { k ->
+                            if (k.startsWith("art|")) ArtBg(logo = ch.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty())
+                            else AsyncImage(k, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        }
                     }
                 }
                 Spacer(Modifier.width(14.dp))
