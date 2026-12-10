@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // Catégorie choisie dans la liste "Zapping" : gardée pour la prochaine ouverture.
 object ZapState {
@@ -154,14 +155,29 @@ fun ChannelZap(
     }
 
     // Glissement de la liste quand on change de chaîne (la carte reste en place, les lignes défilent).
+    // Appui simple : glissement doux de 0,22 s. Bouton maintenu : pas plus courts (0,09 s) qui s'enchaînent ;
+    // chaque pas repart de là où en est la liste (jamais de retour en arrière), au plus 2 lignes de retard.
     val slide = remember { Animatable(0f) }
+    // Contenu de la carte : petit fondu à l'appui simple ; aucun fondu quand on maintient le bouton.
+    val cardFade = remember { Animatable(0f) }
     val dirHolder = remember { intArrayOf(0) }
+    val repHolder = remember { booleanArrayOf(false) }
     LaunchedEffect(selId) {
         val d = dirHolder[0]
         dirHolder[0] = 0
+        val rep = repHolder[0]
         if (d != 0) {
-            slide.snapTo(d.toFloat())
-            slide.animateTo(0f, tween(140))
+            slide.snapTo((slide.value + d).coerceIn(-2f, 2f))
+            if (rep) cardFade.snapTo(0f)
+            else {
+                cardFade.snapTo(d.toFloat())
+                launch { cardFade.animateTo(0f, tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+            }
+            slide.animateTo(
+                0f,
+                if (rep) tween(90, easing = androidx.compose.animation.core.LinearOutSlowInEasing)
+                else tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+            )
         }
     }
     // Glissement dans la carte (Droite / Gauche sur les programmes).
@@ -201,9 +217,10 @@ fun ChannelZap(
         }
     }
     val okFired = remember { booleanArrayOf(true) }
-    fun move(d: Int) {
+    fun move(d: Int, rep: Boolean = false) {
         if (list.isEmpty()) return
         dirHolder[0] = d
+        repHolder[0] = rep
         ev = 0
         selId = list[(selIdx + d + list.size) % list.size].id
     }
@@ -248,11 +265,11 @@ fun ChannelZap(
                 }
                 !down -> false
                 k == Key.DirectionUp || k == Key.ChannelUp -> {
-                    if (inCats) catIdx = (catIdx - 1).coerceAtLeast(0) else move(-1)
+                    if (inCats) catIdx = (catIdx - 1).coerceAtLeast(0) else move(-1, e.nativeKeyEvent.repeatCount > 0)
                     true
                 }
                 k == Key.DirectionDown || k == Key.ChannelDown -> {
-                    if (inCats) catIdx = (catIdx + 1).coerceAtMost(chips.size - 1) else move(1)
+                    if (inCats) catIdx = (catIdx + 1).coerceAtMost(chips.size - 1) else move(1, e.nativeKeyEvent.repeatCount > 0)
                     true
                 }
                 k == Key.DirectionRight -> {
@@ -351,14 +368,14 @@ fun ChannelZap(
                                 // de chaque côté, cachée, pour que rien n'apparaisse vide pendant le glissement.
                                 val ty = slide.value * rowPx
                                 Box(Modifier.fillMaxWidth().height(Z_ROW * Z_ABOVE).clipToBounds()) {
-                                    Column(Modifier.fillMaxWidth().wrapContentHeight(align = Alignment.Top, unbounded = true).offset(y = -Z_ROW).graphicsLayer { translationY = ty }) {
-                                        for (d in -(Z_ABOVE + 1)..0) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, if (d == 0) 1 else d)
+                                    Column(Modifier.fillMaxWidth().wrapContentHeight(align = Alignment.Top, unbounded = true).offset(y = -Z_ROW * 2).graphicsLayer { translationY = ty }) {
+                                        for (d in -(Z_ABOVE + 2)..1) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, if (d == 0) 1 else d)
                                     }
                                 }
-                                ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id, slide.value)
+                                ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id, cardFade.value)
                                 Box(Modifier.fillMaxWidth().height(Z_ROW * Z_BELOW).clipToBounds()) {
-                                    Column(Modifier.fillMaxWidth().wrapContentHeight(align = Alignment.Top, unbounded = true).offset(y = -Z_ROW).graphicsLayer { translationY = ty }) {
-                                        for (d in 0..(Z_BELOW + 1)) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, if (d == 0) 1 else d)
+                                    Column(Modifier.fillMaxWidth().wrapContentHeight(align = Alignment.Top, unbounded = true).offset(y = -Z_ROW * 2).graphicsLayer { translationY = ty }) {
+                                        for (d in -1..(Z_BELOW + 2)) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, if (d == 0) 1 else d)
                                     }
                                 }
                             } else {
@@ -434,7 +451,7 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                 Modifier.fillMaxSize().padding(start = 36.dp, end = 22.dp).graphicsLayer {
                     translationX = sl * 60.dp.toPx()
                     translationY = chg * 8.dp.toPx()
-                    alpha = (1f - kotlin.math.abs(sl) * 0.8f) * (1f - kotlin.math.abs(chg) * 0.85f)
+                    alpha = (1f - kotlin.math.abs(sl) * 0.8f) * (1f - kotlin.math.abs(chg) * 0.4f)
                 },
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -443,8 +460,6 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                         if (p == null || p.icon.isBlank()) ArtBg(logo = ch.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty())
                         else AsyncImage(p.icon, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     }
-                    // Logo dans un cercle, à cheval sur le bord gauche de l'image.
-                    LogoCircle(ch, 48.dp, Modifier.align(Alignment.CenterStart).offset(x = (-24).dp))
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -481,6 +496,9 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                 }
             }
         }
+        // Logo dans un cercle, à cheval sur le bord gauche de l'image : hors du fondu, il ne clignote pas ;
+        // il change tout de suite de chaîne (comme le badge de chaîne de Sky / Apple TV).
+        LogoCircle(ch, 48.dp, Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
         // Flèches sur les bords de la carte.
         if (ev > 0) ZArrow("‹", Modifier.align(Alignment.CenterStart).offset(x = (-11).dp))
         if (next != null) ZArrow("›", Modifier.align(Alignment.CenterEnd).offset(x = 11.dp))
