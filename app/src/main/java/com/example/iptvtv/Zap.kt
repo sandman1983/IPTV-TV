@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -295,13 +296,13 @@ fun ChannelZap(
         Box(
             // Sombre jusqu'au bord droit de la carte et de sa flèche (425 dp), puis court fondu doux (70 dp) vers la vidéo :
             // la sélection et les lignes restent toujours sur le fond sombre (comme Sky / TiviMate).
-            Modifier.fillMaxHeight().width(495.dp + catW).background(
-                (425.dp + catW).let { sw ->
-                    val solid = sw / (495.dp + catW)
-                    Brush.horizontalGradient(
-                        0f to base.copy(alpha = 0.94f), solid to base.copy(alpha = 0.88f),
-                        solid + (1f - solid) * 0.5f to base.copy(alpha = 0.45f), 1f to Color.Transparent
-                    )
+            // Panneau de 420 dp : sombre sur les deux premiers tiers, puis fondu doux (courbe en S) sur le dernier tiers,
+            // sans coupure. La carte choisie peut passer par-dessus le fondu (elle a son propre fond sombre).
+            Modifier.fillMaxHeight().width(420.dp + catW).background(
+                (420.dp + catW).let { w ->
+                    val st = listOf(280f to 0.90f, 300f to 0.80f, 325f to 0.60f, 350f to 0.40f, 375f to 0.22f, 400f to 0.08f, 420f to 0f)
+                    val stops = arrayOf(0f to base.copy(alpha = 0.94f)) + st.map { (d, a) -> ((d.dp + catW) / w) to base.copy(alpha = a) }
+                    Brush.horizontalGradient(*stops)
                 }
             )
         )
@@ -420,7 +421,8 @@ private fun ZRowSlot(ch: Channel?, epg: Epg, numOf: Map<Int, Int>, showNums: Boo
                 if (ch.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 6.dp))
                 if (ch.id == curId) Text("  ▶", color = Th.sel, fontSize = 11.sp)
             }
-            Text(p?.title ?: "", color = Th.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Programme des autres chaînes : jusqu'à la moitié du panneau environ, puis "…".
+            Text(p?.title ?: "", color = Th.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 210.dp))
             // Barre courte (comme Sky / TiviMate), sous le titre du programme.
             Box(Modifier.padding(top = 3.dp).width(120.dp).height(2.dp).background(Color(0x24FFFFFF))) {
                 if (p != null) Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(Th.sel))
@@ -445,7 +447,12 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
     val inkSub = if (hc) Th.focusSub else Th.sub
     val acc = if (hc) Th.focusText else Th.sel
     Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().height(Z_CARD - 8.dp)) {
-        Box(Modifier.fillMaxSize().clip(shape).background(if (hc) Th.focusBg else Color(0x26FFFFFF)).border(1.5.dp, Th.sel, shape)) {
+        // Fond sombre sous le verre (comme les cartes Netflix sur fond clair) : lisible même là où la carte dépasse sur la vidéo.
+        Box(
+            Modifier.fillMaxSize().clip(shape)
+                .then(if (hc) Modifier.background(Th.focusBg) else Modifier.background(Th.bgBottom.copy(alpha = 0.78f)).background(Color(0x26FFFFFF)))
+                .border(1.5.dp, Th.sel, shape)
+        ) {
             Row(
                 // Changement de chaîne (comme Sky / Google TV / Netflix) : rien ne bouge dans la carte ; le texte change
                 // tout de suite, seule l'image passe de l'ancienne à la nouvelle en fondu enchaîné (0,2 s).
@@ -478,7 +485,7 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                     // Titre trop long : il défile lentement après une courte pause.
                     androidx.compose.runtime.key(p?.start, p?.title) {
                         Text(
-                            p?.title ?: "No guide information", color = ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                            p?.title ?: "No guide information", color = ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                             modifier = Modifier.basicMarquee(initialDelayMillis = 1500)
                         )
                     }
