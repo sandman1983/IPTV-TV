@@ -1244,7 +1244,7 @@ fun App() {
                     },
                     backDirect = guideFromMini
                 ) {
-                    if (guideFromMini) { guideFromMini = false; miniStart = true; MiniNav.sel = 1 }
+                    if (guideFromMini) { guideFromMini = false; miniStart = true; quietStart = false; MiniNav.sel = 1 }
                     else if (fromGuide) { fromGuide = false; full = false } else miniStart = true
                     screen = ""
                 }
