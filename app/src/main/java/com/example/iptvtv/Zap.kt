@@ -176,6 +176,22 @@ fun ChannelZap(
         }
     }
 
+    // Préchargement des images : programmes en cours des chaînes autour de la carte, et le suivant de la chaîne choisie
+    // (Droite) : l'image est déjà là quand la carte arrive dessus.
+    val pfCtx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(selId, list) {
+        delay(200)
+        val n = list.size
+        if (n == 0 || selIdx < 0) return@LaunchedEffect
+        val urls = ArrayList<String>()
+        for (d in listOf(1, -1, 2, -2, 3, -3, 4, -4)) {
+            if (n <= kotlin.math.abs(d)) continue
+            val ch = list[((selIdx + d) % n + n) % n]
+            epg.now(ch.epgId)?.icon?.let { if (it.isNotBlank()) urls.add(it) }
+        }
+        evs.drop(1).take(2).forEach { if (it.icon.isNotBlank()) urls.add(it.icon) }
+        PicPrefetch.run(pfCtx, urls)
+    }
     var dvr by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
     val rootFr = remember { FocusRequester() }
     LaunchedEffect(editing, dvr) {
@@ -260,11 +276,11 @@ fun ChannelZap(
         val listA by animateFloatAsState(if (inCats) 0.55f else 1f, label = "zdim")
         // Fondu sombre à gauche : la TV en direct reste visible sur le reste de l'écran.
         Box(
-            // Sombre jusqu'au bord droit de la carte et de sa flèche (440 dp), puis court fondu doux (110 dp) vers la vidéo :
+            // Sombre jusqu'au bord droit de la carte et de sa flèche (425 dp), puis court fondu doux (70 dp) vers la vidéo :
             // la sélection et les lignes restent toujours sur le fond sombre (comme Sky / TiviMate).
-            Modifier.fillMaxHeight().width(550.dp + catW).background(
-                (440.dp + catW).let { sw ->
-                    val solid = sw / (550.dp + catW)
+            Modifier.fillMaxHeight().width(495.dp + catW).background(
+                (425.dp + catW).let { sw ->
+                    val solid = sw / (495.dp + catW)
                     Brush.horizontalGradient(
                         0f to base.copy(alpha = 0.94f), solid to base.copy(alpha = 0.88f),
                         solid + (1f - solid) * 0.5f to base.copy(alpha = 0.45f), 1f to Color.Transparent
