@@ -142,7 +142,7 @@ private fun CtrlCircle(kind: Int, selected: Boolean, onClick: () -> Unit) {
 }
 
 // Bouton du mini lecteur à re-sélectionner quand on y revient (0 liste des chaînes, 1 guide).
-object MiniNav { var sel = 0 }
+object MiniNav { var sel = 0; var noTs = false }
 
 @Composable
 fun MiniPlayer(
@@ -164,6 +164,9 @@ fun MiniPlayer(
     // Boutons : 0 liste des chaînes, 1 guide (grille), 2 lecture/pause, 3 langue (audio + sous-titres).
     // À l'ouverture la sélection est sur la liste des chaînes : OK une 2e fois l'ouvre.
     var sel by remember { mutableStateOf(MiniNav.sel.also { MiniNav.sel = 0 }) }
+    // ⏪ ⏩ sur une chaîne sans replay : court message sous la barre.
+    var noTsMsg by remember { mutableStateOf(MiniNav.noTs.also { MiniNav.noTs = false }) }
+    LaunchedEffect(noTsMsg) { if (noTsMsg) { delay(2500); noTsMsg = false } }
     var playing by remember { mutableStateOf(isPlaying()) }
     LaunchedEffect(Unit) {
         delay(60)
@@ -203,7 +206,10 @@ fun MiniPlayer(
                 true
             } else if (k == Key.MediaRewind || k == Key.MediaFastForward) {
                 // Touches de la télécommande : ⏪ −1 min, ⏩ +1 min (maintenu : 5 min).
-                if (down) onTsKey(if (k == Key.MediaRewind) -1 else 1, it.nativeKeyEvent.repeatCount)
+                if (down) {
+                    if (canTs) onTsKey(if (k == Key.MediaRewind) -1 else 1, it.nativeKeyEvent.repeatCount)
+                    else if (it.nativeKeyEvent.repeatCount == 0) { noTsMsg = true; onKey() }
+                }
                 true
             } else if (k == Key.MediaPlayPause || k == Key.MediaPlay || k == Key.MediaPause) {
                 if (down && it.nativeKeyEvent.repeatCount == 0) { onToggle(); playing = isPlaying() }
@@ -294,6 +300,11 @@ fun MiniPlayer(
                         Text(
                             lab, color = if (behind) Th.text else Color(0xFFE5484D), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                             modifier = Modifier.align(Alignment.TopStart).below(7.dp, x = (w * f - 22.dp).coerceIn(40.dp, (w - 90.dp).coerceAtLeast(40.dp)))
+                        )
+                    } else if (noTsMsg) {
+                        Text(
+                            "Time-shift not available on this channel", color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                            modifier = Modifier.align(Alignment.TopCenter).below(7.dp)
                         )
                     }
                 }

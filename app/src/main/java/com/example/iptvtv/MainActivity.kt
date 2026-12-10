@@ -2285,7 +2285,12 @@ fun PlayerScreen(
                 }
                 true
             } else if (it.key == Key.MediaRewind || it.key == Key.MediaFastForward) {
-                // Plein écran : ⏪ ⏩ ne font rien (le replay se pilote dans le mini lecteur).
+                // Plein écran : ⏪ ⏩ reculent / avancent tout de suite (1 min, maintenu 5 min), comme dans le mini lecteur,
+                // qui s'ouvre sur ⏯ pour montrer la barre. Chaîne sans replay : message dans le mini lecteur.
+                val rc = it.nativeKeyEvent.repeatCount
+                if (canTs) tsKey(if (it.key == Key.MediaRewind) -1 else 1, rc) else if (rc == 0) MiniNav.noTs = true
+                if (!mini) { MiniNav.sel = 2; mini = true }
+                miniTick++
                 true
             } else if (it.key == Key.DirectionRight) {
                 // Programmes suivants seulement quand la barre d'info est affichée (sinon Droite ne fait rien).
