@@ -247,7 +247,7 @@ fun MiniPlayer(
                                 contentScale = ContentScale.Fit
                             )
                         }
-                        Text(niceName(c.name), color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TXT_SH, modifier = Modifier.weight(1f, fill = false))
+                        OutlinedName(niceName(c.name), 15.sp, Modifier.weight(1f, fill = false))
                         if (c.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 8.dp))
                     }
                     if (p == null) {
@@ -393,6 +393,14 @@ private fun GCountry(label: String, onClick: () -> Unit) {
                 .padding(horizontal = 2.dp)
         ) { PillTab(label, false, f, globe = true) }
         PillDivider()
+    }
+}
+
+// Icône replay sur une image : petit disque sombre, lisible même sur une vignette claire.
+@Composable
+fun ReplayBadge(modifier: Modifier = Modifier) {
+    Box(modifier.size(20.dp).clip(CircleShape).background(Color(0xA6000000)), contentAlignment = Alignment.Center) {
+        ReplayIcon(Th.sel, 11.dp)
     }
 }
 

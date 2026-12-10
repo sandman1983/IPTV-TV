@@ -286,10 +286,7 @@ private fun StripHero(ch: Channel, p: Prog?, num: Int, showNums: Boolean, playin
                 modifier = Modifier.padding(end = 10.dp).size(56.dp, 30.dp), contentScale = ContentScale.Fit
             )
         }
-        Text(
-            niceName(ch.name), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, style = TXT_SH, modifier = Modifier.weight(1f, fill = false)
-        )
+        OutlinedName(niceName(ch.name), 16.sp, Modifier.weight(1f, fill = false))
         if (ch.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 8.dp))
         if (playing) {
             Spacer(Modifier.width(10.dp))
@@ -407,6 +404,8 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
                 Text(niceName(ch.name), color = Th.sub, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.Center).padding(8.dp))
             }
+            // Chaîne avec replay : pastille fixe en haut à droite de l'image (comme les badges de Sky / Prime Video).
+            if (ch.arch > 0) ReplayBadge(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp))
         }
         // Barre d'avancement : en Contraste élevé, sur la carte blanche, elle passe en sombre (sinon blanc sur blanc).
         if (p != null) {
@@ -425,10 +424,6 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
         ) {
             CardLine(niceName(ch.name), nameCol, 14, if (hcF) FontWeight.Bold else FontWeight.SemiBold, focused, Modifier.weight(1f, fill = false))
-            if (ch.arch > 0) {
-                Spacer(Modifier.width(5.dp))
-                ReplayIcon(if (hcF) Color(0xFF0E1116) else Th.sel, 11.dp)
-            }
             if (playing) {
                 Spacer(Modifier.width(6.dp))
                 EqBars()

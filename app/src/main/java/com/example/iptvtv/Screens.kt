@@ -717,6 +717,7 @@ fun ChannelPanel(
                         ) {
                             val rf = LocalRowSel.current
                             val rfHc = rf && Th.solidFocus
+                            Box(Modifier.fillMaxSize()) {
                             Row(
                                 Modifier.fillMaxSize().padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -733,15 +734,14 @@ fun ChannelPanel(
                                     if (c.icon.isNotBlank()) ShadowLogo(c.icon, c.invert, Modifier.fillMaxSize(), halo = Th.solidFocus)
                                 }
                                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                                    Row(Modifier.height(19.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    // Place gardée pour l'icône replay du coin (le nom ne passe pas dessous).
+                                    Row(Modifier.height(19.dp).padding(end = if (c.arch > 0) 16.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             niceName(c.name), color = fcolor(Color.White), fontSize = 17.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold,
                                             maxLines = 1, softWrap = false,
                                             overflow = if (rf) TextOverflow.Clip else TextOverflow.Ellipsis,
                                             modifier = (if (rf) Modifier.basicMarquee() else Modifier).weight(1f, fill = false)
                                         )
-                                        // Chaîne avec replay : la même petite icône que dans le guide.
-                                        if (c.arch > 0) ReplayIcon(if (rfHc) Color(0xFF14213D) else GOLD, 12.dp, Modifier.padding(start = 6.dp))
                                         if (c.id == current.id) {
                                             Spacer(Modifier.width(8.dp))
                                             Row(
@@ -784,6 +784,9 @@ fun ChannelPanel(
                                         }
                                     }
                                 }
+                            }
+                            // Chaîne avec replay : petite icône fixe dans le coin en haut à droite de la ligne.
+                            if (c.arch > 0) ReplayIcon(if (rfHc) Color(0xFF14213D) else GOLD, 11.dp, Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 10.dp))
                             }
                         }
                     }
