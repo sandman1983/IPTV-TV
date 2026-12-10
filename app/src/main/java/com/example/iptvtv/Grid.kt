@@ -241,7 +241,8 @@ fun MiniPlayer(
                 Column(Modifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("$numC", color = Th.sel, fontSize = 32.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 }
-                Column(Modifier.weight(1f).height(88.dp)) {
+                // Tuile : bloc de texte centré verticalement sur la vignette (même espace au-dessus et en dessous).
+                Column(Modifier.weight(1f).height(88.dp), verticalArrangement = if (bigTileOn) Arrangement.Center else Arrangement.Top) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (c.icon.isNotBlank()) {
                             AsyncImage(

@@ -2606,7 +2606,8 @@ fun BottomInfo(
                     Text("$num", color = Th.sel, fontSize = 32.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                     Box(Modifier.size(22.dp, 11.dp).chevron(false, Th.sub))
                 }
-                Column(Modifier.weight(1f).height(88.dp)) {
+                // Tuile : bloc de texte centré verticalement sur la vignette (même espace au-dessus et en dessous).
+                Column(Modifier.weight(1f).height(88.dp), verticalArrangement = if (bigTileOn) Arrangement.Center else Arrangement.Top) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (c.icon.isNotBlank()) {
                             AsyncImage(
@@ -2655,13 +2656,15 @@ fun BottomInfo(
             }
         }
         Row(
-            if (bigTileOn) Modifier.fillMaxWidth().height(TILE_BOTTOM).padding(start = 12.dp, end = 16.dp, bottom = 10.dp)
+            // Tuile : catégorie et conseils (même taille, même ligne) centrés entre le bas de la vignette et le bord de la tuile
+            // (la vignette finit 2 dp au-dessus de la rangée : zone de 42 dp, milieu à 21 dp).
+            if (bigTileOn) Modifier.fillMaxWidth().height(TILE_BOTTOM).padding(start = 12.dp, end = 16.dp, bottom = 2.dp)
             else Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 2.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(Modifier.weight(1f)) {
                 Text(
-                    c.cat.uppercase(), color = Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, maxLines = 1,
+                    c.cat.uppercase(), color = Th.sel, fontSize = if (bigTileOn) 12.sp else 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, maxLines = 1,
                     modifier = Modifier.padding(horizontal = 2.dp)
                 )
             }
