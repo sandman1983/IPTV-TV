@@ -1164,6 +1164,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         if (changed) { try { gridState.scrollToItem(0) } catch (e: Exception) { }; try { azState.scrollToItem(0) } catch (e: Exception) { } }
     }
     val gridFilms = remember(built, gridKey, sortMode) { sortFilms(dedupe(built?.byCat?.get(gridKey).orEmpty()), sortMode) }
+    val gridNow = rememberUpdatedState(gridFilms)
     // Recherche : dans le pays choisi (ou partout avec « tous les pays »), sans les titres cachés.
     var query by remember { mutableStateOf(VodState.query) }
     var typing by remember { mutableStateOf(false) }      // le champ de recherche a la sélection (clavier ouvert)
@@ -1383,7 +1384,13 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         if (mode == "cats") {
             val ci = b.cats.indexOfFirst { it.key == browseKey }.coerceAtLeast(0)
             try { catListState.scrollToItem((ci - 3).coerceAtLeast(0)) } catch (e: Exception) { }
-            val gi = gridFilms.indexOfFirst { it.id == VodState.vodId && it.src == VodState.src }
+            // On attend que la grille contienne l'affiche gardée (sinon la sélection passait d'abord par la catégorie).
+            var gi = -1
+            for (w in 0 until 16) {
+                gi = gridNow.value.indexOfFirst { it.id == VodState.vodId && it.src == VodState.src }
+                if (gi >= 0 || VodState.vodId == 0) break
+                delay(60)
+            }
             delay(200)
             if (pillNav) { pillNav = false; return@LaunchedEffect }
             if (gi >= 0) { try { gridState.scrollToItem(gi) } catch (e: Exception) { }; delay(80); try { reqFor("grid#$gi").requestFocus() } catch (e: Exception) { } }
@@ -1436,8 +1443,10 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         if (anyMenu || !afterMenu) return@LaunchedEffect
         afterMenu = false
         delay(150)
+        // Affiche quittée inconnue (page refaite au retour du lecteur) : on reprend la place gardée
+        // (même rangée / catégorie / affiche), au lieu de la 1re affiche ou du nom de la catégorie.
         try { reqs[lastFocus[0]]?.requestFocus() ?: throw IllegalStateException() } catch (e: Exception) {
-            try { reqFor(if (mode == "cats") "cat#$browseKey" else "${rows.firstOrNull()?.key}#0").requestFocus() } catch (e2: Exception) { }
+            forcePlace[0] = true; placeNow++
         }
     }
     // Retour dans Catégories : d'abord la pilule « Categories » (grille remise en haut) ; encore Retour = page principale.
