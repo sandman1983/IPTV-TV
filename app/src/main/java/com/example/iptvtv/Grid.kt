@@ -284,7 +284,8 @@ fun MiniPlayer(
                 val fLive = ((nowMs - p.start) / len).coerceIn(0f, 1f)
                 val fPos = if (tsPos > 0L) ((tsPos - p.start) / len).coerceIn(0f, 1f) else fLive
                 val behind = tsPos > 0L
-                BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 19.dp).height(5.dp)) {
+                // Tuile : 8 + 5 + 33 = 46 dp (TILE_BOTTOM), heures et LIVE dans la tuile avec 12 dp de marge en bas.
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = if (bigTileOn) 33.dp else 19.dp).height(5.dp)) {
                     val w = maxWidth
                     val sh = RoundedCornerShape(2.dp)
                     Box(Modifier.fillMaxSize().clip(sh).background(Color(0x33FFFFFF)))
@@ -314,7 +315,7 @@ fun MiniPlayer(
                     }
                 }
             } else {
-                Spacer(Modifier.height(32.dp))
+                Spacer(Modifier.height(if (bigTileOn) TILE_BOTTOM else 32.dp))
             }
         }
     }

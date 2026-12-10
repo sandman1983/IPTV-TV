@@ -2560,9 +2560,15 @@ fun BottomInfo(
     DarkZone()
     val slide = remember { Animatable(0f) }
     val first = remember { BooleanArray(1) { true } }
+    // Glissement seulement en parcourant les programmes suivants (Droite / Gauche).
+    // Changement de chaîne : rien ne glisse ; le texte change tout de suite, l'image passe en fondu (comme la carte Zapping).
+    val lastCh = remember { intArrayOf(c.id) }
     LaunchedEffect(evIdx, c.id) {
         if (first[0]) {
             first[0] = false
+        } else if (lastCh[0] != c.id) {
+            lastCh[0] = c.id
+            slide.snapTo(0f)
         } else {
             slide.snapTo(1f)
             slide.animateTo(0f, tween(380))
@@ -2573,7 +2579,7 @@ fun BottomInfo(
     Column(
         // Fondu plus sombre : le bandeau défilant de la chaîne ne se mélange plus au texte.
         // Style "Zapping list" : tout le bandeau dans une grande tuile flottante (pas de fondu).
-        (if (bigTileOn) Modifier.fillMaxWidth().bigTile().padding(top = 8.dp)
+        (if (bigTileOn) Modifier.fillMaxWidth().bigTile().padding(top = 8.dp)  // + 4 dp de la rangée = 12 dp, comme le mini lecteur
         else Modifier.fillMaxWidth().background(infoFade())).then(Modifier.onSizeChanged { if (!bigTileOn) InfoFadeH.px = it.height.toFloat() })
     ) {
         Row(
@@ -2589,12 +2595,10 @@ fun BottomInfo(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.padding(start = if (bigTileOn) 12.dp else 24.dp).width(150.dp).height(84.dp).clip(RoundedCornerShape(9.dp)).background(Th.cardBg)) {
-                    if (sp == null || sp.icon.isBlank()) ArtBg(logo = c.icon, cat = sp?.cat.orEmpty(), title = sp?.title.orEmpty())
-                    if (sp != null && sp.icon.isNotBlank()) {
-                        AsyncImage(
-                            model = sp.icon, contentDescription = null,
-                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
-                        )
+                    val picKey = if (sp != null && sp.icon.isNotBlank()) sp.icon else "art|${c.id}|${sp?.title.orEmpty()}"
+                    androidx.compose.animation.Crossfade(targetState = picKey, animationSpec = tween(200), label = "ipic") { k ->
+                        if (k.startsWith("art|")) ArtBg(logo = c.icon, cat = sp?.cat.orEmpty(), title = sp?.title.orEmpty())
+                        else AsyncImage(model = k, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     }
                 }
                 Column(Modifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -2651,7 +2655,8 @@ fun BottomInfo(
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(start = if (bigTileOn) 12.dp else 24.dp, end = if (bigTileOn) 16.dp else 24.dp, top = 2.dp, bottom = if (bigTileOn) 10.dp else 4.dp),
+            if (bigTileOn) Modifier.fillMaxWidth().height(TILE_BOTTOM).padding(start = 12.dp, end = 16.dp, bottom = 12.dp)
+            else Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 2.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(Modifier.weight(1f)) {
