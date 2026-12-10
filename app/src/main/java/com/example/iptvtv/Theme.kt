@@ -6,13 +6,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.unit.dp
 
 val LocalThemed = androidx.compose.runtime.compositionLocalOf { true }
 
-// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (fond noir pur).
+// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, 8 Frost, 9 Midnight, 10 Aurora.
 // Tous les écrans lisent ces couleurs ; quand le thème change, ils se redessinent tout seuls.
 object Th {
     var mode by mutableStateOf(0)
@@ -82,6 +83,9 @@ object Th {
         mode = when (ctx.getSharedPreferences("iptv_player", 0).getString("theme", "black")) {
             // Deux thèmes : Original (ex-Black) et High Contrast. Les anciens choix (Dark, Midnight Teal…) reviennent à Original.
             "contrast" -> 7
+            "frost" -> 8
+            "midnight" -> 9
+            "aurora" -> 10
             else -> 2
         }
     }
@@ -89,7 +93,7 @@ object Th {
     fun set(ctx: Context, m: Int) {
         mode = m
         ctx.getSharedPreferences("iptv_player", 0).edit()
-            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; else -> "dark" }).apply()
+            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; 8 -> "frost"; 9 -> "midnight"; 10 -> "aurora"; else -> "dark" }).apply()
     }
 
     // 5 = Midnight Teal, 6 = Amber Noir : couleurs dans TEAL / AMBER ci-dessous (sinon reprend Slate / Black).
@@ -215,11 +219,131 @@ object Th {
         "mvCell" to 0xFF000000L,
         "nowLine" to 0xFFFFFFFFL
     )
+    // Frost : graphite, tuiles en verre givré, accent bleu glacier (style Apple TV).
+    private val FROST: Map<String, Long> = mapOf(
+        "text" to 0xFFF4F6FAL,
+        "sub" to 0xFFA3ACB9L,
+        "accent" to 0xFF9AD8FFL,
+        "accentSoft" to 0xFFCDEBFFL,
+        "focusBg" to 0xFFFFFFFFL,
+        "focusText" to 0xFF0E1014L,
+        "focusSub" to 0xFF4B5563L,
+        "tile" to 0xE61A1E25L,
+        "tileCur" to 0xFF2B3442L,
+        "panel" to 0xF50E1014L,
+        "panel2" to 0xF5121519L,
+        "panel3" to 0xF50B0D10L,
+        "header" to 0xCC0E1014L,
+        "headerBox" to 0xCC171B21L,
+        "bgBottom" to 0xFF0E1014L,
+        "bgMid" to 0xF00E1014L,
+        "barFill" to 0xFF9AD8FFL,
+        "selTint" to 0x339AD8FFL,
+        "selLine" to 0x559AD8FFL,
+        "sel" to 0xFF9AD8FFL,
+        "cardBg" to 0xFF181C22L,
+        "iconBg" to 0xFF1E232BL,
+        "desc" to 0xFFE1E6EDL,
+        "time" to 0xFFBFE4FFL,
+        "gold" to 0xFFDDF1FFL,
+        "goldSoft" to 0xFFC2DCEBL,
+        "popup" to 0xF2121519L,
+        "cell" to 0xFF1A1E25L,
+        "cellLive" to 0xFF232B36L,
+        "chip" to 0xFF1E232BL,
+        "guideBg" to 0xE60E1014L,
+        "logoA" to 0xFF2E3540L,
+        "logoB" to 0xFF1E232BL,
+        "divider" to 0xFF2A3039L,
+        "mvCell" to 0xFF0B0D10L,
+        "nowLine" to 0xFF9AD8FFL
+    )
+    // Midnight : bleu nuit, sélection azur, ambre pour l'heure / le direct (style Prime Video / Google TV).
+    private val MIDNIGHT: Map<String, Long> = mapOf(
+        "text" to 0xFFEEF3FBL,
+        "sub" to 0xFF93A3BEL,
+        "accent" to 0xFF5AB0FFL,
+        "accentSoft" to 0xFFA9D3FFL,
+        "focusBg" to 0xFFFFFFFFL,
+        "focusText" to 0xFF07101EL,
+        "focusSub" to 0xFF475569L,
+        "tile" to 0xE612213BL,
+        "tileCur" to 0xFF1E3A66L,
+        "panel" to 0xF507101EL,
+        "panel2" to 0xF50A1526L,
+        "panel3" to 0xF5060D19L,
+        "header" to 0xCC07101EL,
+        "headerBox" to 0xCC0D1A31L,
+        "bgBottom" to 0xFF07101EL,
+        "bgMid" to 0xF007101EL,
+        "barFill" to 0xFF5AB0FFL,
+        "selTint" to 0x335AB0FFL,
+        "selLine" to 0x555AB0FFL,
+        "sel" to 0xFF5AB0FFL,
+        "cardBg" to 0xFF0F1D35L,
+        "iconBg" to 0xFF13233FL,
+        "desc" to 0xFFDCE5F2L,
+        "time" to 0xFF8CC8FFL,
+        "gold" to 0xFFFFC46BL,
+        "goldSoft" to 0xFFF2C890L,
+        "popup" to 0xF20A1526L,
+        "cell" to 0xFF12213BL,
+        "cellLive" to 0xFF1A2F52L,
+        "chip" to 0xFF13233FL,
+        "guideBg" to 0xE607101EL,
+        "logoA" to 0xFF2A3B5CL,
+        "logoB" to 0xFF182A49L,
+        "divider" to 0xFF1B2D4DL,
+        "mvCell" to 0xFF050B16L,
+        "nowLine" to 0xFFFFB547L
+    )
+    // Aurora : presque noir violacé, sélection lavande, barres cyan.
+    private val AURORA: Map<String, Long> = mapOf(
+        "text" to 0xFFF3F1FAL,
+        "sub" to 0xFFA49FB8L,
+        "accent" to 0xFFC4B5FDL,
+        "accentSoft" to 0xFFE2DBFFL,
+        "focusBg" to 0xFFFFFFFFL,
+        "focusText" to 0xFF120F1CL,
+        "focusSub" to 0xFF524C66L,
+        "tile" to 0xE61A1726L,
+        "tileCur" to 0xFF2B2445L,
+        "panel" to 0xF50C0B12L,
+        "panel2" to 0xF5110F19L,
+        "panel3" to 0xF509080EL,
+        "header" to 0xCC0C0B12L,
+        "headerBox" to 0xCC15131FL,
+        "bgBottom" to 0xFF0C0B12L,
+        "bgMid" to 0xF00C0B12L,
+        "barFill" to 0xFF67D4F5L,
+        "selTint" to 0x33C4B5FDL,
+        "selLine" to 0x55C4B5FDL,
+        "sel" to 0xFFC4B5FDL,
+        "cardBg" to 0xFF17151FL,
+        "iconBg" to 0xFF1E1B29L,
+        "desc" to 0xFFE4E1EEL,
+        "time" to 0xFFA5E8FAL,
+        "gold" to 0xFFE2DBFFL,
+        "goldSoft" to 0xFFCFC6F0L,
+        "popup" to 0xF2110F19L,
+        "cell" to 0xFF1A1726L,
+        "cellLive" to 0xFF262039L,
+        "chip" to 0xFF1E1B29L,
+        "guideBg" to 0xE60C0B12L,
+        "logoA" to 0xFF2E2A40L,
+        "logoB" to 0xFF1E1B29L,
+        "divider" to 0xFF262236L,
+        "mvCell" to 0xFF09080EL,
+        "nowLine" to 0xFF67D4F5L
+    )
     private fun pk(name: String, dark: Long, light: Long, black: Long, slate: Long = dark, sky: Long = slate): Color =
         when (eff) {
             5 -> TEAL[name]?.let { Color(it) } ?: Color(slate)
             6 -> AMBER[name]?.let { Color(it) } ?: Color(black)
             7 -> CONTRAST[name]?.let { Color(it) } ?: Color(dark)
+            8 -> FROST[name]?.let { Color(it) } ?: Color(black)
+            9 -> MIDNIGHT[name]?.let { Color(it) } ?: Color(black)
+            10 -> AURORA[name]?.let { Color(it) } ?: Color(black)
             else -> pick(dark, light, black, slate, sky)
         }
 
@@ -347,19 +471,19 @@ fun androidx.compose.foundation.layout.BoxScope.CornerShade() {
     // Dessinée sur toute la carte, mais le dégradé s'éteint avant les bords : aucune coupure visible.
     androidx.compose.foundation.layout.Box(
         androidx.compose.ui.Modifier.matchParentSize()
-            .drawBehind {
+            // Dégradé préparé une seule fois par taille de carte (plus recalculé à chaque image du défilement).
+            .drawWithCache {
                 val r = minOf(size.width, size.height) * 0.95f
-                drawRect(
-                    androidx.compose.ui.graphics.Brush.radialGradient(
-                        0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f),
-                        0.3f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.3f),
-                        0.6f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.12f),
-                        0.85f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.03f),
-                        1f to androidx.compose.ui.graphics.Color.Transparent,
-                        center = androidx.compose.ui.geometry.Offset(0f, size.height),
-                        radius = r
-                    )
+                val brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                    0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f),
+                    0.3f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.3f),
+                    0.6f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.12f),
+                    0.85f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.03f),
+                    1f to androidx.compose.ui.graphics.Color.Transparent,
+                    center = androidx.compose.ui.geometry.Offset(0f, size.height),
+                    radius = r
                 )
+                onDrawBehind { drawRect(brush) }
             }
     )
 }
