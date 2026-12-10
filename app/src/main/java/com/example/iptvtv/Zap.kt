@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -334,13 +335,13 @@ fun ChannelZap(
                                 // de chaque côté, cachée, pour que rien n'apparaisse vide pendant le glissement.
                                 val ty = slide.value * rowPx
                                 Box(Modifier.fillMaxWidth().height(Z_ROW * Z_ABOVE).clipToBounds()) {
-                                    Column(Modifier.fillMaxWidth().offset(y = -Z_ROW).graphicsLayer { translationY = ty }) {
+                                    Column(Modifier.fillMaxWidth().wrapContentHeight(align = Alignment.Top, unbounded = true).offset(y = -Z_ROW).graphicsLayer { translationY = ty }) {
                                         for (d in -(Z_ABOVE + 1)..0) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, if (d == 0) 1 else d)
                                     }
                                 }
                                 ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id, slide.value)
                                 Box(Modifier.fillMaxWidth().height(Z_ROW * Z_BELOW).clipToBounds()) {
-                                    Column(Modifier.fillMaxWidth().offset(y = -Z_ROW).graphicsLayer { translationY = ty }) {
+                                    Column(Modifier.fillMaxWidth().wrapContentHeight(align = Alignment.Top, unbounded = true).offset(y = -Z_ROW).graphicsLayer { translationY = ty }) {
                                         for (d in 0..(Z_BELOW + 1)) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, if (d == 0) 1 else d)
                                     }
                                 }
