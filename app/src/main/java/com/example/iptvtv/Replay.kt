@@ -93,10 +93,18 @@ object ReplayStore {
         for (id in ids) {
             val fresh = epg.progs[id] ?: continue
             val old = m[id] ?: emptyList()
-            // Les nouveaux programmes remplacent les anciens à la même heure ; le reste du passé est gardé.
+            // Le guide le plus récent fait foi : un programme frais remplace tout ancien programme qui chevauche
+            // son créneau (horaire corrigé 12:35 -> 12:40 : plus de doublon). Le reste du passé est gardé.
+            val freshK = fresh.filter { it.start >= keep }
+            val fLo = freshK.minOfOrNull { it.start } ?: Long.MAX_VALUE
+            val fHi = freshK.maxOfOrNull { it.stop } ?: Long.MIN_VALUE
             val byStart = LinkedHashMap<Long, Prog>()
-            for (p in old) if (p.start >= keep) byStart[p.start] = p
-            for (p in fresh) if (p.start >= keep) byStart[p.start] = p
+            for (p in old) {
+                if (p.start < keep) continue
+                val hit = p.stop > fLo && p.start < fHi && freshK.any { f -> p.start < f.stop && p.stop > f.start }
+                if (!hit) byStart[p.start] = p
+            }
+            for (p in freshK) byStart[p.start] = p
             val l = byStart.values.sortedBy { it.start }
             if (l.size != old.size || l.lastOrNull()?.start != old.lastOrNull()?.start || l.firstOrNull()?.start != old.firstOrNull()?.start) changed = true
             m[id] = l
@@ -178,7 +186,22 @@ private fun buildItems(c: Channel, xml: List<Prog>, api: List<Prog>?, now: Long)
         val ex = byStart[p.start]
         if (ex == null || (ex.icon.isBlank() && p.icon.isNotBlank()) || (ex.icon.isNotBlank() == p.icon.isNotBlank() && p.desc.length > ex.desc.length)) byStart[p.start] = p
     }
-    val guide = byStart.values.sortedBy { it.start }
+    // Deux versions du même créneau (anciennes données mémorisées avant ce correctif, ou deux guides) :
+    // si deux programmes se recouvrent sur plus de la moitié du plus court, on n'en garde qu'un
+    // (celui avec vignette, sinon le plus récent). Les très courts programmes voisins (1 min de chevauchement) restent.
+    val guide = ArrayList<Prog>()
+    for (p in byStart.values.sortedBy { it.start }) {
+        val last = guide.lastOrNull()
+        if (last != null) {
+            val ov = minOf(last.stop, p.stop) - maxOf(last.start, p.start)
+            val shorter = minOf(last.stop - last.start, p.stop - p.start).coerceAtLeast(60000L)
+            if (ov > shorter / 2) {
+                guide[guide.size - 1] = if (p.icon.isBlank() && last.icon.isNotBlank()) last else p
+                continue
+            }
+        }
+        guide.add(p)
+    }
     val arc = api.orEmpty().filter { it.start >= lo && it.stop <= now }
     // Début réel de l'archive selon le fournisseur (sinon : la durée annoncée pour la chaîne).
     val archFrom = arc.minOfOrNull { it.start }
@@ -238,8 +261,12 @@ fun ReplayScreen(
     val items = remember(api, apiId, epg) {
         val c = list.firstOrNull { it.id == apiId }
         if (c == null) emptyList() else {
-            val xml = ReplayStore.get(ctx, c.epgId) + (epg.progs[c.epgId] ?: emptyList())
-            buildItems(c, xml, api, System.currentTimeMillis())
+            // Le guide actuel a priorité : un programme mémorisé n'est gardé que s'il ne chevauche aucun programme actuel.
+            val cur = epg.progs[c.epgId] ?: emptyList()
+            val cLo = cur.minOfOrNull { it.start } ?: Long.MAX_VALUE
+            val cHi = cur.maxOfOrNull { it.stop } ?: Long.MIN_VALUE
+            val stored = ReplayStore.get(ctx, c.epgId).filter { s -> !(s.stop > cLo && s.start < cHi && cur.any { f -> s.start < f.stop && s.stop > f.start }) }
+            buildItems(c, stored + cur, api, System.currentTimeMillis())
         }
     }
     // Le ruban : ce qui se rejoue, puis le direct (il se termine au direct).
