@@ -2268,9 +2268,21 @@ fun PlayerScreen(
                 false
             } else if (it.key == Key.Back || it.key == Key.Escape) {
                 false
-            } else if (it.key == Key.MediaPlayPause || it.key == Key.MediaPlay || it.key == Key.MediaPause || it.key == Key.Info) {
-                // ⏯ (ou Info sur les télécommandes qui l'ont) : affiche / masque la barre d'info du programme en cours.
-                if (show) { show = false; evIdx = -1 } else { evIdx = -1; show = true; tick++ }
+            } else if (it.key == Key.Menu || it.key == Key.Info) {
+                // ≡ (bouton de la Shield attribué à l'app) ou Info : affiche / masque la barre d'info du programme en cours.
+                if (it.nativeKeyEvent.repeatCount == 0) {
+                    if (show) { show = false; evIdx = -1 } else { evIdx = -1; show = true; tick++ }
+                }
+                true
+            } else if (it.key == Key.MediaPlayPause || it.key == Key.MediaPlay || it.key == Key.MediaPause) {
+                // ⏯ : pause / reprise du direct (comme toutes les apps) ; le mini lecteur s'ouvre et montre la pause,
+                // sélection sur son bouton ⏯ (OK pour reprendre).
+                if (it.nativeKeyEvent.repeatCount == 0) {
+                    val paused = tsPaused
+                    val act = when (it.key) { Key.MediaPlay -> paused; Key.MediaPause -> !paused; else -> true }
+                    if (act) tsPauseToggle()
+                    MiniNav.sel = 2; mini = true; miniTick++
+                }
                 true
             } else if (it.key == Key.MediaRewind || it.key == Key.MediaFastForward) {
                 // Plein écran : ⏪ ⏩ ne font rien (le replay se pilote dans le mini lecteur).
@@ -2293,9 +2305,6 @@ fun PlayerScreen(
                 true
             } else if (it.key == Key.DirectionLeft) {
                 // Au programme en cours : Gauche ne fait rien (le replay se pilote avec ⏪ ⏯ ⏩ dans le mini lecteur).
-                true
-            } else if (it.key == Key.Menu) {
-                tracksOpen = true
                 true
             } else {
                 show = true
