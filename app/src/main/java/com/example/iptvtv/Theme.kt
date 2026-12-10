@@ -91,6 +91,12 @@ object Th {
     }
     // 4e présentation : liste "Zapping" compacte à gauche (carte fixe, programmes suivants dans la carte).
     var zap by mutableStateOf(false)
+    // Liste "Zapping" en pilule de verre (au lieu du fondu courbe).
+    var zapGlass by mutableStateOf(false)
+    fun setZapGlass(ctx: Context, on: Boolean) {
+        zapGlass = on
+        ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("zap_glass", on).apply()
+    }
     fun setZap(ctx: Context, on: Boolean) {
         zap = on
         ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("zap", on).apply()
@@ -129,6 +135,7 @@ object Th {
         upList = ctx.getSharedPreferences("iptv_player", 0).getBoolean("uplist", true)
         strip = ctx.getSharedPreferences("iptv_player", 0).getBoolean("strip", false)
         zap = ctx.getSharedPreferences("iptv_player", 0).getBoolean("zap", false)
+        zapGlass = ctx.getSharedPreferences("iptv_player", 0).getBoolean("zap_glass", false)
         guideCh = ctx.getSharedPreferences("iptv_player", 0).getInt("guidech", 0)
         niceNames = true
         listGrow = false

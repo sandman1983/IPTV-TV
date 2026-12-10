@@ -81,6 +81,21 @@ private const val Z_BELOW = 3
 private const val Z_MID = 270f
 private const val Z_EDGE = 360f
 private const val Z_FADE = 150f
+// Pilule de verre (style des barres de pilules de l'app) : fond sombre teinté, reflet clair en haut à gauche, fin liseré.
+// Pas de vrai flou sous Android 11 : verre teinté.
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.zGlassPill(l: Float, t: Float, w: Float, b: Float) {
+    val h = size.height - t - b
+    val cr = androidx.compose.ui.geometry.CornerRadius(26.dp.toPx())
+    val o = androidx.compose.ui.geometry.Offset(l, t)
+    val sz = androidx.compose.ui.geometry.Size(w, h)
+    drawRoundRect(Color(0xB80E1016), o, sz, cr)
+    drawRoundRect(
+        Brush.linearGradient(listOf(Color(0x24FFFFFF), Color(0x0DFFFFFF), Color(0x08FFFFFF)), start = o, end = androidx.compose.ui.geometry.Offset(l + w, t + h)),
+        o, sz, cr
+    )
+    drawRoundRect(Color(0x38FFFFFF), o, sz, cr, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+}
+
 private fun zEdge(y: Float, h: Float): Float {
     val t = (kotlin.math.abs(y - h / 2f) / (h / 2f)).coerceIn(0f, 1f)
     return Z_MID + (Z_EDGE - Z_MID) * t * t
@@ -300,11 +315,14 @@ fun ChannelZap(
         }.focusRequester(rootFr).focusable()
     ) {
         val base = Th.bgBottom
-        val catW by animateDpAsState(if (inCats) 220.dp else 0.dp, tween(200), label = "zcat")
+        // Présentation "pilule de verre" (option) : liste dans une pilule flottante, catégories dans une 2e pilule.
+        val glass = Th.zapGlass
+        val headH = if (glass) 46.dp else Z_HEAD
+        val catW by animateDpAsState(if (inCats) (if (glass) 202.dp else 220.dp) else 0.dp, tween(200), label = "zcat")
         val listA by animateFloatAsState(if (inCats) 0.55f else 1f, label = "zdim")
         // Fondu sombre à gauche, au bord courbe (plus large en haut et en bas, plus étroit à la carte), dessiné en fines bandes
         // horizontales : chacune a son propre dégradé, le bord suit la courbe sans aucune ligne. La TV reste visible à droite.
-        Box(
+        if (!glass) Box(
             Modifier.fillMaxSize().drawBehind {
                 val hDp = size.height / density
                 val cw = catW.toPx()
@@ -338,13 +356,18 @@ fun ChannelZap(
         )
         Row(Modifier.fillMaxHeight()) {
             // Catégories (glissent depuis le bord gauche).
-            Box(Modifier.fillMaxHeight().width(catW).clip(RoundedCornerShape(0.dp)).background(base.copy(alpha = 0.97f))) {
-                if (catW > 4.dp) Column(Modifier.width(220.dp).fillMaxHeight().padding(top = 18.dp)) {
-                    Text(
-                        "CATEGORIES", color = Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp,
-                        modifier = Modifier.padding(start = 24.dp, bottom = 10.dp)
-                    )
-                    LazyColumn(state = cs, modifier = Modifier.fillMaxSize()) {
+            Box(
+                Modifier.fillMaxHeight().width(catW).clip(RoundedCornerShape(0.dp))
+                    .then(if (glass) Modifier.drawBehind { if (size.width > 20.dp.toPx()) zGlassPill(12.dp.toPx(), 10.dp.toPx(), 182.dp.toPx(), 10.dp.toPx()) } else Modifier.background(base.copy(alpha = 0.97f)))
+            ) {
+                if (catW > 4.dp) Column(Modifier.width(if (glass) 206.dp else 220.dp).fillMaxHeight()) {
+                    // Titre sur la même ligne que celui de la liste des chaînes (même hauteur, même style).
+                    if (glass) Box(Modifier.padding(start = 12.dp, top = 12.dp).width(182.dp).height(34.dp), contentAlignment = Alignment.Center) {
+                        Text("Categories", color = Th.sel, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    } else Box(Modifier.padding(start = 24.dp).height(Z_HEAD), contentAlignment = Alignment.CenterStart) {
+                        Text("CATEGORIES", color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp, maxLines = 1)
+                    }
+                    LazyColumn(state = cs, modifier = Modifier.padding(start = if (glass) 12.dp else 0.dp, bottom = if (glass) 16.dp else 0.dp).width(if (glass) 182.dp else 220.dp).fillMaxHeight()) {
                         itemsIndexed(chips) { i, c ->
                             val f = inCats && i == catIdx
                             // Comme les autres menus : seule la sélection est marquée (texte blanc, gras, trait),
@@ -372,7 +395,23 @@ fun ChannelZap(
                 }
             }
             // Chaînes.
-            Column(Modifier.width(420.dp).fillMaxHeight().graphicsLayer { alpha = listA }) {
+            Column(
+                Modifier.width(420.dp).fillMaxHeight().graphicsLayer { alpha = listA }
+                    .then(if (glass) Modifier.drawBehind { zGlassPill(12.dp.toPx(), 10.dp.toPx(), 310.dp.toPx(), 10.dp.toPx()) } else Modifier)
+            ) {
+                if (glass) {
+                    // Pilule : catégorie centrée en haut de la pilule, flèches discrètes.
+                    Row(Modifier.padding(start = 12.dp, top = 12.dp).width(310.dp).height(34.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Text("‹", color = Th.sub.copy(alpha = 0.6f), fontSize = 15.sp)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            if (cat.isEmpty()) "All" else cat, color = Th.sel, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text("›", color = Th.sub.copy(alpha = 0.6f), fontSize = 15.sp)
+                    }
+                } else {
                 // Catégorie centrée au-dessus des noms de chaînes (dans la partie sombre), pas sur toute la colonne.
                 Row(Modifier.width(Z_MID.dp).height(Z_HEAD), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Text("‹", color = Th.sub, fontSize = 16.sp)
@@ -384,6 +423,7 @@ fun ChannelZap(
                     Spacer(Modifier.width(16.dp))
                     Text("›", color = Th.sub, fontSize = 16.sp)
                 }
+                }
                 if (selCh != null) {
                     val density = LocalDensity.current
                     val rowPx = with(density) { Z_ROW.toPx() }
@@ -394,9 +434,11 @@ fun ChannelZap(
                     fun at(i: Int): Channel = list[((i % n) + n) % n]
                     // Largeur du texte d'une ligne selon sa hauteur à l'écran (le bord sombre est courbe).
                     val scrH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.toFloat()
-                    val textStart = 14f + (if (showNums) 30f else 0f) + 40f + 12f
-                    fun tw(yc: Float): Dp = (zEdge(yc, scrH) - textStart - 14f).coerceAtLeast(60f).dp
-                    val cardTop = Z_HEAD.value + Z_ROW.value * Z_ABOVE
+                    val rowPad = if (glass) 26.dp else 14.dp
+                    val textStart = rowPad.value + (if (showNums) 30f else 0f) + 40f + 12f
+                    // Pilule : le texte s'arrête avant le bord droit de la pilule (12 + 310 dp).
+                    fun tw(yc: Float): Dp = ((if (glass) 322f else zEdge(yc, scrH)) - textStart - 14f).coerceAtLeast(60f).dp
+                    val cardTop = headH.value + Z_ROW.value * Z_ABOVE
                     fun yOf(d: Int): Float =
                         if (d < 0) cardTop + (d + 0.5f) * Z_ROW.value
                         else if (d == 0) cardTop + Z_CARD.value / 2f
@@ -410,20 +452,20 @@ fun ChannelZap(
                                 val ty = slide.value * rowPx
                                 Box(Modifier.fillMaxWidth().height(Z_ROW * Z_ABOVE).clipToBounds()) {
                                     Column(Modifier.fillMaxWidth().wrapContentHeight(align = Alignment.Top, unbounded = true).offset(y = -Z_ROW * 2).graphicsLayer { translationY = ty }) {
-                                        for (d in -(Z_ABOVE + 2)..1) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, if (d == 0) 1 else d, tw(yOf(d)))
+                                        for (d in -(Z_ABOVE + 2)..1) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, if (d == 0) 1 else d, tw(yOf(d)), rowPad)
                                     }
                                 }
-                                ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id, cardFade.value)
+                                ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id, cardFade.value, glass)
                                 Box(Modifier.fillMaxWidth().height(Z_ROW * Z_BELOW).clipToBounds()) {
                                     Column(Modifier.fillMaxWidth().wrapContentHeight(align = Alignment.Top, unbounded = true).offset(y = -Z_ROW * 2).graphicsLayer { translationY = ty }) {
-                                        for (d in -1..(Z_BELOW + 2)) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, if (d == 0) 1 else d, tw(yOf(d)))
+                                        for (d in -1..(Z_BELOW + 2)) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, if (d == 0) 1 else d, tw(yOf(d)), rowPad)
                                     }
                                 }
                             } else {
-                                var yAcc = Z_HEAD.value
+                                var yAcc = headH.value
                                 for (i in list.indices) {
-                                    if (i == selIdx) { ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id, 0f); yAcc += Z_CARD.value }
-                                    else { ZRowSlot(list[i], epg, numOf, showNums, nowMs, current.id, i - selIdx, tw(yAcc + Z_ROW.value / 2f)); yAcc += Z_ROW.value }
+                                    if (i == selIdx) { ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id, 0f, glass); yAcc += Z_CARD.value }
+                                    else { ZRowSlot(list[i], epg, numOf, showNums, nowMs, current.id, i - selIdx, tw(yAcc + Z_ROW.value / 2f), rowPad); yAcc += Z_ROW.value }
                                 }
                             }
                         }
@@ -443,12 +485,12 @@ fun ChannelZap(
 
 // Ligne compacte : estompée selon la distance à la carte choisie.
 @Composable
-private fun ZRowSlot(ch: Channel?, epg: Epg, numOf: Map<Int, Int>, showNums: Boolean, nowMs: Long, curId: Int, dist: Int, textW: Dp = 200.dp) {
+private fun ZRowSlot(ch: Channel?, epg: Epg, numOf: Map<Int, Int>, showNums: Boolean, nowMs: Long, curId: Int, dist: Int, textW: Dp = 200.dp, pad: Dp = 14.dp) {
     if (ch == null) { Spacer(Modifier.height(Z_ROW)); return }
     val a = when (kotlin.math.abs(dist)) { 1 -> 0.72f; 2 -> 0.56f; 3 -> 0.46f; else -> 0.38f }
     val p = epg.now(ch.epgId)
     Row(
-        Modifier.fillMaxWidth().height(Z_ROW).graphicsLayer { alpha = a }.padding(horizontal = 14.dp),
+        Modifier.fillMaxWidth().height(Z_ROW).graphicsLayer { alpha = a }.padding(start = pad, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (showNums) {
@@ -476,7 +518,7 @@ private fun ZRowSlot(ch: Channel?, epg: Epg, numOf: Map<Int, Int>, showNums: Boo
 // Droite / Gauche font défiler les programmes dans la même carte. Petites flèches rondes sur les bords :
 // › s'il y a un programme suivant, ‹ quand on peut revenir vers "maintenant".
 @Composable
-private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, showNums: Boolean, nowMs: Long, playing: Boolean, chg: Float) {
+private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, showNums: Boolean, nowMs: Long, playing: Boolean, chg: Float, solid: Boolean = false) {
     val p = evs.getOrNull(ev)
     val next = evs.getOrNull(ev + 1)
     val live = p != null && p.start <= nowMs && nowMs < p.stop
@@ -491,7 +533,7 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
         // Fond sombre sous le verre (comme les cartes Netflix sur fond clair) : lisible même là où la carte dépasse sur la vidéo.
         Box(
             Modifier.fillMaxSize().clip(shape)
-                .then(if (hc) Modifier.background(Th.focusBg) else Modifier.background(Th.bgBottom.copy(alpha = 0.78f)).background(Color(0x26FFFFFF)))
+                .then(if (hc) Modifier.background(Th.focusBg) else Modifier.background(Th.bgBottom.copy(alpha = if (solid) 1f else 0.78f)).background(Color(0x26FFFFFF)))
                 .border(1.5.dp, Th.sel, shape)
         ) {
             Row(
