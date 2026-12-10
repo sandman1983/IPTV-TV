@@ -273,7 +273,9 @@ fun ChannelZap(
                     LazyColumn(state = cs, modifier = Modifier.fillMaxSize()) {
                         itemsIndexed(chips) { i, c ->
                             val f = inCats && i == catIdx
-                            val on = c == cat
+                            // Comme les autres menus : seule la sélection est marquée (texte blanc, gras, trait),
+                            // pour qu'elle suive tout de suite ; la catégorie ouverte n'a pas de marque à part qui traînerait 0,3 s.
+                            val on = false
                             // High Contrast : catégorie choisie = bloc blanc plein, texte sombre (comme les menus des réglages).
                             val hcF = f && Th.solidFocus
                             Row(
