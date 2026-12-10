@@ -308,21 +308,31 @@ fun ChannelZap(
             Modifier.fillMaxSize().drawBehind {
                 val hDp = size.height / density
                 val cw = catW.toPx()
-                val step = 4.dp.toPx()
-                val stA = floatArrayOf(0f, 20f, 45f, 75f, 105f, 130f, Z_FADE)
-                val stV = floatArrayOf(0.88f, 0.76f, 0.55f, 0.32f, 0.15f, 0.05f, 0f)
-                var y = 0f
-                while (y < size.height) {
-                    val e = zEdge((y + step / 2f) / density, hDp)
+                // Bandes de 3 px, posées bord à bord sur des pixels entiers (ni chevauchement ni vide) : aucune ligne visible.
+                val step = 3
+                // Même longueur (150 dp), mais courbe plus douce : 12 paliers suivant une courbe en S régulière
+                // (départ et arrivée en douceur), sans marche visible.
+                val nS = 12
+                val stA = FloatArray(nS + 1) { k -> Z_FADE * k / nS }
+                val stV = FloatArray(nS + 1) { k ->
+                    val f = k.toFloat() / nS
+                    0.88f * (1f - f * f * (3f - 2f * f))
+                }
+                val hPx = size.height.toInt()
+                var y = 0
+                while (y < hPx) {
+                    val bh = minOf(step, hPx - y)
+                    val e = zEdge((y + bh / 2f) / density, hDp)
                     val w = cw + (e + Z_FADE) * density
                     val stops = ArrayList<Pair<Float, Color>>(9)
                     stops.add(0f to base.copy(alpha = 0.94f))
                     for (k in stA.indices) stops.add(((cw + (e + stA[k]) * density) / w) to base.copy(alpha = stV[k]))
                     drawRect(
                         Brush.horizontalGradient(*stops.toTypedArray(), startX = 0f, endX = w),
-                        topLeft = androidx.compose.ui.geometry.Offset(0f, y), size = androidx.compose.ui.geometry.Size(w, step + 1f)
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, y.toFloat()),
+                        size = androidx.compose.ui.geometry.Size(kotlin.math.ceil(w), bh.toFloat())
                     )
-                    y += step
+                    y += bh
                 }
             }
         )
