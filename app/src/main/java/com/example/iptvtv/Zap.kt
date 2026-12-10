@@ -321,7 +321,7 @@ fun ChannelZap(
         val pillEdge = Th.sel
         val headH = if (glass) 46.dp else Z_HEAD
         val catW by animateDpAsState(if (inCats) (if (glass) 202.dp else 220.dp) else 0.dp, tween(200), label = "zcat")
-        val listA by animateFloatAsState(if (inCats) 0.55f else 1f, label = "zdim")
+        val listA by animateFloatAsState(if (inCats) 0.75f else 1f, label = "zdim")
         Row(Modifier.fillMaxHeight()) {
             // Catégories (glissent depuis le bord gauche).
             Box(

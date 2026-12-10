@@ -2579,7 +2579,7 @@ fun BottomInfo(
     Column(
         // Fondu plus sombre : le bandeau défilant de la chaîne ne se mélange plus au texte.
         // Style "Zapping list" : tout le bandeau dans une grande tuile flottante (pas de fondu).
-        (if (bigTileOn) Modifier.fillMaxWidth().bigTile().padding(top = 8.dp)  // + 4 dp de la rangée = 12 dp, comme le mini lecteur
+        (if (bigTileOn) Modifier.fillMaxWidth().bigTile().padding(top = 4.dp)  // + 4 dp de la rangée = 8 dp, comme le mini lecteur
         else Modifier.fillMaxWidth().background(infoFade())).then(Modifier.onSizeChanged { if (!bigTileOn) InfoFadeH.px = it.height.toFloat() })
     ) {
         Row(
@@ -2655,7 +2655,7 @@ fun BottomInfo(
             }
         }
         Row(
-            if (bigTileOn) Modifier.fillMaxWidth().height(TILE_BOTTOM).padding(start = 12.dp, end = 16.dp, bottom = 12.dp)
+            if (bigTileOn) Modifier.fillMaxWidth().height(TILE_BOTTOM).padding(start = 12.dp, end = 16.dp, bottom = 10.dp)
             else Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 2.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

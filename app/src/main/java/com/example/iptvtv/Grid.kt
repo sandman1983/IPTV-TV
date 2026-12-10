@@ -224,7 +224,7 @@ fun MiniPlayer(
                 // Style "Zapping list" : le mini lecteur dans la même grande tuile flottante que le bandeau d'info.
                 // Sinon : exactement le même fondu que le bandeau d'info (même hauteur depuis le bas de l'écran).
                 .then(
-                    if (bigTileOn) Modifier.bigTile().padding(start = 12.dp, end = 16.dp, top = 12.dp)
+                    if (bigTileOn) Modifier.bigTile().padding(start = 12.dp, end = 16.dp, top = 8.dp)
                     else Modifier.infoFadeSame().padding(start = 24.dp, end = 28.dp, top = 60.dp, bottom = 0.dp)
                 )
         ) {
@@ -284,8 +284,8 @@ fun MiniPlayer(
                 val fLive = ((nowMs - p.start) / len).coerceIn(0f, 1f)
                 val fPos = if (tsPos > 0L) ((tsPos - p.start) / len).coerceIn(0f, 1f) else fLive
                 val behind = tsPos > 0L
-                // Tuile : 8 + 5 + 33 = 46 dp (TILE_BOTTOM), heures et LIVE dans la tuile avec 12 dp de marge en bas.
-                BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = if (bigTileOn) 33.dp else 19.dp).height(5.dp)) {
+                // Tuile : 6 + 5 + 29 = 40 dp (TILE_BOTTOM), heures et LIVE dans la tuile avec 8 dp de marge en bas.
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(top = if (bigTileOn) 6.dp else 8.dp, bottom = if (bigTileOn) 29.dp else 19.dp).height(5.dp)) {
                     val w = maxWidth
                     val sh = RoundedCornerShape(2.dp)
                     Box(Modifier.fillMaxSize().clip(sh).background(Color(0x33FFFFFF)))
