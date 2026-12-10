@@ -2211,7 +2211,8 @@ fun PlayerScreen(
         }
     }
     LaunchedEffect(panel, tracksOpen, editId, editCatP, exitAsk, mini) {
-        delay(100)
+        // Court délai : un panneau qui se ferme (fondu 0,15 s) ne garde pas la sélection ni les touches.
+        delay(16)
         if (!panel && !tracksOpen && editId == null && editCatP == null && !exitAsk && !mini) { try { fr.requestFocus() } catch (ex: Exception) { } }
     }
     LaunchedEffect(Unit) { while (true) { nowMs = System.currentTimeMillis(); delay(1000) } }
@@ -2364,7 +2365,7 @@ fun PlayerScreen(
                 tracks.groups.count { it.type == C.TRACK_TYPE_TEXT }
             )
         }
-        if (mini && !panel) {
+        Appear(mini && !panel, dy = 24.dp, modifier = Modifier.fillMaxSize()) {
             MiniPlayer(
                 channels, c, epg, nowMs,
                 { exo.playWhenReady && !tsPaused }, { tsPauseToggle() },
@@ -2390,7 +2391,8 @@ fun PlayerScreen(
                 onTsKey = { d, r -> tsKey(d, r); miniTick++ }
             )
         }
-        if (panel && Th.zap) {
+        // Listes des chaînes : la liste verticale et la liste "Zapping" glissent depuis la gauche, les cartes montent du bas.
+        Appear(panel && Th.zap, dx = (-40).dp, modifier = Modifier.fillMaxSize()) {
             ChannelZap(
                 if (cfg.merge) pa.map { it.copy(src = "") } else pa,
                 if (cfg.merge) c.copy(src = "") else c, epg, nowMs, cfg.showNums,
@@ -2400,7 +2402,8 @@ fun PlayerScreen(
                 { co -> onCfg(cfg.copy(country = co)) },
                 { closePanel() }
             )
-        } else if (panel && Th.strip) {
+        }
+        Appear(panel && Th.strip && !Th.zap, dy = 40.dp, modifier = Modifier.fillMaxSize()) {
             ChannelStrip(
                 if (cfg.merge) pa.map { it.copy(src = "") } else pa,
                 if (cfg.merge) c.copy(src = "") else c, epg, nowMs, cfg.showNums,
@@ -2409,7 +2412,8 @@ fun PlayerScreen(
                 { co -> onCfg(cfg.copy(country = co)) },
                 { closePanel() }
             )
-        } else if (panel) {
+        }
+        Appear(panel && !Th.strip && !Th.zap, dx = (-40).dp, modifier = Modifier.fillMaxSize()) {
             CompositionLocalProvider(LocalThemed provides true) { ChannelPanel(
                 if (cfg.merge) pa.map { it.copy(src = "") } else pa, sources,
                 if (cfg.merge) c.copy(src = "") else c, epg, nowMs, focusId, refocus,
@@ -2473,15 +2477,42 @@ suspend fun fetchWeather(city: String): String = withContext(Dispatchers.IO) {
 // Apparition / disparition animée : glissement + fondu.
 @Composable
 fun SlideIn(visible: Boolean, fromTop: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    // Comme Netflix / Google TV : court et discret (0,2 s, petite montée de 24 dp + fondu ; sortie 0,15 s).
     val p = remember { Animatable(0f) }
-    LaunchedEffect(visible) { p.animateTo(if (visible) 1f else 0f, tween(320)) }
+    LaunchedEffect(visible) {
+        p.animateTo(if (visible) 1f else 0f, tween(if (visible) 220 else 150, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
     if (visible || p.value > 0.01f) {
         Box(
             modifier.graphicsLayer {
-                translationY = (1f - p.value) * size.height * 0.5f * (if (fromTop) -1f else 1f)
+                translationY = (1f - p.value) * 24.dp.toPx() * (if (fromTop) -1f else 1f)
                 alpha = p.value
             }
         ) { content() }
+    }
+}
+
+// Apparition des panneaux qui prennent la sélection (mini lecteur, listes des chaînes) : fondu + petit glissement
+// depuis leur bord (dx / dy), 0,2 s ; sortie en fondu 0,15 s. Rouvert pendant sa sortie : il repart à neuf
+// (sélection et état remis en place, comme à une première ouverture).
+@Composable
+fun Appear(visible: Boolean, dx: androidx.compose.ui.unit.Dp = 0.dp, dy: androidx.compose.ui.unit.Dp = 0.dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val p = remember { Animatable(0f) }
+    val epoch = remember { intArrayOf(0) }
+    val prev = remember { booleanArrayOf(false) }
+    if (visible && !prev[0]) epoch[0]++
+    prev[0] = visible
+    LaunchedEffect(visible) {
+        p.animateTo(if (visible) 1f else 0f, tween(if (visible) 200 else 150, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+    if (visible || p.value > 0.01f) {
+        Box(
+            modifier.graphicsLayer {
+                translationX = (1f - p.value) * dx.toPx()
+                translationY = (1f - p.value) * dy.toPx()
+                alpha = p.value
+            }
+        ) { androidx.compose.runtime.key(epoch[0]) { content() } }
     }
 }
 
