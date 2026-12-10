@@ -83,17 +83,18 @@ private const val Z_EDGE = 360f
 private const val Z_FADE = 150f
 // Pilule de verre (style des barres de pilules de l'app) : fond sombre teinté, reflet clair en haut à gauche, fin liseré.
 // Pas de vrai flou sous Android 11 : verre teinté.
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.zGlassPill(l: Float, t: Float, w: Float, b: Float) {
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.zGlassPill(l: Float, t: Float, w: Float, b: Float, fill: Color, edge: Color) {
     val h = size.height - t - b
     val cr = androidx.compose.ui.geometry.CornerRadius(26.dp.toPx())
     val o = androidx.compose.ui.geometry.Offset(l, t)
     val sz = androidx.compose.ui.geometry.Size(w, h)
-    drawRoundRect(Color(0xB80E1016), o, sz, cr)
+    // Teinte = couleur des tuiles du thème actif (comme les cartes de la liste), légèrement transparente.
+    drawRoundRect(fill, o, sz, cr)
     drawRoundRect(
         Brush.linearGradient(listOf(Color(0x24FFFFFF), Color(0x0DFFFFFF), Color(0x08FFFFFF)), start = o, end = androidx.compose.ui.geometry.Offset(l + w, t + h)),
         o, sz, cr
     )
-    drawRoundRect(Color(0x38FFFFFF), o, sz, cr, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+    drawRoundRect(edge, o, sz, cr, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
 }
 
 private fun zEdge(y: Float, h: Float): Float {
@@ -317,6 +318,8 @@ fun ChannelZap(
         val base = Th.bgBottom
         // Présentation "pilule de verre" (option) : liste dans une pilule flottante, catégories dans une 2e pilule.
         val glass = Th.zapGlass
+        val pillFill = Th.tile.copy(alpha = 0.85f)
+        val pillEdge = if (Th.light) Color(0x33000000) else Color(0x38FFFFFF)
         val headH = if (glass) 46.dp else Z_HEAD
         val catW by animateDpAsState(if (inCats) (if (glass) 202.dp else 220.dp) else 0.dp, tween(200), label = "zcat")
         val listA by animateFloatAsState(if (inCats) 0.55f else 1f, label = "zdim")
@@ -358,7 +361,7 @@ fun ChannelZap(
             // Catégories (glissent depuis le bord gauche).
             Box(
                 Modifier.fillMaxHeight().width(catW).clip(RoundedCornerShape(0.dp))
-                    .then(if (glass) Modifier.drawBehind { if (size.width > 20.dp.toPx()) zGlassPill(12.dp.toPx(), 10.dp.toPx(), 182.dp.toPx(), 10.dp.toPx()) } else Modifier.background(base.copy(alpha = 0.97f)))
+                    .then(if (glass) Modifier.drawBehind { if (size.width > 20.dp.toPx()) zGlassPill(12.dp.toPx(), 10.dp.toPx(), 182.dp.toPx(), 10.dp.toPx(), pillFill, pillEdge) } else Modifier.background(base.copy(alpha = 0.97f)))
             ) {
                 if (catW > 4.dp) Column(Modifier.width(if (glass) 206.dp else 220.dp).fillMaxHeight()) {
                     // Titre sur la même ligne que celui de la liste des chaînes (même hauteur, même style).
@@ -397,7 +400,7 @@ fun ChannelZap(
             // Chaînes.
             Column(
                 Modifier.width(420.dp).fillMaxHeight().graphicsLayer { alpha = listA }
-                    .then(if (glass) Modifier.drawBehind { zGlassPill(12.dp.toPx(), 10.dp.toPx(), 310.dp.toPx(), 10.dp.toPx()) } else Modifier)
+                    .then(if (glass) Modifier.drawBehind { zGlassPill(12.dp.toPx(), 10.dp.toPx(), 310.dp.toPx(), 10.dp.toPx(), pillFill, pillEdge) } else Modifier)
             ) {
                 if (glass) {
                     // Pilule : catégorie centrée en haut de la pilule, flèches discrètes.
@@ -533,7 +536,7 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
         // Fond sombre sous le verre (comme les cartes Netflix sur fond clair) : lisible même là où la carte dépasse sur la vidéo.
         Box(
             Modifier.fillMaxSize().clip(shape)
-                .then(if (hc) Modifier.background(Th.focusBg) else Modifier.background(Th.bgBottom.copy(alpha = if (solid) 1f else 0.78f)).background(Color(0x26FFFFFF)))
+                .then(if (hc) Modifier.background(Th.focusBg) else Modifier.background(if (solid) Th.tile.copy(alpha = 1f) else Th.bgBottom.copy(alpha = 0.78f)).background(Color(0x26FFFFFF)))
                 .border(1.5.dp, Th.sel, shape)
         ) {
             Row(
