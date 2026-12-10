@@ -9,6 +9,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 
 val LocalThemed = androidx.compose.runtime.compositionLocalOf { true }
@@ -31,6 +33,17 @@ fun androidx.compose.ui.Modifier.infoFadeSame(): androidx.compose.ui.Modifier = 
             startY = top, endY = size.height
         )
     )
+}
+
+// Grande tuile flottante (liste "Zapping", bandeau d'info, mini lecteur) : même noir que les tuiles des listes,
+// en un peu plus sombre (88 %), fin liseré "verre", coins arrondis. Utilisée quand le style "Zapping list" est choisi.
+val BIG_TILE = Color(0xE0000000)
+val bigTileOn: Boolean get() = Th.zap
+fun androidx.compose.ui.Modifier.bigTile(): androidx.compose.ui.Modifier {
+    val sh = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+    // Remontée de 24 dp du bas et 24 dp des côtés (zone sûre des TV).
+    return this.padding(start = 24.dp, end = 24.dp, bottom = 24.dp)
+        .clip(sh).background(BIG_TILE).glassEdge(sh)
 }
 
 // Fondu sous le bandeau : le dégradé d'origine, un peu plus sombre.
@@ -91,12 +104,6 @@ object Th {
     }
     // 4e présentation : liste "Zapping" compacte à gauche (carte fixe, programmes suivants dans la carte).
     var zap by mutableStateOf(false)
-    // Liste "Zapping" en pilule de verre (au lieu du fondu courbe).
-    var zapGlass by mutableStateOf(false)
-    fun setZapGlass(ctx: Context, on: Boolean) {
-        zapGlass = on
-        ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("zap_glass", on).apply()
-    }
     fun setZap(ctx: Context, on: Boolean) {
         zap = on
         ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("zap", on).apply()
@@ -135,7 +142,6 @@ object Th {
         upList = ctx.getSharedPreferences("iptv_player", 0).getBoolean("uplist", true)
         strip = ctx.getSharedPreferences("iptv_player", 0).getBoolean("strip", false)
         zap = ctx.getSharedPreferences("iptv_player", 0).getBoolean("zap", false)
-        zapGlass = ctx.getSharedPreferences("iptv_player", 0).getBoolean("zap_glass", false)
         guideCh = ctx.getSharedPreferences("iptv_player", 0).getInt("guidech", 0)
         niceNames = true
         listGrow = false

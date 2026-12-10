@@ -2572,10 +2572,12 @@ fun BottomInfo(
     val sp: Prog? = ev ?: p
     Column(
         // Fondu plus sombre : le bandeau défilant de la chaîne ne se mélange plus au texte.
-        Modifier.fillMaxWidth().background(infoFade()).then(Modifier.onSizeChanged { InfoFadeH.px = it.height.toFloat() })
+        // Style "Zapping list" : tout le bandeau dans une grande tuile flottante (pas de fondu).
+        (if (bigTileOn) Modifier.fillMaxWidth().bigTile().padding(top = 8.dp)
+        else Modifier.fillMaxWidth().background(infoFade())).then(Modifier.onSizeChanged { if (!bigTileOn) InfoFadeH.px = it.height.toFloat() })
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(end = 28.dp, top = 4.dp),
+            Modifier.fillMaxWidth().padding(end = if (bigTileOn) 16.dp else 28.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Vignette collée au bord gauche + numéro + texte (glissent quand on change d'événement)
@@ -2586,7 +2588,7 @@ fun BottomInfo(
                 },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.padding(start = 24.dp).width(150.dp).height(84.dp).clip(RoundedCornerShape(9.dp)).background(Th.cardBg)) {
+                Box(Modifier.padding(start = if (bigTileOn) 12.dp else 24.dp).width(150.dp).height(84.dp).clip(RoundedCornerShape(9.dp)).background(Th.cardBg)) {
                     if (sp == null || sp.icon.isBlank()) ArtBg(logo = c.icon, cat = sp?.cat.orEmpty(), title = sp?.title.orEmpty())
                     if (sp != null && sp.icon.isNotBlank()) {
                         AsyncImage(
@@ -2609,7 +2611,8 @@ fun BottomInfo(
                                 contentScale = ContentScale.Fit
                             )
                         }
-                        OutlinedName(niceName(c.name), 15.sp, Modifier.weight(1f, fill = false))
+                        if (bigTileOn) Text(niceName(c.name), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        else OutlinedName(niceName(c.name), 15.sp, Modifier.weight(1f, fill = false))
                         if (c.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 8.dp))
                     }
                     if (sp == null) {
@@ -2647,7 +2650,10 @@ fun BottomInfo(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 2.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = if (bigTileOn) 12.dp else 24.dp, end = if (bigTileOn) 16.dp else 24.dp, top = 2.dp, bottom = if (bigTileOn) 10.dp else 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Box(Modifier.weight(1f)) {
                 Text(
                     c.cat.uppercase(), color = Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, maxLines = 1,

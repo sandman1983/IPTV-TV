@@ -221,10 +221,12 @@ fun MiniPlayer(
     ) {
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                // Fondu plus sombre : le bandeau défilant de la chaîne ne se mélange plus au texte.
-                // Exactement le même fondu que le bandeau d'info (même hauteur depuis le bas de l'écran).
-                .infoFadeSame()
-                .padding(start = 24.dp, end = 28.dp, top = 60.dp, bottom = 0.dp)
+                // Style "Zapping list" : le mini lecteur dans la même grande tuile flottante que le bandeau d'info.
+                // Sinon : exactement le même fondu que le bandeau d'info (même hauteur depuis le bas de l'écran).
+                .then(
+                    if (bigTileOn) Modifier.bigTile().padding(start = 12.dp, end = 16.dp, top = 12.dp)
+                    else Modifier.infoFadeSame().padding(start = 24.dp, end = 28.dp, top = 60.dp, bottom = 0.dp)
+                )
         ) {
             // Même bloc d'info que le bandeau de zapping : vignette, numéro, chaîne, titre, heure + barre.
             val numC = channels.indexOfFirst { it.id == c.id } + 1
@@ -248,7 +250,8 @@ fun MiniPlayer(
                                 contentScale = ContentScale.Fit
                             )
                         }
-                        OutlinedName(niceName(c.name), 15.sp, Modifier.weight(1f, fill = false))
+                        if (bigTileOn) Text(niceName(c.name), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        else OutlinedName(niceName(c.name), 15.sp, Modifier.weight(1f, fill = false))
                         if (c.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 8.dp))
                     }
                     if (p == null) {
