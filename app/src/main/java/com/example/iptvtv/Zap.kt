@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -75,6 +76,15 @@ private val Z_HEAD = 30.dp     // en-tête (catégorie) : fin, pour que la carte
 private val Z_CARD = 132.dp    // carte de la chaîne choisie
 private const val Z_ABOVE = 3  // la carte reste toujours à la même hauteur : 3 lignes au-dessus
 private const val Z_BELOW = 3
+// Fondu courbe : sombre jusqu'à Z_MID dp au milieu (à la carte), jusqu'à Z_EDGE dp en haut et en bas (courbe douce),
+// puis fondu progressif de Z_FADE dp. Une seule forme, un seul bord : aucune ligne visible.
+private const val Z_MID = 270f
+private const val Z_EDGE = 360f
+private const val Z_FADE = 150f
+private fun zEdge(y: Float, h: Float): Float {
+    val t = (kotlin.math.abs(y - h / 2f) / (h / 2f)).coerceIn(0f, 1f)
+    return Z_MID + (Z_EDGE - Z_MID) * t * t
+}
 
 // 4e présentation de la liste des chaînes ("Zapping", style Norigin / Sky) : colonne compacte à gauche sur la TV en direct.
 // La carte choisie reste à la même place (le 1er tiers de l'écran), la liste glisse à travers elle ; les autres lignes s'estompent.
@@ -292,19 +302,29 @@ fun ChannelZap(
         val base = Th.bgBottom
         val catW by animateDpAsState(if (inCats) 220.dp else 0.dp, tween(200), label = "zcat")
         val listA by animateFloatAsState(if (inCats) 0.55f else 1f, label = "zdim")
-        // Fondu sombre à gauche : la TV en direct reste visible sur le reste de l'écran.
+        // Fondu sombre à gauche, au bord courbe (plus large en haut et en bas, plus étroit à la carte), dessiné en fines bandes
+        // horizontales : chacune a son propre dégradé, le bord suit la courbe sans aucune ligne. La TV reste visible à droite.
         Box(
-            // Sombre jusqu'au bord droit de la carte et de sa flèche (425 dp), puis court fondu doux (70 dp) vers la vidéo :
-            // la sélection et les lignes restent toujours sur le fond sombre (comme Sky / TiviMate).
-            // Panneau de 420 dp : sombre sur les deux premiers tiers, puis fondu doux (courbe en S) sur le dernier tiers,
-            // sans coupure. La carte choisie peut passer par-dessus le fondu (elle a son propre fond sombre).
-            Modifier.fillMaxHeight().width(420.dp + catW).background(
-                (420.dp + catW).let { w ->
-                    val st = listOf(280f to 0.90f, 300f to 0.80f, 325f to 0.60f, 350f to 0.40f, 375f to 0.22f, 400f to 0.08f, 420f to 0f)
-                    val stops = arrayOf(0f to base.copy(alpha = 0.94f)) + st.map { (d, a) -> ((d.dp + catW) / w) to base.copy(alpha = a) }
-                    Brush.horizontalGradient(*stops)
+            Modifier.fillMaxSize().drawBehind {
+                val hDp = size.height / density
+                val cw = catW.toPx()
+                val step = 4.dp.toPx()
+                val stA = floatArrayOf(0f, 20f, 45f, 75f, 105f, 130f, Z_FADE)
+                val stV = floatArrayOf(0.88f, 0.76f, 0.55f, 0.32f, 0.15f, 0.05f, 0f)
+                var y = 0f
+                while (y < size.height) {
+                    val e = zEdge((y + step / 2f) / density, hDp)
+                    val w = cw + (e + Z_FADE) * density
+                    val stops = ArrayList<Pair<Float, Color>>(9)
+                    stops.add(0f to base.copy(alpha = 0.94f))
+                    for (k in stA.indices) stops.add(((cw + (e + stA[k]) * density) / w) to base.copy(alpha = stV[k]))
+                    drawRect(
+                        Brush.horizontalGradient(*stops.toTypedArray(), startX = 0f, endX = w),
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, y), size = androidx.compose.ui.geometry.Size(w, step + 1f)
+                    )
+                    y += step
                 }
-            )
+            }
         )
         Row(Modifier.fillMaxHeight()) {
             // Catégories (glissent depuis le bord gauche).
@@ -343,7 +363,8 @@ fun ChannelZap(
             }
             // Chaînes.
             Column(Modifier.width(420.dp).fillMaxHeight().graphicsLayer { alpha = listA }) {
-                Row(Modifier.fillMaxWidth().height(Z_HEAD), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                // Catégorie centrée au-dessus des noms de chaînes (dans la partie sombre), pas sur toute la colonne.
+                Row(Modifier.width(Z_MID.dp).height(Z_HEAD), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Text("‹", color = Th.sub, fontSize = 16.sp)
                     Spacer(Modifier.width(16.dp))
                     Text(
@@ -361,6 +382,15 @@ fun ChannelZap(
                     // 7 ou moins : toutes tiennent à l'écran, dans l'ordre depuis le haut ; la carte est sur la ligne de la chaîne.
                     val wrap = n > Z_ABOVE + Z_BELOW + 1
                     fun at(i: Int): Channel = list[((i % n) + n) % n]
+                    // Largeur du texte d'une ligne selon sa hauteur à l'écran (le bord sombre est courbe).
+                    val scrH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.toFloat()
+                    val textStart = 14f + (if (showNums) 30f else 0f) + 40f + 12f
+                    fun tw(yc: Float): Dp = (zEdge(yc, scrH) - textStart - 14f).coerceAtLeast(60f).dp
+                    val cardTop = Z_HEAD.value + Z_ROW.value * Z_ABOVE
+                    fun yOf(d: Int): Float =
+                        if (d < 0) cardTop + (d + 0.5f) * Z_ROW.value
+                        else if (d == 0) cardTop + Z_CARD.value / 2f
+                        else cardTop + Z_CARD.value + (d - 0.5f) * Z_ROW.value
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         Column(Modifier.fillMaxWidth()) {
                             if (wrap) {
@@ -370,19 +400,20 @@ fun ChannelZap(
                                 val ty = slide.value * rowPx
                                 Box(Modifier.fillMaxWidth().height(Z_ROW * Z_ABOVE).clipToBounds()) {
                                     Column(Modifier.fillMaxWidth().wrapContentHeight(align = Alignment.Top, unbounded = true).offset(y = -Z_ROW * 2).graphicsLayer { translationY = ty }) {
-                                        for (d in -(Z_ABOVE + 2)..1) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, if (d == 0) 1 else d)
+                                        for (d in -(Z_ABOVE + 2)..1) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, if (d == 0) 1 else d, tw(yOf(d)))
                                     }
                                 }
                                 ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id, cardFade.value)
                                 Box(Modifier.fillMaxWidth().height(Z_ROW * Z_BELOW).clipToBounds()) {
                                     Column(Modifier.fillMaxWidth().wrapContentHeight(align = Alignment.Top, unbounded = true).offset(y = -Z_ROW * 2).graphicsLayer { translationY = ty }) {
-                                        for (d in -1..(Z_BELOW + 2)) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, if (d == 0) 1 else d)
+                                        for (d in -1..(Z_BELOW + 2)) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, if (d == 0) 1 else d, tw(yOf(d)))
                                     }
                                 }
                             } else {
+                                var yAcc = Z_HEAD.value
                                 for (i in list.indices) {
-                                    if (i == selIdx) ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id, 0f)
-                                    else ZRowSlot(list[i], epg, numOf, showNums, nowMs, current.id, i - selIdx)
+                                    if (i == selIdx) { ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id, 0f); yAcc += Z_CARD.value }
+                                    else { ZRowSlot(list[i], epg, numOf, showNums, nowMs, current.id, i - selIdx, tw(yAcc + Z_ROW.value / 2f)); yAcc += Z_ROW.value }
                                 }
                             }
                         }
@@ -402,7 +433,7 @@ fun ChannelZap(
 
 // Ligne compacte : estompée selon la distance à la carte choisie.
 @Composable
-private fun ZRowSlot(ch: Channel?, epg: Epg, numOf: Map<Int, Int>, showNums: Boolean, nowMs: Long, curId: Int, dist: Int) {
+private fun ZRowSlot(ch: Channel?, epg: Epg, numOf: Map<Int, Int>, showNums: Boolean, nowMs: Long, curId: Int, dist: Int, textW: Dp = 200.dp) {
     if (ch == null) { Spacer(Modifier.height(Z_ROW)); return }
     val a = when (kotlin.math.abs(dist)) { 1 -> 0.72f; 2 -> 0.56f; 3 -> 0.46f; else -> 0.38f }
     val p = epg.now(ch.epgId)
@@ -415,14 +446,14 @@ private fun ZRowSlot(ch: Channel?, epg: Epg, numOf: Map<Int, Int>, showNums: Boo
         }
         LogoCircle(ch, 40.dp)
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
+        // Nom et programme s'arrêtent avant le bord du fondu à la hauteur de la ligne, avec "…".
+        Column(Modifier.widthIn(max = textW)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(niceName(ch.name), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (ch.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 6.dp))
                 if (ch.id == curId) Text("  ▶", color = Th.sel, fontSize = 11.sp)
             }
-            // Programme des autres chaînes : jusqu'à la moitié du panneau environ, puis "…".
-            Text(p?.title ?: "", color = Th.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 210.dp))
+            Text(p?.title ?: "", color = Th.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // Barre courte (comme Sky / TiviMate), sous le titre du programme.
             Box(Modifier.padding(top = 3.dp).width(120.dp).height(2.dp).background(Color(0x24FFFFFF))) {
                 if (p != null) Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(Th.sel))
