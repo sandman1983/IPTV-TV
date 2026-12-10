@@ -42,7 +42,7 @@ fun OutlinedName(
     }
 }
 
-// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, 8 Frost, 9 Midnight, 10 Aurora.
+// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, 8 Frost, 9 Midnight, 
 // Tous les écrans lisent ces couleurs ; quand le thème change, ils se redessinent tout seuls.
 object Th {
     var mode by mutableStateOf(0)
@@ -120,7 +120,6 @@ object Th {
             // Deux thèmes : Original (ex-Black) et High Contrast. Les anciens choix (Dark, Midnight Teal…) reviennent à Original.
             "contrast" -> 7
             "frost" -> 8
-            "aurora" -> 10
             else -> 2
         }
     }

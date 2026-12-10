@@ -2355,7 +2355,7 @@ fun SettingsHub(
         "display" -> PanelShell("Display", { back() }, actions = { PButton("Done", { back() }) }) {
             item {
                 PItem(
-                    "Theme", when (Th.mode) { 7 -> "High Contrast"; 8 -> "Frost"; 10 -> "Aurora"; else -> "Original" },
+                    "Theme", when (Th.mode) { 7 -> "High Contrast"; 8 -> "Frost"; else -> "Original" },
                     { page = "theme" }, autoFocus = true
                 )
             }
@@ -2453,8 +2453,7 @@ fun SettingsHub(
             val opts = listOf(
                 Triple(2, "Original", "Pure black background, theme-coloured selections"),
                 Triple(7, "High Contrast", "Near-black, solid white selections"),
-                Triple(8, "Frost", "Graphite and frosted glass, ice-blue accents"),
-                Triple(10, "Aurora", "Violet night, lavender selections, cyan bars")
+                Triple(8, "Frost", "Graphite and frosted glass, ice-blue accents")
             )
             PanelShell("Theme", { leave() }, false) {
                 item { PInfo("Move through the themes to preview them live. OK keeps it, Back cancels.") }

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.example.iptvtv
 
 import androidx.compose.animation.core.Animatable
@@ -5,6 +7,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,11 +65,12 @@ object ZapState {
     var cat: String = ""
 }
 
-private val Z_ROW = 48.dp      // ligne compacte
-private val Z_HEAD = 48.dp     // en-tête (catégorie)
-private val Z_CARD = 112.dp    // carte de la chaîne choisie
+// 7 chaînes à l'écran (lisible depuis le canapé) : 3 au-dessus, la carte, 3 en dessous.
+private val Z_ROW = 58.dp      // ligne compacte
+private val Z_HEAD = 46.dp     // en-tête (catégorie)
+private val Z_CARD = 132.dp    // carte de la chaîne choisie
 private const val Z_ABOVE = 3  // la carte reste toujours à la même hauteur : 3 lignes au-dessus
-private const val Z_BELOW = 6
+private const val Z_BELOW = 3
 
 // 4e présentation de la liste des chaînes ("Zapping", style Norigin / Sky) : colonne compacte à gauche sur la TV en direct.
 // La carte choisie reste à la même place (le 1er tiers de l'écran), la liste glisse à travers elle ; les autres lignes s'estompent.
@@ -254,7 +258,7 @@ fun ChannelZap(
         val listA by animateFloatAsState(if (inCats) 0.55f else 1f, label = "zdim")
         // Fondu sombre à gauche : la TV en direct reste visible sur le reste de l'écran.
         Box(
-            Modifier.fillMaxHeight().width(460.dp + catW).background(
+            Modifier.fillMaxHeight().width(520.dp + catW).background(
                 Brush.horizontalGradient(0f to base.copy(alpha = 0.94f), 0.66f to base.copy(alpha = 0.86f), 1f to Color.Transparent)
             )
         )
@@ -270,18 +274,20 @@ fun ChannelZap(
                         itemsIndexed(chips) { i, c ->
                             val f = inCats && i == catIdx
                             val on = c == cat
+                            // High Contrast : catégorie choisie = bloc blanc plein, texte sombre (comme les menus des réglages).
+                            val hcF = f && Th.solidFocus
                             Row(
                                 Modifier.padding(horizontal = 8.dp, vertical = 2.dp).fillMaxWidth().height(40.dp)
-                                    .clip(RoundedCornerShape(9.dp)).background(if (f) Color(0x22FFFFFF) else Color.Transparent)
+                                    .clip(RoundedCornerShape(9.dp)).background(if (hcF) Th.focusBg else if (f) Color(0x22FFFFFF) else Color.Transparent)
                                     .padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 // Marque dorée : suit la sélection (la catégorie ouverte garde un liseré plus discret).
-                                Box(Modifier.width(4.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(if (f) Th.sel else if (on) Th.sel.copy(alpha = 0.35f) else Color.Transparent))
+                                Box(Modifier.width(4.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(if (hcF) Th.focusText else if (f) Th.sel else if (on) Th.sel.copy(alpha = 0.35f) else Color.Transparent))
                                 Spacer(Modifier.width(10.dp))
                                 Text(
                                     if (c == "#co") "◍  " + countryLabel(selCo) else if (c.isEmpty()) "All" else c,
-                                    color = if (f || on) Th.text else Th.sub, fontSize = 14.sp,
+                                    color = if (hcF) Th.focusText else if (f || on) Th.text else Th.sub, fontSize = 14.sp,
                                     fontWeight = if (f) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -290,7 +296,7 @@ fun ChannelZap(
                 }
             }
             // Chaînes.
-            Column(Modifier.width(360.dp).fillMaxHeight().graphicsLayer { alpha = listA }) {
+            Column(Modifier.width(420.dp).fillMaxHeight().graphicsLayer { alpha = listA }) {
                 Row(Modifier.fillMaxWidth().height(Z_HEAD), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Text("‹", color = Th.sub, fontSize = 16.sp)
                     Spacer(Modifier.width(16.dp))
@@ -305,14 +311,22 @@ fun ChannelZap(
                     val density = LocalDensity.current
                     val rowPx = with(density) { Z_ROW.toPx() }
                     val n = list.size
-                    // En boucle seulement si la liste est assez longue (sinon des chaînes apparaîtraient deux fois).
+                    // Plus de 7 chaînes : la liste tourne en boucle, la carte reste à sa place (jamais de vide au-dessus).
+                    // 7 ou moins : toutes tiennent à l'écran, dans l'ordre depuis le haut ; la carte est sur la ligne de la chaîne.
                     val wrap = n > Z_ABOVE + Z_BELOW + 1
-                    fun at(i: Int): Channel? = if (wrap) list[((i % n) + n) % n] else list.getOrNull(i)
-                    Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(0.dp))) {
-                        Column(Modifier.fillMaxWidth().graphicsLayer { translationY = slide.value * rowPx }) {
-                            for (d in -Z_ABOVE..-1) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, d)
-                            ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id)
-                            for (d in 1..Z_BELOW) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, d)
+                    fun at(i: Int): Channel = list[((i % n) + n) % n]
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        Column(Modifier.fillMaxWidth().graphicsLayer { translationY = if (wrap) slide.value * rowPx else 0f }) {
+                            if (wrap) {
+                                for (d in -Z_ABOVE..-1) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, d)
+                                ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id)
+                                for (d in 1..Z_BELOW) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, d)
+                            } else {
+                                for (i in list.indices) {
+                                    if (i == selIdx) ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id)
+                                    else ZRowSlot(list[i], epg, numOf, showNums, nowMs, current.id, i - selIdx)
+                                }
+                            }
                         }
                     }
                 }
@@ -339,17 +353,17 @@ private fun ZRowSlot(ch: Channel?, epg: Epg, numOf: Map<Int, Int>, showNums: Boo
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (showNums) {
-            Text("${numOf[ch.id] ?: 0}", color = Th.sub, fontSize = 12.sp, maxLines = 1, modifier = Modifier.width(26.dp))
+            Text("${numOf[ch.id] ?: 0}", color = Th.sub, fontSize = 14.sp, maxLines = 1, modifier = Modifier.width(30.dp))
         }
-        LogoCircle(ch, 32.dp)
-        Spacer(Modifier.width(10.dp))
+        LogoCircle(ch, 40.dp)
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(niceName(ch.name), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (ch.arch > 0) ReplayIcon(Th.sel, 10.dp, Modifier.padding(start = 6.dp))
-                if (ch.id == curId) Text("  ▶", color = Th.sel, fontSize = 10.sp)
+                Text(niceName(ch.name), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (ch.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 6.dp))
+                if (ch.id == curId) Text("  ▶", color = Th.sel, fontSize = 11.sp)
             }
-            Text(p?.title ?: "", color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(p?.title ?: "", color = Th.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Box(Modifier.padding(top = 3.dp).fillMaxWidth().height(2.dp).background(Color(0x24FFFFFF))) {
                 if (p != null) Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(Th.sel))
             }
@@ -358,70 +372,88 @@ private fun ZRowSlot(ch: Channel?, epg: Epg, numOf: Map<Int, Int>, showNums: Boo
 }
 
 // Carte de la chaîne choisie : le logo dans un cercle à cheval sur le bord gauche de l'image du programme ;
-// Droite / Gauche font défiler les programmes dans la même carte (un bout de l'image suivante dépasse à droite).
+// Droite / Gauche font défiler les programmes dans la même carte. Petites flèches rondes sur les bords :
+// › s'il y a un programme suivant, ‹ quand on peut revenir vers "maintenant".
 @Composable
 private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, showNums: Boolean, nowMs: Long, playing: Boolean) {
     val p = evs.getOrNull(ev)
     val next = evs.getOrNull(ev + 1)
-    val prev = if (ev > 0) evs.getOrNull(ev - 1) else null
     val live = p != null && p.start <= nowMs && nowMs < p.stop
-    Box(
-        Modifier.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth().height(Z_CARD - 8.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color(0x26FFFFFF))
-            .border(1.5.dp, Th.sel, RoundedCornerShape(12.dp))
-    ) {
-        // Bout de l'image précédente à gauche (on peut revenir vers "maintenant").
-        if (prev != null) Box(Modifier.align(Alignment.CenterStart).width(8.dp).height(52.dp).clip(RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp)).background(Th.cardBg)) {
-            if (prev.icon.isNotBlank()) AsyncImage(prev.icon, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        }
-        // Bout de l'image suivante à droite.
-        if (next != null) Box(Modifier.align(Alignment.CenterEnd).width(18.dp).height(60.dp).clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp)).background(Th.cardBg)) {
-            if (next.icon.isNotBlank()) AsyncImage(next.icon, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.85f })
-        }
-        Row(
-            Modifier.fillMaxSize().padding(start = 26.dp, end = 26.dp).graphicsLayer {
-                translationX = sl * 60.dp.toPx()
-                alpha = 1f - kotlin.math.abs(sl) * 0.8f
-            },
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(Modifier.width(112.dp).height(63.dp)) {
-                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Th.cardBg)) {
-                    if (p == null || p.icon.isBlank()) ArtBg(logo = ch.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty())
-                    else AsyncImage(p.icon, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                }
-                // Logo dans un cercle, à cheval sur le bord gauche de l'image.
-                LogoCircle(ch, 40.dp, Modifier.align(Alignment.CenterStart).offset(x = (-20).dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (showNums) Text("$num  ", color = Th.sel, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text(niceName(ch.name), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (ch.arch > 0) ReplayIcon(Th.sel, 11.dp, Modifier.padding(start = 6.dp))
-                    Spacer(Modifier.width(8.dp))
-                    if (live) Text("● NOW", color = Color(0xFFE5484D), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    else if (p != null) Text("NEXT", color = Th.sel, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
-                Text(p?.title ?: "No guide information", color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (p != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${hm(p.start)} – ${hm(p.stop)}", color = Th.desc, fontSize = 11.sp, maxLines = 1)
-                        if (live) {
-                            Box(Modifier.padding(horizontal = 8.dp).weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x2EFFFFFF))) {
-                                Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(Th.sel))
-                            }
-                            Text("+${((p.stop - nowMs) / 60000L).coerceAtLeast(0)} min", color = Th.sel, fontSize = 11.sp, maxLines = 1)
-                        } else {
-                            Text("   in ${((p.start - nowMs) / 60000L).coerceAtLeast(0)} min", color = Th.sub, fontSize = 11.sp, maxLines = 1)
-                        }
+    val shape = RoundedCornerShape(12.dp)
+    // Même style de sélection que le reste de l'app : High Contrast = carte blanche pleine, texte sombre ;
+    // autres thèmes = verre avec liseré de la couleur du thème.
+    val hc = Th.solidFocus
+    val ink = if (hc) Th.focusText else Th.text
+    val inkSub = if (hc) Th.focusSub else Th.sub
+    val acc = if (hc) Th.focusText else Th.sel
+    Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().height(Z_CARD - 8.dp)) {
+        Box(Modifier.fillMaxSize().clip(shape).background(if (hc) Th.focusBg else Color(0x26FFFFFF)).border(1.5.dp, Th.sel, shape)) {
+            Row(
+                Modifier.fillMaxSize().padding(start = 36.dp, end = 22.dp).graphicsLayer {
+                    translationX = sl * 60.dp.toPx()
+                    alpha = 1f - kotlin.math.abs(sl) * 0.8f
+                },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.width(144.dp).height(81.dp)) {
+                    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Th.cardBg)) {
+                        if (p == null || p.icon.isBlank()) ArtBg(logo = ch.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty())
+                        else AsyncImage(p.icon, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     }
-                    val line = if (live && next != null) "Next · ${hm(next.start)} ${next.title}" else if (!live) "OK: reminder / record" else ""
-                    if (line.isNotEmpty()) Text(line, color = Th.sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // Logo dans un cercle, à cheval sur le bord gauche de l'image.
+                    LogoCircle(ch, 48.dp, Modifier.align(Alignment.CenterStart).offset(x = (-24).dp))
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (showNums) Text("$num  ", color = acc, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(niceName(ch.name), color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (ch.arch > 0) ReplayIcon(acc, 12.dp, Modifier.padding(start = 6.dp))
+                        Spacer(Modifier.width(8.dp))
+                        if (live) Text("● NOW", color = Color(0xFFE5484D), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        else if (p != null) Text("NEXT", color = acc, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    // Titre trop long : il défile lentement après une courte pause.
+                    androidx.compose.runtime.key(p?.start, p?.title) {
+                        Text(
+                            p?.title ?: "No guide information", color = ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                            modifier = Modifier.basicMarquee(initialDelayMillis = 1500)
+                        )
+                    }
+                    if (p != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${hm(p.start)} – ${hm(p.stop)}", color = if (hc) Th.focusText else Th.desc, fontSize = 13.sp, maxLines = 1)
+                            if (live) {
+                                Box(Modifier.padding(horizontal = 8.dp).weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (hc) Color(0x33000000) else Color(0x2EFFFFFF))) {
+                                    Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(acc))
+                                }
+                                Text("+${((p.stop - nowMs) / 60000L).coerceAtLeast(0)} min", color = acc, fontSize = 13.sp, maxLines = 1)
+                            } else {
+                                Text("   in ${((p.start - nowMs) / 60000L).coerceAtLeast(0)} min", color = inkSub, fontSize = 13.sp, maxLines = 1)
+                            }
+                        }
+                        val line = if (live && next != null) "Next · ${hm(next.start)} ${next.title}" else if (!live) "OK: reminder / record" else ""
+                        if (line.isNotEmpty()) Text(line, color = inkSub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
+        // Flèches sur les bords de la carte.
+        if (ev > 0) ZArrow("‹", Modifier.align(Alignment.CenterStart).offset(x = (-11).dp))
+        if (next != null) ZArrow("›", Modifier.align(Alignment.CenterEnd).offset(x = 11.dp))
+    }
+}
+
+// High Contrast : flèche inversée (rond sombre, liseré et flèche blancs) ; sinon rond de la couleur du thème.
+@Composable
+private fun ZArrow(t: String, modifier: Modifier) {
+    val hc = Th.solidFocus
+    Box(
+        modifier.size(22.dp).clip(CircleShape).background(if (hc) Th.focusText else Th.sel)
+            .then(if (hc) Modifier.border(1.5.dp, Color.White, CircleShape) else Modifier),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(t, color = if (hc) Color.White else Color(0xFF111418), fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.offset(y = (-1).dp))
     }
 }
 
