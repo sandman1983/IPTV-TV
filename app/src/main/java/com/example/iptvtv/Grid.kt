@@ -297,7 +297,11 @@ fun MiniPlayer(
                             Text("${hm(p.start)} - ${hm(p.stop)}", color = Th.text, fontSize = 15.sp, style = TXT_SH)
                             val left = ((p.stop - nowMs) / 60000L).coerceAtLeast(0)
                             Text("   +$left min", color = Th.sel, fontSize = 14.sp, maxLines = 1, softWrap = false)
-                            if (stats.isNotBlank()) Text("      $stats", color = M_GRAY, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                            // Mêmes badges que le bandeau d'info (SUB, HD / FHD…), juste après le temps restant.
+                            if (stats.isNotBlank()) {
+                                Spacer(Modifier.width(6.dp))
+                                for (b in stats.split(" · ")) if (b.isNotBlank()) Badge(b)
+                            }
                         }
                     }
                 }
@@ -316,41 +320,7 @@ fun MiniPlayer(
                 }
             }
             if (p != null) {
-                // Mêmes marges et même hauteur qu'avant (rien ne bouge) ; heures et repère du direct dessinés par-dessus, sous la barre.
-                val len = (p.stop - p.start).coerceAtLeast(1L).toFloat()
-                val fLive = ((nowMs - p.start) / len).coerceIn(0f, 1f)
-                val fPos = if (tsPos > 0L) ((tsPos - p.start) / len).coerceIn(0f, 1f) else fLive
-                val behind = tsPos > 0L
-                // Tuile : 6 + 5 + 29 = 40 dp (TILE_BOTTOM), heures et LIVE dans la tuile avec 8 dp de marge en bas.
-                BoxWithConstraints(Modifier.fillMaxWidth().padding(top = if (bigTileOn) 6.dp else 8.dp, bottom = if (bigTileOn) 29.dp else 19.dp).height(5.dp)) {
-                    val w = maxWidth
-                    val sh = RoundedCornerShape(2.dp)
-                    Box(Modifier.fillMaxSize().clip(sh).background(Color(0x33FFFFFF)))
-                    // Replay : partie encore disponible jusqu'au direct (plus claire), puis la position (vive).
-                    if (behind) Box(Modifier.width(w * fLive).fillMaxHeight().clip(sh).background(Th.text.copy(alpha = 0.35f)))
-                    Box(Modifier.width(w * fPos).fillMaxHeight().clip(sh).background(Th.sel))
-                    if (behind) {
-                        Box(Modifier.align(Alignment.CenterStart).offset(x = w * fLive - 1.5.dp).requiredSize(3.dp, 13.dp).background(Color(0xFFE5484D)))
-                        Box(Modifier.align(Alignment.CenterStart).offset(x = w * fPos - 6.5.dp).requiredSize(13.dp).clip(CircleShape).background(Color.White))
-                    }
-                    // Sous la barre (sans changer la mise en page) : début, fin, et sur les chaînes avec replay ● LIVE ou le retard.
-                    Text(hm(p.start), color = M_GRAY, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopStart).below(7.dp))
-                    Text(hm(p.stop), color = M_GRAY, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopEnd).below(7.dp))
-                    if (canTs) {
-                        val bm = ((nowMs - tsPos) / 60000L).coerceAtLeast(0L)
-                        val lab = if (behind) "−$bm min" else "● LIVE"
-                        val f = if (behind) fPos else fLive
-                        Text(
-                            lab, color = if (behind) Th.text else Color(0xFFE5484D), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                            modifier = Modifier.align(Alignment.TopStart).below(7.dp, x = (w * f - 22.dp).coerceIn(40.dp, (w - 90.dp).coerceAtLeast(40.dp)))
-                        )
-                    } else if (noTsMsg) {
-                        Text(
-                            "Time-shift not available on this channel", color = Th.text.copy(alpha = 0.85f), fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
-                            modifier = Modifier.align(Alignment.TopCenter).below(4.dp)
-                        )
-                    }
-                }
+                ProgTimeline(p.start, p.stop, nowMs, canTs, tsPos, noTsMsg)
             } else {
                 Spacer(Modifier.height(if (bigTileOn) TILE_BOTTOM else 32.dp))
             }
@@ -1218,4 +1188,44 @@ fun EpgGrid(
 private fun Modifier.below(dy: Dp, x: Dp = 0.dp): Modifier = this.layout { m, c ->
     val pl = m.measure(c.copy(minWidth = 0, minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
     layout(pl.width, 0) { pl.place(x.roundToPx(), dy.roundToPx()) }
+}
+
+
+// Barre de progression commune au bandeau d'info et au mini lecteur (même place, même taille : rien ne bouge en passant de l'un à l'autre).
+// Sous la barre : début, fin et, sur les chaînes avec replay, ● LIVE ou le retard.
+@Composable
+fun ProgTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsPos: Long, noTsMsg: Boolean = false, modifier: Modifier = Modifier) {
+    val len = (stop - start).coerceAtLeast(1L).toFloat()
+    val fLive = ((nowMs - start) / len).coerceIn(0f, 1f)
+    val fPos = if (tsPos > 0L) ((tsPos - start) / len).coerceIn(0f, 1f) else fLive
+    val behind = tsPos > 0L
+    // Tuile : 6 + 5 + 29 = 40 dp (TILE_BOTTOM), heures et LIVE dans la tuile avec 8 dp de marge en bas.
+    BoxWithConstraints(modifier.fillMaxWidth().padding(top = if (bigTileOn) 6.dp else 8.dp, bottom = if (bigTileOn) 29.dp else 19.dp).height(5.dp)) {
+        val w = maxWidth
+        val sh = RoundedCornerShape(2.dp)
+        Box(Modifier.fillMaxSize().clip(sh).background(Color(0x33FFFFFF)))
+        // Replay : partie encore disponible jusqu'au direct (plus claire), puis la position (vive).
+        if (behind) Box(Modifier.width(w * fLive).fillMaxHeight().clip(sh).background(Th.text.copy(alpha = 0.35f)))
+        Box(Modifier.width(w * fPos).fillMaxHeight().clip(sh).background(Th.sel))
+        if (behind) {
+            Box(Modifier.align(Alignment.CenterStart).offset(x = w * fLive - 1.5.dp).requiredSize(3.dp, 13.dp).background(Color(0xFFE5484D)))
+            Box(Modifier.align(Alignment.CenterStart).offset(x = w * fPos - 6.5.dp).requiredSize(13.dp).clip(CircleShape).background(Color.White))
+        }
+        Text(hm(start), color = M_GRAY, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopStart).below(7.dp))
+        Text(hm(stop), color = M_GRAY, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopEnd).below(7.dp))
+        if (canTs) {
+            val bm = ((nowMs - tsPos) / 60000L).coerceAtLeast(0L)
+            val lab = if (behind) "−$bm min" else "● LIVE"
+            val f = if (behind) fPos else fLive
+            Text(
+                lab, color = if (behind) Th.text else Color(0xFFE5484D), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                modifier = Modifier.align(Alignment.TopStart).below(7.dp, x = (w * f - 22.dp).coerceIn(40.dp, (w - 90.dp).coerceAtLeast(40.dp)))
+            )
+        } else if (noTsMsg) {
+            Text(
+                "Time-shift not available on this channel", color = Th.text.copy(alpha = 0.85f), fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+                modifier = Modifier.align(Alignment.TopCenter).below(4.dp)
+            )
+        }
+    }
 }

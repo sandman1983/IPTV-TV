@@ -2356,7 +2356,8 @@ fun PlayerScreen(
                 c, num, p, ups, evIdx, dir, nowMs, res, weather, quality, vFps, mbps,
                 tracks.groups.count { it.type == C.TRACK_TYPE_AUDIO },
                 tracks.groups.count { it.type == C.TRACK_TYPE_TEXT },
-                vodTitle = if (vodHit != null) p?.title else null
+                vodTitle = if (vodHit != null) p?.title else null,
+                canTs = canTs, tsPos = if (tsOn || livePauseAt != 0L) tsCur() else 0L
             )
         }
         // Mini lecteur : pas de transition (il apparaît et disparaît d'un coup, d'où qu'on vienne).
@@ -2380,7 +2381,12 @@ fun PlayerScreen(
                 },
                 onTracks = { tracksOpen = true; miniTick++ },
                 onClose = { mini = false },
-                stats = listOf(quality, if (vFps > 0) "$vFps fps" else "").filter { it.isNotBlank() }.joinToString(" · "),
+                // Mêmes badges que le bandeau d'info.
+                stats = listOf(
+                    if (tracks.groups.count { it.type == C.TRACK_TYPE_TEXT } > 0) "SUB" else "",
+                    tracks.groups.count { it.type == C.TRACK_TYPE_AUDIO }.let { if (it > 1) "AUDIO $it" else "" },
+                    quality, if (vFps > 0) "$vFps fps" else ""
+                ).filter { it.isNotBlank() }.joinToString(" · "),
                 // Replay : position regardée (0 = direct) et touches ⏪ ⏩.
                 canTs = canTs, tsPos = if (tsOn || livePauseAt != 0L) tsCur() else 0L,
                 onTsKey = { d, r -> tsKey(d, r); miniTick++ },
@@ -2550,7 +2556,7 @@ private fun Modifier.chevron(up: Boolean, col: Color): Modifier = this.drawBehin
 fun BottomInfo(
     c: Channel, num: Int, p: Prog?, ups: List<Prog>, evIdx: Int, dir: Int, nowMs: Long, res: String,
     weather: String, quality: String, fps: Int, mbps: Float, audioN: Int, subN: Int,
-    vodTitle: String? = null
+    vodTitle: String? = null, canTs: Boolean = false, tsPos: Long = 0L
 ) {
     DarkZone()
     val slide = remember { Animatable(0f) }
@@ -2629,8 +2635,7 @@ fun BottomInfo(
                                 Text("Now ${hm(nowMs)}", color = Th.sub, fontSize = 14.sp, style = TXT_SH)
                                 Text("  |  ", color = Th.sub, fontSize = 15.sp, style = TXT_SH)
                                 Text("${hm(sp.start)} - ${hm(sp.stop)}", color = Th.text, fontSize = 15.sp, style = TXT_SH)
-                                Bar(fracOf(sp, nowMs), Modifier.padding(horizontal = 14.dp).weight(1f, fill = false).widthIn(min = 40.dp, max = 150.dp), 8.dp)
-                                Text("+${((sp.stop - nowMs) / 60000).coerceAtLeast(0)} min", color = Th.sel, fontSize = 14.sp, maxLines = 1, softWrap = false)
+                                Text("   +${((sp.stop - nowMs) / 60000).coerceAtLeast(0)} min", color = Th.sel, fontSize = 14.sp, maxLines = 1, softWrap = false)
                             } else {
                                 Text("${hm(sp.start)} - ${hm(sp.stop)}", color = Th.text, fontSize = 15.sp)
                                 Text("   in ${((sp.start - nowMs) / 60000).coerceAtLeast(0)} min", color = Th.sub, fontSize = 15.sp)
@@ -2651,30 +2656,13 @@ fun BottomInfo(
                 }
             }
         }
-        Row(
-            // Tuile : catégorie et conseils (même taille, même ligne) centrés entre le bas de la vignette et le bord de la tuile
-            // (la vignette finit 2 dp au-dessus de la rangée : zone de 42 dp, milieu à 21 dp).
-            if (bigTileOn) Modifier.fillMaxWidth().height(TILE_BOTTOM).padding(start = 12.dp, end = 16.dp, bottom = 2.dp)
-            else Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 2.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(Modifier.weight(1f)) {
-                Text(
-                    c.cat.uppercase(), color = Th.sel, fontSize = if (bigTileOn) 12.sp else 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 2.dp)
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                for (hint in listOf("\u2191\u2193  zap", "OK  mini player")) {
-                    Text(
-                        hint, color = Th.sel.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false
-                    )
-                }
-            }
-        }
+        // Même barre que le mini lecteur (début, fin, ● LIVE) à la place de la catégorie et des conseils de touches.
+        if (sp != null) ProgTimeline(
+            sp.start, sp.stop, nowMs, canTs && ev == null, if (ev == null && tsPos in sp.start until sp.stop) tsPos else 0L,
+            modifier = if (bigTileOn) Modifier.padding(start = 12.dp, end = 16.dp) else Modifier.padding(horizontal = 24.dp)
+        ) else Spacer(Modifier.height(if (bigTileOn) TILE_BOTTOM else 32.dp))
     }
 }
-
 
 // Message d'erreur lisible pour l'écran du lecteur.
 @OptIn(UnstableApi::class)
