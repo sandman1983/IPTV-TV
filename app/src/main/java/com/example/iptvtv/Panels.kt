@@ -435,8 +435,27 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
     // Position des éléments à l'écran : à défaut, on entre sur le premier élément visible (en haut).
     val tops = HashMap<FocusRequester, Float>()
     fun entry(): FocusRequester? = last ?: auto ?: tops.entries.filter { it.value >= top - 2f }.minByOrNull { it.value }?.key
+    var fadePx = 0f
+
+    // Bas : avant que la sélection ne descende, si la ligne suivante (et son titre de section) ne tient pas entière
+    // au-dessus du fondu, la liste monte d'un nombre de lignes ENTIÈRES (la ligne du haut reste entière).
+    fun edgeDown(curTopInList: Float) {
+        val vis = state.layoutInfo.visibleItemsInfo
+        val cur = vis.minByOrNull { kotlin.math.abs(it.offset - curTopInList) } ?: return
+        var next = vis.firstOrNull { it.index == cur.index + 1 } ?: return
+        // Titre de section (ligne basse, non sélectionnable) : on prend aussi la ligne qui suit.
+        if (rowH > 0f && next.size < rowH * 0.6f) next = vis.firstOrNull { it.index == next.index + 1 } ?: next
+        val limit = (bottom - top) - fadePx
+        val need = next.offset + next.size - limit
+        if (need <= 1f || !state.canScrollForward) return
+        val target = vis.firstOrNull { it.offset >= need - 1f } ?: return
+        state.dispatchRawDelta(target.offset.toFloat())
+    }
 }
 val LocalPanelList = androidx.compose.runtime.compositionLocalOf<PanelList?> { null }
+// Pages des réglages : défilement "au bord" par lignes entières (comme les Paramètres d'Android TV) au lieu de la règle
+// de la 4e ligne (gardée pour les listes d'édition des chaînes et des catégories).
+val LocalEdgeScroll = androidx.compose.runtime.compositionLocalOf { false }
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
@@ -470,19 +489,7 @@ fun PanelShell(
         } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
     }
     val pl = remember { PanelList(lstate) }
-    // Haut de la liste fixe : quand le défilement s'arrête, la première ligne visible est toujours entière
-    // (jamais coupée sous le titre) ; seul le bas de la liste a un fondu.
-    LaunchedEffect(lstate) {
-        androidx.compose.runtime.snapshotFlow { lstate.isScrollInProgress }.collect { moving ->
-            // (en bas de la liste, on ne touche à rien : la dernière ligne doit rester entière)
-            if (!moving && lstate.firstVisibleItemScrollOffset > 0 && lstate.canScrollForward) {
-                val first = lstate.layoutInfo.visibleItemsInfo.firstOrNull() ?: return@collect
-                val past = lstate.firstVisibleItemScrollOffset.toFloat() / first.size.coerceAtLeast(1)
-                val target = if (past > 0.5f) first.index + 1 else first.index
-                try { lstate.animateScrollToItem(target) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
-            }
-        }
-    }
+    val edgeMode = LocalEdgeScroll.current
     val act = remember { ActScope(FocusRequester()) }
     CompositionLocalProvider(LocalPanelList provides pl, LocalActScope provides act) {
     val snav = LocalSNav.current
@@ -558,7 +565,9 @@ fun PanelShell(
                             // Fondu doux en haut / en bas quand la liste défile : plus d'éléments coupés net
                             val h = this.size.height
                             val f = (22.dp.toPx() / h).coerceIn(0.01f, 0.2f)
-                            val topF = 0f  // haut fixe : pas de fondu (la première ligne est toujours entière)
+                            pl.fadePx = 22.dp.toPx()
+                            // Réglages : haut fixe, sans fondu (la ligne du haut est toujours entière) ; listes d'édition : fondu en haut aussi.
+                            val topF = if (!edgeMode && lstate.canScrollBackward) f else 0f
                             val botF = if (lstate.canScrollForward) f else 0f
                             drawRect(
                                 androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -736,6 +745,7 @@ fun PItem(
     val dens = androidx.compose.ui.platform.LocalDensity.current
     val co = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     val mem = LocalPMem.current
+    val edge = LocalEdgeScroll.current
     val saved = mem?.last?.get(mem.page())
     // Lu une seule fois : sinon, après une mise à jour de la liste, l'élément prenait le focus et le sortait de la colonne de gauche.
     val navFirst0 = LocalSNav.current?.focusNav?.get(0) == true
@@ -778,7 +788,7 @@ fun PItem(
                 f = it.isFocused
                 if (it.isFocused) onFocus()
                 if (it.isFocused && pl != null) pl.last = fr
-                if (it.isFocused && pl != null) scope.launch {
+                if (it.isFocused && pl != null && !edge) scope.launch {
                     // Garde l'élément sélectionné entièrement visible, loin du bord et du fondu.
                     delay(90)
                     val c = co[0]
@@ -798,7 +808,12 @@ fun PItem(
             .onPreviewKeyEvent {
                 // Sur la 4e ligne : la liste avance d'une ligne avant que la sélection ne bouge (même image) ;
                 // le cadre reste en place, plus de saut en deux temps.
-                if (pl != null && it.type == KeyEventType.KeyDown && (it.key == Key.DirectionDown || it.key == Key.DirectionUp)) {
+                // Réglages : défilement au bord, par lignes entières.
+                if (pl != null && edge && it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown) {
+                    val c = co[0]
+                    if (c != null && c.isAttached) pl.edgeDown(c.boundsInWindow().top - pl.top)
+                }
+                if (pl != null && !edge && it.type == KeyEventType.KeyDown && (it.key == Key.DirectionDown || it.key == Key.DirectionUp)) {
                     val c = co[0]
                     if (c != null && c.isAttached) {
                         val r = c.boundsInWindow()
@@ -1307,7 +1322,7 @@ fun ChannelEditor(
         }
     }
     PanelDialogHost({ back() }) {
-        CompositionLocalProvider(LocalPSide provides pside, LocalSNav provides (if (page == "move" && !placing) null else snav)) {
+        CompositionLocalProvider(LocalPSide provides pside, LocalEdgeScroll provides false, LocalSNav provides (if (page == "move" && !placing) null else snav)) {
         when (page) {
             "edit" -> PanelShell("Edit channel", { back() }, false) {
                 item { PItem("Rename", niceName(e.name), { open("rename", niceName(e.name)) }, autoFocus = true) }
@@ -1584,7 +1599,7 @@ fun CategoryEditor(
                 else -> page = id
             }
         }
-        CompositionLocalProvider(LocalPSide provides pside, LocalSNav provides (if (page == "move") null else snav)) {
+        CompositionLocalProvider(LocalPSide provides pside, LocalEdgeScroll provides false, LocalSNav provides (if (page == "move") null else snav)) {
         when (page) {
             "country" -> PanelShell("Country", { back() }, false) {
                 item { PItem("Automatic", "Detected from the name (FR, UK, ES...)", { setCountry(cur, "auto"); onClose() }, autoFocus = true) }
@@ -1936,7 +1951,7 @@ fun SettingsHub(
     }
     SideEffect { if (page.isNotEmpty()) SetMem.sec = sec }
     val snav = if (page.isEmpty()) null else SNav(sec, navFocus, focusGo = true) { page = it }
-    CompositionLocalProvider(LocalPMem provides pmem) { SNavFrame(snav) {
+    CompositionLocalProvider(LocalPMem provides pmem, LocalEdgeScroll provides true) { SNavFrame(snav) {
     when (page) {
         "" -> PanelShell("Settings", { back() }) {
             item { PItem("Sources", "${sources.size} source(s) configured", { page = "sources" }, autoFocus = true) }
@@ -2156,7 +2171,7 @@ fun SettingsHub(
             }
             if (msg.isNotBlank()) item { PInfo(msg) }
         }
-        "tmdb_key" -> PanelShell("EPG thumbnails", { page = "display" }, actions = {
+        "tmdb_key" -> PanelShell("TMDB key", { page = "display" }, actions = {
             PButton("Save", { Tmdb.setKey(ctx, epgIn); page = "display" })
             PButton("Clear", { Tmdb.setKey(ctx, ""); page = "display" })
             PButton("Cancel", { page = "display" })
