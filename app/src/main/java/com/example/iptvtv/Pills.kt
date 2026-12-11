@@ -225,25 +225,28 @@ fun Modifier.glassFrame(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f
             shape
         )
 
-// Reflet "Sky Glass" de la sélection : le cadre est très clair au coin en haut à gauche et s'efface le long des bords,
-// avec une lueur douce qui déborde juste au-dessus de ce coin (comme une lumière au-dessus de la TV sur un bord de verre).
-// À placer AVANT .clip(shape) dans la chaîne (la lueur sort du cadre). g = 0..1 (fondu). Rien ne bouge.
-// glow = false dans les listes : la lueur tomberait sur la ligne du dessus (tache grise).
-fun Modifier.shine(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f, width: androidx.compose.ui.unit.Dp = 2.dp, glow: Boolean = true): Modifier =
+// Reflet "verre" de la sélection (comme Sky Glass / les skins Enigma2) : un petit éclat au coin en haut à gauche,
+// très clair sur quelques dizaines de dp, qui s'efface vite le long des deux bords ; le reste du cadre est un fil à peine visible.
+// Une toute petite lueur juste au-dessus du coin (glow = false dans les listes : elle tomberait sur la ligne du dessus).
+// À placer AVANT .clip(shape) dans la chaîne. g = 0..1 (fondu). Rien ne bouge.
+fun Modifier.shine(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f, width: androidx.compose.ui.unit.Dp = 1.5.dp, glow: Boolean = true): Modifier =
     if (g <= 0.01f) this else this.drawWithContent {
         val w = size.width
-        val corner = androidx.compose.ui.geometry.Offset(minOf(w * 0.1f, 48.dp.toPx()), 0f)
-        // Lueur au-dessus du coin : ovale qui s'efface jusqu'à son bord (aucun bord net), dessinée derrière l'élément.
-        val gw = 150.dp.toPx(); val gh = 40.dp.toPx()
-        val gc = androidx.compose.ui.geometry.Offset(-6.dp.toPx() + gw / 2f, -24.dp.toPx() + gh / 2f)
-        if (glow) withTransform({ scale(1f, gh / gw, gc) }) {
-            drawCircle(
-                Brush.radialGradient(
-                    0f to Color.White.copy(alpha = 0.40f * g), 0.45f to Color.White.copy(alpha = 0.16f * g), 1f to Color.Transparent,
-                    center = gc, radius = gw / 2f
-                ),
-                radius = gw / 2f, center = gc
-            )
+        val r0 = 18.dp.toPx()  // point le plus clair : sur l'arrondi du coin
+        val corner = androidx.compose.ui.geometry.Offset(r0 * 0.45f, r0 * 0.45f)
+        if (glow) {
+            // Petit halo : ovale de 70 × 16 dp, centré juste au-dessus du coin, qui s'efface jusqu'à son bord.
+            val gw = 70.dp.toPx(); val gh = 16.dp.toPx()
+            val gc = androidx.compose.ui.geometry.Offset(26.dp.toPx(), -3.dp.toPx())
+            withTransform({ scale(1f, gh / gw, gc) }) {
+                drawCircle(
+                    Brush.radialGradient(
+                        0f to Color.White.copy(alpha = 0.35f * g), 0.5f to Color.White.copy(alpha = 0.10f * g), 1f to Color.Transparent,
+                        center = gc, radius = gw / 2f
+                    ),
+                    radius = gw / 2f, center = gc
+                )
+            }
         }
         drawContent()
         val sw = width.toPx()
@@ -251,17 +254,20 @@ fun Modifier.shine(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f, wid
             androidx.compose.ui.geometry.Size(w - sw, size.height - sw), layoutDirection, this
         )
         translate(sw / 2f, sw / 2f) {
-            // Contraste élevé : fin cadre acier sous le reflet, pour que la sélection reste nette sur la carte claire.
-            // (léger : c'est le reflet du coin qui doit dominer, pas un cadre uniforme).
-            if (Th.solidFocus) drawOutline(outline, Color(0xFF55627A).copy(alpha = 0.35f * g), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+            // Fil du cadre, à peine visible (acier en Contraste élevé, pour rester net sur la carte claire).
+            drawOutline(
+                outline, if (Th.solidFocus) Color(0xFF55627A).copy(alpha = 0.45f * g) else Color.White.copy(alpha = 0.10f * g),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(sw)
+            )
+            // Éclat : blanc presque pur au coin, disparu à ~90 dp le long des bords.
             drawOutline(
                 outline,
                 Brush.radialGradient(
-                    0f to Color.White.copy(alpha = 0.95f * g), 0.45f to Color.White.copy(alpha = 0.35f * g),
-                    0.75f to Color.White.copy(alpha = 0.10f * g), 1f to Color.White.copy(alpha = 0.06f * g),
-                    center = corner, radius = 160.dp.toPx()
+                    0f to Color.White.copy(alpha = 1f * g), 0.12f to Color.White.copy(alpha = 0.90f * g),
+                    0.40f to Color.White.copy(alpha = 0.35f * g), 1f to Color.Transparent,
+                    center = corner, radius = 90.dp.toPx()
                 ),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(sw)
+                style = androidx.compose.ui.graphics.drawscope.Stroke(sw * 1.6f)
             )
         }
     }

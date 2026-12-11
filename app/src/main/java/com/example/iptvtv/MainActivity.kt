@@ -465,6 +465,8 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Clavier à l'écran : il se pose par-dessus, l'écran ne se redimensionne pas (sinon la page bouge et le focus saute).
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
         // Cache des logos : mémoire + disque (400 Mo), en ignorant les en-têtes "no-cache" des serveurs
         try {
             coil.Coil.setImageLoader(

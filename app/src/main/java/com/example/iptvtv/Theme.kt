@@ -38,7 +38,8 @@ fun androidx.compose.ui.Modifier.infoFadeSame(): androidx.compose.ui.Modifier = 
 // Grande tuile flottante (liste "Zapping", bandeau d'info, mini lecteur) : même noir que les tuiles des listes,
 // en un peu plus sombre (88 %), fin liseré "verre", coins arrondis. Utilisée quand le style "Zapping list" est choisi.
 val BIG_TILE = Color(0xEB000000)   // 92 %
-val bigTileOn: Boolean get() = Th.zap
+// Bandeau d'info et mini lecteur toujours dans la tuile flottante, quel que soit le style de la liste des chaînes.
+val bigTileOn: Boolean get() = true
 // Bandeau d'info et mini lecteur dans la tuile : même haut (8 dp), même rangée (vignette, numéro, textes),
 // et même zone du bas (40 dp : conseils du bandeau / barre + heures du mini lecteur) -> rien ne bouge en passant de l'un à l'autre.
 val TILE_BOTTOM = 40.dp

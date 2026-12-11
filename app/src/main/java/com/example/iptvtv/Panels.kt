@@ -991,6 +991,11 @@ fun PInput(label: String, value: String, onChange: (String) -> Unit, autoFocus: 
                     }
                 }
                 .onPreviewKeyEvent { ev ->
+                    // OK dans le champ : ouvre le clavier, et la touche s'arrête là (elle ne remonte plus à la colonne de gauche).
+                    if (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter) {
+                        if (ev.type == KeyEventType.KeyUp) kb?.show()
+                        true
+                    } else
                     if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionDown || ev.key == Key.DirectionUp)) {
                         kb?.hide()
                         fm.moveFocus(if (ev.key == Key.DirectionDown) androidx.compose.ui.focus.FocusDirection.Down else androidx.compose.ui.focus.FocusDirection.Up)
