@@ -1306,7 +1306,22 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     LaunchedEffect(catalog) {
         val k = VodState.detailKey
         val c = catalog
-        if (k.isNotEmpty() && detailStack.isEmpty() && c != null) c.films.firstOrNull { vodKey(it) == k }?.let { detailStack = listOf(it) }
+        if (k.isNotEmpty() && detailStack.isEmpty() && c != null) {
+            val hit = c.films.firstOrNull { vodKey(it) == k }
+            val lh = LiveVod.pending
+            if (hit != null) detailStack = listOf(hit)
+            else if (lh != null && lh.key == k && LiveVod.fromLive) {
+                // Venu du direct (« Depuis le début ») : identifiant changé chez le fournisseur → on le retrouve autrement.
+                val f = LiveVod.refind(c.films, lh)
+                if (f != null) { detailStack = listOf(f); VodState.detailKey = vodKey(f) }
+                else {
+                    VodState.detailKey = ""; LiveVod.pending = null; LiveVod.fromLive = false
+                    android.widget.Toast.makeText(ctx, "Not in your VOD any more", android.widget.Toast.LENGTH_SHORT).show()
+                    onBack()
+                }
+            }
+            if (hit != null || detailStack.isNotEmpty()) LiveVod.pending = null
+        }
     }
     fun playEp(v: Vod, e: Ep, fromStart: Boolean) {
         val s = srcOf(v.src) ?: return
@@ -4316,7 +4331,7 @@ private object VerPref {
 // Résultat gardé en mémoire par titre (aucune nouvelle requête pour un programme déjà vu).
 // ---------------------------------------------------------------------------
 // Résultat : la clé du titre dans Films / Séries et son type (la page complète n'est chargée qu'en l'ouvrant).
-data class LiveHit(val key: String, val kind: String)
+data class LiveHit(val key: String, val kind: String, val tmdb: String = "", val title: String = "", val orig: String = "", val year: String = "")
 
 object LiveVod {
     // Petit index (identifiants TMDB, titres nettoyés, années) gardé dans un fichier : lu en une fraction de seconde
@@ -4329,6 +4344,16 @@ object LiveVod {
     var ready by mutableStateOf(0)
     // Ouvert depuis le direct : Retour depuis la page du titre revient directement à la chaîne.
     var fromLive = false
+    // Titre demandé depuis le direct : sert à le retrouver si le fournisseur a changé son identifiant.
+    var pending: LiveHit? = null
+    fun refind(films: List<Vod>, h: LiveHit): Vod? {
+        if (h.tmdb.isNotBlank()) films.firstOrNull { it.tmdb == h.tmdb }?.let { return it }
+        val names = listOf(vnorm(h.title), vnorm(h.orig)).filter { it.isNotEmpty() }.distinct()
+        if (names.isEmpty()) return null
+        if (h.year.isNotBlank()) films.firstOrNull { it.year == h.year && vnorm(it.title) in names }?.let { return it }
+        val y = h.year.toIntOrNull()
+        return films.firstOrNull { vnorm(it.title) in names && (y == null || it.year.toIntOrNull()?.let { vy -> kotlin.math.abs(vy - y) <= 1 } != false) }
+    }
 
     private fun liteFile(c: android.content.Context, kind: String) = java.io.File(c.filesDir, "livevod_$kind.gz")
     private fun catFile(c: android.content.Context, kind: String) = java.io.File(c.filesDir, if (kind == "series") "ser_catalog.gz" else "vod_catalog.gz")
@@ -4445,13 +4470,13 @@ object LiveVod {
                     if (vnorm(t) != q && vnorm(orig) != q) continue
                     val y = (if (tv) o.optString("first_air_date") else o.optString("release_date")).take(4)
                     val kind = if (tv) "series" else "movie"
-                    lookup(kind, o.optString("id"), t, orig, y)?.let { return LiveHit(it, kind) }
+                    lookup(kind, o.optString("id"), t, orig, y)?.let { return LiveHit(it, kind, o.optString("id"), t, orig, y) }
                 }
             }
         }
         // Sans clé TMDB (ou rien trouvé) : titre exactement identique dans le catalogue.
-        lite["movie"]?.byT?.get(q)?.let { return LiveHit(it.substringBeforeLast('|'), "movie") }
-        lite["series"]?.byT?.get(q)?.let { return LiveHit(it.substringBeforeLast('|'), "series") }
+        lite["movie"]?.byT?.get(q)?.let { return LiveHit(it.substringBeforeLast('|'), "movie", title = clean) }
+        lite["series"]?.byT?.get(q)?.let { return LiveHit(it.substringBeforeLast('|'), "series", title = clean) }
         return null
     }
 
@@ -4461,6 +4486,7 @@ object LiveVod {
         VodState.mode = "home"; VodState.rowKey = ""; VodState.cat = ""; VodState.vodId = 0
         VodState.detailKey = h.key
         fromLive = true
+        pending = h
     }
 }
 

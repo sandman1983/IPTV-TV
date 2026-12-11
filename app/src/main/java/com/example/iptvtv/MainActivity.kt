@@ -2090,28 +2090,9 @@ fun PlayerScreen(
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     var res by remember { mutableStateOf("") }
     var quality by remember { mutableStateOf("") }
-    // Images par seconde (lues dans le flux) et débit mesuré (Mb/s, recalculé toutes les 3 s).
+    // Images par seconde (lues dans le flux). Débit retiré (valeur peu fiable) : mbps reste à 0.
     var vFps by remember { mutableStateOf(0) }
     var mbps by remember { mutableStateOf(0f) }
-    LaunchedEffect(c.id) {
-        mbps = 0f
-        var lastB = StreamStats.main?.bytes ?: 0L
-        var lastBuf = exo.bufferedPosition
-        while (true) {
-            delay(3000)
-            val b = StreamStats.main?.bytes ?: 0L
-            val buf = exo.bufferedPosition
-            // Débit = données reçues / durée de vidéo qu'elles contiennent (et non / temps écoulé) :
-            // quand le lecteur remplit sa réserve à pleine vitesse, la valeur reste juste (plus de 69 Mb/s).
-            val dMedia = buf - lastBuf
-            val dB = b - lastB
-            if (dMedia >= 1000L && dB > 0L) {
-                val v = dB * 8f / dMedia / 1000f
-                if (v in 0.05f..60f) mbps = if (mbps <= 0f) v else mbps * 0.6f + v * 0.4f
-            }
-            if (dMedia >= 1000L || dMedia < 0L) { lastB = b; lastBuf = buf }
-        }
-    }
     val fr = remember { FocusRequester() }
 
     // Replay pendant le direct (chaînes avec archive) : retour en arrière par minutes, début du programme, retour au direct.
@@ -2399,7 +2380,7 @@ fun PlayerScreen(
                 },
                 onTracks = { tracksOpen = true; miniTick++ },
                 onClose = { mini = false },
-                stats = listOf(quality, if (vFps > 0) "$vFps fps" else "", if (mbps >= 0.1f) "%.1f Mb/s".format(mbps) else "").filter { it.isNotBlank() }.joinToString(" · "),
+                stats = listOf(quality, if (vFps > 0) "$vFps fps" else "").filter { it.isNotBlank() }.joinToString(" · "),
                 // Replay : position regardée (0 = direct) et touches ⏪ ⏩.
                 canTs = canTs, tsPos = if (tsOn || livePauseAt != 0L) tsCur() else 0L,
                 onTsKey = { d, r -> tsKey(d, r); miniTick++ },
@@ -2659,7 +2640,6 @@ fun BottomInfo(
                             if (audioN > 1) Badge("AUDIO $audioN")
                             if (quality.isNotBlank()) Badge(quality)
                             if (fps > 0) Badge("$fps fps")
-                            if (mbps >= 0.1f) Badge("%.1f Mb/s".format(mbps))
                         }
                     }
                 }
