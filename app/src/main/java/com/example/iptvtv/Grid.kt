@@ -284,14 +284,12 @@ fun MiniPlayer(
                         if (bigTileOn) Text(niceName(c.name), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         else OutlinedName(niceName(c.name), 15.sp, Modifier.weight(1f, fill = false))
                         if (c.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 8.dp))
+                        if (vodTitle != null && p?.title == vodTitle) VodBadge(Modifier.padding(start = 10.dp))
                     }
                     if (p == null) {
                         Text("No guide information", color = M_GRAY, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
                     } else {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(p.title, color = Th.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            if (vodTitle != null && p.title == vodTitle) VodBadge(Modifier.padding(start = 10.dp))
-                        }
+                        Text(p.title, color = Th.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                             Text("Now ${hm(nowMs)}", color = M_GRAY, fontSize = 14.sp, style = TXT_SH)
                             Text("  |  ", color = M_GRAY, fontSize = 15.sp, style = TXT_SH)

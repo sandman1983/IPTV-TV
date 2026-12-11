@@ -2630,18 +2630,16 @@ fun BottomInfo(
                         if (bigTileOn) Text(niceName(c.name), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         else OutlinedName(niceName(c.name), 15.sp, Modifier.weight(1f, fill = false))
                         if (c.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 8.dp))
+                        // Programme en cours aussi dans les films / séries : badge sur la ligne de la chaîne (le titre garde toute la place).
+                        if (vodTitle != null && sp?.title == vodTitle) VodBadge(Modifier.padding(start = 10.dp))
                     }
                     if (sp == null) {
                         Text("No guide information", color = Th.sub, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
                     } else {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                sp.title, color = Th.text, fontSize = 21.sp, fontWeight = FontWeight.Bold,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
-                            )
-                            // Programme en cours aussi dans les films / séries.
-                            if (vodTitle != null && sp.title == vodTitle) VodBadge(Modifier.padding(start = 10.dp))
-                        }
+                        Text(
+                            sp.title, color = Th.text, fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                             if (ev == null) {
                                 Text("Now ${hm(nowMs)}", color = Th.sub, fontSize = 14.sp, style = TXT_SH)
