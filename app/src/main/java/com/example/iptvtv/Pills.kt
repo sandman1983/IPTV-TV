@@ -282,10 +282,11 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlint(
 // Comme la pastille choisie du guide. À placer AVANT .clip(shape). Suit le réglage "Selection shine".
 fun Modifier.selGlow(shape: androidx.compose.ui.graphics.Shape, on: Boolean): Modifier =
     if (!on || !Th.shine) this else this.graphicsLayer {
-        shadowElevation = 10.dp.toPx()
+        // Halo fin et discret : petite hauteur (il ne touche plus le titre dessous ni n'est coupé au bord gauche), plus faible.
+        shadowElevation = 4.dp.toPx()
         this.shape = shape
         clip = false
-        val c = if (Th.solidFocus) Color.White else Th.sel
+        val c = (if (Th.solidFocus) Color.White else Th.sel).copy(alpha = 0.6f)
         ambientShadowColor = c
         spotShadowColor = c
     }
