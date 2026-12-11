@@ -222,6 +222,43 @@ fun Modifier.glassFrame(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f
             shape
         )
 
+// Reflet "Sky Glass" de la sélection : le cadre est très clair au coin en haut à gauche et s'efface le long des bords,
+// avec une lueur douce qui déborde juste au-dessus de ce coin (comme une lumière au-dessus de la TV sur un bord de verre).
+// À placer AVANT .clip(shape) dans la chaîne (la lueur sort du cadre). g = 0..1 (fondu). Rien ne bouge.
+fun Modifier.shine(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f, width: androidx.compose.ui.unit.Dp = 2.dp): Modifier =
+    if (g <= 0.01f) this else this.drawWithContent {
+        val w = size.width
+        val corner = androidx.compose.ui.geometry.Offset(minOf(w * 0.1f, 48.dp.toPx()), 0f)
+        // Lueur au-dessus du coin (dessinée derrière l'élément : on ne la voit que là où elle dépasse).
+        val gw = 150.dp.toPx(); val gh = 46.dp.toPx()
+        val gl = -10.dp.toPx(); val gt = -26.dp.toPx()
+        drawOval(
+            Brush.radialGradient(
+                0f to Color.White.copy(alpha = 0.55f * g), 0.7f to Color.Transparent,
+                center = androidx.compose.ui.geometry.Offset(gl + gw / 2f, gt + gh / 2f), radius = gw / 2f
+            ),
+            topLeft = androidx.compose.ui.geometry.Offset(gl, gt), size = androidx.compose.ui.geometry.Size(gw, gh)
+        )
+        drawContent()
+        val sw = width.toPx()
+        val outline = shape.createOutline(
+            androidx.compose.ui.geometry.Size(w - sw, size.height - sw), layoutDirection, this
+        )
+        androidx.compose.ui.graphics.drawscope.translate(sw / 2f, sw / 2f) {
+            // Contraste élevé : fin cadre acier sous le reflet, pour que la sélection reste nette sur la carte claire.
+            if (Th.solidFocus) drawOutline(outline, Color(0xFF55627A).copy(alpha = 0.8f * g), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+            drawOutline(
+                outline,
+                Brush.radialGradient(
+                    0f to Color.White.copy(alpha = 0.95f * g), 0.45f to Color.White.copy(alpha = 0.35f * g),
+                    0.75f to Color.White.copy(alpha = 0.10f * g), 1f to Color.White.copy(alpha = 0.06f * g),
+                    center = corner, radius = 160.dp.toPx()
+                ),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(sw)
+            )
+        }
+    }
+
 // ---------------------------------------------------------------------------
 // Rebond en bout de rangée (comme Google TV / Apple TV) : Droite sur la dernière carte
 // pousse la rangée de quelques dp puis elle revient : on sent la fin, rien d'autre ne bouge.

@@ -426,6 +426,12 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
     // Entrée dans la liste depuis la colonne de gauche : l'élément quitté, sinon l'élément de départ (chaîne en cours, 1er…), jamais le plus proche.
     var last: FocusRequester? = null
     var auto: FocusRequester? = null
+    // Le focus automatique (chaîne en cours, élément mémorisé) ne se fait qu'une fois, à l'ouverture de la page.
+    // Avant : un élément qui revenait à l'écran en défilant (ou une chaîne supprimée du même nom) reprenait le focus.
+    var autoDone = false
+    // Hauteur d'une ligne normale (la plus petite vue) : la règle de la 4e ligne ne change pas sur une ligne plus haute
+    // (ex. chaînes supprimées, sur deux lignes) -> plus de petit retour en arrière de la liste.
+    var rowH = 0f
     // Position des éléments à l'écran : à défaut, on entre sur le premier élément visible (en haut).
     val tops = HashMap<FocusRequester, Float>()
     fun entry(): FocusRequester? = last ?: auto ?: tops.entries.filter { it.value >= top - 2f }.minByOrNull { it.value }?.key
@@ -727,13 +733,15 @@ fun PItem(
     if (pl != null) {
         DisposableEffect(isEntry) {
             if (isEntry) pl.auto = fr
-            onDispose { if (pl.auto === fr) pl.auto = null; if (pl.last === fr) pl.last = null; pl.tops.remove(fr) }
+            // L'élément sélectionné disparaît (ex. chaîne supprimée rétablie) : le focus automatique est de nouveau permis.
+            onDispose { if (pl.auto === fr) pl.auto = null; if (pl.last === fr) { pl.last = null; pl.autoDone = false }; pl.tops.remove(fr) }
         }
     }
     if (autoFocus) {
         LaunchedEffect(Unit) {
             delay(120)
-            try { fr.requestFocus() } catch (ex: Exception) { }
+            if (pl != null && pl.autoDone) return@LaunchedEffect
+            try { fr.requestFocus(); if (pl != null) pl.autoDone = true } catch (ex: Exception) { }
         }
     }
     Row(
@@ -745,7 +753,14 @@ fun PItem(
             .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
             // Sélection : même cadre verre que les listes et les cartes, en plus fin.
             .then(if (f) Modifier.glassFrame(RoundedCornerShape(9.dp), width = 2.dp) else Modifier)
-            .onGloballyPositioned { co[0] = it; if (pl != null) pl.tops[fr] = it.boundsInWindow().top }
+            .onGloballyPositioned {
+                co[0] = it
+                if (pl != null) {
+                    pl.tops[fr] = it.boundsInWindow().top
+                    val h = it.size.height + with(dens) { 6.dp.toPx() }
+                    if (h > 0f && (pl.rowH <= 0f || h < pl.rowH)) pl.rowH = h
+                }
+            }
             .onFocusChanged {
                 f = it.isFocused
                 if (it.isFocused) onFocus()
@@ -758,7 +773,7 @@ fun PItem(
                         val r = c.boundsInWindow()
                         // Comme les catégories de la liste des chaînes : la sélection reste sur la 4e ligne et la liste glisse dessous ;
                         // au début et à la fin de la liste, elle va jusqu'au bord.
-                        val rowH = r.height + with(dens) { 6.dp.toPx() }
+                        val rowH = if (pl.rowH > 0f) pl.rowH else r.height + with(dens) { 6.dp.toPx() }
                         val d = r.top - (pl.top + 3f * rowH)
                         try {
                             if (d > 1f && pl.state.canScrollForward) pl.state.animateScrollBy(d)
@@ -774,7 +789,7 @@ fun PItem(
                     val c = co[0]
                     if (c != null && c.isAttached) {
                         val r = c.boundsInWindow()
-                        val rowH = r.height + with(dens) { 6.dp.toPx() }
+                        val rowH = if (pl.rowH > 0f) pl.rowH else r.height + with(dens) { 6.dp.toPx() }
                         val line4 = pl.top + 3f * rowH
                         if (it.key == Key.DirectionDown && r.top >= line4 - 2f && pl.state.canScrollForward) pl.state.dispatchRawDelta(rowH)
                         else if (it.key == Key.DirectionUp && r.top <= line4 + 2f && pl.state.canScrollBackward) pl.state.dispatchRawDelta(-rowH)
