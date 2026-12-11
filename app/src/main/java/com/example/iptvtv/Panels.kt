@@ -885,6 +885,20 @@ fun PSwitch(title: String, sub: String, on: Boolean, onToggle: () -> Unit, autoF
     )
 }
 
+// Réglage sur une ligne (comme Apple TV) : le nom à gauche, la valeur actuelle à droite en plus pâle, puis "›" (OK ouvre la liste).
+@Composable
+fun PValue(title: String, value: String, onClick: () -> Unit, autoFocus: Boolean = false) {
+    PItem(
+        title, "", onClick, autoFocus = autoFocus,
+        trailing = { f ->
+            Text(
+                "$value  ›", color = if (f) (if (Th.solidFocus) Th.focusSub else P_SUB_DARK) else P_SUB,
+                fontSize = 14.sp, maxLines = 1, softWrap = false
+            )
+        }
+    )
+}
+
 @Composable
 fun PRadio(title: String, sub: String, selected: Boolean, onClick: () -> Unit, autoFocus: Boolean = false, onFocus: () -> Unit = {}) {
     PItem(
@@ -1860,7 +1874,7 @@ fun SettingsHub(
         msg = ""
         when (page) {
             "", "sources", "guides", "channels", "player", "dvr", "display", "about" -> onExit()
-            "pick_alang", "pick_tlang", "pick_buf" -> page = "player"
+            "pick_alang", "pick_tlang", "pick_buf", "pick_vdec", "pick_adec", "pick_pad" -> page = "player"
             "logos" -> page = "channels"
             "pick_recstart", "pick_recstop" -> page = "dvr"
             "sync", "setup" -> page = "sources"
@@ -1944,7 +1958,7 @@ fun SettingsHub(
         page in listOf("sources", "sync", "setup") || page.startsWith("src_") -> "sources"
         page == "guides" || page.startsWith("guide_") -> "guides"
         page in listOf("channels", "logos", "delhidden", "newcat", "chlist") -> "channels"
-        page in listOf("player", "pick_alang", "pick_tlang", "pick_buf") -> "player"
+        page in listOf("player", "pick_alang", "pick_tlang", "pick_buf", "pick_vdec", "pick_adec", "pick_pad") -> "player"
         page in listOf("dvr", "series", "recs", "rec_menu", "pick_recstart", "pick_recstop") -> "dvr"
         page == "about" -> "about"
         else -> "display"
@@ -2343,36 +2357,44 @@ fun SettingsHub(
             { m -> onCfg(cfg.copy(recStop = m)); page = "dvr" }, { page = "dvr" }
         )
         "player" -> PanelShell("Player", { back() }, actions = { PButton("Done", { back() }) }) {
+            // Une ligne par réglage : valeur à droite (OK ouvre la liste) ou interrupteur.
             item { PHeader("Video") }
-            item { PrefCycle("Video decoder", "vdec", listOf("hw" to "Hardware", "sw" to "Software"), "hw", "  (restart the app to apply)") }
-            item { PItem("Playback buffer", (BUF_OPTIONS.firstOrNull { it.first == PlayerPrefs.str(ctx, "buf", "20") }?.second ?: "20 Seconds") + "  (restart the app to apply)", { page = "pick_buf" }) }
-            item { PrefSwitch("Auto frame rate", "Enable to match display refresh rate to frame rate", "afr", true) }
+            item { PValue("Video decoder", if (PlayerPrefs.str(ctx, "vdec", "hw") == "sw") "Software" else "Hardware", { page = "pick_vdec" }) }
+            item { PValue("Playback buffer", (PlayerPrefs.str(ctx, "buf", "20").toIntOrNull() ?: 20).toString() + " s", { page = "pick_buf" }) }
+            item { PrefSwitch("Auto frame rate", "", "afr", true) }
             item { PHeader("Audio") }
             item {
                 val ap = remember { ctx.getSharedPreferences("iptv_audio", android.content.Context.MODE_PRIVATE) }
                 var pt by remember { mutableStateOf(ap.getBoolean("pt", false)) }
-                PSwitch("Audio passthrough", "Send Dolby 5.1 to the receiver. Restart the app to apply. Off = safe stereo sound", pt, {
+                PSwitch("Audio passthrough", "", pt, {
                     pt = !pt
                     ap.edit().putBoolean("pt", pt).apply()
                 })
             }
-            item { PrefCycle("Audio decoder", "adec", listOf("hw" to "Hardware", "sw" to "Software"), "hw", "  (restart the app to apply)") }
-            item { PItem("Preferred audio language", langLabel(PlayerPrefs.str(ctx, "alang", "")), { page = "pick_alang" }) }
+            item { PValue("Audio decoder", if (PlayerPrefs.str(ctx, "adec", "hw") == "sw") "Software" else "Hardware", { page = "pick_adec" }) }
+            item { PValue("Preferred audio language", langLabel(PlayerPrefs.str(ctx, "alang", "")), { page = "pick_alang" }) }
             item { PHeader("Replay") }
-            item {
-                // OK fait défiler les valeurs. Le replay continue ce temps après la fin prévue (guide décalé).
-                var pad by remember { mutableStateOf(Catchup.padMin) }
-                val opts = listOf(0, 5, 10, 15, 20, 30)
-                PItem(
-                    "Extra time after the programme", if (pad == 0) "Off" else "+$pad min  (if the guide is late, the end isn't cut off)",
-                    { pad = opts[(opts.indexOf(pad).coerceAtLeast(0) + 1) % opts.size]; Catchup.setPad(ctx, pad) }
-                )
-            }
+            item { PValue("Extra time after the programme", if (Catchup.padMin == 0) "Off" else "+${Catchup.padMin} min", { page = "pick_pad" }) }
             item { PHeader("Text") }
-            item { PItem("Subtitle language", langLabel(PlayerPrefs.str(ctx, "tlang", "")), { page = "pick_tlang" }) }
+            item { PValue("Subtitle language", langLabel(PlayerPrefs.str(ctx, "tlang", "")), { page = "pick_tlang" }) }
             item { PHeader("Advanced") }
-            item { PrefSwitch("Allow insecure streams", "Skip verification of SSL certificates", "insecure", false) }
+            item { PrefSwitch("Allow insecure streams", "", "insecure", false) }
         }
+        // Listes de choix du lecteur (la remarque "redémarrer l'app" est ici, sous les choix).
+        "pick_vdec", "pick_adec" -> {
+            val key = if (page == "pick_vdec") "vdec" else "adec"
+            PickList(
+                if (key == "vdec") "Video decoder" else "Audio decoder", listOf("hw" to "Hardware", "sw" to "Software"),
+                PlayerPrefs.str(ctx, key, "hw"),
+                { code -> PlayerPrefs.sp(ctx).edit().putString(key, code).apply(); page = "player" },
+                { page = "player" }, sub = { "Restart the app to apply" }
+            )
+        }
+        "pick_pad" -> PickList(
+            "Extra time after the programme", listOf(0, 5, 10, 15, 20, 30).map { it to (if (it == 0) "Off" else "+$it min") }, Catchup.padMin,
+            { m -> Catchup.setPad(ctx, m); page = "player" }, { page = "player" },
+            sub = { "If the guide is late, the end isn't cut off" }
+        )
         "dvr" -> PanelShell("DVR", { back() }, actions = { PButton("Done", { back() }) }) {
             item {
                 PItem(
