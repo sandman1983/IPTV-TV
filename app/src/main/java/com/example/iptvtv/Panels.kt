@@ -470,6 +470,19 @@ fun PanelShell(
         } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
     }
     val pl = remember { PanelList(lstate) }
+    // Haut de la liste fixe : quand le défilement s'arrête, la première ligne visible est toujours entière
+    // (jamais coupée sous le titre) ; seul le bas de la liste a un fondu.
+    LaunchedEffect(lstate) {
+        androidx.compose.runtime.snapshotFlow { lstate.isScrollInProgress }.collect { moving ->
+            // (en bas de la liste, on ne touche à rien : la dernière ligne doit rester entière)
+            if (!moving && lstate.firstVisibleItemScrollOffset > 0 && lstate.canScrollForward) {
+                val first = lstate.layoutInfo.visibleItemsInfo.firstOrNull() ?: return@collect
+                val past = lstate.firstVisibleItemScrollOffset.toFloat() / first.size.coerceAtLeast(1)
+                val target = if (past > 0.5f) first.index + 1 else first.index
+                try { lstate.animateScrollToItem(target) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+            }
+        }
+    }
     val act = remember { ActScope(FocusRequester()) }
     CompositionLocalProvider(LocalPanelList provides pl, LocalActScope provides act) {
     val snav = LocalSNav.current
@@ -545,7 +558,7 @@ fun PanelShell(
                             // Fondu doux en haut / en bas quand la liste défile : plus d'éléments coupés net
                             val h = this.size.height
                             val f = (22.dp.toPx() / h).coerceIn(0.01f, 0.2f)
-                            val topF = if (lstate.canScrollBackward) f else 0f
+                            val topF = 0f  // haut fixe : pas de fondu (la première ligne est toujours entière)
                             val botF = if (lstate.canScrollForward) f else 0f
                             drawRect(
                                 androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -2127,7 +2140,7 @@ fun SettingsHub(
             items(cfg.epgs.size) { i ->
                 val u = cfg.epgs[i]
                 val nm = cfg.epgNames[u].orEmpty()
-                PItem(nm.ifBlank { "Source ${i + 1}" }, if (i == 0) "Top guide has priority" else "", { selEpg = u; epgName = nm; page = "guide_menu" })
+                PItem(nm.ifBlank { "Source ${i + 1}" }, "", { selEpg = u; epgName = nm; page = "guide_menu" })
             }
             item {
                 PSwitch(
@@ -2413,7 +2426,8 @@ fun SettingsHub(
                 )
             }
             item {
-                PItem("EPG thumbnails", "TMDB key · " + if (Tmdb.key(ctx).isBlank()) "not set (free key from themoviedb.org)" else "set, OK to change",
+                // Clé TMDB : images du guide ET fiches VOD.
+                PItem("TMDB key", if (Tmdb.key(ctx).isBlank()) "Not set (free key from themoviedb.org) · guide pictures and VOD details" else "Set, OK to change · guide pictures and VOD details",
                     { epgIn = Tmdb.key(ctx); page = "tmdb_key" })
             }
             item {
@@ -2427,12 +2441,6 @@ fun SettingsHub(
             item {
                 // Guide : ce qui s'affiche dans la colonne des chaînes.
                 PItem("Guide channels", GCH_NAMES[Th.guideCh.coerceIn(0, 2)], { page = "pick_gch" })
-            }
-            item {
-                PSwitch(
-                    "Selection shine", "A small glass glint on the selected card or tile. Off = the previous frames",
-                    Th.shine, { Th.setShine(ctx, !Th.shine) }
-                )
             }
             item {
                 PrefSwitch(

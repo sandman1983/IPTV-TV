@@ -153,7 +153,7 @@ object Th {
         upList = ctx.getSharedPreferences("iptv_player", 0).getBoolean("uplist", true)
         strip = ctx.getSharedPreferences("iptv_player", 0).getBoolean("strip", false)
         zap = ctx.getSharedPreferences("iptv_player", 0).getBoolean("zap", false)
-        shine = ctx.getSharedPreferences("iptv_player", 0).getBoolean("shine", true)
+        shine = true  // toujours actif (le réglage a été retiré)
         guideCh = ctx.getSharedPreferences("iptv_player", 0).getInt("guidech", 0)
         niceNames = true
         listGrow = false
