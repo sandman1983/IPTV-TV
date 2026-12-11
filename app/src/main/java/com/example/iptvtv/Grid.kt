@@ -1090,6 +1090,19 @@ fun EpgGrid(
                                 Box(
                                     Modifier.weight(1f).fillMaxHeight()
                                         .focusProperties { enter = { pick(mids[1]) } }
+                                        // Gauche sur le programme en cours (bord gauche) : toujours le menu.
+                                        // Sans cela, sur les chaînes à programmes très courts (tuiles regroupées / qui se chevauchent),
+                                        // la recherche de focus partait vers une tuile plus à droite.
+                                        .onPreviewKeyEvent { ev ->
+                                            if (ev.type != KeyEventType.KeyDown || ev.key != Key.DirectionLeft) false
+                                            else {
+                                                val sp = sel
+                                                val atEdge = sp != null && sp.first.id == ch.id &&
+                                                    (sp.second == null || progs.indexOfFirst { it === sp.second }.let { it in 0..tgt })
+                                                val fm = RailNav.focusMenu
+                                                if (atEdge && fm != null) { fm(); true } else false
+                                            }
+                                        }
                                         .focusGroup()
                                         .horizontalScroll(hs)
                                 ) {
