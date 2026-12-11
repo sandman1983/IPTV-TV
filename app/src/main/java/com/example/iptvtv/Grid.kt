@@ -292,8 +292,7 @@ fun MiniPlayer(
                     } else {
                         Text(p.title, color = Th.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                            Text("Now ${hm(nowMs)}", color = M_GRAY, fontSize = 14.sp, style = TXT_SH)
-                            Text("  |  ", color = M_GRAY, fontSize = 15.sp, style = TXT_SH)
+                            // Pas de « Now hh:mm » : les horaires restent fixes, alignés sous le titre (comme le bandeau d'info).
                             Text("${hm(p.start)} - ${hm(p.stop)}", color = Th.text, fontSize = 15.sp, style = TXT_SH)
                             val left = ((p.stop - nowMs) / 60000L).coerceAtLeast(0)
                             Text("   +$left min", color = Th.sel, fontSize = 14.sp, maxLines = 1, softWrap = false)

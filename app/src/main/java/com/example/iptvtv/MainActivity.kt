@@ -2532,10 +2532,11 @@ fun Appear(
 @Composable
 fun Badge(t: String) {
     Text(
-        t, color = Th.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-        modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(6.dp))
+        // Compact (bandeau d'info et mini lecteur) : tient à côté du bouton « From the start ».
+        t, color = Th.sub, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+        modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(4.dp))
             .background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF))
-            .padding(horizontal = 7.dp, vertical = 2.dp)
+            .padding(horizontal = 5.dp, vertical = 1.dp)
     )
 }
 
@@ -2632,8 +2633,7 @@ fun BottomInfo(
                         )
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                             if (ev == null) {
-                                Text("Now ${hm(nowMs)}", color = Th.sub, fontSize = 14.sp, style = TXT_SH)
-                                Text("  |  ", color = Th.sub, fontSize = 15.sp, style = TXT_SH)
+                                // Pas de « Now hh:mm » : horaires fixes, alignés sous le titre (comme le mini lecteur).
                                 Text("${hm(sp.start)} - ${hm(sp.stop)}", color = Th.text, fontSize = 15.sp, style = TXT_SH)
                                 Text("   +${((sp.stop - nowMs) / 60000).coerceAtLeast(0)} min", color = Th.sel, fontSize = 14.sp, maxLines = 1, softWrap = false)
                             } else {
