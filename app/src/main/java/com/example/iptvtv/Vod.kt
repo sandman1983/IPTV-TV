@@ -1952,6 +1952,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 detailStack = detailStack.dropLast(1)
                 VodState.detailKey = detailStack.lastOrNull()?.let { vodKey(it) } ?: ""
                 if (detailStack.isEmpty()) afterMenu = true
+                // Ouvert depuis le direct (« From the start ») : Retour revient directement à la chaîne.
+                if (detailStack.isEmpty() && LiveVod.fromLive) { LiveVod.fromLive = false; onBack() }
             }
         }
         // ---- Choisir une autre affiche / grande image (TMDB) ----
@@ -4253,4 +4255,74 @@ private object VerPref {
     fun get(c: android.content.Context, v: Vod): String? = sp(c).getString(k(v), null)
     // Gardée sous la clé du titre ouvert ET celle de la version (elles diffèrent si une version n'a pas de numéro TMDB).
     fun set(c: android.content.Context, opened: Vod, chosen: Vod) { sp(c).edit().putString(k(opened), vodKey(chosen)).putString(k(chosen), vodKey(chosen)).apply() }
+}
+
+// ---------------------------------------------------------------------------
+// Direct → VOD (comme Sky / Google TV) : le programme en cours d'une chaîne est-il dans les films / séries du fournisseur ?
+// Si oui : badge « In your VOD » dans le bandeau et bouton « From the start » dans le mini lecteur, qui ouvre sa page.
+// Identification fiable : le titre du guide est cherché sur TMDB (français, espagnol, anglais) ; on ne garde un
+// résultat que si son titre (ou titre d'origine) est exactement celui du guide, puis on compare son identifiant TMDB
+// (et titre + année) avec le catalogue. Sans clé TMDB : seulement un titre exactement identique.
+// Résultat gardé en mémoire par titre (aucune nouvelle requête pour un programme déjà vu).
+// ---------------------------------------------------------------------------
+object LiveVod {
+    private val memo = HashMap<String, String>()          // titre normalisé -> clé VOD ("" = rien)
+    private val idx = HashMap<String, Pair<Catalog, VodIndex>>()
+    // Ouvert depuis le direct : Retour depuis la page du titre revient directement à la chaîne.
+    var fromLive = false
+
+    private fun index(ctx: android.content.Context, kind: String): Pair<Catalog, VodIndex>? {
+        val c = VodCatalog.disk(ctx, kind) ?: return null
+        idx[kind]?.let { if (it.first === c) return it }
+        val vis = c.films.filter { vodKey(it) !in VodPrefs.hidVods }
+        return Pair(c, VodIndex(vis)).also { idx[kind] = it }
+    }
+
+    fun byKey(ctx: android.content.Context, k: String): Vod? =
+        listOf("movie", "series").firstNotNullOfOrNull { kind -> index(ctx, kind)?.first?.films?.firstOrNull { vodKey(it) == k } }
+
+    suspend fun find(ctx: android.content.Context, title: String): Vod? = withContext(Dispatchers.IO) {
+        val clean = cleanTitle(title).first
+        val q = vnorm(clean)
+        if (q.length < 2) return@withContext null
+        memo[q]?.let { k -> return@withContext if (k.isEmpty()) null else byKey(ctx, k) }
+        val r = try { search(ctx, clean, q) } catch (e: Exception) { null }
+        memo[q] = r?.let { vodKey(it) } ?: ""
+        r
+    }
+
+    private fun search(ctx: android.content.Context, clean: String, q: String): Vod? {
+        val mov = index(ctx, "movie")?.second
+        val ser = index(ctx, "series")?.second
+        if (mov == null && ser == null) return null
+        val key = Tmdb.key(ctx)
+        if (key.isNotBlank()) {
+            for (lang in listOf("fr-FR", "es-ES", "en-US")) {
+                val res = VodData.tmdbGet(key, "search/multi?language=$lang&query=" + URLEncoder.encode(clean, "UTF-8"))?.optJSONArray("results") ?: continue
+                for (i in 0 until minOf(6, res.length())) {
+                    val o = res.optJSONObject(i) ?: continue
+                    val tv = o.optString("media_type") == "tv"
+                    if (!tv && o.optString("media_type") != "movie") continue
+                    val t = if (tv) o.optString("name") else o.optString("title")
+                    val orig = if (tv) o.optString("original_name") else o.optString("original_title")
+                    // Même œuvre seulement : titre exactement identique à celui du guide.
+                    if (vnorm(t) != q && vnorm(orig) != q) continue
+                    val y = (if (tv) o.optString("first_air_date") else o.optString("release_date")).take(4)
+                    val ix = (if (tv) ser else mov) ?: continue
+                    val hits = ix.find(TItem(o.optString("id"), t, orig, y))
+                    if (hits.isNotEmpty()) return hits.first()
+                }
+            }
+        }
+        // Sans clé TMDB (ou rien trouvé) : titre exactement identique dans le catalogue.
+        return mov?.byT?.get(q)?.firstOrNull() ?: ser?.byT?.get(q)?.firstOrNull()
+    }
+
+    // Ouvre la page du titre dans Films / Séries.
+    fun open(v: Vod) {
+        VodState.kind = if (v.kind == "series") "series" else "movie"
+        VodState.mode = "home"; VodState.rowKey = ""; VodState.cat = ""; VodState.vodId = 0
+        VodState.detailKey = vodKey(v)
+        fromLive = true
+    }
 }

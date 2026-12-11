@@ -127,6 +127,32 @@ private fun CtrlIcon(kind: Int, col: Color, modifier: Modifier = Modifier) {
     }
 }
 
+// Petit badge « In your VOD » (le programme en cours est aussi dans les films / séries) : contour fin, couleur du thème.
+@Composable
+fun VodBadge(modifier: Modifier = Modifier) {
+    Text(
+        "IN YOUR VOD", color = Th.sel, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, softWrap = false,
+        modifier = modifier.border(1.dp, Th.sel.copy(alpha = 0.8f), RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 1.dp)
+    )
+}
+
+// Bouton « From the start » du mini lecteur (comme Sky / Google TV) : ouvre le titre dans Films / Séries.
+@Composable
+private fun VodBtn(selected: Boolean, onClick: () -> Unit) {
+    val sh = RoundedCornerShape(17.dp)
+    Row(
+        Modifier.height(34.dp).clip(sh)
+            .then(if (selected) Modifier.background(pillFill()).glassFrame(sh, width = 2.dp) else Modifier.glass(sh, 0f))
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CtrlIcon(0, if (selected) pillInk() else Th.text)
+        Spacer(Modifier.width(6.dp))
+        Text("From the start", color = if (selected) pillInk() else Th.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+    }
+}
+
 // Bouton rond avec icône ; la sélection est pilotée par le clavier (état "sel"), pas par le focus Compose.
 @Composable
 private fun CtrlCircle(kind: Int, selected: Boolean, onClick: () -> Unit) {
@@ -155,7 +181,9 @@ fun MiniPlayer(
     // Replay : la chaîne en a-t-elle, position regardée (0 = direct), touches ⏪ ⏩ (sens, répétition).
     canTs: Boolean = false, tsPos: Long = 0L, onTsKey: (Int, Int) -> Unit = { _, _ -> },
     // Qualité, images/s et débit (ex. "FHD · 50 fps · 6.2 Mb/s"), en petit à droite des horaires.
-    stats: String = ""
+    stats: String = "",
+    // Programme en cours trouvé dans les films / séries : titre (pour le badge) et ouverture de sa page.
+    vodTitle: String? = null, onVod: () -> Unit = {}
 ) {
     DarkZone()
     // En replay, le programme affiché est celui qu'on regarde (pas forcément celui du direct).
@@ -174,6 +202,7 @@ fun MiniPlayer(
     }
     fun press(i: Int) {
         when (i) {
+            -1 -> onVod()
             0 -> onList()
             1 -> onGuide()
             2 -> { onToggle(); playing = isPlaying() }
@@ -189,7 +218,8 @@ fun MiniPlayer(
                 if (it.type == KeyEventType.KeyUp) onClose()
                 true
             } else if (k == Key.DirectionLeft) {
-                if (down) sel = (sel - 1).coerceAtLeast(0)
+                // -1 : bouton « From the start » (à gauche), seulement s'il est affiché.
+                if (down) sel = (sel - 1).coerceAtLeast(if (vodTitle != null && p?.title == vodTitle) -1 else 0)
                 true
             } else if (k == Key.DirectionRight) {
                 if (down) sel = (sel + 1).coerceAtMost(3)
@@ -258,7 +288,10 @@ fun MiniPlayer(
                     if (p == null) {
                         Text("No guide information", color = M_GRAY, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
                     } else {
-                        Text(p.title, color = Th.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(p.title, color = Th.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            if (vodTitle != null && p.title == vodTitle) VodBadge(Modifier.padding(start = 10.dp))
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                             Text("Now ${hm(nowMs)}", color = M_GRAY, fontSize = 14.sp, style = TXT_SH)
                             Text("  |  ", color = M_GRAY, fontSize = 15.sp, style = TXT_SH)
@@ -270,6 +303,10 @@ fun MiniPlayer(
                     }
                 }
                 Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (vodTitle != null && p?.title == vodTitle) {
+                        VodBtn(sel == -1) { sel = -1; press(-1) }
+                        Spacer(Modifier.width(10.dp))
+                    }
                     CtrlCircle(4, sel == 0) { sel = 0; press(0) }
                     Spacer(Modifier.width(10.dp))
                     CtrlCircle(5, sel == 1) { sel = 1; press(1) }

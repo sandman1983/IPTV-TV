@@ -1265,7 +1265,9 @@ fun App() {
                     sources,
                     cur, exo, shownC, epg, all, cfg, reminder != null, weather, miniStart, quietStart, hist, { cfg = it; saveCfg(ctx, it) }, { play(it) }, { guideFromMini = true; screen = "guide" },
                     { hist = it; saveHist(ctx, it) },
-                    panelAll = shown
+                    panelAll = shown,
+                    // « From the start » : la page du titre dans Films / Séries ; Retour revient à la chaîne.
+                    onVod = { v -> LiveVod.open(v); screen = if (v.kind == "series") "series" else "movies" }
                 ) {
                     if (fromReplay) { fromReplay = false; full = false; screen = "replay" }
                     else if (fromGuide) screen = "guide" else onRootBack { full = false }
@@ -2041,7 +2043,7 @@ fun PlayerScreen(
     recs: List<Rec>, onDvr: (Channel, Prog, String) -> Unit,
     sources: List<Source>, c: Channel, exo: ExoPlayer, channels: List<Channel>, epg: Epg, all: List<Channel>, cfg: Cfg, exitAsk: Boolean, weather: String, startMini: Boolean, quiet: Boolean, hist: List<Int>,
     onCfg: (Cfg) -> Unit, onZap: (Channel) -> Unit, onGuide: () -> Unit, onHist: (List<Int>) -> Unit,
-    panelAll: List<Channel>? = null, onBack: () -> Unit
+    panelAll: List<Channel>? = null, onVod: (Vod) -> Unit = {}, onBack: () -> Unit
 ) {
     val num = channels.indexOf(c) + 1
     val pa = panelAll ?: channels
@@ -2055,6 +2057,9 @@ fun PlayerScreen(
     LaunchedEffect(numBuf) { if (numBuf.isNotEmpty()) { delay(1500); numGo() } }
     val p = epg.now(c.epgId)
     val ups = epg.upcoming(c.epgId, 4)
+    // Programme en cours aussi dans les films / séries ? (TMDB, gardé en mémoire par titre)
+    val lvCtx = androidx.compose.ui.platform.LocalContext.current
+    val vodHit by produceState<Vod?>(null, p?.title) { value = p?.title?.let { LiveVod.find(lvCtx, it) } }
     var evIdx by remember { mutableStateOf(-1) }
     var dir by remember { mutableStateOf(1) }
     var show by remember { mutableStateOf(true) }
@@ -2366,7 +2371,8 @@ fun PlayerScreen(
             BottomInfo(
                 c, num, p, ups, evIdx, dir, nowMs, res, weather, quality, vFps, mbps,
                 tracks.groups.count { it.type == C.TRACK_TYPE_AUDIO },
-                tracks.groups.count { it.type == C.TRACK_TYPE_TEXT }
+                tracks.groups.count { it.type == C.TRACK_TYPE_TEXT },
+                vodTitle = if (vodHit != null) p?.title else null
             )
         }
         // Mini lecteur : pas de transition (il apparaît et disparaît d'un coup, d'où qu'on vienne).
@@ -2393,7 +2399,9 @@ fun PlayerScreen(
                 stats = listOf(quality, if (vFps > 0) "$vFps fps" else "", if (mbps >= 0.1f) "%.1f Mb/s".format(mbps) else "").filter { it.isNotBlank() }.joinToString(" · "),
                 // Replay : position regardée (0 = direct) et touches ⏪ ⏩.
                 canTs = canTs, tsPos = if (tsOn || livePauseAt != 0L) tsCur() else 0L,
-                onTsKey = { d, r -> tsKey(d, r); miniTick++ }
+                onTsKey = { d, r -> tsKey(d, r); miniTick++ },
+                vodTitle = if (vodHit != null) p?.title else null,
+                onVod = { vodHit?.let { mini = false; onVod(it) } }
             )
         }
         // Listes des chaînes : la liste verticale et la liste "Zapping" glissent depuis la gauche, les cartes montent du bas.
@@ -2557,7 +2565,8 @@ private fun Modifier.chevron(up: Boolean, col: Color): Modifier = this.drawBehin
 @Composable
 fun BottomInfo(
     c: Channel, num: Int, p: Prog?, ups: List<Prog>, evIdx: Int, dir: Int, nowMs: Long, res: String,
-    weather: String, quality: String, fps: Int, mbps: Float, audioN: Int, subN: Int
+    weather: String, quality: String, fps: Int, mbps: Float, audioN: Int, subN: Int,
+    vodTitle: String? = null
 ) {
     DarkZone()
     val slide = remember { Animatable(0f) }
@@ -2625,10 +2634,14 @@ fun BottomInfo(
                     if (sp == null) {
                         Text("No guide information", color = Th.sub, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
                     } else {
-                        Text(
-                            sp.title, color = Th.text, fontSize = 21.sp, fontWeight = FontWeight.Bold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                sp.title, color = Th.text, fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                            )
+                            // Programme en cours aussi dans les films / séries.
+                            if (vodTitle != null && sp.title == vodTitle) VodBadge(Modifier.padding(start = 10.dp))
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                             if (ev == null) {
                                 Text("Now ${hm(nowMs)}", color = Th.sub, fontSize = 14.sp, style = TXT_SH)
