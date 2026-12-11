@@ -432,7 +432,7 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
                 inProg = false
                 // Chaînes avec replay : 7 jours de passé gardés (vignettes et textes de l'écran Replay).
                 val pastH = if (ch in pastCh || ch in Catchup.pastIds) 7 * 24 + 1 else 3
-                if (sp > now - pastH * 3600000L && st < now + 36 * 3600000L && (only == null || ch in keepCh || ch in only.ids)) {
+                if (sp > now - pastH * 3600000L && st < now + GuideDays.aheadMs && (only == null || ch in keepCh || ch in only.ids)) {
                     // Guides faits pour Kodi : on enlève [COLOR …], [B], [I]… ; "T3 E73" passe du titre à la ligne du dessous.
                     val c = kodiClean(cat).replace(COMMA_RX, ", ")
                     var t = kodiClean(title)
@@ -467,6 +467,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Clavier à l'écran : il se pose par-dessus, l'écran ne se redimensionne pas (sinon la page bouge et le focus saute).
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+        GuideDays.load(this)
         // Cache des logos : mémoire + disque (400 Mo), en ignorant les en-têtes "no-cache" des serveurs
         try {
             coil.Coil.setImageLoader(

@@ -1896,7 +1896,7 @@ fun SettingsHub(
             "src_cats", "src_acc" -> page = "src_menu"
             "src_type" -> if (canExit) page = "setup"
             "src_form" -> page = if (editingId != null) "src_menu" else "src_type"
-            "guide_menu", "guide_add" -> page = "guides"
+            "guide_menu", "guide_add", "pick_gdays" -> page = "guides"
             "guide_shift" -> page = "guide_menu"
             "tmdb_key" -> page = "display"
             "guide_url" -> page = "guide_menu"
@@ -1969,7 +1969,7 @@ fun SettingsHub(
     // Section ouverte (pour la colonne de gauche).
     val sec = when {
         page in listOf("sources", "sync", "setup") || page.startsWith("src_") -> "sources"
-        page == "guides" || page.startsWith("guide_") -> "guides"
+        page == "guides" || page.startsWith("guide_") || page == "pick_gdays" -> "guides"
         page in listOf("channels", "logos", "delhidden", "newcat", "chlist") -> "channels"
         page in listOf("player", "pick_alang", "pick_tlang", "pick_buf", "pick_vdec", "pick_adec", "pick_pad") -> "player"
         page in listOf("dvr", "series", "recs", "rec_menu", "pick_recstart", "pick_recstop") -> "dvr"
@@ -2191,12 +2191,22 @@ fun SettingsHub(
                 )
             }
             item {
+                PValue("Days ahead", GuideDays.label(GuideDays.hours), { page = "pick_gdays" })
+            }
+            item {
                 PSwitch(
                     "Playlist channels only", "Import programmes only for channels in your playlists (faster, lighter). Applies at the next guide update",
                     cfg.epgMine, { onCfg(cfg.copy(epgMine = !cfg.epgMine)) }
                 )
             }
             if (msg.isNotBlank()) item { PInfo(msg) }
+        }
+        "pick_gdays" -> PanelShell("Days ahead", { back() }, actions = { PButton("Back", { back() }) }) {
+            item { PInfo("How far ahead the guide keeps programmes (up to what your guide provides). Applies at the next guide update.") }
+            items(GuideDays.CHOICES.size) { i ->
+                val h = GuideDays.CHOICES[i]
+                PRadio(GuideDays.label(h), "", GuideDays.hours == h, { GuideDays.set(ctx, h); page = "guides" }, autoFocus = GuideDays.hours == h)
+            }
         }
         "tmdb_key" -> PanelShell("TMDB key", { page = "display" }, actions = {
             PButton("Save", { Tmdb.setKey(ctx, epgIn); page = "display" })

@@ -370,6 +370,16 @@ private fun mergeShorts(l: List<Prog>): List<Prog> {
     return out
 }
 private const val TOTAL_MIN = 2160
+
+// Réglage Guides › Days ahead : combien de programmes à venir sont gardés (heures ; 0 = tout le guide, 30 jours au plus).
+object GuideDays {
+    val CHOICES = listOf(36, 72, 120, 168, 0)
+    var hours by mutableStateOf(168)
+    fun load(ctx: android.content.Context) { hours = ctx.getSharedPreferences("guide_days", 0).getInt("h", 168) }
+    fun set(ctx: android.content.Context, h: Int) { hours = h; ctx.getSharedPreferences("guide_days", 0).edit().putInt("h", h).apply() }
+    val aheadMs: Long get() = (if (hours <= 0) 30 * 24 else hours) * 3600000L
+    fun label(h: Int): String = when (h) { 0 -> "All"; 36 -> "1.5 days"; else -> "${h / 24} days" }
+}
 // Colonne des chaînes : numéro, logo et nom.
 private val LW = 236.dp
 private val ACCENT: Color get() = Th.sel
@@ -642,7 +652,13 @@ fun EpgGrid(
     // Le passé (replay) a son propre écran : la grille commence toujours à maintenant.
     val pastMin = 0
     val winStart = nowSlot - pastMin * 60000L
-    val span = TOTAL_MIN + pastMin
+    // Longueur de la grille : le réglage « Days ahead », sans aller au-delà de la fin réelle du guide (36 h au moins).
+    val guideMin = remember(epg, GuideDays.hours) {
+        val end = epg.progs.values.maxOfOrNull { it.lastOrNull()?.stop ?: 0L } ?: 0L
+        val real = ((end - nowSlot) / 60000L).toInt()
+        real.coerceIn(TOTAL_MIN, (GuideDays.aheadMs / 60000L).toInt().coerceAtLeast(TOTAL_MIN))
+    }
+    val span = guideMin + pastMin
     val winEnd = winStart + span * 60000L
     // La catégorie n'est mémorisée que si on lance une chaîne depuis le guide ; sinon on revient sur la chaîne en cours.
     // Seulement au retour de Recherche / Réglages / Multiview (le menu va rouvrir sur leur icône) ;
@@ -952,6 +968,22 @@ fun EpgGrid(
                     Modifier.weight(1f).fillMaxWidth().onFocusChanged { gridFocus = it.hasFocus }.onPreviewKeyEvent { ev ->
                         // Boucle : Bas sur la dernière chaîne -> première. (Haut sur la première mène aux catégories.)
                         val id = sel?.first?.id
+                        // ⏩ / ⏪ : même heure demain / hier (comme le +24 h de Sky), sur la même chaîne.
+                        if ((ev.key == Key.MediaFastForward || ev.key == Key.MediaRewind) && id != null) {
+                            if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) {
+                                val dayPx = with(density) { (1440 * DPM).dp.toPx() }
+                                val maxPx = with(density) { (span * DPM).dp.toPx() } - 1f
+                                val cur = if (mids[0] >= 0f) mids[0] else hs.value.toFloat()
+                                val target = (cur + if (ev.key == Key.MediaFastForward) dayPx else -dayPx).coerceIn(0f, maxPx)
+                                scope.launch {
+                                    hs.scrollTo((target - vw / 5f).toInt().coerceAtLeast(0))
+                                    delay(80)
+                                    val pk = rowPick[id]
+                                    if (pk != null) try { pk(if (target < dayPx / 2f && ev.key == Key.MediaRewind) -1f else target).requestFocus() } catch (e: Exception) { }
+                                }
+                            }
+                            return@onPreviewKeyEvent true
+                        }
                         if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionDown || ev.key == Key.DirectionUp) && mids[0] >= 0f) {
                             // Sur le programme en cours : Haut/Bas restent sur "maintenant" ; ailleurs : tuile voisine
                             mids[1] = if (mids[2] > 0f) -1f else mids[0].coerceIn(hs.value.toFloat(), (hs.value + vw).toFloat())
@@ -1113,7 +1145,7 @@ fun EpgGrid(
                                         }
                                         if (progs.isEmpty()) {
                                             GBlock(
-                                                null, ((nowSlot - winStart) / 60000f * DPM).dp, (TOTAL_MIN * DPM).dp, nowMs, rr, "",
+                                                null, ((nowSlot - winStart) / 60000f * DPM).dp, (guideMin * DPM).dp, nowMs, rr, "",
                                                 { sel = Pair(ch, null); mids[0] = -1f; mids[1] = -1f; mids[2] = 0f }, { play(ch) }, { onEdit(ch) }
                                             )
                                         }
