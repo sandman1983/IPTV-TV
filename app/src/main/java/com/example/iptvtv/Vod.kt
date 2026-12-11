@@ -1213,6 +1213,17 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     var info by remember { mutableStateOf<VodInfo?>(null) }
     var infoFor by remember { mutableStateOf("") }
     val srcOf = { id: String -> srcs.firstOrNull { it.id == id } }
+    // Âge conseillé du film affiché dans la bannière (TMDB, mémorisé) : demandé après un court arrêt sur l'affiche.
+    var heroCert by remember { mutableStateOf("") }
+    var heroCertFor by remember { mutableStateOf("") }
+    LaunchedEffect(infoFor, info?.tmdbId) {
+        val k = infoFor
+        val t = info?.tmdbId.orEmpty()
+        if (t.isBlank() || k.isBlank()) return@LaunchedEffect
+        delay(250)
+        val c = try { Cert.find(ctx, t, kind == "series", regionOf(langOfCountry(country.ifEmpty { cfg.country }))) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; "" }
+        heroCert = c; heroCertFor = k
+    }
     LaunchedEffect(foc?.src, foc?.id) {
         val v = foc ?: return@LaunchedEffect
         val k = vodKey(v)
@@ -1552,6 +1563,14 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             Spacer(Modifier.width(10.dp))
                         }
                         Text(meta.joinToString(" · "), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // Âge conseillé : même petit cadre que sur la page du film.
+                        if (heroCertFor == vodKey(v) && heroCert.isNotBlank()) {
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                heroCert, color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                                modifier = Modifier.border(1.dp, Th.text.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
                         if (ser) {
                             val last = remember(v, watchTick) { SerLast.get(ctx, vodKey(v)) }
                             if (last != null) Text("   ▶ S${last.second} · E${last.third}", color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -4474,24 +4493,18 @@ object Trailer {
     }
 }
 
-// Lecteur de bande-annonce dans l'app (lecteur intégré officiel de YouTube, comme les sites web), plein écran.
+// Lecteur de bande-annonce dans l'app (page "embed" officielle de YouTube), plein écran, dans sa propre fenêtre :
+// la vidéo d'une page web s'affiche sous sa fenêtre, une fenêtre à part (comme une appli de bande-annonce) la montre
+// correctement (dans l'écran de l'app, on entendait le son sans voir l'image).
 // OK : pause / lecture ; Gauche / Droite et ⏪ ⏩ : −10 s / +10 s ; Retour : fermer. Fin de la vidéo : fermeture.
-// Vidéo dont l'intégration est interdite par son auteur : l'appli YouTube s'ouvre à la place.
+// Sans barre de progression ni boutons (comme WuPlay). Vidéo dont l'intégration est interdite : l'appli YouTube s'ouvre.
 @Composable
 fun TrailerPlayer(videoKey: String, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val close by rememberUpdatedState(onClose)
     val closed = remember { booleanArrayOf(false) }
     fun done() { if (!closed[0]) { closed[0] = true; close() } }
-    val web = remember { arrayOfNulls<android.webkit.WebView>(1) }
-    val fr = remember { FocusRequester() }
-    LaunchedEffect(Unit) { delay(100); try { fr.requestFocus() } catch (e: Exception) { } }
-    DisposableEffect(Unit) { onDispose { web[0]?.let { try { it.loadUrl("about:blank"); it.destroy() } catch (e: Exception) { } }; web[0] = null } }
-    BackHandler { done() }
-    fun js(code: String) { try { web[0]?.evaluateJavascript(code, null) } catch (e: Exception) { } }
-    // La page "embed" de YouTube est ouverte directement (avec une page d'origine, sinon YouTube refuse : erreur 152/153),
-    // puis la vidéo de la page est pilotée en JavaScript (lecture, pause, ±10 s, fin).
-    val embedUrl = "https://www.youtube.com/embed/$videoKey?autoplay=1&rel=0&playsinline=1&iv_load_policy=3&fs=0&controls=1"
+    val embedUrl = "https://www.youtube.com/embed/$videoKey?autoplay=1&controls=0&rel=0&playsinline=1&iv_load_policy=3&fs=0&disablekb=1"
     val hook = """(function(){var t=0;function h(){
   var er=document.querySelector('.ytp-error');if(er&&er.offsetParent!==null){Elite.failed();return;}
   var v=document.querySelector('video');
@@ -4501,59 +4514,60 @@ fun TrailerPlayer(videoKey: String, onClose: () -> Unit) {
 }h();})();"""
     val toggleJs = "(function(){var v=document.querySelector('video');if(v){if(v.paused)v.play();else v.pause();}})();"
     fun skipJs(s: Int) = "(function(){var v=document.querySelector('video');if(v){v.currentTime=Math.max(0,v.currentTime+(" + s + "));}})();"
-    Box(
-        Modifier.fillMaxSize().background(Color.Black)
-            .focusRequester(fr).focusable()
-            .onPreviewKeyEvent { ev ->
-                val k = ev.key
-                val handled = k == Key.Back || k == Key.Escape || k == Key.DirectionCenter || k == Key.Enter || k == Key.NumPadEnter ||
-                    k == Key.MediaPlayPause || k == Key.MediaPlay || k == Key.MediaPause || k == Key.DirectionLeft || k == Key.DirectionRight ||
-                    k == Key.MediaRewind || k == Key.MediaFastForward || k == Key.DirectionUp || k == Key.DirectionDown
-                if (ev.type == KeyEventType.KeyUp) {
-                    if (k == Key.Back || k == Key.Escape) done()
-                    else if (k == Key.DirectionCenter || k == Key.Enter || k == Key.NumPadEnter || k == Key.MediaPlayPause || k == Key.MediaPlay || k == Key.MediaPause) js(toggleJs)
-                } else if (ev.type == KeyEventType.KeyDown) {
-                    if (k == Key.DirectionLeft || k == Key.MediaRewind) js(skipJs(-10))
-                    else if (k == Key.DirectionRight || k == Key.MediaFastForward) js(skipJs(10))
+    // Fond noir sous la fenêtre de la bande-annonce (pendant son ouverture / sa fermeture).
+    Box(Modifier.fillMaxSize().background(Color.Black))
+    DisposableEffect(videoKey) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val wv = android.webkit.WebView(ctx).apply {
+            isFocusable = false; isFocusableInTouchMode = false
+            setBackgroundColor(android.graphics.Color.BLACK)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            webChromeClient = android.webkit.WebChromeClient()
+            webViewClient = object : android.webkit.WebViewClient() {
+                override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
+                    if (url != null && url.contains("/embed/")) view?.evaluateJavascript(hook, null)
                 }
-                handled
             }
-    ) {
-        androidx.compose.ui.viewinterop.AndroidView(
-            factory = { c ->
-                android.webkit.WebView(c).apply {
-                    isFocusable = false; isFocusableInTouchMode = false
-                    setBackgroundColor(android.graphics.Color.BLACK)
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.mediaPlaybackRequiresUserGesture = false
-                    webChromeClient = android.webkit.WebChromeClient()
-                    webViewClient = object : android.webkit.WebViewClient() {
-                        override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
-                            if (url != null && url.contains("/embed/")) view?.evaluateJavascript(hook, null)
+            addJavascriptInterface(object {
+                @android.webkit.JavascriptInterface fun ended() { main.post { done() } }
+                @android.webkit.JavascriptInterface fun failed() {
+                    main.post {
+                        // Intégration refusée : l'appli YouTube (ou une autre appli vidéo) ouvre la vidéo.
+                        try {
+                            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("vnd.youtube:$videoKey")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (e: Exception) {
+                            try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$videoKey")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e2: Exception) { }
                         }
+                        done()
                     }
-                    val main = android.os.Handler(android.os.Looper.getMainLooper())
-                    addJavascriptInterface(object {
-                        @android.webkit.JavascriptInterface fun ended() { main.post { done() } }
-                        @android.webkit.JavascriptInterface fun failed() {
-                            main.post {
-                                // Intégration refusée : l'appli YouTube (ou le navigateur) ouvre la vidéo.
-                                try {
-                                    ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("vnd.youtube:$videoKey")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                                } catch (e: Exception) {
-                                    try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$videoKey")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e2: Exception) { }
-                                }
-                                done()
-                            }
-                        }
-                    }, "Elite")
-                    loadUrl(embedUrl, mapOf("Referer" to "https://www.themoviedb.org/"))
-                    web[0] = this
                 }
-            },
-            modifier = Modifier.fillMaxSize()
-        )
+            }, "Elite")
+        }
+        fun js(code: String) { try { wv.evaluateJavascript(code, null) } catch (e: Exception) { } }
+        val dlg = android.app.Dialog(ctx, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        dlg.setContentView(wv)
+        dlg.setOnKeyListener { _, code, ev ->
+            val up = ev.action == android.view.KeyEvent.ACTION_UP
+            val down = ev.action == android.view.KeyEvent.ACTION_DOWN
+            when (code) {
+                android.view.KeyEvent.KEYCODE_BACK, android.view.KeyEvent.KEYCODE_ESCAPE -> { if (up) done(); true }
+                android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
+                android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, android.view.KeyEvent.KEYCODE_MEDIA_PLAY, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (up) js(toggleJs); true }
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> { if (down) js(skipJs(-10)); true }
+                android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { if (down) js(skipJs(10)); true }
+                android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN -> true
+                else -> false
+            }
+        }
+        dlg.setOnDismissListener { done() }
+        try { dlg.show() } catch (e: Exception) { done() }
+        wv.loadUrl(embedUrl, mapOf("Referer" to "https://www.themoviedb.org/"))
+        onDispose {
+            try { wv.loadUrl("about:blank"); wv.destroy() } catch (e: Exception) { }
+            try { if (dlg.isShowing) dlg.dismiss() } catch (e: Exception) { }
+        }
     }
 }
 
