@@ -511,6 +511,7 @@ class MainActivity : ComponentActivity() {
     // Compose can throw while moving focus during a fast scroll (a known library bug).
     // Ignore that single key press instead of closing the app.
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        LiveVod.lastKey = System.currentTimeMillis()
         return try {
             super.dispatchKeyEvent(event)
         } catch (e: IllegalStateException) {
@@ -927,7 +928,7 @@ fun App() {
             if (id != null) bg = all.firstOrNull { it.id == id }
         }
     }
-    // Direct → VOD : catalogues préparés en arrière-plan quelques secondes après l'ouverture (le badge est prêt tout de suite).
+    // Direct → VOD : petit index préparé en tâche de fond (basse priorité, seulement après quelques secondes sans touche).
     LaunchedEffect(Unit) { delay(4000); LiveVod.warm(ctx) }
     // Format d'image retenu pour cette chaîne.
     LaunchedEffect(bg?.id) { bg?.let { PicMode.load(ctx, it.id) } }
@@ -2045,7 +2046,7 @@ fun PlayerScreen(
     recs: List<Rec>, onDvr: (Channel, Prog, String) -> Unit,
     sources: List<Source>, c: Channel, exo: ExoPlayer, channels: List<Channel>, epg: Epg, all: List<Channel>, cfg: Cfg, exitAsk: Boolean, weather: String, startMini: Boolean, quiet: Boolean, hist: List<Int>,
     onCfg: (Cfg) -> Unit, onZap: (Channel) -> Unit, onGuide: () -> Unit, onHist: (List<Int>) -> Unit,
-    panelAll: List<Channel>? = null, onVod: (Vod) -> Unit = {}, onBack: () -> Unit
+    panelAll: List<Channel>? = null, onVod: (LiveHit) -> Unit = {}, onBack: () -> Unit
 ) {
     val num = channels.indexOf(c) + 1
     val pa = panelAll ?: channels
@@ -2061,7 +2062,7 @@ fun PlayerScreen(
     val ups = epg.upcoming(c.epgId, 4)
     // Programme en cours aussi dans les films / séries ? (TMDB, gardé en mémoire par titre)
     val lvCtx = androidx.compose.ui.platform.LocalContext.current
-    val vodHit by produceState<Vod?>(null, p?.title) { value = p?.title?.let { LiveVod.find(lvCtx, it) } }
+    val vodHit by produceState<LiveHit?>(null, p?.title, LiveVod.ready) { value = p?.title?.let { LiveVod.find(lvCtx, it) } }
     var evIdx by remember { mutableStateOf(-1) }
     var dir by remember { mutableStateOf(1) }
     var show by remember { mutableStateOf(true) }

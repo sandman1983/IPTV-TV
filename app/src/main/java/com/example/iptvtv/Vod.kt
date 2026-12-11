@@ -4265,41 +4265,122 @@ private object VerPref {
 // (et titre + année) avec le catalogue. Sans clé TMDB : seulement un titre exactement identique.
 // Résultat gardé en mémoire par titre (aucune nouvelle requête pour un programme déjà vu).
 // ---------------------------------------------------------------------------
+// Résultat : la clé du titre dans Films / Séries et son type (la page complète n'est chargée qu'en l'ouvrant).
+data class LiveHit(val key: String, val kind: String)
+
 object LiveVod {
-    private val memo = HashMap<String, String>()          // titre normalisé -> clé VOD ("" = rien)
-    private val idx = HashMap<String, Pair<Catalog, VodIndex>>()
+    // Petit index (identifiants TMDB, titres nettoyés, années) gardé dans un fichier : lu en une fraction de seconde
+    // au démarrage, au lieu des deux gros catalogues. Refait seulement quand un catalogue a changé.
+    private class Lite(val ts: Long, val byTmdb: HashMap<String, String>, val byTY: HashMap<String, String>, val byT: HashMap<String, String>)
+    private val lite = HashMap<String, Lite>()                // "movie" / "series"
+    private val memo = HashMap<String, LiveHit?>()             // titre normalisé -> résultat
+    @Volatile var lastKey = 0L                                 // dernière touche (préparation seulement au calme)
+    // Change quand l'index devient prêt : le bandeau refait sa recherche pour la chaîne en cours.
+    var ready by mutableStateOf(0)
     // Ouvert depuis le direct : Retour depuis la page du titre revient directement à la chaîne.
     var fromLive = false
 
-    private fun index(ctx: android.content.Context, kind: String): Pair<Catalog, VodIndex>? {
-        val c = VodCatalog.disk(ctx, kind) ?: return null
-        idx[kind]?.let { if (it.first === c) return it }
-        val vis = c.films.filter { vodKey(it) !in VodPrefs.hidVods }
-        return Pair(c, VodIndex(vis)).also { idx[kind] = it }
+    private fun liteFile(c: android.content.Context, kind: String) = java.io.File(c.filesDir, "livevod_$kind.gz")
+    private fun catFile(c: android.content.Context, kind: String) = java.io.File(c.filesDir, if (kind == "series") "ser_catalog.gz" else "vod_catalog.gz")
+
+    // Date du catalogue enregistré (lue dans son en-tête, sans lire tout le fichier).
+    private fun catTs(c: android.content.Context, kind: String): Long = try {
+        val f = catFile(c, kind)
+        if (!f.exists()) 0L else java.io.DataInputStream(java.util.zip.GZIPInputStream(f.inputStream().buffered(4096))).use { i -> i.readInt(); i.readLong() }
+    } catch (e: Exception) { 0L }
+
+    private fun readLite(c: android.content.Context, kind: String): Lite? = try {
+        val f = liteFile(c, kind)
+        if (!f.exists()) null else java.io.DataInputStream(java.util.zip.GZIPInputStream(f.inputStream().buffered(65536))).use { i ->
+            val ts = i.readLong()
+            val a = HashMap<String, String>(); val b = HashMap<String, String>(); val t = HashMap<String, String>()
+            repeat(i.readInt()) { a[i.readUTF()] = i.readUTF() }
+            repeat(i.readInt()) { b[i.readUTF()] = i.readUTF() }
+            repeat(i.readInt()) { t[i.readUTF()] = i.readUTF() }
+            Lite(ts, a, b, t)
+        }
+    } catch (e: Exception) { null }
+
+    // Construit le petit index depuis le catalogue complet (une fois, après un changement de catalogue).
+    private fun buildLite(c: android.content.Context, kind: String, ts: Long): Lite? {
+        val cat = VodCatalog.disk(c, kind) ?: return null
+        val a = HashMap<String, String>(); val b = HashMap<String, String>(); val t = HashMap<String, String>()
+        for (v in cat.films) {
+            val k = vodKey(v)
+            if (k in VodPrefs.hidVods) continue
+            if (v.tmdb.isNotBlank() && v.tmdb != "0") a.putIfAbsent(v.tmdb, k)
+            val n = vnorm(v.title)
+            if (n.isEmpty()) continue
+            if (v.year.isNotBlank()) b.putIfAbsent("$n|${v.year}", k)
+            t.putIfAbsent(n, k + "|" + v.year)
+        }
+        try {
+            val tmp = java.io.File(c.filesDir, "livevod_$kind.tmp")
+            java.io.DataOutputStream(java.util.zip.GZIPOutputStream(tmp.outputStream().buffered(65536))).use { o ->
+                o.writeLong(ts)
+                o.writeInt(a.size); for ((x, y) in a) { o.writeUTF(x); o.writeUTF(y) }
+                o.writeInt(b.size); for ((x, y) in b) { o.writeUTF(x); o.writeUTF(y) }
+                o.writeInt(t.size); for ((x, y) in t) { o.writeUTF(x); o.writeUTF(y) }
+            }
+            tmp.renameTo(liteFile(c, kind))
+        } catch (e: Exception) { }
+        return Lite(ts, a, b, t)
     }
 
-    // Préparation en arrière-plan au démarrage : catalogues lus et index construits avant la première question.
+    // Préparation au démarrage : en tâche de fond de basse priorité, seulement après quelques secondes sans touche.
     suspend fun warm(ctx: android.content.Context) = withContext(Dispatchers.IO) {
-        try { VodPrefs.load(ctx); index(ctx, "movie"); index(ctx, "series") } catch (e: Exception) { }
+        while (System.currentTimeMillis() - lastKey < 5000L) kotlinx.coroutines.delay(1000)
+        val t = Thread.currentThread(); val oldP = t.priority
+        try {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_LOWEST)
+            for (kind in listOf("movie", "series")) {
+                val ts = catTs(ctx, kind)
+                if (ts == 0L) continue
+                if (lite[kind]?.ts == ts) continue   // déjà prêt et à jour
+                val l = readLite(ctx, kind)?.takeIf { it.ts == ts } ?: run {
+                    // Catalogue changé : on attend de nouveau le calme avant le travail plus lourd.
+                    while (System.currentTimeMillis() - lastKey < 5000L) kotlinx.coroutines.delay(1000)
+                    VodPrefs.load(ctx)
+                    buildLite(ctx, kind, ts)
+                }
+                if (l != null) { lite[kind] = l; memo.clear(); ready++ }
+            }
+        } catch (e: Exception) {
+        } finally {
+            try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT) } catch (e: Exception) { }
+            t.priority = oldP
+        }
     }
 
-    fun byKey(ctx: android.content.Context, k: String): Vod? =
-        listOf("movie", "series").firstNotNullOfOrNull { kind -> index(ctx, kind)?.first?.films?.firstOrNull { vodKey(it) == k } }
+    private fun lookup(kind: String, id: String, title: String, orig: String, year: String): String? {
+        val l = lite[kind] ?: return null
+        l.byTmdb[id]?.let { return it }
+        val a = vnorm(title); val b = vnorm(orig)
+        l.byTY["$a|$year"]?.let { return it }
+        if (b.isNotEmpty()) l.byTY["$b|$year"]?.let { return it }
+        // Sans année chez le fournisseur : même titre, année absente ou à un an près.
+        val y = year.toIntOrNull()
+        for (n in listOf(a, b).distinct().filter { it.isNotEmpty() }) {
+            val e = l.byT[n] ?: continue
+            val vy = e.substringAfterLast('|').toIntOrNull()
+            if (vy == null || (y != null && kotlin.math.abs(vy - y) <= 1)) return e.substringBeforeLast('|')
+        }
+        return null
+    }
 
-    suspend fun find(ctx: android.content.Context, title: String): Vod? = withContext(Dispatchers.IO) {
+    // Seulement en mémoire : si l'index n'est pas encore prêt, pas de badge (aucun travail lourd ici).
+    suspend fun find(ctx: android.content.Context, title: String): LiveHit? = withContext(Dispatchers.IO) {
+        if (lite.isEmpty()) return@withContext null
         val clean = cleanTitle(title).first
         val q = vnorm(clean)
         if (q.length < 2) return@withContext null
-        memo[q]?.let { k -> return@withContext if (k.isEmpty()) null else byKey(ctx, k) }
+        if (memo.containsKey(q)) return@withContext memo[q]
         val r = try { search(ctx, clean, q) } catch (e: Exception) { null }
-        memo[q] = r?.let { vodKey(it) } ?: ""
+        memo[q] = r
         r
     }
 
-    private fun search(ctx: android.content.Context, clean: String, q: String): Vod? {
-        val mov = index(ctx, "movie")?.second
-        val ser = index(ctx, "series")?.second
-        if (mov == null && ser == null) return null
+    private fun search(ctx: android.content.Context, clean: String, q: String): LiveHit? {
         val key = Tmdb.key(ctx)
         if (key.isNotBlank()) {
             for (lang in listOf("fr-FR", "es-ES", "en-US")) {
@@ -4313,21 +4394,22 @@ object LiveVod {
                     // Même œuvre seulement : titre exactement identique à celui du guide.
                     if (vnorm(t) != q && vnorm(orig) != q) continue
                     val y = (if (tv) o.optString("first_air_date") else o.optString("release_date")).take(4)
-                    val ix = (if (tv) ser else mov) ?: continue
-                    val hits = ix.find(TItem(o.optString("id"), t, orig, y))
-                    if (hits.isNotEmpty()) return hits.first()
+                    val kind = if (tv) "series" else "movie"
+                    lookup(kind, o.optString("id"), t, orig, y)?.let { return LiveHit(it, kind) }
                 }
             }
         }
         // Sans clé TMDB (ou rien trouvé) : titre exactement identique dans le catalogue.
-        return mov?.byT?.get(q)?.firstOrNull() ?: ser?.byT?.get(q)?.firstOrNull()
+        lite["movie"]?.byT?.get(q)?.let { return LiveHit(it.substringBeforeLast('|'), "movie") }
+        lite["series"]?.byT?.get(q)?.let { return LiveHit(it.substringBeforeLast('|'), "series") }
+        return null
     }
 
     // Ouvre la page du titre dans Films / Séries.
-    fun open(v: Vod) {
-        VodState.kind = if (v.kind == "series") "series" else "movie"
+    fun open(h: LiveHit) {
+        VodState.kind = if (h.kind == "series") "series" else "movie"
         VodState.mode = "home"; VodState.rowKey = ""; VodState.cat = ""; VodState.vodId = 0
-        VodState.detailKey = vodKey(v)
+        VodState.detailKey = h.key
         fromLive = true
     }
 }
