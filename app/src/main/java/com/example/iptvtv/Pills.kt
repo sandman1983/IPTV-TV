@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -244,7 +246,7 @@ fun Modifier.shine(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f, wid
         val outline = shape.createOutline(
             androidx.compose.ui.geometry.Size(w - sw, size.height - sw), layoutDirection, this
         )
-        androidx.compose.ui.graphics.drawscope.translate(sw / 2f, sw / 2f) {
+        translate(sw / 2f, sw / 2f) {
             // Contraste élevé : fin cadre acier sous le reflet, pour que la sélection reste nette sur la carte claire.
             if (Th.solidFocus) drawOutline(outline, Color(0xFF55627A).copy(alpha = 0.8f * g), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
             drawOutline(
