@@ -473,7 +473,7 @@ fun PanelShell(
 ) {
     if (backEnabled) BackHandler { onBack() }
     val pmem = LocalPMem.current
-    val pmKey = remember { pmem?.page()?.let { "$it|$title" } }
+    val pmKey = remember { pmem?.page?.invoke()?.let { "$it|$title" } }
     val savedPos = pmKey?.let { pmem?.pos?.get(it) }
     val lstate = androidx.compose.foundation.lazy.rememberLazyListState(
         initialFirstVisibleItemIndex = savedPos?.first ?: (scrollTo - 2).coerceAtLeast(0),
