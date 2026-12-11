@@ -4477,23 +4477,18 @@ fun TrailerPlayer(videoKey: String, onClose: () -> Unit) {
     DisposableEffect(Unit) { onDispose { web[0]?.let { try { it.loadUrl("about:blank"); it.destroy() } catch (e: Exception) { } }; web[0] = null } }
     BackHandler { done() }
     fun js(code: String) { try { web[0]?.evaluateJavascript(code, null) } catch (e: Exception) { } }
-    val html = """<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden}#p{width:100%;height:100%}</style></head>
-<body><div id="p"></div>
-<script>
-var player;
-function onYouTubeIframeAPIReady(){
-  player=new YT.Player('p',{width:'100%',height:'100%',videoId:'$videoKey',
-    playerVars:{autoplay:1,rel:0,playsinline:1,iv_load_policy:3,fs:0},
-    events:{onReady:function(e){e.target.playVideo();},
-            onStateChange:function(e){if(e.data==0)Elite.ended();},
-            onError:function(e){Elite.failed();}}});
-}
-function toggle(){if(!player)return;if(player.getPlayerState()==1)player.pauseVideo();else player.playVideo();}
-function skip(s){if(!player)return;player.seekTo(Math.max(0,player.getCurrentTime()+s),true);}
-</script>
-<script src="https://www.youtube.com/iframe_api"></script>
-</body></html>"""
+    // La page "embed" de YouTube est ouverte directement (avec une page d'origine, sinon YouTube refuse : erreur 152/153),
+    // puis la vidéo de la page est pilotée en JavaScript (lecture, pause, ±10 s, fin).
+    val embedUrl = "https://www.youtube.com/embed/$videoKey?autoplay=1&rel=0&playsinline=1&iv_load_policy=3&fs=0&controls=1"
+    val hook = """(function(){var t=0;function h(){
+  var er=document.querySelector('.ytp-error');if(er&&er.offsetParent!==null){Elite.failed();return;}
+  var v=document.querySelector('video');
+  if(!v){if(++t<48){setTimeout(h,250);}else{Elite.failed();}return;}
+  if(!v.__elite){v.__elite=1;v.addEventListener('ended',function(){Elite.ended();});}
+  var p=v.play();if(p&&p.catch)p.catch(function(){var b=document.querySelector('.ytp-large-play-button');if(b)b.click();});
+}h();})();"""
+    val toggleJs = "(function(){var v=document.querySelector('video');if(v){if(v.paused)v.play();else v.pause();}})();"
+    fun skipJs(s: Int) = "(function(){var v=document.querySelector('video');if(v){v.currentTime=Math.max(0,v.currentTime+(" + s + "));}})();"
     Box(
         Modifier.fillMaxSize().background(Color.Black)
             .focusRequester(fr).focusable()
@@ -4504,10 +4499,10 @@ function skip(s){if(!player)return;player.seekTo(Math.max(0,player.getCurrentTim
                     k == Key.MediaRewind || k == Key.MediaFastForward || k == Key.DirectionUp || k == Key.DirectionDown
                 if (ev.type == KeyEventType.KeyUp) {
                     if (k == Key.Back || k == Key.Escape) done()
-                    else if (k == Key.DirectionCenter || k == Key.Enter || k == Key.NumPadEnter || k == Key.MediaPlayPause || k == Key.MediaPlay || k == Key.MediaPause) js("toggle()")
+                    else if (k == Key.DirectionCenter || k == Key.Enter || k == Key.NumPadEnter || k == Key.MediaPlayPause || k == Key.MediaPlay || k == Key.MediaPause) js(toggleJs)
                 } else if (ev.type == KeyEventType.KeyDown) {
-                    if (k == Key.DirectionLeft || k == Key.MediaRewind) js("skip(-10)")
-                    else if (k == Key.DirectionRight || k == Key.MediaFastForward) js("skip(10)")
+                    if (k == Key.DirectionLeft || k == Key.MediaRewind) js(skipJs(-10))
+                    else if (k == Key.DirectionRight || k == Key.MediaFastForward) js(skipJs(10))
                 }
                 handled
             }
@@ -4521,6 +4516,11 @@ function skip(s){if(!player)return;player.seekTo(Math.max(0,player.getCurrentTim
                     settings.domStorageEnabled = true
                     settings.mediaPlaybackRequiresUserGesture = false
                     webChromeClient = android.webkit.WebChromeClient()
+                    webViewClient = object : android.webkit.WebViewClient() {
+                        override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
+                            if (url != null && url.contains("/embed/")) view?.evaluateJavascript(hook, null)
+                        }
+                    }
                     val main = android.os.Handler(android.os.Looper.getMainLooper())
                     addJavascriptInterface(object {
                         @android.webkit.JavascriptInterface fun ended() { main.post { done() } }
@@ -4536,7 +4536,7 @@ function skip(s){if(!player)return;player.seekTo(Math.max(0,player.getCurrentTim
                             }
                         }
                     }, "Elite")
-                    loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "utf-8", null)
+                    loadUrl(embedUrl, mapOf("Referer" to "https://www.themoviedb.org/"))
                     web[0] = this
                 }
             },
