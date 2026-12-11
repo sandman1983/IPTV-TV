@@ -48,7 +48,7 @@ fun androidx.compose.ui.Modifier.bigTile(): androidx.compose.ui.Modifier {
     // 10 dp du bas, 24 dp des côtés.
     return this.padding(start = 24.dp, end = 24.dp, bottom = 10.dp)
         .then(if (Th.shine) androidx.compose.ui.Modifier.shine(sh) else androidx.compose.ui.Modifier).clip(sh).background(BIG_TILE)
-        .then(if (Th.shine) androidx.compose.ui.Modifier else androidx.compose.ui.Modifier.glassEdge(sh))
+        .glassEdge(sh)
 }
 
 // Fondu sous le bandeau : le dégradé d'origine, un peu plus sombre.

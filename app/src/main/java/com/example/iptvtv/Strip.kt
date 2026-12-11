@@ -333,7 +333,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             // La carte choisie est un peu plus haute (comme sur la capture) ; 5 cartes et demie à l'écran.
             .padding(top = if (chosen) 0.dp else 8.dp)
             // Carte choisie : reflet "Sky Glass" (en fondu), avant le clip pour que la lueur déborde au-dessus du coin.
-            .then(if (Th.shine) Modifier.shine(shape, g) else Modifier)
+            .then(if (Th.shine) Modifier.shine(shape, g, width = 3.dp) else Modifier)
             .clip(shape)
             // Fond plus opaque : le texte reste net même sur une image claire ; la carte choisie est plus claire, teintée de la couleur du thème.
             // Effet "verre" aux couleurs du thème : fond en dégradé diagonal (plus clair en haut à gauche, légère teinte
@@ -364,9 +364,9 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             )
             // Carte choisie : reflet "verre" en haut, puis cadre épais en dégradé (couleur du thème avec un reflet clair).
             .then(if (g > 0.01f) Modifier.background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f * g), 0.35f to Color.Transparent)) else Modifier)
-            // Réglage "Selection shine" désactivé : l'ancien cadre épais en dégradé.
+            // Carte choisie : cadre épais en dégradé (couleur du thème) ; le petit éclat est dessiné par-dessus (shine).
             .then(
-                if (g > 0.01f && !Th.shine) Modifier.border(
+                if (g > 0.01f) Modifier.border(
                     3.dp,
                     Brush.linearGradient(
                         if (Th.solidFocus) listOf(Color(0xFF6E7C92).copy(alpha = g), Color(0xFFDCE3EE).copy(alpha = g), Color(0xFF55627A).copy(alpha = g), Color(0xFFAEB9C9).copy(alpha = g))

@@ -209,10 +209,15 @@ fun PillDivider() {
 // Contraste élevé : dégradé acier ; autres thèmes : couleur du thème avec deux reflets clairs. g = 0..1 (fondu).
 fun Modifier.glassFrame(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f, width: androidx.compose.ui.unit.Dp = 3.dp): Modifier =
     if (g <= 0.01f) this
-    // Réglage "Selection shine" : petit éclat de verre au lieu du cadre en dégradé (partout où ce cadre est utilisé).
-    // (sélections rectangulaires seulement : les ronds gardent leur cadre)
-    else if (Th.shine && shape !== androidx.compose.foundation.shape.CircleShape) this.drawWithContent { drawContent(); drawGlint(shape, g, 1.5.dp.toPx(), false) }
-    else this
+    // Cadre du thème (comme avant) + petit éclat de verre par-dessus, posé sur le cadre (réglage "Selection shine").
+    // (sélections rectangulaires seulement : les ronds gardent leur cadre seul)
+    else if (Th.shine && shape !== androidx.compose.foundation.shape.CircleShape)
+        // L'éclat est le modificateur extérieur : il se dessine après (donc au-dessus) le cadre.
+        this.drawWithContent { drawContent(); drawGlint(shape, g, width.toPx(), false) }.glassFrameOld(shape, g, width)
+    else this.glassFrameOld(shape, g, width)
+
+fun Modifier.glassFrameOld(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f, width: androidx.compose.ui.unit.Dp = 3.dp): Modifier =
+    if (g <= 0.01f) this else this
         .drawWithContent {
             drawContent()
             drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.12f * g), 0.4f to Color.Transparent))
@@ -234,7 +239,7 @@ fun Modifier.glassFrame(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f
 // juste à droite de l'arrondi du coin, qui s'efface en quelques dizaines de dp ; le reste du cadre est un fil à peine visible.
 // Réglage Display → "Selection shine" (Th.shine) : désactivé, chaque sélection reprend son ancien cadre.
 fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlint(
-    shape: androidx.compose.ui.graphics.Shape, g: Float, sw: Float, glow: Boolean
+    shape: androidx.compose.ui.graphics.Shape, g: Float, sw: Float, glow: Boolean, base: Boolean = false
 ) {
     val w = size.width
     // Point de l'éclat : sur le bord du haut, à droite de l'arrondi (comme le reflet d'une lumière au-dessus de la TV).
@@ -256,7 +261,7 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlint(
     val outline = shape.createOutline(androidx.compose.ui.geometry.Size(w - sw, size.height - sw), layoutDirection, this)
     translate(sw / 2f, sw / 2f) {
         // Fil du cadre, à peine visible (acier en Contraste élevé, pour rester net sur la carte claire).
-        drawOutline(
+        if (base) drawOutline(
             outline, if (Th.solidFocus) Color(0xFF55627A).copy(alpha = 0.55f * g) else Color.White.copy(alpha = 0.12f * g),
             style = androidx.compose.ui.graphics.drawscope.Stroke(sw)
         )

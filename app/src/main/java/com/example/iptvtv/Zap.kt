@@ -505,11 +505,12 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
     ) {
         // Fond sombre sous le verre (comme les cartes Netflix sur fond clair) : lisible même là où la carte dépasse sur la vidéo.
         Box(
-            Modifier.fillMaxSize().then(if (Th.shine) Modifier.shine(shape, glow = false) else Modifier).clip(shape)
+            Modifier.fillMaxSize().clip(shape)
                 // High Contrast : verre gris clair (88 %) comme la tuile choisie des listes, texte sombre ; cadre "verre" du thème.
                 .then(if (hc) Modifier.background(Color(0xE0DCE3EC)) else Modifier.background(if (solid) Th.tile.copy(alpha = 0.90f) else Th.bgBottom.copy(alpha = 0.78f)).background(Color(0x26FFFFFF)))
                 // Cadre : petit éclat de verre (réglage "Selection shine") ; sinon l'ancien cadre.
-                .then(if (Th.shine) Modifier else if (hc) Modifier.glassFrame(shape, width = 2.dp) else Modifier.border(1.5.dp, Th.sel, shape))
+                // Cadre du thème (comme avant) ; le petit éclat est ajouté par-dessus si "Selection shine" est activé.
+                .then(if (hc) Modifier.glassFrame(shape, width = 2.dp) else (if (Th.shine) Modifier.shine(shape, width = 1.5.dp, glow = false) else Modifier).border(1.5.dp, Th.sel, shape))
         ) {
             Row(
                 // Changement de chaîne (comme Sky / Google TV / Netflix) : rien ne bouge dans la carte ; le texte change
