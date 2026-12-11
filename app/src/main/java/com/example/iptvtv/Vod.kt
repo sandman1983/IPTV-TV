@@ -1302,27 +1302,35 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     }
     var searchOpen by remember { mutableStateOf(VodState.search) }
     val idxHolder = remember(catalog) { arrayOfNulls<VodIndex>(1) }
-    // Retour du lecteur : la page de détail se rouvre.
-    LaunchedEffect(catalog) {
-        val k = VodState.detailKey
-        val c = catalog
-        if (k.isNotEmpty() && detailStack.isEmpty() && c != null) {
-            val hit = c.films.firstOrNull { vodKey(it) == k }
-            val lh = LiveVod.pending
-            if (hit != null) detailStack = listOf(hit)
-            else if (lh != null && lh.key == k && LiveVod.fromLive) {
-                // Venu du direct (« Depuis le début ») : identifiant changé chez le fournisseur → on le retrouve autrement.
-                val f = LiveVod.refind(c.films, lh)
-                if (f != null) { detailStack = listOf(f); VodState.detailKey = vodKey(f) }
-                else {
-                    VodState.detailKey = ""; LiveVod.pending = null; LiveVod.fromLive = false
-                    android.widget.Toast.makeText(ctx, "Not in your VOD any more", android.widget.Toast.LENGTH_SHORT).show()
-                    onBack()
-                }
-            }
-            if (hit != null || detailStack.isNotEmpty()) LiveVod.pending = null
-        }
+    // « From the start » (depuis le direct) : la page du film s'ouvre à coup sûr. En attendant le catalogue,
+    // un écran de chargement couvre l'accueil des films (jamais « Continue watching » par erreur).
+    var liveWait by remember { mutableStateOf(LiveVod.fromLive && LiveVod.pending != null) }
+    fun liveGiveUp(msg: String) {
+        liveWait = false
+        VodState.detailKey = ""; LiveVod.pending = null; LiveVod.fromLive = false
+        android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show()
+        onBack()
     }
+    LaunchedEffect(catalog, LiveVod.openTick) {
+        val c = catalog
+        val lh = LiveVod.pending
+        if (lh != null && LiveVod.fromLive) {
+            liveWait = true
+            if (c == null) return@LaunchedEffect          // le catalogue arrive : l'effet repart tout seul
+            val f = c.films.firstOrNull { vodKey(it) == lh.key } ?: LiveVod.refind(c.films, lh)
+            if (f != null) {
+                // Ouvert de force, même si la page des films faisait autre chose.
+                detailStack = listOf(f); VodState.detailKey = vodKey(f)
+                LiveVod.pending = null; liveWait = false
+            } else liveGiveUp("Not in your VOD any more")
+            return@LaunchedEffect
+        }
+        // Retour du lecteur : la page de détail se rouvre.
+        val k = VodState.detailKey
+        if (k.isNotEmpty() && detailStack.isEmpty() && c != null) c.films.firstOrNull { vodKey(it) == k }?.let { detailStack = listOf(it) }
+    }
+    // Sécurité : catalogue introuvable après 20 s → retour à la chaîne avec un message.
+    LaunchedEffect(liveWait) { if (liveWait) { delay(20000); if (liveWait && detailStack.isEmpty()) liveGiveUp("Your VOD isn't ready yet") } }
     fun playEp(v: Vod, e: Ep, fromStart: Boolean) {
         val s = srcOf(v.src) ?: return
         val id = epRecId(v.src, e)
@@ -1972,6 +1980,13 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             if (country.isNotEmpty()) countryLabel(country) else "", reqs, lastFocus,
             onOpen = { v -> openItem(v) }, onLongPoster = { v -> menuRowCat = null; vodMenu = v }
         ) { searchOpen = false; VodState.search = false; query = ""; lastFocus[0] = ""; afterMenu = true }
+        // Attente de la page demandée depuis le direct : écran de chargement par-dessus l'accueil ; Retour = la chaîne.
+        if (liveWait && detailStack.isEmpty()) {
+            val waitFr = remember { FocusRequester() }
+            Box(Modifier.fillMaxSize().background(base).focusRequester(waitFr).focusable(), contentAlignment = Alignment.Center) { VLoading("") }
+            LaunchedEffect(Unit) { try { waitFr.requestFocus() } catch (e: Exception) { } }
+            BackHandler { liveWait = false; VodState.detailKey = ""; LiveVod.pending = null; LiveVod.fromLive = false; onBack() }
+        }
         val dv = detailStack.lastOrNull()
         if (dv != null) key(vodKey(dv)) {
             DetailPage(
@@ -4344,6 +4359,8 @@ object LiveVod {
     var ready by mutableStateOf(0)
     // Ouvert depuis le direct : Retour depuis la page du titre revient directement à la chaîne.
     var fromLive = false
+    // Chaque appui sur « From the start » : la page des films relance l'ouverture du titre.
+    var openTick by mutableStateOf(0)
     // Titre demandé depuis le direct : sert à le retrouver si le fournisseur a changé son identifiant.
     var pending: LiveHit? = null
     fun refind(films: List<Vod>, h: LiveHit): Vod? {
@@ -4487,6 +4504,7 @@ object LiveVod {
         VodState.detailKey = h.key
         fromLive = true
         pending = h
+        openTick++
     }
 }
 
