@@ -2043,7 +2043,10 @@ private fun DetailPage(
     var trailerKey by remember(v) { mutableStateOf<String?>(null) }
     var trailerOpen by remember(v) { mutableStateOf(false) }
     val trailerReq = remember(v) { FocusRequester() }
-    LaunchedEffect(tid) { if (tid.isNotBlank()) trailerKey = Trailer.find(ctx, tid, v.kind == "series", prefLang) }
+    LaunchedEffect(tid) { if (tid.isNotBlank()) trailerKey = Trailer.find(ctx, tid, v.kind == "series", langCodeOf(prefLang)) }
+    // Âge conseillé (TMDB), selon le pays parcouru ; sinon celui des États-Unis.
+    var cert by remember(v) { mutableStateOf("") }
+    LaunchedEffect(tid) { if (tid.isNotBlank()) cert = Cert.find(ctx, tid, v.kind == "series", regionOf(prefLang)) }
     LaunchedEffect(trailerOpen) {
         if (trailerOpen) return@LaunchedEffect
         if (trailerKey == null) return@LaunchedEffect
@@ -2331,7 +2334,7 @@ private fun DetailPage(
                         Spacer(Modifier.weight(1f))
                         TitleOrLogo(v.title, i?.logo.orEmpty(), i != null, 72.dp, 0.42f)
                         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            InfoMeta(v, i)
+                            InfoMeta(v, i, cert)
                             Text("   " + verLabel(v), color = Th.sub.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
                             for (b in qualityBadges(v)) {
                                 Spacer(Modifier.width(8.dp))
@@ -2515,7 +2518,7 @@ private fun DetailPage(
                         PillTitle("Series", nowMs)
                         Spacer(Modifier.height(6.dp))
                         TitleOrLogo(v.title, i?.logo.orEmpty(), i != null, 50.dp, 0.42f)
-                        InfoMeta(v, i)
+                        InfoMeta(v, i, cert)
                         // Comme Apple TV : une ligne dorée « S1 · E5 · titre » + durée, puis 2 lignes de résumé.
                         // Épisode sélectionné (ou à reprendre) : son résumé ; sinon « Next: S1 · E1 · … » et le résumé de la série.
                         // Hauteurs fixes : rien ne saute ; la page tient en un écran avec la rangée d'épisodes.
@@ -2690,7 +2693,7 @@ private fun DetailPage(
 
 // Ligne d'infos : ★ note · année · genre · durée (film) / état · saisons · épisodes (série)
 @Composable
-private fun InfoMeta(v: Vod, i: VodInfo?) {
+private fun InfoMeta(v: Vod, i: VodInfo?, cert: String = "") {
     val rating = (i?.rating ?: v.rating).replace(',', '.').toDoubleOrNull()?.let { if (it > 0) "%.1f".format(it) else "" } ?: ""
     val parts = if (v.kind == "series") listOfNotNull(
         i?.status?.ifBlank { null }, i?.seasons?.let { if (it > 0) (if (it == 1) "1 season" else "$it seasons") else null },
@@ -2702,7 +2705,15 @@ private fun InfoMeta(v: Vod, i: VodInfo?) {
                 modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Th.sel.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 3.dp))
             Spacer(Modifier.width(10.dp))
         }
-        Text(parts.joinToString(" · "), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(parts.joinToString(" · "), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        // Âge conseillé : petit cadre (comme Netflix / Apple TV).
+        if (cert.isNotBlank()) {
+            Spacer(Modifier.width(10.dp))
+            Text(
+                cert, color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                modifier = Modifier.border(1.dp, Th.text.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp)
+            )
+        }
     }
 }
 
@@ -4542,5 +4553,51 @@ fun TrailerPlayer(videoKey: String, onClose: () -> Unit) {
             },
             modifier = Modifier.fillMaxSize()
         )
+    }
+}
+
+
+// Langue / pays de la catégorie parcourue -> codes TMDB.
+private fun langCodeOf(name: String): String = when (name) {
+    "French" -> "fr"; "Spanish" -> "es"; "English" -> "en"; "Portuguese" -> "pt"; "Italian" -> "it"
+    "German" -> "de"; "Dutch" -> "nl"; "Arabic" -> "ar"; else -> "en"
+}
+private fun regionOf(name: String): String = when (name) {
+    "French" -> "FR"; "Spanish" -> "ES"; "English" -> "GB"; "Portuguese" -> "PT"; "Italian" -> "IT"
+    "German" -> "DE"; "Dutch" -> "NL"; else -> "US"
+}
+
+// Âge conseillé (TMDB) : films -> release_dates, séries -> content_ratings. Pays demandé, sinon États-Unis.
+object Cert {
+    private val memo = HashMap<String, String>()
+    suspend fun find(ctx: android.content.Context, tid: String, tv: Boolean, region: String): String = withContext(Dispatchers.IO) {
+        val key = Tmdb.key(ctx)
+        if (key.isBlank() || tid.isBlank()) return@withContext ""
+        val mk = (if (tv) "tv/" else "movie/") + tid + "|" + region
+        memo[mk]?.let { return@withContext it }
+        val byC = HashMap<String, String>()
+        try {
+            val o = VodData.tmdbGet(key, (if (tv) "tv/" else "movie/") + tid + (if (tv) "/content_ratings" else "/release_dates"))
+            val res = o?.optJSONArray("results")
+            if (res != null) for (i in 0 until res.length()) {
+                val r = res.optJSONObject(i) ?: continue
+                val c = r.optString("iso_3166_1")
+                val cert = if (tv) r.optString("rating") else {
+                    val d = r.optJSONArray("release_dates")
+                    (0 until (d?.length() ?: 0)).mapNotNull { d?.optJSONObject(it)?.optString("certification")?.trim()?.ifBlank { null } }.firstOrNull().orEmpty()
+                }
+                if (cert.isNotBlank()) byC[c] = cert.trim()
+            }
+        } catch (e: Exception) { }
+        val reg = if (byC.containsKey(region)) region else "US"
+        var out = byC[reg].orEmpty()
+        // France : âge sous la forme « -12 » ; « U » / « TP » = tous publics.
+        if (reg == "FR") out = when {
+            out.equals("U", true) || out.equals("TP", true) || out == "0" -> "TP"
+            out.toIntOrNull() != null -> "-$out"
+            else -> out
+        }
+        memo[mk] = out
+        out
     }
 }
