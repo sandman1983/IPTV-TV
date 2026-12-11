@@ -1,6 +1,7 @@
 package com.example.iptvtv
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusable
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -2038,6 +2039,16 @@ private fun DetailPage(
     var info by remember(v) { mutableStateOf(VodData.cached(ctx, vodKey(v))) }
     LaunchedEffect(v) { if (info == null && src != null) info = VodData.info(ctx, src, v) }
     val tid = info?.tmdbId.orEmpty()
+    // Bande-annonce (TMDB → YouTube), jouée dans l'app ; Retour revient sur le bouton.
+    var trailerKey by remember(v) { mutableStateOf<String?>(null) }
+    var trailerOpen by remember(v) { mutableStateOf(false) }
+    val trailerReq = remember(v) { FocusRequester() }
+    LaunchedEffect(tid) { if (tid.isNotBlank()) trailerKey = Trailer.find(ctx, tid, v.kind == "series", prefLang) }
+    LaunchedEffect(trailerOpen) {
+        if (trailerOpen) return@LaunchedEffect
+        if (trailerKey == null) return@LaunchedEffect
+        delay(120); try { trailerReq.requestFocus() } catch (e: Exception) { }
+    }
 
     // Épisodes (sans les « spéciaux » de la saison 0)
     var data by remember(v) { mutableStateOf(if (ser) synchronized(VodData.serCache) { VodData.serCache[vodKey(v)] } else null) }
@@ -2256,6 +2267,7 @@ private fun DetailPage(
             delay(120)
             for (k in 0 until 6) { try { rq("sep#$epMenuIdx").requestFocus(); break } catch (e: Exception) { }; delay(30) }
         }
+        trailerKey?.let { k -> if (trailerOpen) TrailerPlayer(k) { trailerOpen = false } }
         if (verOpen) {
             val close = { verOpen = false }
             PanelDialog("Versions", close, actions = { PButton("Close", close) }, side = PSide(if (ser) "Series" else "Movie") { _ -> VodSideCard(v.icon, stripLeadTags(v.title), v.year) }) {
@@ -2343,6 +2355,7 @@ private fun DetailPage(
                         }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             HBtn(mainLabel, "play", mainReq, prog, onFocused = { toTop() }) { mainAct() }
                             if (movieResumable) IconBtn("From start", "restart", null, onFocused = { toTop() }) { onPlayMovie(v, true) }
+                            if (trailerKey != null) IconBtn("Trailer", "trailer", trailerReq, onFocused = { toTop() }) { trailerOpen = true }
                             if (versions.size > 1) IconBtn("Versions", "list", null, badge = "${versions.size}", onFocused = { toTop() }) { verOpen = true }
                             IconBtn(if (marked) "Watched" else "Mark watched", "eye", null, onFocused = { toTop() }) {
                                 val on = !marked
@@ -2537,6 +2550,7 @@ private fun DetailPage(
                             val first = all.firstOrNull()
                             if (first != null && target != null && first.id != target.id)
                                 IconBtn("Play from S${first.season} · E${first.num}", "restart", null, onFocused = { focEp = null; deep = false }) { EpBack.forKey = vodKey(v); EpBack.epId = first.id; onPlayEp(v, first, true) }
+                            if (trailerKey != null) IconBtn("Trailer", "trailer", trailerReq, onFocused = { focEp = null; deep = false }) { trailerOpen = true }
                             if (eps.isNotEmpty()) IconBtn(if (seasonDone) "Season watched" else "Mark season watched", "eye", null, onFocused = { focEp = null; deep = false }) {
                                 for (e in eps) {
                                     val id = epRecId(v.src, e)
@@ -2851,6 +2865,11 @@ private fun DIcon(kind: String, col: Color) {
             "eye" -> {
                 drawOval(col, androidx.compose.ui.geometry.Offset(w * 0.04f, w * 0.24f), androidx.compose.ui.geometry.Size(w * 0.92f, w * 0.52f), style = st)
                 drawCircle(col, w * 0.12f, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.5f))
+            }
+            "trailer" -> {
+                // Pellicule avec un petit triangle "lecture"
+                drawRoundRect(col, androidx.compose.ui.geometry.Offset(w * 0.06f, w * 0.2f), androidx.compose.ui.geometry.Size(w * 0.88f, w * 0.6f), androidx.compose.ui.geometry.CornerRadius(w * 0.1f), style = st)
+                drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.42f, w * 0.36f); lineTo(w * 0.64f, w * 0.5f); lineTo(w * 0.42f, w * 0.64f); close() }, col)
             }
             "people" -> {
                 drawCircle(col, w * 0.17f, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.3f), style = st)
@@ -4411,5 +4430,117 @@ object LiveVod {
         VodState.mode = "home"; VodState.rowKey = ""; VodState.cat = ""; VodState.vodId = 0
         VodState.detailKey = h.key
         fromLive = true
+    }
+}
+
+
+// ---------------------------------------------------------------------------
+// Bande-annonce : cherchée sur TMDB (vidéos du film / de la série, YouTube), dans la langue du pays d'abord, puis en anglais.
+// ---------------------------------------------------------------------------
+object Trailer {
+    private val memo = HashMap<String, String?>()
+    suspend fun find(ctx: android.content.Context, tid: String, tv: Boolean, lang: String): String? = withContext(Dispatchers.IO) {
+        val key = Tmdb.key(ctx)
+        if (key.isBlank() || tid.isBlank()) return@withContext null
+        val mk = (if (tv) "tv/" else "movie/") + tid + "|" + lang
+        if (memo.containsKey(mk)) return@withContext memo[mk]
+        var best: String? = null
+        for (l in listOf(lang.take(2), "en").filter { it.isNotBlank() }.distinct()) {
+            val res = try { VodData.tmdbGet(key, (if (tv) "tv/" else "movie/") + tid + "/videos?language=" + l)?.optJSONArray("results") } catch (e: Exception) { null } ?: continue
+            var score = -1
+            for (i in 0 until res.length()) {
+                val o = res.optJSONObject(i) ?: continue
+                if (o.optString("site") != "YouTube") continue
+                val t = o.optString("type")
+                val sc = (if (t == "Trailer") 4 else if (t == "Teaser") 2 else 0) + (if (o.optBoolean("official")) 1 else 0)
+                if (sc > score && (t == "Trailer" || t == "Teaser")) { score = sc; best = o.optString("key") }
+            }
+            if (best != null) break
+        }
+        memo[mk] = best
+        best
+    }
+}
+
+// Lecteur de bande-annonce dans l'app (lecteur intégré officiel de YouTube, comme les sites web), plein écran.
+// OK : pause / lecture ; Gauche / Droite et ⏪ ⏩ : −10 s / +10 s ; Retour : fermer. Fin de la vidéo : fermeture.
+// Vidéo dont l'intégration est interdite par son auteur : l'appli YouTube s'ouvre à la place.
+@Composable
+fun TrailerPlayer(videoKey: String, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val close by rememberUpdatedState(onClose)
+    val closed = remember { booleanArrayOf(false) }
+    fun done() { if (!closed[0]) { closed[0] = true; close() } }
+    val web = remember { arrayOfNulls<android.webkit.WebView>(1) }
+    val fr = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(100); try { fr.requestFocus() } catch (e: Exception) { } }
+    DisposableEffect(Unit) { onDispose { web[0]?.let { try { it.loadUrl("about:blank"); it.destroy() } catch (e: Exception) { } }; web[0] = null } }
+    BackHandler { done() }
+    fun js(code: String) { try { web[0]?.evaluateJavascript(code, null) } catch (e: Exception) { } }
+    val html = """<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden}#p{width:100%;height:100%}</style></head>
+<body><div id="p"></div>
+<script>
+var player;
+function onYouTubeIframeAPIReady(){
+  player=new YT.Player('p',{width:'100%',height:'100%',videoId:'$videoKey',
+    playerVars:{autoplay:1,rel:0,playsinline:1,iv_load_policy:3,fs:0},
+    events:{onReady:function(e){e.target.playVideo();},
+            onStateChange:function(e){if(e.data==0)Elite.ended();},
+            onError:function(e){Elite.failed();}}});
+}
+function toggle(){if(!player)return;if(player.getPlayerState()==1)player.pauseVideo();else player.playVideo();}
+function skip(s){if(!player)return;player.seekTo(Math.max(0,player.getCurrentTime()+s),true);}
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body></html>"""
+    Box(
+        Modifier.fillMaxSize().background(Color.Black)
+            .focusRequester(fr).focusable()
+            .onPreviewKeyEvent { ev ->
+                val k = ev.key
+                val handled = k == Key.Back || k == Key.Escape || k == Key.DirectionCenter || k == Key.Enter || k == Key.NumPadEnter ||
+                    k == Key.MediaPlayPause || k == Key.MediaPlay || k == Key.MediaPause || k == Key.DirectionLeft || k == Key.DirectionRight ||
+                    k == Key.MediaRewind || k == Key.MediaFastForward || k == Key.DirectionUp || k == Key.DirectionDown
+                if (ev.type == KeyEventType.KeyUp) {
+                    if (k == Key.Back || k == Key.Escape) done()
+                    else if (k == Key.DirectionCenter || k == Key.Enter || k == Key.NumPadEnter || k == Key.MediaPlayPause || k == Key.MediaPlay || k == Key.MediaPause) js("toggle()")
+                } else if (ev.type == KeyEventType.KeyDown) {
+                    if (k == Key.DirectionLeft || k == Key.MediaRewind) js("skip(-10)")
+                    else if (k == Key.DirectionRight || k == Key.MediaFastForward) js("skip(10)")
+                }
+                handled
+            }
+    ) {
+        androidx.compose.ui.viewinterop.AndroidView(
+            factory = { c ->
+                android.webkit.WebView(c).apply {
+                    isFocusable = false; isFocusableInTouchMode = false
+                    setBackgroundColor(android.graphics.Color.BLACK)
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.mediaPlaybackRequiresUserGesture = false
+                    webChromeClient = android.webkit.WebChromeClient()
+                    val main = android.os.Handler(android.os.Looper.getMainLooper())
+                    addJavascriptInterface(object {
+                        @android.webkit.JavascriptInterface fun ended() { main.post { done() } }
+                        @android.webkit.JavascriptInterface fun failed() {
+                            main.post {
+                                // Intégration refusée : l'appli YouTube (ou le navigateur) ouvre la vidéo.
+                                try {
+                                    ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("vnd.youtube:$videoKey")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                                } catch (e: Exception) {
+                                    try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$videoKey")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e2: Exception) { }
+                                }
+                                done()
+                            }
+                        }
+                    }, "Elite")
+                    loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "utf-8", null)
+                    web[0] = this
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
