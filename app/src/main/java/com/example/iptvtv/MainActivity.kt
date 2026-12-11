@@ -2628,7 +2628,7 @@ fun BottomInfo(
                         Text("No guide information", color = Th.sub, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
                     } else {
                         Text(
-                            sp.title, color = Th.text, fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                            sp.title, color = Th.text, fontSize = 19.sp, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {

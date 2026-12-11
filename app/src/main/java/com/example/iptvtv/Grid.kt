@@ -290,7 +290,7 @@ fun MiniPlayer(
                     if (p == null) {
                         Text("No guide information", color = M_GRAY, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
                     } else {
-                        Text(p.title, color = Th.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(p.title, color = Th.text, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                             // Pas de « Now hh:mm » : les horaires restent fixes, alignés sous le titre (comme le bandeau d'info).
                             Text("${hm(p.start)} - ${hm(p.stop)}", color = Th.text, fontSize = 15.sp, style = TXT_SH)
