@@ -2880,7 +2880,7 @@ private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long
             .focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
             .clickable { onClick() }
-            .clip(sh)
+            .selGlow(sh, f).clip(sh)
             .then(if (f) Modifier.glassFrame(sh) else Modifier.glassEdge(sh))
     ) {
         ArtBg()
@@ -2926,7 +2926,7 @@ private fun CastCard(p: CastP, req: FocusRequester, onFocused: () -> Unit) {
             .focusRequester(req).onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }.clickable { },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(sh).then(if (f) Modifier.glassFrame(sh) else Modifier.glassEdge(sh))) {
+        Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).selGlow(sh, f).clip(sh).then(if (f) Modifier.glassFrame(sh) else Modifier.glassEdge(sh))) {
             ArtBg()
             Text(p.name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""), color = Th.text.copy(alpha = 0.6f), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
             if (p.photo.isNotBlank()) AsyncImage(model = p.photo, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -3627,7 +3627,7 @@ private fun PickTile(ratio: Float, url: String, label: String, req: FocusRequest
         Modifier.fillMaxWidth().aspectRatio(ratio).graphicsLayer { scaleX = sc; scaleY = sc }
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }.clickable { onClick() }
-            .clip(sh).then(if (f) Modifier.glassFrame(sh) else Modifier.glassEdge(sh)),
+            .selGlow(sh, f).clip(sh).then(if (f) Modifier.glassFrame(sh) else Modifier.glassEdge(sh)),
         contentAlignment = Alignment.Center
     ) {
         ArtBg()
@@ -3704,7 +3704,7 @@ private fun SeeAllTile(total: Int, req: FocusRequester, onFocused: () -> Unit, o
             .clickable { onClick() }
     ) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(sh)
+            Modifier.fillMaxWidth().aspectRatio(2f / 3f).selGlow(sh, f).clip(sh)
                 .background(if (f) (if (Th.solidFocus) Th.focusBg else Th.text.copy(alpha = 0.16f)) else Th.text.copy(alpha = 0.07f))
                 .then(if (f) Modifier.glassFrame(sh) else Modifier.glassEdge(sh)),
             contentAlignment = Alignment.Center
@@ -3770,7 +3770,7 @@ private fun VCard(v: Vod, w: Triple<Long, Long, Long>?, req: FocusRequester, onL
             .clickable { onClick() }
     ) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(sh)
+            Modifier.fillMaxWidth().aspectRatio(2f / 3f).selGlow(sh, f).clip(sh)
                 .then(if (f) Modifier.glassFrame(sh) else Modifier.glassEdge(sh))
         ) {
             ArtBg()
@@ -4074,7 +4074,7 @@ private fun CastCircle(p: CastP, req: FocusRequester, onFocused: () -> Unit, onC
         Modifier.width(96.dp).focusRequester(req).onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }.clickable { onClick() },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(Modifier.padding(top = 4.dp).size(78.dp).graphicsLayer { scaleX = sc; scaleY = sc }.clip(sh).then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))) {
+        Box(Modifier.padding(top = 4.dp).size(78.dp).graphicsLayer { scaleX = sc; scaleY = sc }.selGlow(sh, f).clip(sh).then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))) {
             ArtBg()
             Text(p.name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""), color = Th.text.copy(alpha = 0.6f), fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
             if (p.photo.isNotBlank()) AsyncImage(model = p.photo, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -4094,7 +4094,7 @@ private fun CreditCard(c: PCredit, avail: Boolean, req: FocusRequester, onFocuse
     Column(Modifier.width(104.dp).focusRequester(req).onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }.clickable { onClick() }) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(2f / 3f).graphicsLayer { scaleX = sc; scaleY = sc; alpha = if (f || avail) 1f else 0.7f }
-                .clip(sh).then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
+                .selGlow(sh, f).clip(sh).then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
         ) {
             ArtBg()
             Text(c.title, color = Th.text.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 3, modifier = Modifier.align(Alignment.Center).padding(6.dp))

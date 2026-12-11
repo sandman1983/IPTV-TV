@@ -277,6 +277,19 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlint(
     }
 }
 
+// Halo de la sélection (cartes de l'accueil, affiches et vignettes VOD) : la vraie ombre d'Android, teintée de la couleur
+// du thème (blanche en Contraste élevé) au lieu du noir : la carte semble éclairée, avec un flou doux fait par la puce graphique.
+// Comme la pastille choisie du guide. À placer AVANT .clip(shape). Suit le réglage "Selection shine".
+fun Modifier.selGlow(shape: androidx.compose.ui.graphics.Shape, on: Boolean): Modifier =
+    if (!on || !Th.shine) this else this.graphicsLayer {
+        shadowElevation = 10.dp.toPx()
+        this.shape = shape
+        clip = false
+        val c = if (Th.solidFocus) Color.White else Th.sel
+        ambientShadowColor = c
+        spotShadowColor = c
+    }
+
 // Version "modificateur" : à placer AVANT .clip(shape) (le halo dépasse au-dessus). glow = false dans les listes.
 fun Modifier.shine(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f, width: androidx.compose.ui.unit.Dp = 1.5.dp, glow: Boolean = true): Modifier =
     if (g <= 0.01f) this else this.drawWithContent {

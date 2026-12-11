@@ -1972,7 +1972,7 @@ fun ChannelCard(
                 .padding(3.dp)
         ) {
             // Carte "verre" aux couleurs du thème ; carte choisie : même cadre verre que la liste horizontale et le guide.
-            Box(Modifier.fillMaxSize().clip(inner).glass(inner, if (f) 1f else 0f).glassFrame(inner, if (f) 1f else 0f)) {
+            Box(Modifier.fillMaxSize().selGlow(inner, f).clip(inner).glass(inner, if (f) 1f else 0f).glassFrame(inner, if (f) 1f else 0f)) {
                 if (p != null && p.icon.isNotBlank()) {
                     // Vignette décodée à 480 x 270 : nette sur la carte (même agrandie), mais légère en mémoire.
                     val cardCtx = androidx.compose.ui.platform.LocalContext.current
