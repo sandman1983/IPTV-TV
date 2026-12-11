@@ -4278,6 +4278,11 @@ object LiveVod {
         return Pair(c, VodIndex(vis)).also { idx[kind] = it }
     }
 
+    // Préparation en arrière-plan au démarrage : catalogues lus et index construits avant la première question.
+    suspend fun warm(ctx: android.content.Context) = withContext(Dispatchers.IO) {
+        try { VodPrefs.load(ctx); index(ctx, "movie"); index(ctx, "series") } catch (e: Exception) { }
+    }
+
     fun byKey(ctx: android.content.Context, k: String): Vod? =
         listOf("movie", "series").firstNotNullOfOrNull { kind -> index(ctx, kind)?.first?.films?.firstOrNull { vodKey(it) == k } }
 

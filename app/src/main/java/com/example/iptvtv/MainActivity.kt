@@ -927,6 +927,8 @@ fun App() {
             if (id != null) bg = all.firstOrNull { it.id == id }
         }
     }
+    // Direct → VOD : catalogues préparés en arrière-plan quelques secondes après l'ouverture (le badge est prêt tout de suite).
+    LaunchedEffect(Unit) { delay(4000); LiveVod.warm(ctx) }
     // Format d'image retenu pour cette chaîne.
     LaunchedEffect(bg?.id) { bg?.let { PicMode.load(ctx, it.id) } }
     LaunchedEffect(bg?.id, resumeTick) {

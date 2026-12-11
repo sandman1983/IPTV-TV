@@ -131,8 +131,9 @@ private fun CtrlIcon(kind: Int, col: Color, modifier: Modifier = Modifier) {
 @Composable
 fun VodBadge(modifier: Modifier = Modifier) {
     Text(
-        "IN YOUR VOD", color = Th.sel, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, softWrap = false,
-        modifier = modifier.border(1.dp, Th.sel.copy(alpha = 0.8f), RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 1.dp)
+        // Petit et plat : il reste dans la hauteur de la ligne de la chaîne, sans toucher le titre en dessous.
+        "IN YOUR VOD", color = Th.sel, fontSize = 8.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, maxLines = 1, softWrap = false,
+        modifier = modifier.border(1.dp, Th.sel.copy(alpha = 0.8f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 0.dp)
     )
 }
 
