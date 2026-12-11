@@ -2270,7 +2270,6 @@ private fun DetailPage(
             delay(120)
             for (k in 0 until 6) { try { rq("sep#$epMenuIdx").requestFocus(); break } catch (e: Exception) { }; delay(30) }
         }
-        trailerKey?.let { k -> if (trailerOpen) TrailerPlayer(k) { trailerOpen = false } }
         if (verOpen) {
             val close = { verOpen = false }
             PanelDialog("Versions", close, actions = { PButton("Close", close) }, side = PSide(if (ser) "Series" else "Movie") { _ -> VodSideCard(v.icon, stripLeadTags(v.title), v.year) }) {
@@ -2688,6 +2687,8 @@ private fun DetailPage(
                 }
             }
         }
+        // Bande-annonce : dessinée en dernier (au-dessus de toute la page), plein écran.
+        trailerKey?.let { k -> if (trailerOpen) Box(Modifier.fillMaxSize().zIndex(50f)) { TrailerPlayer(k) { trailerOpen = false } } }
     }
 }
 
