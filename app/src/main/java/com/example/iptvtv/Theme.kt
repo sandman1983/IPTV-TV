@@ -47,7 +47,8 @@ fun androidx.compose.ui.Modifier.bigTile(): androidx.compose.ui.Modifier {
     val sh = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
     // 10 dp du bas, 24 dp des côtés.
     return this.padding(start = 24.dp, end = 24.dp, bottom = 10.dp)
-        .shine(sh).clip(sh).background(BIG_TILE)
+        .then(if (Th.shine) androidx.compose.ui.Modifier.shine(sh) else androidx.compose.ui.Modifier).clip(sh).background(BIG_TILE)
+        .then(if (Th.shine) androidx.compose.ui.Modifier else androidx.compose.ui.Modifier.glassEdge(sh))
 }
 
 // Fondu sous le bandeau : le dégradé d'origine, un peu plus sombre.
@@ -107,6 +108,12 @@ object Th {
         ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("strip", on).apply()
     }
     // 4e présentation : liste "Zapping" compacte à gauche (carte fixe, programmes suivants dans la carte).
+    // Réglage Display → "Selection shine" : petit éclat de verre sur les sélections (désactivé = anciens cadres).
+    var shine by mutableStateOf(true)
+    fun setShine(ctx: Context, on: Boolean) {
+        shine = on
+        ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("shine", on).apply()
+    }
     var zap by mutableStateOf(false)
     fun setZap(ctx: Context, on: Boolean) {
         zap = on
@@ -146,6 +153,7 @@ object Th {
         upList = ctx.getSharedPreferences("iptv_player", 0).getBoolean("uplist", true)
         strip = ctx.getSharedPreferences("iptv_player", 0).getBoolean("strip", false)
         zap = ctx.getSharedPreferences("iptv_player", 0).getBoolean("zap", false)
+        shine = ctx.getSharedPreferences("iptv_player", 0).getBoolean("shine", true)
         guideCh = ctx.getSharedPreferences("iptv_player", 0).getInt("guidech", 0)
         niceNames = true
         listGrow = false

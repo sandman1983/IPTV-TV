@@ -137,14 +137,14 @@ fun FocusRow(
                 }
             }
             // Sélection des listes en verre : reflet "Sky Glass" (avant le clip, la lueur déborde au-dessus du coin).
-            .then(if (f && glass) Modifier.shine(RoundedCornerShape(tileCorner), glow = false) else Modifier)
+            .then(if (f && glass && Th.shine) Modifier.shine(RoundedCornerShape(tileCorner), glow = false) else Modifier)
             .clip(RoundedCornerShape(tileCorner))
             // Verre : tuiles au repos presque noires avec le fin liseré des cartes de l'accueil ; la sélection garde le verre.
             .background(if (f && !soft) fbg else if (glass && !f) TILE_DARK else tcol)
             .then(if (glass && !f) Modifier.glassEdge(RoundedCornerShape(tileCorner)) else Modifier)
             .then(if (f && soft) Modifier.background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
             .then(
-                if (f && glass) Modifier
+                if (f && glass) (if (Th.shine) Modifier else Modifier.glassFrame(RoundedCornerShape(tileCorner)))
                 else if (f && tileBorder != Color.Unspecified) Modifier.border(2.dp, tileBorder, RoundedCornerShape(tileCorner)) else Modifier
             )
     }

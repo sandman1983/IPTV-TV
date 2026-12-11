@@ -2429,6 +2429,12 @@ fun SettingsHub(
                 PItem("Guide channels", GCH_NAMES[Th.guideCh.coerceIn(0, 2)], { page = "pick_gch" })
             }
             item {
+                PSwitch(
+                    "Selection shine", "A small glass glint on the selected card or tile. Off = the previous frames",
+                    Th.shine, { Th.setShine(ctx, !Th.shine) }
+                )
+            }
+            item {
                 PrefSwitch(
                     "Card preview",
                     "Rest 1.5 s on a Home card to preview it (muted). Each preview uses an extra connection: check how many your subscription allows",

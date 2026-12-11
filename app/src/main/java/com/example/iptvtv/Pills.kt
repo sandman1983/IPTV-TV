@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -207,7 +208,11 @@ fun PillDivider() {
 // Cadre "verre" de l'élément choisi (cartes, tuiles) : reflet clair en haut + cadre fin en dégradé.
 // Contraste élevé : dégradé acier ; autres thèmes : couleur du thème avec deux reflets clairs. g = 0..1 (fondu).
 fun Modifier.glassFrame(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f, width: androidx.compose.ui.unit.Dp = 3.dp): Modifier =
-    if (g <= 0.01f) this else this
+    if (g <= 0.01f) this
+    // Réglage "Selection shine" : petit éclat de verre au lieu du cadre en dégradé (partout où ce cadre est utilisé).
+    // (sélections rectangulaires seulement : les ronds gardent leur cadre)
+    else if (Th.shine && shape !== androidx.compose.foundation.shape.CircleShape) this.drawWithContent { drawContent(); drawGlint(shape, g, 1.5.dp.toPx(), false) }
+    else this
         .drawWithContent {
             drawContent()
             drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.12f * g), 0.4f to Color.Transparent))
@@ -225,52 +230,68 @@ fun Modifier.glassFrame(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f
             shape
         )
 
-// Reflet "verre" de la sélection (comme Sky Glass / les skins Enigma2) : un petit éclat au coin en haut à gauche,
-// très clair sur quelques dizaines de dp, qui s'efface vite le long des deux bords ; le reste du cadre est un fil à peine visible.
-// Une toute petite lueur juste au-dessus du coin (glow = false dans les listes : elle tomberait sur la ligne du dessus).
-// À placer AVANT .clip(shape) dans la chaîne. g = 0..1 (fondu). Rien ne bouge.
-fun Modifier.shine(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f, width: androidx.compose.ui.unit.Dp = 1.5.dp, glow: Boolean = true): Modifier =
-    if (g <= 0.01f) this else this.drawWithContent {
-        val w = size.width
-        val r0 = 18.dp.toPx()  // point le plus clair : sur l'arrondi du coin
-        val corner = androidx.compose.ui.geometry.Offset(r0 * 0.45f, r0 * 0.45f)
-        if (glow) {
-            // Petit halo : ovale de 70 × 16 dp, centré juste au-dessus du coin, qui s'efface jusqu'à son bord.
-            val gw = 70.dp.toPx(); val gh = 16.dp.toPx()
-            val gc = androidx.compose.ui.geometry.Offset(26.dp.toPx(), -3.dp.toPx())
-            withTransform({ scale(1f, gh / gw, gc) }) {
-                drawCircle(
-                    Brush.radialGradient(
-                        0f to Color.White.copy(alpha = 0.35f * g), 0.5f to Color.White.copy(alpha = 0.10f * g), 1f to Color.Transparent,
-                        center = gc, radius = gw / 2f
-                    ),
-                    radius = gw / 2f, center = gc
-                )
-            }
-        }
-        drawContent()
-        val sw = width.toPx()
-        val outline = shape.createOutline(
-            androidx.compose.ui.geometry.Size(w - sw, size.height - sw), layoutDirection, this
-        )
-        translate(sw / 2f, sw / 2f) {
-            // Fil du cadre, à peine visible (acier en Contraste élevé, pour rester net sur la carte claire).
-            drawOutline(
-                outline, if (Th.solidFocus) Color(0xFF55627A).copy(alpha = 0.45f * g) else Color.White.copy(alpha = 0.10f * g),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(sw)
-            )
-            // Éclat : blanc presque pur au coin, disparu à ~90 dp le long des bords.
-            drawOutline(
-                outline,
+// Reflet "verre" de la sélection (comme Sky Glass / les skins Enigma2) : un tout petit éclat sur le bord du haut,
+// juste à droite de l'arrondi du coin, qui s'efface en quelques dizaines de dp ; le reste du cadre est un fil à peine visible.
+// Réglage Display → "Selection shine" (Th.shine) : désactivé, chaque sélection reprend son ancien cadre.
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlint(
+    shape: androidx.compose.ui.graphics.Shape, g: Float, sw: Float, glow: Boolean
+) {
+    val w = size.width
+    // Point de l'éclat : sur le bord du haut, à droite de l'arrondi (comme le reflet d'une lumière au-dessus de la TV).
+    val p = androidx.compose.ui.geometry.Offset(minOf(30.dp.toPx(), w * 0.25f), 0f)
+    if (glow) {
+        // Petit halo plat juste au-dessus du point (46 × 10 dp), qui s'efface jusqu'à son bord.
+        val gw = 46.dp.toPx(); val gh = 10.dp.toPx()
+        val gc = androidx.compose.ui.geometry.Offset(p.x, -2.dp.toPx())
+        withTransform({ scale(1f, gh / gw, gc) }) {
+            drawCircle(
                 Brush.radialGradient(
-                    0f to Color.White.copy(alpha = 1f * g), 0.12f to Color.White.copy(alpha = 0.90f * g),
-                    0.40f to Color.White.copy(alpha = 0.35f * g), 1f to Color.Transparent,
-                    center = corner, radius = 90.dp.toPx()
+                    0f to Color.White.copy(alpha = 0.22f * g), 0.5f to Color.White.copy(alpha = 0.06f * g), 1f to Color.Transparent,
+                    center = gc, radius = gw / 2f
                 ),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(sw * 1.6f)
+                radius = gw / 2f, center = gc
             )
         }
     }
+    val outline = shape.createOutline(androidx.compose.ui.geometry.Size(w - sw, size.height - sw), layoutDirection, this)
+    translate(sw / 2f, sw / 2f) {
+        // Fil du cadre, à peine visible (acier en Contraste élevé, pour rester net sur la carte claire).
+        drawOutline(
+            outline, if (Th.solidFocus) Color(0xFF55627A).copy(alpha = 0.55f * g) else Color.White.copy(alpha = 0.12f * g),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(sw)
+        )
+        // Éclat : petit, sur ~50 dp du bord du haut.
+        drawOutline(
+            outline,
+            Brush.radialGradient(
+                0f to Color.White.copy(alpha = 0.80f * g), 0.35f to Color.White.copy(alpha = 0.30f * g), 1f to Color.Transparent,
+                center = p, radius = 50.dp.toPx()
+            ),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(sw)
+        )
+    }
+}
+
+// Version "modificateur" : à placer AVANT .clip(shape) (le halo dépasse au-dessus). glow = false dans les listes.
+fun Modifier.shine(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f, width: androidx.compose.ui.unit.Dp = 1.5.dp, glow: Boolean = true): Modifier =
+    if (g <= 0.01f) this else this.drawWithContent {
+        drawContent()
+        drawGlint(shape, g, width.toPx(), false)
+    }.then(if (glow) Modifier.drawBehind { drawGlintGlow(g) } else Modifier)
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlintGlow(g: Float) {
+    val gw = 46.dp.toPx(); val gh = 10.dp.toPx()
+    val gc = androidx.compose.ui.geometry.Offset(minOf(30.dp.toPx(), size.width * 0.25f), -2.dp.toPx())
+    withTransform({ scale(1f, gh / gw, gc) }) {
+        drawCircle(
+            Brush.radialGradient(
+                0f to Color.White.copy(alpha = 0.22f * g), 0.5f to Color.White.copy(alpha = 0.06f * g), 1f to Color.Transparent,
+                center = gc, radius = gw / 2f
+            ),
+            radius = gw / 2f, center = gc
+        )
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Rebond en bout de rangée (comme Google TV / Apple TV) : Droite sur la dernière carte
