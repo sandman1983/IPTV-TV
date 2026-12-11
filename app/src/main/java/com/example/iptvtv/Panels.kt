@@ -472,9 +472,16 @@ fun PanelShell(
     content: LazyListScope.() -> Unit
 ) {
     if (backEnabled) BackHandler { onBack() }
+    val pmem = LocalPMem.current
+    val pmKey = remember { pmem?.page()?.let { "$it|$title" } }
+    val savedPos = pmKey?.let { pmem?.pos?.get(it) }
     val lstate = androidx.compose.foundation.lazy.rememberLazyListState(
-        initialFirstVisibleItemIndex = (scrollTo - 2).coerceAtLeast(0)
+        initialFirstVisibleItemIndex = savedPos?.first ?: (scrollTo - 2).coerceAtLeast(0),
+        initialFirstVisibleItemScrollOffset = savedPos?.second ?: 0
     )
+    if (pmem != null && pmKey != null) DisposableEffect(Unit) {
+        onDispose { pmem.pos[pmKey] = lstate.firstVisibleItemIndex to lstate.firstVisibleItemScrollOffset }
+    }
     // Après "Move up / To top"... : la liste défile pour que l'élément déplacé reste à l'écran.
     var followFirst by remember { mutableStateOf(true) }
     LaunchedEffect(follow) {
@@ -580,7 +587,9 @@ fun PanelShell(
                             )
                         },
                     state = lstate,
-                    contentPadding = PaddingValues(top = 6.dp, bottom = 40.dp)
+                    // Réglages (lignes entières) : pas de marge en haut (aucun bout de ligne au-dessus de la première),
+                    // petite marge en bas (une page qui tient à l'écran ne défile pas du tout).
+                    contentPadding = if (edgeMode) PaddingValues(top = 0.dp, bottom = 6.dp) else PaddingValues(top = 6.dp, bottom = 40.dp)
                 ) { content() }
                 // Deux colonnes : pas de colonne de boutons à droite. Seuls les vrais boutons (Save, Delete…) restent,
                 // sous la liste ; Done / Back / Close / Cancel disparaissent (la touche Retour fait la même chose).
@@ -722,7 +731,11 @@ fun PanelDialog(
 }
 
 // Mémoire du dernier choix par page des réglages : au retour, le focus revient sur l'entrée choisie.
-class PMem(val page: () -> String) { val last = HashMap<String, String>() }
+class PMem(val page: () -> String) {
+    val last = HashMap<String, String>()
+    // Position de la liste de chaque page (retour d'une liste de choix : la ligne quittée est de nouveau à l'écran).
+    val pos = HashMap<String, Pair<Int, Int>>()
+}
 val LocalPMem = androidx.compose.runtime.compositionLocalOf<PMem?> { null }
 
 @Composable
@@ -2340,7 +2353,8 @@ fun SettingsHub(
             { code -> PlayerPrefs.sp(ctx).edit().putString("buf", code).apply(); page = "player" },
             { page = "player" }, sub = { "Restart the app to apply" }
         )
-        "pick_alang", "pick_tlang" -> {
+        "pick_alang", "pick_tlang" -> CompositionLocalProvider(LocalEdgeScroll provides false) {
+            // Longues listes de langues : règle de la 4e ligne (comme les listes de chaînes).
             val key = if (page == "pick_alang") "alang" else "tlang"
             PickList(
                 if (key == "alang") "Preferred audio language" else "Subtitle language", LANG_OPTIONS, PlayerPrefs.str(ctx, key, ""),
@@ -2488,7 +2502,8 @@ fun SettingsHub(
             }
         }
         // Menu de gauche : OK affiche / cache ; appui long sur OK = déplacer (Haut / Bas, puis OK).
-        "menus" -> PanelShell(
+        // Pages du menu de gauche : règle de la 4e ligne, défilement doux.
+        "menus" -> CompositionLocalProvider(LocalEdgeScroll provides false) { PanelShell(
             "Menu", { if (moving.isNotEmpty()) moving = "" else page = "display" },
             actions = { PButton("Done", { moving = ""; page = "display" }) },
             follow = RailPrefs.order, followIndex = if (moving.isEmpty()) -1 else RailPrefs.order.indexOf(moving) + 2
@@ -2524,7 +2539,7 @@ fun SettingsHub(
             item { PSwitch("Country button", "Above Settings", RailPrefs.country, { RailPrefs.toggleCountry(ctx) }) }
             item { PItem("Settings and Exit", "Always shown at the bottom", { }) }
             item { PItem("Reset menu", "All pages shown, original order", { moving = ""; RailPrefs.reset(ctx) }) }
-        }
+        } }
         "pick_gch" -> PickList(
             "Guide channels", listOf(0 to GCH_NAMES[0], 1 to GCH_NAMES[1], 2 to GCH_NAMES[2]), Th.guideCh.coerceIn(0, 2),
             { m -> Th.setGuideCh(ctx, m); page = "display" },
