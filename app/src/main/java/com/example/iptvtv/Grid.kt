@@ -3,53 +3,57 @@
 package com.example.iptvtv
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -127,6 +131,7 @@ private fun CtrlIcon(kind: Int, col: Color, modifier: Modifier = Modifier) {
 @Composable
 fun VodBadge(modifier: Modifier = Modifier) {
     Text(
+        // Petit et plat : il reste dans la hauteur de la ligne de la chaîne, sans toucher le titre en dessous.
         "IN YOUR VOD", color = Th.sel, fontSize = 8.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, maxLines = 1, softWrap = false,
         modifier = modifier.border(1.dp, Th.sel.copy(alpha = 0.8f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 0.dp)
     )
@@ -154,6 +159,7 @@ private fun VodBtn(selected: Boolean, onClick: () -> Unit) {
 private fun CtrlCircle(kind: Int, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.size(34.dp).clip(CircleShape)
+            // Sélection : pastille du thème + cadre verre (blanc plein en Contraste élevé), comme le reste de l'app.
             .then(if (selected) Modifier.background(pillFill()).glassFrame(CircleShape, width = 2.dp) else Modifier.glass(CircleShape, 0f))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
@@ -173,14 +179,21 @@ fun MiniPlayer(
     onList: () -> Unit, onZapDir: (Int) -> Unit,
     onTracks: () -> Unit = {},
     onClose: () -> Unit = {},
+    // Replay : la chaîne en a-t-elle, position regardée (0 = direct), touches ⏪ ⏩ (sens, répétition).
     canTs: Boolean = false, tsPos: Long = 0L, onTsKey: (Int, Int) -> Unit = { _, _ -> },
+    // Qualité, images/s et débit (ex. "FHD · 50 fps · 6.2 Mb/s"), en petit à droite des horaires.
     stats: String = "",
+    // Programme en cours trouvé dans les films / séries : titre (pour le badge) et ouverture de sa page.
     vodTitle: String? = null, onVod: () -> Unit = {}
 ) {
     DarkZone()
+    // En replay, le programme affiché est celui qu'on regarde (pas forcément celui du direct).
     val p = if (tsPos > 0L) (epg.progs[c.epgId]?.lastOrNull { it.start <= tsPos && tsPos < it.stop } ?: epg.now(c.epgId)) else epg.now(c.epgId)
     val rootFr = remember { FocusRequester() }
+    // Boutons : 0 liste des chaînes, 1 guide (grille), 2 lecture/pause, 3 langue (audio + sous-titres).
+    // À l'ouverture la sélection est sur la liste des chaînes : OK une 2e fois l'ouvre.
     var sel by remember { mutableStateOf(MiniNav.sel.also { MiniNav.sel = 0 }) }
+    // ⏪ ⏩ sur une chaîne sans replay : court message sous la barre.
     var noTsMsg by remember { mutableStateOf(MiniNav.noTs.also { MiniNav.noTs = false }) }
     LaunchedEffect(noTsMsg) { if (noTsMsg) { delay(2500); noTsMsg = false } }
     var playing by remember { mutableStateOf(isPlaying()) }
@@ -206,12 +219,14 @@ fun MiniPlayer(
                 if (it.type == KeyEventType.KeyUp) onClose()
                 true
             } else if (k == Key.DirectionLeft) {
+                // -1 : bouton « From the start » (à gauche), seulement s'il est affiché.
                 if (down) sel = (sel - 1).coerceAtLeast(if (vodTitle != null && p?.title == vodTitle) -1 else 0)
                 true
             } else if (k == Key.DirectionRight) {
                 if (down) sel = (sel + 1).coerceAtMost(3)
                 true
             } else if (k == Key.DirectionUp || k == Key.ChannelUp) {
+                // Haut / Bas : zapping normal (le mini lecteur se ferme, la barre de zapping s'affiche).
                 if (down) onZapDir(1)
                 true
             } else if (k == Key.DirectionDown || k == Key.ChannelDown) {
@@ -221,6 +236,7 @@ fun MiniPlayer(
                 if (it.type == KeyEventType.KeyUp) press(sel)
                 true
             } else if (k == Key.MediaRewind || k == Key.MediaFastForward) {
+                // Touches de la télécommande : ⏪ −1 min, ⏩ +1 min (maintenu : 5 min).
                 if (down) {
                     if (canTs) onTsKey(if (k == Key.MediaRewind) -1 else 1, it.nativeKeyEvent.repeatCount)
                     else if (it.nativeKeyEvent.repeatCount == 0) { noTsMsg = true; onKey() }
@@ -236,23 +252,27 @@ fun MiniPlayer(
     ) {
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                // Style "Zapping list" : le mini lecteur dans la même grande tuile flottante que le bandeau d'info.
+                // Sinon : exactement le même fondu que le bandeau d'info (même hauteur depuis le bas de l'écran).
                 .then(
                     if (bigTileOn) Modifier.bigTile().padding(start = 12.dp, end = 16.dp, top = 8.dp)
                     else Modifier.infoFadeSame().padding(start = 24.dp, end = 28.dp, top = 60.dp, bottom = 0.dp)
                 )
         ) {
+            // Même bloc d'info que le bandeau de zapping : vignette, numéro, chaîne, titre, heure + barre.
             val numC = channels.indexOfFirst { it.id == c.id } + 1
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // Boîte miniature : laisse apparaître la vidéo en direct en arrière-plan.
-                Box(
-                    Modifier.width(150.dp).height(84.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(Color.Transparent)
-                        .border(1.dp, Th.text.copy(alpha = 0.25f), RoundedCornerShape(9.dp))
-                )
+                Box(Modifier.width(150.dp).height(84.dp).clip(RoundedCornerShape(9.dp)).background(Th.cardBg)) {
+                    val pic = p?.icon.orEmpty()
+                    if (pic.isBlank()) ArtBg(logo = c.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty())
+                    if (pic.isNotBlank()) {
+                        AsyncImage(model = pic, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    }
+                }
                 Column(Modifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("$numC", color = Th.sel, fontSize = 32.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 }
+                // Tuile : bloc de texte centré verticalement sur la vignette (même espace au-dessus et en dessous).
                 Column(Modifier.weight(1f).height(88.dp), verticalArrangement = if (bigTileOn) Arrangement.Center else Arrangement.Top) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (c.icon.isNotBlank()) {
@@ -272,9 +292,11 @@ fun MiniPlayer(
                     } else {
                         Text(p.title, color = Th.text, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                            // Pas de « Now hh:mm » : les horaires restent fixes, alignés sous le titre (comme le bandeau d'info).
                             Text("${hm(p.start)} - ${hm(p.stop)}", color = Th.text, fontSize = 15.sp, style = TXT_SH)
                             val left = ((p.stop - nowMs) / 60000L).coerceAtLeast(0)
                             Text("   +$left min", color = Th.sel, fontSize = 14.sp, maxLines = 1, softWrap = false)
+                            // Mêmes badges que le bandeau d'info (SUB, HD / FHD…), juste après le temps restant.
                             if (stats.isNotBlank()) {
                                 Spacer(Modifier.width(6.dp))
                                 for (b in stats.split(" · ")) if (b.isNotBlank()) Badge(b)
@@ -308,14 +330,20 @@ fun MiniPlayer(
 // ---------------------------------------------------------------------------
 // Guide graphique (grille horaire)
 // ---------------------------------------------------------------------------
+// Catégorie choisie dans le guide : conservée quand on revient du lecteur.
 object GuideState {
     var cat: String = ""
+    // Guide quitté pour un autre écran (Réglages, Recherche…) : on le retrouve tel quel au retour.
+    // (Pas quand on lance une chaîne : au retour du lecteur, le guide revient sur la chaîne en cours.)
     var keep = false
     var kCat = ""; var kCh = Int.MIN_VALUE; var kProg = 0L; var kIdx = 0; var kOff = 0; var kH = 0
 }
 
 private const val DPM = 4
 
+// Programmes très courts (moins de 6 min, ex. dessins animés de 1-2 min) : trop étroits pour être lus, ils se
+// recouvraient. Les programmes courts qui se suivent sont regroupés en une seule tuile "N short programmes" ;
+// sa description liste chaque programme avec son heure.
 private const val SHORT_MS = 6 * 60000L
 private fun mergeShorts(l: List<Prog>): List<Prog> {
     if (l.none { it.stop - it.start < SHORT_MS }) return l
@@ -343,6 +371,7 @@ private fun mergeShorts(l: List<Prog>): List<Prog> {
 }
 private const val TOTAL_MIN = 2160
 
+// Réglage Guides › Days ahead : combien de programmes à venir sont gardés (heures ; 0 = tout le guide, 30 jours au plus).
 object GuideDays {
     val CHOICES = listOf(36, 72, 120, 168, 0)
     var hours by mutableStateOf(168)
@@ -351,7 +380,7 @@ object GuideDays {
     val aheadMs: Long get() = (if (hours <= 0) 30 * 24 else hours) * 3600000L
     fun label(h: Int): String = when (h) { 0 -> "All"; 36 -> "1.5 days"; else -> "${h / 24} days" }
 }
-
+// Colonne des chaînes : numéro, logo et nom.
 private val LW = 236.dp
 private val ACCENT: Color get() = Th.sel
 private val G_GOLD: Color get() = Th.sel
@@ -368,10 +397,12 @@ private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null
             .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onClick() }
             .padding(horizontal = 2.dp)
     ) {
+        // Barre de verre : la catégorie choisie est une pastille pleine de la couleur du thème.
         PillTab(label, selected, f, active = active)
     }
 }
 
+// Onglet pays de la barre du guide : globe + nom, puis un fin séparateur. OK : pays suivant.
 @Composable
 private fun GCountry(label: String, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
@@ -386,6 +417,7 @@ private fun GCountry(label: String, onClick: () -> Unit) {
     }
 }
 
+// Icône replay sur une image : petit disque sombre, lisible même sur une vignette claire.
 @Composable
 fun ReplayBadge(modifier: Modifier = Modifier) {
     Box(modifier.size(20.dp).clip(CircleShape).background(Color(0xA6000000)), contentAlignment = Alignment.Center) {
@@ -425,6 +457,7 @@ private fun GBlock(
     val fired = remember { booleanArrayOf(true) }
     val live = p != null && p.start <= nowMs && nowMs < p.stop
     val past = p != null && p.stop <= nowMs
+    // Défilement du titre seulement si on reste sur la tuile (évite l'animation pendant un appui long Haut/Bas).
     var marq by remember { mutableStateOf(false) }
     LaunchedEffect(f) {
         marq = false
@@ -433,12 +466,18 @@ private fun GBlock(
     Box(
         Modifier.offset(x = x).width(w).fillMaxHeight().padding(horizontal = 3.dp, vertical = 4.dp)
             .zIndex(if (f) 1f else 0f)
+            // Tuile choisie un peu plus grande (une seule tuile à la fois : le défilement reste fluide).
             .graphicsLayer { val s = if (f) 1.05f else 1f; scaleX = s; scaleY = s }
             .clip(RoundedCornerShape(9.dp))
+            // Tuiles sombres légèrement translucides (couleur du thème) : la vidéo se devine à peine, le texte reste net.
+            // Couleurs du thème (gris, noir ou bleu nuit) assez opaques pour que le thème se voie malgré la vidéo.
+            // Fond uni aux couleurs du thème + fin liseré clair du style "verre".
             .background(if (live) Th.cellLive.copy(alpha = 0.97f) else Th.cell.copy(alpha = 0.96f))
             .glassEdge(RoundedCornerShape(9.dp), if (f) 1f else 0f)
             .then(if (live) Modifier.background(G_GOLD.copy(alpha = 0.13f)) else Modifier)
+            // Trois niveaux de clarté : à venir sombre, en cours moyen, choisi nettement plus clair (pas seulement le cadre doré).
             .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else Color(0x5CFFFFFF)) else Modifier)
+            // Tuile choisie : même cadre "verre" que la carte choisie de la liste horizontale (reflet en haut + cadre fin en dégradé).
             .then(if (f) Modifier.background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f), 0.45f to Color.Transparent)) else Modifier)
             .then(
                 if (f) Modifier.border(
@@ -461,8 +500,10 @@ private fun GBlock(
         Column(verticalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (mark == "R") {
+                    // Replay disponible
                     ReplayIcon(if (f && Th.solidFocus) Th.focusText else Th.sel, 12.dp, Modifier.padding(end = 6.dp))
                 } else if (mark == "●") {
+                    // Enregistrement programmé : point rouge qui clignote.
                     val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "recdot")
                     val a by tr.animateFloat(
                         1f, 0.15f,
@@ -476,17 +517,19 @@ private fun GBlock(
                 }
                 Text(
                     (if (mark.isNotEmpty() && mark != "●" && mark != "R") "$mark " else "") + (p?.title ?: "No information"),
+                    // Tuile choisie en Contraste élevé : texte presque noir et gras (comme la carte choisie). Pas de défilement.
                     color = if (f && Th.solidFocus) Color(0xFF0E1116) else if (past && !f) M_GRAY else Th.text,
                     fontSize = 14.sp, fontWeight = if (f) FontWeight.ExtraBold else FontWeight.Bold, maxLines = 1, softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
             }
+            // Heures retirées des tuiles (elles sont dans les détails en haut) : le titre est centré verticalement.
         }
     }
 }
 
-// Détails du programme sélectionné, en haut du guide (cadre miniature à gauche, textes à droite).
+// Détails du programme sélectionné, en haut du guide (vignette à gauche, textes à droite).
 @Composable
 private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
     val live = selProvider()
@@ -495,7 +538,9 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
         if (shown != live) { delay(150); shown = live }
     }
     val sp = shown
+    // Voile sombre derrière les détails : le texte reste lisible quelle que soit l'image de la vidéo.
     Row(
+        // Détails sur 2 lignes de description : bande plus basse, vignette plus petite, une chaîne de plus dans la grille.
         Modifier.fillMaxWidth().height(132.dp)
             .background(Brush.horizontalGradient(0f to Color(0xCC000000), 0.7f to Color(0x99000000), 1f to Color(0x33000000)))
             .padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 10.dp)
@@ -503,19 +548,21 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
         if (sp == null) return@Row
         val sch = sp.first
         val pr = sp.second
-        // Cadre miniature : fenêtre transparente sur le direct en arrière-plan.
-        Box(
-            Modifier.fillMaxHeight().aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color.Transparent)
-                .border(1.dp, Th.text.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
-        )
+        Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
+            if (pr == null || pr.icon.isBlank()) ArtBg()
+            if (pr != null && pr.icon.isNotBlank()) {
+                AsyncImage(model = pr.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+        }
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f).fillMaxHeight()) {
+            // Ligne du haut : chaîne et heure (zone de largeur fixe), barre de progression toujours au même endroit,
+            // genre calé au bord droit.
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(niceName(sch.name), color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
                 if (pr != null) {
                     Text("  ·  ", color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp)
+                    // En cours : début, barre, temps restant (comme la liste horizontale). Sinon : début - fin.
                     if (pr.start <= nowMs && nowMs < pr.stop) {
                         Text(dayHm(pr.start), color = G_GOLD, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         Bar(fracOf(pr, nowMs), Modifier.padding(horizontal = 10.dp).width(130.dp), 6.dp)
@@ -537,12 +584,15 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
                 if (pr.sub.isNotBlank() && pr.sub != pr.desc) {
                     Text(pr.sub, color = Th.text.copy(alpha = 0.9f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                // Description : 3 lignes visibles ; si elle est plus longue, elle défile très lentement vers le haut.
                 SlowDesc(remember(pr.desc) { dropCredits(pr.desc) }, Modifier.padding(top = 4.dp).widthIn(max = 760.dp).fillMaxWidth().weight(1f))
             }
         }
     }
 }
 
+// Description : autant de lignes entières que la place le permet (3 en général), jamais de ligne coupée.
+// Si le texte est plus long, il défile très lentement (pause au début et à la fin) ; s'il tient, il ne bouge pas du tout.
 @Composable
 fun SlowDesc(text: String, modifier: Modifier) {
     val st = rememberScrollState()
@@ -553,7 +603,9 @@ fun SlowDesc(text: String, modifier: Modifier) {
         delay(6000)
         while (true) {
             val max = st.maxValue
+            // Moins d'une demi-ligne de plus : le texte tient, pas de défilement (plus de petit sursaut).
             if (max < lineDp * dens / 2f) break
+            // ~2,5 dp par seconde : une ligne toutes les 7-8 secondes
             val dur = (max / dens * 1000f / 2.5f).toInt().coerceAtLeast(6000)
             try { st.animateScrollTo(max, androidx.compose.animation.core.tween(dur, easing = androidx.compose.animation.core.LinearEasing)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
             delay(6000)
@@ -562,6 +614,7 @@ fun SlowDesc(text: String, modifier: Modifier) {
         }
     }
     BoxWithConstraints(modifier) {
+        // Petite tolérance : une ligne qui manque de quelques points tient quand même (plus d'espace vide sous la description).
         val n = ((maxHeight.value + 6f) / lineDp).toInt().coerceAtLeast(1)
         Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).requiredHeight((n * lineDp).dp).clipToBounds()) {
             Text(
@@ -583,6 +636,8 @@ fun EpgGrid(
     var toast by remember { mutableStateOf<Pair<String, String>?>(null) }
     LaunchedEffect(toast) { if (toast != null) { delay(2200); toast = null } }
     val scope = rememberCoroutineScope()
+    // Colonne des chaînes : plus étroite quand on n'affiche que les logos.
+    // Logos seuls : juste la place du logo et de l'icône replay (plus de grand vide avant les tuiles).
     val lw = if (Th.guideCh == 2) (if (showNums) 136.dp else 108.dp) else LW
     val density = LocalDensity.current
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -594,8 +649,10 @@ fun EpgGrid(
     }
     val slot = 30 * 60000L
     val nowSlot = remember { (System.currentTimeMillis() / slot) * slot }
+    // Le passé (replay) a son propre écran : la grille commence toujours à maintenant.
     val pastMin = 0
     val winStart = nowSlot - pastMin * 60000L
+    // Longueur de la grille : le réglage « Days ahead », sans aller au-delà de la fin réelle du guide (36 h au moins).
     val guideMin = remember(epg, GuideDays.hours) {
         val end = epg.progs.values.maxOfOrNull { it.lastOrNull()?.stop ?: 0L } ?: 0L
         val real = ((end - nowSlot) / 60000L).toInt()
@@ -603,6 +660,9 @@ fun EpgGrid(
     }
     val span = guideMin + pastMin
     val winEnd = winStart + span * 60000L
+    // La catégorie n'est mémorisée que si on lance une chaîne depuis le guide ; sinon on revient sur la chaîne en cours.
+    // Seulement au retour de Recherche / Réglages / Multiview (le menu va rouvrir sur leur icône) ;
+    // ouvert depuis le menu ou le mini lecteur, le guide repart de la chaîne en cours.
     val kept = remember { (GuideState.keep && RailNav.back.isNotEmpty() && RailNav.back != "guide").also { GuideState.keep = false } }
     var cat by remember {
         mutableStateOf(
@@ -637,9 +697,11 @@ fun EpgGrid(
             GuideState.kIdx = ls.firstVisibleItemIndex; GuideState.kOff = ls.firstVisibleItemScrollOffset; GuideState.kH = hs.value
         }
     }
+    // Préchargement des vignettes (comme Netflix / Google TV) : l'image arrive avant la sélection.
     val pfCtx = androidx.compose.ui.platform.LocalContext.current
     fun pfProgs(ch: Channel, now: Long): List<Prog> =
         mergeShorts((epg.progs[ch.epgId] ?: emptyList()).filter { it.stop > now && it.start < now + 12 * 3600000L })
+    // 1) Ouverture / catégorie / défilement : chaînes à l'écran puis 5 dessous et 5 dessus, programme actuel + 2 suivants.
     val pfTop by remember { derivedStateOf { ls.firstVisibleItemIndex / 3 } }
     LaunchedEffect(rows, pfTop) {
         delay(350)
@@ -653,6 +715,7 @@ fun EpgGrid(
         }
         PicPrefetch.run(pfCtx, urls)
     }
+    // 2) Pendant le déplacement : voisins du programme choisi (gauche / droite) et même heure sur les chaînes au-dessus / en dessous.
     LaunchedEffect(sel) {
         val s = sel ?: return@LaunchedEffect
         delay(250)
@@ -670,16 +733,22 @@ fun EpgGrid(
         }
         PicPrefetch.run(pfCtx, urls)
     }
+    // Garde toujours 7 chaînes entières : la liste s'aligne sur la chaîne sélectionnée.
     val rowsNow by rememberUpdatedState(rows)
+    // Changement de catégorie : la liste repart toujours de la première chaîne
     var catFirst by remember { mutableStateOf(true) }
     LaunchedEffect(cat) {
         if (catFirst) catFirst = false else try { ls.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
     }
+    // [0] = centre (px) of the selected tile, [1] = centre kept while moving Up/Down (-1 = none)
     val mids = remember { floatArrayOf(-1f, -1f, 0f) }
+    // Choix de la tuile d'arrivée de chaque ligne affichée (Haut / Bas gérés par le guide lui-même).
     val rowPick = remember { HashMap<Int, (Float) -> FocusRequester>() }
     val chipState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // La barre des catégories a-t-elle le focus ? (sinon la catégorie choisie n'est qu'un contour)
     var chipsFocus by remember { mutableStateOf(false) }
     val chipReq = remember { FocusRequester() }
+    // Catégories du guide : la grille change quand on s'arrête 0,3 s sur une pastille (sans OK).
     val chipJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     fun chipGo(c: String) {
         chipJob[0]?.cancel()
@@ -687,8 +756,11 @@ fun EpgGrid(
     }
     var gridFocus by remember { mutableStateOf(false) }
     fun focusChips() {
+        // Index de la pastille dans la barre (le pays, s'il est là, est la 1re pastille).
         val ci = (if (cat.isEmpty()) 0 else (cats.indexOf(cat) + 1).coerceAtLeast(0)) + (if (countryName.isNotEmpty()) 1 else 0)
         scope.launch {
+            // La barre ne bouge pas si la pastille est déjà entièrement visible (comme Netflix / Google TV) ;
+            // sinon elle vient à la même place que pendant le parcours (3e position).
             val li = chipState.layoutInfo
             val it0 = li.visibleItemsInfo.firstOrNull { it.index == ci }
             val full = it0 != null && it0.offset >= li.viewportStartOffset && it0.offset + it0.size <= li.viewportEndOffset
@@ -697,10 +769,14 @@ fun EpgGrid(
             try { chipReq.requestFocus() } catch (e: Exception) { }
         }
     }
+    // Sortie du menu (Droite) : retour sur la catégorie en cours si on venait des catégories
+    // (sinon la sélection tombait sur une autre catégorie à la même hauteur, et la changeait).
     var lastChips by remember { mutableStateOf(false) }
     LaunchedEffect(chipsFocus, gridFocus) { if (chipsFocus) lastChips = true else if (gridFocus) lastChips = false }
     var wrapId by remember { mutableStateOf<Int?>(null) }
+    // Programme à reprendre après l'éditeur / "Find better picture" (heure de début), sinon celui en cours.
     var wrapProg by remember { mutableStateOf<Long?>(null) }
+    // Sortie du menu : la catégorie (si on venait des catégories), sinon le programme choisi (même chaîne, même programme).
     val retNow = androidx.compose.runtime.rememberUpdatedState({
         if (lastChips) { focusChips(); true }
         else {
@@ -713,13 +789,18 @@ fun EpgGrid(
         RailNav.returnFocus = f
         onDispose { if (RailNav.returnFocus === f) RailNav.returnFocus = null }
     }
-    BackHandler { if (gridFocus) focusChips() else if (backDirect) onBack() else RailNav.focusMenu?.invoke() ?: onBack() }
+    // Retour : d'abord vers les catégories (si on est dans la grille), puis ferme le guide
+    // Programmes : Retour remonte aux catégories. Catégories : Retour ouvre le menu,
+    // ou revient directement au mini lecteur si le guide a été ouvert depuis lui (comme Kodi / TiviMate).
+    BackHandler { if (gridFocus) focusChips() else if (backDirect) onBack() else RailNav.focusMenu?.invoke() ?: onBack() }   // en haut : Retour ouvre le menu
     LaunchedEffect(Unit) {
         snapshotFlow { sel?.first?.id }.collect { id ->
             if (id != null) {
                 val idx = rowsNow.indexOfFirst { it.id == id }
                 if (idx >= 0) {
                     val first = ls.firstVisibleItemIndex
+                    // La barre reste vers le milieu (3e ligne) et c'est la liste qui défile ; la barre ne descend
+                    // jusqu'en bas que pour les dernières chaînes.
                     val target = (idx - 3).coerceIn(0, (rowsNow.size - 7).coerceAtLeast(0))
                     if (target != first || ls.firstVisibleItemScrollOffset != 0) {
                         try { ls.scrollToItem(target) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
@@ -729,6 +810,7 @@ fun EpgGrid(
         }
     }
     val req = remember { FocusRequester() }
+    // Après l'éditeur de chaîne : si la chaîne a été masquée, la sélection passe à sa voisine (suivante, sinon précédente).
     val prevRows = remember { arrayOf(rows) }
     if (rows.any { it.id == sel?.first?.id }) prevRows[0] = rows
     var wasEditing by remember { mutableStateOf(false) }
@@ -759,6 +841,7 @@ fun EpgGrid(
             }
         }
     }
+    // Ouverture : la grille se place sur "maintenant", le passé reste à gauche.
     LaunchedEffect(pastMin) {
         if (pastMin > 0) {
             var n = 0
@@ -766,8 +849,13 @@ fun EpgGrid(
             try { hs.scrollTo(with(density) { (pastMin * DPM).dp.toPx().toInt() }) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
         }
     }
+    // Ouverture : la sélection va sur le programme en cours. Plusieurs essais : depuis le mini lecteur, le focus
+    // tombait d'abord dans le menu de gauche (qui s'ouvrait) avant que la grille soit prête.
+    // Garde : pendant 2 s, tant que l'utilisateur n'a touché à rien, si la sélection quitte la grille
+    // (elle partait dans le menu de gauche juste après l'ouverture depuis le mini lecteur), on la remet.
     val userKey = remember { booleanArrayOf(false) }
     LaunchedEffect(Unit) {
+        // Retour d'un autre écran : le menu s'ouvre sur l'icône quittée ; la grille garde sa sélection pour la sortie du menu.
         if (kept) return@LaunchedEffect
         delay(200)
         for (k in 0 until 25) {
@@ -778,288 +866,332 @@ fun EpgGrid(
     }
     val nowX = ((nowMs - winStart) / 60000f * DPM).dp
 
+    // Fond translucide comme avant : le direct reste visible derrière le guide
+    // Fond : la vidéo en cours reste visible, avec un voile sombre qui s'épaissit vers le bas et vers la gauche
+    // (comme le guide compact) au lieu d'un fond gris uniforme.
     Box(
         Modifier.fillMaxSize()
             .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) userKey[0] = true; false }
             .background(Brush.verticalGradient(0f to Color(0xC8000000), 0.4f to Color(0xBF000000), 1f to Color(0xF0000000)))
+            // Plus sombre à gauche (logos) et à droite (description sans cadre) : tout reste lisible sur la vidéo.
             .background(Brush.horizontalGradient(0f to Color(0x66000000), 0.25f to Color(0x26000000), 0.62f to Color(0x26000000), 0.78f to Color(0x99000000), 1f to Color(0xB3000000)))
+            // Un peu plus sombre tout en haut (titre "Guide" et catégories), qui s'estompe vers le bas.
             .background(Brush.verticalGradient(0f to Color(0x99000000), 0.10f to Color(0x55000000), 0.18f to Color.Transparent))
     ) {
-        Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PillTitle("Guide", nowMs)
-                Spacer(Modifier.width(18.dp))
-                PillBar(Modifier.weight(1f), fadeStart = chipState.canScrollBackward, fadeEnd = chipState.canScrollForward) {
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth().onFocusChanged { chipsFocus = it.hasFocus }.onPreviewKeyEvent { ev ->
-                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && rows.isNotEmpty()) {
-                                val tid = sel?.first?.id?.takeIf { id -> rows.any { it.id == id } } ?: rows.first().id
-                                wrapProg = sel?.second?.start
-                                val ix = rows.indexOfFirst { it.id == tid }
-                                scope.launch {
-                                    try { if (ls.layoutInfo.visibleItemsInfo.none { it.index == ix }) ls.scrollToItem(ix.coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
-                                    wrapId = tid
-                                }
-                                true
-                            } else false
-                        },
-                        state = chipState,
-                        horizontalArrangement = Arrangement.spacedBy(0.dp),
-                        contentPadding = PaddingValues(start = 4.dp, end = 30.dp)
-                    ) {
-                        if (countryName.isNotEmpty()) item { GCountry(countryName, onCountry) }
-                        item { GChip("All", cat.isEmpty(), null, if (cat.isEmpty()) chipReq else null, { chipGo(""); scope.launch { try { chipState.animateScrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }, chipsFocus, onBlur = { chipJob[0]?.cancel() }) { cat = "" } }
-                        itemsIndexed(cats) { ci, c2 -> GChip(c2, cat == c2, { onEditCat(c2) }, if (cat == c2) chipReq else null, { chipGo(c2); scope.launch { try { chipState.animateScrollToItem((ci + 1 + (if (countryName.isNotEmpty()) 1 else 0) - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }, chipsFocus, onBlur = { chipJob[0]?.cancel() }) { cat = c2 } }
-                    }
-                }
-            }
-            DetailTop({ sel }, nowMs)
-            Row(Modifier.fillMaxWidth().height(26.dp)) {
-                Spacer(Modifier.width(lw))
-                Box(Modifier.weight(1f).fillMaxHeight().onSizeChanged { vw = it.width }.horizontalScroll(hs, enabled = false)) {
-                    Box(Modifier.padding(start = 8.dp).width((span * DPM).dp).fillMaxHeight()) {
-                        Text(
-                            "ON NOW", color = ACCENT, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
-                            modifier = Modifier.align(Alignment.CenterStart).offset(x = nowX + 4.dp)
-                        )
-                        val first = ((winStart + slot - 1) / slot) * slot
-                        val ymd = SimpleDateFormat("yyyyMMdd", Locale.US)
-                        val todayKey = ymd.format(Date(nowSlot))
-                        var skipK = -1
-                        for (k in 0 until span / 30) {
-                            val t = first + k * slot
-                            if (k == skipK) continue
-                            if (t < winEnd && Math.abs(t - nowMs) >= 22 * 60000L) {
-                                val newDay = k > 0 && ymd.format(Date(t)) != ymd.format(Date(t - slot))
-                                if (newDay) skipK = k + 1
-                                Text(
-                                    if (newDay) SimpleDateFormat("EEE d MMM, HH:mm", Locale.ENGLISH).format(Date(t)).uppercase()
-                                    else if (ymd.format(Date(t)) != todayKey && Date(t).minutes == 0)
-                                        SimpleDateFormat("EEE d, HH:mm", Locale.ENGLISH).format(Date(t)).uppercase()
-                                    else SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(t)),
-                                    color = M_GRAY, fontSize = 13.sp,
-                                    modifier = Modifier.align(Alignment.CenterStart)
-                                        .offset(x = ((t - winStart) / 60000f * DPM).dp)
-                                )
-                            }
+    // Menu vertical à gauche : le guide commence après lui ; en haut, le titre et les catégories.
+    Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PillTitle("Guide", nowMs)
+            Spacer(Modifier.width(18.dp))
+            PillBar(Modifier.weight(1f), fadeStart = chipState.canScrollBackward, fadeEnd = chipState.canScrollForward) {
+            LazyRow(
+                // Bas depuis les catégories : toujours vers la grille (jamais vers le menu de gauche).
+                modifier = Modifier.fillMaxWidth().onFocusChanged { chipsFocus = it.hasFocus }.onPreviewKeyEvent { ev ->
+                    if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && rows.isNotEmpty()) {
+                        val tid = sel?.first?.id?.takeIf { id -> rows.any { it.id == id } } ?: rows.first().id
+                        wrapProg = sel?.second?.start
+                        val ix = rows.indexOfFirst { it.id == tid }
+                        scope.launch {
+                            try { if (ls.layoutInfo.visibleItemsInfo.none { it.index == ix }) ls.scrollToItem(ix.coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                            wrapId = tid
                         }
-                    }
-                }
+                        true
+                    } else false
+                },
+                state = chipState,
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
+                contentPadding = PaddingValues(start = 4.dp, end = 30.dp)
+            ) {
+                // Pays (s'il y en a plusieurs) : globe + séparateur, comme dans la liste horizontale.
+                if (countryName.isNotEmpty()) item { GCountry(countryName, onCountry) }
+                // La catégorie qui a le focus reste en 3e position : jamais collée au bord (ni dans le fondu).
+                // Catégorie ouverte en s'y posant (0,3 s, comme Google TV) ; le pays reste sur OK (il ouvre un choix).
+                item { GChip("All", cat.isEmpty(), null, if (cat.isEmpty()) chipReq else null, { chipGo(""); scope.launch { try { chipState.animateScrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }, chipsFocus, onBlur = { chipJob[0]?.cancel() }) { cat = "" } }
+                itemsIndexed(cats) { ci, c2 -> GChip(c2, cat == c2, { onEditCat(c2) }, if (cat == c2) chipReq else null, { chipGo(c2); scope.launch { try { chipState.animateScrollToItem((ci + 1 + (if (countryName.isNotEmpty()) 1 else 0) - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }, chipsFocus, onBlur = { chipJob[0]?.cancel() }) { cat = c2 } }
             }
-            Row(Modifier.weight(1f).fillMaxWidth().background(Brush.verticalGradient(0f to Color(0x59000000), 0.12f to Color(0x8C000000), 1f to Color(0x8C000000)))) {
-                Column(
-                    Modifier.weight(1f).fillMaxHeight()
-                        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            val fw = 4.dp.toPx()
-                            drawRect(
-                                Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fw, endX = size.width),
-                                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+            }
+        }
+        // Détails du programme sélectionné : en haut, sur toute la largeur.
+        DetailTop({ sel }, nowMs)
+        Row(Modifier.fillMaxWidth().height(26.dp)) {
+            Spacer(Modifier.width(lw))
+            Box(Modifier.weight(1f).fillMaxHeight().onSizeChanged { vw = it.width }.horizontalScroll(hs, enabled = false)) {
+                Box(Modifier.padding(start = 8.dp).width((span * DPM).dp).fillMaxHeight()) {
+                    Text(
+                        "ON NOW", color = ACCENT, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                        modifier = Modifier.align(Alignment.CenterStart).offset(x = nowX + 4.dp)
+                    )
+                    val first = ((winStart + slot - 1) / slot) * slot
+                    val ymd = SimpleDateFormat("yyyyMMdd", Locale.US)
+                    val todayKey = ymd.format(Date(nowSlot))
+                    var skipK = -1
+                    for (k in 0 until span / 30) {
+                        val t = first + k * slot
+                        if (k == skipK) continue
+                        if (t < winEnd && Math.abs(t - nowMs) >= 22 * 60000L) {
+                            // Premier créneau d'un nouveau jour : on affiche aussi la date.
+                            val newDay = k > 0 && ymd.format(Date(t)) != ymd.format(Date(t - slot))
+                            if (newDay) skipK = k + 1
+                            Text(
+                                if (newDay) SimpleDateFormat("EEE d MMM, HH:mm", Locale.ENGLISH).format(Date(t)).uppercase()
+                                else if (ymd.format(Date(t)) != todayKey && Date(t).minutes == 0)
+                                    SimpleDateFormat("EEE d, HH:mm", Locale.ENGLISH).format(Date(t)).uppercase()
+                                else SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(t)),
+                                color = M_GRAY, fontSize = 13.sp,
+                                modifier = Modifier.align(Alignment.CenterStart)
+                                    .offset(x = ((t - winStart) / 60000f * DPM).dp)
                             )
                         }
-                ) {
-                    BoxWithConstraints(
-                        Modifier.weight(1f).fillMaxWidth().onFocusChanged { gridFocus = it.hasFocus }.onPreviewKeyEvent { ev ->
-                            val id = sel?.first?.id
-                            if ((ev.key == Key.MediaFastForward || ev.key == Key.MediaRewind) && id != null) {
-                                if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) {
-                                    val dayPx = with(density) { (1440 * DPM).dp.toPx() }
-                                    val maxPx = with(density) { (span * DPM).dp.toPx() } - 1f
-                                    val cur = if (mids[0] >= 0f) mids[0] else hs.value.toFloat()
-                                    val target = (cur + if (ev.key == Key.MediaFastForward) dayPx else -dayPx).coerceIn(0f, maxPx)
-                                    scope.launch {
-                                        hs.scrollTo((target - vw / 5f).toInt().coerceAtLeast(0))
-                                        delay(80)
-                                        val pk = rowPick[id]
-                                        if (pk != null) try { pk(if (target < dayPx / 2f && ev.key == Key.MediaRewind) -1f else target).requestFocus() } catch (e: Exception) { }
-                                    }
-                                }
-                                return@onPreviewKeyEvent true
-                            }
-                            if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionDown || ev.key == Key.DirectionUp) && mids[0] >= 0f) {
-                                mids[1] = if (mids[2] > 0f) -1f else mids[0].coerceIn(hs.value.toFloat(), (hs.value + vw).toFloat())
-                            }
-                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && id != null && rows.isNotEmpty() && id == rows.first().id) {
-                                focusChips()
-                                return@onPreviewKeyEvent true
-                            }
-                            if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionUp || ev.key == Key.DirectionDown) && id != null) {
-                                val ri = rows.indexOfFirst { it.id == id }
-                                val ti = if (ev.key == Key.DirectionUp) ri - 1 else ri + 1
-                                val tr = rows.getOrNull(ti)
-                                if (ri >= 0 && tr != null) {
-                                    val pk = rowPick[tr.id]
-                                    if (pk != null) {
-                                        val ok = try { pk(mids[1]).requestFocus(); true } catch (e: Exception) { false }
-                                        if (ok) return@onPreviewKeyEvent true
-                                    }
-                                }
-                            }
-                            if (ev.type == KeyEventType.KeyDown && rows.size > 1 && id != null &&
-                                ev.key == Key.DirectionDown && id == rows.last().id
-                            ) {
+                    }
+                }
+            }
+        }
+        // Voile plus sombre derrière la grille (chaînes + tuiles) : la vidéo ne se voit presque plus entre les lignes.
+        Row(Modifier.weight(1f).fillMaxWidth().background(Brush.verticalGradient(0f to Color(0x59000000), 0.12f to Color(0x8C000000), 1f to Color(0x8C000000)))) {
+            // Bord droit de la grille : les tuiles s'effacent en fondu au lieu d'être coupées net.
+            Column(
+                Modifier.weight(1f).fillMaxHeight()
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        val fw = 4.dp.toPx()
+                        drawRect(
+                            Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fw, endX = size.width),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                    }
+            ) {
+                BoxWithConstraints(
+                    Modifier.weight(1f).fillMaxWidth().onFocusChanged { gridFocus = it.hasFocus }.onPreviewKeyEvent { ev ->
+                        // Boucle : Bas sur la dernière chaîne -> première. (Haut sur la première mène aux catégories.)
+                        val id = sel?.first?.id
+                        // ⏩ / ⏪ : même heure demain / hier (comme le +24 h de Sky), sur la même chaîne.
+                        if ((ev.key == Key.MediaFastForward || ev.key == Key.MediaRewind) && id != null) {
+                            if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) {
+                                val dayPx = with(density) { (1440 * DPM).dp.toPx() }
+                                val maxPx = with(density) { (span * DPM).dp.toPx() } - 1f
+                                val cur = if (mids[0] >= 0f) mids[0] else hs.value.toFloat()
+                                val target = (cur + if (ev.key == Key.MediaFastForward) dayPx else -dayPx).coerceIn(0f, maxPx)
                                 scope.launch {
-                                    try { ls.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
-                                    wrapId = rows.first().id
+                                    hs.scrollTo((target - vw / 5f).toInt().coerceAtLeast(0))
+                                    delay(80)
+                                    val pk = rowPick[id]
+                                    if (pk != null) try { pk(if (target < dayPx / 2f && ev.key == Key.MediaRewind) -1f else target).requestFocus() } catch (e: Exception) { }
                                 }
-                                true
-                            } else {
-                                false
+                            }
+                            return@onPreviewKeyEvent true
+                        }
+                        if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionDown || ev.key == Key.DirectionUp) && mids[0] >= 0f) {
+                            // Sur le programme en cours : Haut/Bas restent sur "maintenant" ; ailleurs : tuile voisine
+                            mids[1] = if (mids[2] > 0f) -1f else mids[0].coerceIn(hs.value.toFloat(), (hs.value + vw).toFloat())
+                        }
+                        if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && id != null && rows.isNotEmpty() && id == rows.first().id) {
+                            focusChips()
+                            return@onPreviewKeyEvent true
+                        }
+                        // Haut / Bas : toujours la chaîne juste au-dessus / en dessous, sur le programme du même moment
+                        // (comme Google TV / Sky). Avant, la recherche automatique d'Android se perdait dans les très
+                        // petits programmes qui se chevauchent (ex. France 4) et partait sur une tuile plus loin dans la ligne.
+                        // Ligne pas encore affichée : la recherche normale prend le relais (elle fait défiler la liste).
+                        if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionUp || ev.key == Key.DirectionDown) && id != null) {
+                            val ri = rows.indexOfFirst { it.id == id }
+                            val ti = if (ev.key == Key.DirectionUp) ri - 1 else ri + 1
+                            val tr = rows.getOrNull(ti)
+                            if (ri >= 0 && tr != null) {
+                                val pk = rowPick[tr.id]
+                                if (pk != null) {
+                                    val ok = try { pk(mids[1]).requestFocus(); true } catch (e: Exception) { false }
+                                    if (ok) return@onPreviewKeyEvent true
+                                }
                             }
                         }
-                    ) {
-                        val rowH = maxHeight / 7
-                        LazyColumn(state = ls, modifier = Modifier.fillMaxSize()) {
-                            items(rows, key = { it.id }) { ch ->
-                                val isCur = ch.id == current?.id
-                                val rawProgs = epg.progs[ch.epgId]
-                                val progs = remember(rawProgs, winStart, nowMs) { mergeShorts((rawProgs ?: emptyList()).filter { it.stop > nowMs && it.start < winEnd }) }
-                                val rowReq = remember { FocusRequester() }
-                                val rr = if (isCur) req else rowReq
-                                val tgt = progs.indexOfFirst { it.start <= nowMs && nowMs < it.stop }.coerceAtLeast(0)
-                                val preqs = remember(progs.size) { List(progs.size) { FocusRequester() } }
-                                LaunchedEffect(wrapId) {
-                                    if (wrapId == ch.id) {
-                                        delay(80)
-                                        val wp = wrapProg
-                                        val pi = if (wp != null) progs.indexOfFirst { it.start == wp } else -1
-                                        try { (if (pi >= 0 && pi != tgt) preqs[pi] else rr).requestFocus() } catch (ex: Exception) {
-                                            try { rr.requestFocus() } catch (e2: Exception) { }
+                        if (ev.type == KeyEventType.KeyDown && rows.size > 1 && id != null &&
+                            ev.key == Key.DirectionDown && id == rows.last().id
+                        ) {
+                            scope.launch {
+                                try { ls.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                                wrapId = rows.first().id
+                            }
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                ) {
+                    // 7 chaînes par écran (la bande des détails est plus basse).
+                    val rowH = maxHeight / 7
+                    LazyColumn(state = ls, modifier = Modifier.fillMaxSize()) {
+                        items(rows, key = { it.id }) { ch ->
+                            val isCur = ch.id == current?.id
+                            val rawProgs = epg.progs[ch.epgId]
+                            // Les programmes déjà terminés ne sont pas affichés (le passé a son écran : Replay).
+                            // Avant, ceux finis depuis la demi-heure (ex. 20:00 → 20:10) restaient en petites tuiles avant "maintenant".
+                            val progs = remember(rawProgs, winStart, nowMs) { mergeShorts((rawProgs ?: emptyList()).filter { it.stop > nowMs && it.start < winEnd }) }
+                            val rowReq = remember { FocusRequester() }
+                            val rr = if (isCur) req else rowReq
+                            val tgt = progs.indexOfFirst { it.start <= nowMs && nowMs < it.stop }.coerceAtLeast(0)
+                            val preqs = remember(progs.size) { List(progs.size) { FocusRequester() } }
+                            LaunchedEffect(wrapId) {
+                                if (wrapId == ch.id) {
+                                    delay(80)
+                                    // Retour sur le programme choisi avant (s'il est encore affiché), sinon sur l'actuel.
+                                    val wp = wrapProg
+                                    val pi = if (wp != null) progs.indexOfFirst { it.start == wp } else -1
+                                    try { (if (pi >= 0 && pi != tgt) preqs[pi] else rr).requestFocus() } catch (ex: Exception) {
+                                        try { rr.requestFocus() } catch (e2: Exception) { }
+                                    }
+                                    wrapId = null
+                                    wrapProg = null
+                                }
+                            }
+                            // Seules les tuiles proches de la zone visible sont créées (une ligne = 36 h de programmes) :
+                            // l'ouverture d'une catégorie et le défilement rapide deviennent beaucoup plus légers.
+                            val vwE = if (vw > 0) vw else 1800
+                            val half = (vwE / 2).coerceAtLeast(1)
+                            val chunk by remember(half) { derivedStateOf { hs.value / half } }
+                            val loPx = (chunk - 2) * half
+                            val hiPx = (chunk + 6) * half
+                            Row(Modifier.fillMaxWidth().height(rowH)) {
+                                // Chaîne : numéro, logo et nom (voile doré sur la chaîne sélectionnée, lu au dessin).
+                                Row(
+                                    // Marge à gauche : la case de la chaîne choisie ne touche plus le bord du menu.
+                                    Modifier.width(lw).fillMaxHeight().padding(start = 10.dp, top = 3.dp, bottom = 3.dp).clip(RoundedCornerShape(9.dp))
+                                        .drawBehind { if (sel?.first?.id == ch.id) drawRect(G_GOLD.copy(alpha = 0.13f)) }
+                                        .padding(start = 6.dp, end = 6.dp),
+                                    // Logos seuls : logo (et icône replay) centrés dans la case.
+                                    horizontalArrangement = if (Th.guideCh == 2 && !showNums) Arrangement.Center else Arrangement.Start,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (showNums) {
+                                        Text("${numOf[ch.id] ?: ""}", color = M_GRAY, fontSize = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(28.dp))
+                                    }
+                                    // Réglage Display › Guide channels : 0 logo + nom, 1 nom seul, 2 logo seul (plus grand).
+                                    val gm = Th.guideCh
+                                    // Chaîne sans logo : on montre toujours son nom.
+                                    val showLogo = gm != 1 && ch.icon.isNotBlank()
+                                    val showName = gm != 2 || ch.icon.isBlank()
+                                    if (showLogo) {
+                                        // Même boîte pour tous les logos (presque carrée) : ils ont tous la même taille.
+                                        Box(
+                                            Modifier.size(if (gm == 2) 58.dp else 54.dp, if (gm == 2) 44.dp else 38.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            AsyncImage(
+                                                model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
+                                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alignment = Alignment.Center
+                                            )
                                         }
-                                        wrapId = null
-                                        wrapProg = null
+                                        // Replay : petite icône à part, à côté du logo (pas dessus)
+                                        if (gm == 2 && ch.arch > 0) ReplayIcon(Th.sel, 11.dp, Modifier.padding(start = 5.dp))
+                                    }
+                                    if (showName) {
+                                        if (showLogo) Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            niceName(ch.name), color = if (isCur) Th.sel else Th.chanName,
+                                            fontSize = if (gm == 1) 17.sp else 15.sp, fontWeight = FontWeight.SemiBold,
+                                            maxLines = 2, lineHeight = if (gm == 1) 20.sp else 18.sp, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                                        )
+                                        if (ch.arch > 0) ReplayIcon(Th.sel, 11.dp, Modifier.padding(start = 6.dp))
                                     }
                                 }
-                                val vwE = if (vw > 0) vw else 1800
-                                val half = (vwE / 2).coerceAtLeast(1)
-                                val chunk by remember(half) { derivedStateOf { hs.value / half } }
-                                val loPx = (chunk - 2) * half
-                                val hiPx = (chunk + 6) * half
-                                Row(Modifier.fillMaxWidth().height(rowH)) {
-                                    Row(
-                                        Modifier.width(lw).fillMaxHeight().padding(start = 10.dp, top = 3.dp, bottom = 3.dp).clip(RoundedCornerShape(9.dp))
-                                            .drawBehind { if (sel?.first?.id == ch.id) drawRect(G_GOLD.copy(alpha = 0.13f)) }
-                                            .padding(start = 6.dp, end = 6.dp),
-                                        horizontalArrangement = if (Th.guideCh == 2 && !showNums) Arrangement.Center else Arrangement.Start,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (showNums) {
-                                            Text("${numOf[ch.id] ?: ""}", color = M_GRAY, fontSize = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(28.dp))
+                                // Tuile d'arrivée quand on entre dans cette ligne (Haut / Bas) : le programme en cours,
+                                // ou celui qui couvre le même moment que la tuile quittée (le plus proche, jamais plus loin dans la ligne).
+                                val pick: (Float) -> FocusRequester = { c ->
+                                    if (c < 0f || progs.isEmpty()) {
+                                        rr
+                                    } else {
+                                        var best = tgt
+                                        var bd = Float.MAX_VALUE
+                                        for ((qi, q) in progs.withIndex()) {
+                                            val qs = if (qi == 0 && q.start <= nowMs) winStart else maxOf(q.start, winStart)
+                                            val qe = minOf(q.stop, winEnd)
+                                            val x0 = with(density) { ((qs - winStart) / 60000f * DPM).dp.toPx() }
+                                            val x1 = with(density) { ((qe - winStart) / 60000f * DPM).dp.toPx() }.coerceAtLeast(x0 + 1f)
+                                            if (qi != tgt && (x1 < hs.value - vwE || x0 > hs.value + 2 * vwE)) continue
+                                            val d0 = if (c < x0) x0 - c else if (c > x1) c - x1 else 0f
+                                            if (d0 < bd) { bd = d0; best = qi }
                                         }
-                                        val gm = Th.guideCh
-                                        val showLogo = gm != 1 && ch.icon.isNotBlank()
-                                        val showName = gm != 2 || ch.icon.isBlank()
-                                        if (showLogo) {
-                                            Box(
-                                                Modifier.size(if (gm == 2) 58.dp else 54.dp, if (gm == 2) 44.dp else 38.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                AsyncImage(
-                                                    model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                                                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alignment = Alignment.Center
-                                                )
+                                        if (best == tgt) rr else preqs[best]
+                                    }
+                                }
+                                SideEffect { rowPick[ch.id] = pick }
+                                DisposableEffect(ch.id) { onDispose { rowPick.remove(ch.id) } }
+                                Box(
+                                    Modifier.weight(1f).fillMaxHeight()
+                                        .focusProperties { enter = { pick(mids[1]) } }
+                                        // Gauche sur le programme en cours (bord gauche) : toujours le menu.
+                                        // Sans cela, sur les chaînes à programmes très courts (tuiles regroupées / qui se chevauchent),
+                                        // la recherche de focus partait vers une tuile plus à droite.
+                                        .onPreviewKeyEvent { ev ->
+                                            if (ev.type != KeyEventType.KeyDown || ev.key != Key.DirectionLeft) false
+                                            else {
+                                                val sp = sel
+                                                val atEdge = sp != null && sp.first.id == ch.id &&
+                                                    (sp.second == null || progs.indexOfFirst { it === sp.second }.let { it in 0..tgt })
+                                                val fm = RailNav.focusMenu
+                                                if (atEdge && fm != null) { fm(); true } else false
                                             }
-                                            if (gm == 2 && ch.arch > 0) ReplayIcon(Th.sel, 11.dp, Modifier.padding(start = 5.dp))
                                         }
-                                        if (showName) {
-                                            if (showLogo) Spacer(Modifier.width(8.dp))
-                                            Text(
-                                                niceName(ch.name), color = if (isCur) Th.sel else Th.chanName,
-                                                fontSize = if (gm == 1) 17.sp else 15.sp, fontWeight = FontWeight.SemiBold,
-                                                maxLines = 2, lineHeight = if (gm == 1) 20.sp else 18.sp, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                                        .focusGroup()
+                                        .horizontalScroll(hs)
+                                ) {
+                                    Box(Modifier.padding(start = 8.dp).width((span * DPM).dp).fillMaxHeight()) {
+                                        // Ligne "maintenant" dessinée DERRIÈRE les tuiles : elle ne traverse plus les titres.
+                                        if (nowX > 0.dp) {
+                                            Box(Modifier.offset(x = nowX).width(2.dp).fillMaxHeight().background(G_GOLD))
+                                        }
+                                        if (progs.isEmpty()) {
+                                            GBlock(
+                                                null, ((nowSlot - winStart) / 60000f * DPM).dp, (guideMin * DPM).dp, nowMs, rr, "",
+                                                { sel = Pair(ch, null); mids[0] = -1f; mids[1] = -1f; mids[2] = 0f }, { play(ch) }, { onEdit(ch) }
                                             )
-                                            if (ch.arch > 0) ReplayIcon(Th.sel, 11.dp, Modifier.padding(start = 6.dp))
                                         }
-                                    }
-                                    val pick: (Float) -> FocusRequester = { c ->
-                                        if (c < 0f || progs.isEmpty()) {
-                                            rr
-                                        } else {
-                                            var best = tgt
-                                            var bd = Float.MAX_VALUE
-                                            for ((qi, q) in progs.withIndex()) {
-                                                val qs = if (qi == 0 && q.start <= nowMs) winStart else maxOf(q.start, winStart)
-                                                val qe = minOf(q.stop, winEnd)
-                                                val x0 = with(density) { ((qs - winStart) / 60000f * DPM).dp.toPx() }
-                                                val x1 = with(density) { ((qe - winStart) / 60000f * DPM).dp.toPx() }.coerceAtLeast(x0 + 1f)
-                                                if (qi != tgt && (x1 < hs.value - vwE || x0 > hs.value + 2 * vwE)) continue
-                                                val d0 = if (c < x0) x0 - c else if (c > x1) c - x1 else 0f
-                                                if (d0 < bd) { bd = d0; best = qi }
-                                            }
-                                            if (best == tgt) rr else preqs[best]
-                                        }
-                                    }
-                                    SideEffect { rowPick[ch.id] = pick }
-                                    DisposableEffect(ch.id) { onDispose { rowPick.remove(ch.id) } }
-                                    Box(
-                                        Modifier.weight(1f).fillMaxHeight()
-                                            .focusProperties { enter = { pick(mids[1]) } }
-                                            .onPreviewKeyEvent { ev ->
-                                                if (ev.type != KeyEventType.KeyDown || ev.key != Key.DirectionLeft) false
-                                                else {
-                                                    val sp = sel
-                                                    val atEdge = sp != null && sp.first.id == ch.id &&
-                                                        (sp.second == null || progs.indexOfFirst { it === sp.second }.let { it in 0..tgt })
-                                                    val fm = RailNav.focusMenu
-                                                    if (atEdge && fm != null) { fm(); true } else false
-                                                }
-                                            }
-                                            .focusGroup()
-                                            .horizontalScroll(hs)
-                                    ) {
-                                        Box(Modifier.padding(start = 8.dp).width((span * DPM).dp).fillMaxHeight()) {
-                                            if (nowX > 0.dp) {
-                                                Box(Modifier.offset(x = nowX).width(2.dp).fillMaxHeight().background(G_GOLD))
-                                            }
-                                            if (progs.isEmpty()) {
-                                                GBlock(
-                                                    null, ((nowSlot - winStart) / 60000f * DPM).dp, (guideMin * DPM).dp, nowMs, rr, "",
-                                                    { sel = Pair(ch, null); mids[0] = -1f; mids[1] = -1f; mids[2] = 0f }, { play(ch) }, { onEdit(ch) }
-                                                )
-                                            }
-                                            for ((pi, p) in progs.withIndex()) {
-                                                val s = if (pi == 0 && p.start <= nowMs) winStart else maxOf(p.start, winStart)
-                                                val e = minOf(p.stop, winEnd)
-                                                val x = ((s - winStart) / 60000f * DPM).dp
-                                                val nx = progs.getOrNull(pi + 1)?.start
-                                                val room = if (nx != null) ((maxOf(nx, s) - s) / 60000f * DPM).dp else 10000.dp
-                                                val w = ((e - s) / 60000f * DPM).dp.coerceAtLeast(minOf(24.dp, room))
-                                                val live = p.start <= nowMs && nowMs < p.stop
-                                                val useReq = pi == tgt
-                                                val xPx = with(density) { x.toPx().toInt() }
-                                                val ePx = with(density) { (x + w).toPx().toInt() }
-                                                if (!useReq && (ePx < loPx || xPx > hiPx)) continue
-                                                val mk = recs.firstOrNull {
-                                                    it.chId == ch.id && it.start == p.start &&
-                                                        (it.state == "scheduled" || it.state == "recording")
-                                                }?.let { if (it.kind == "rec") "●" else "⏰" } ?: (if (Catchup.can(ch, p, nowMs)) "R" else "")
-                                                GBlock(
-                                                    p, x, w, nowMs, if (useReq) rr else preqs[pi], mk,
-                                                    {
-                                                        sel = Pair(ch, p)
-                                                        mids[0] = (xPx + ePx) / 2f
-                                                        mids[2] = if (live) 1f else 0f
-                                                        mids[1] = -1f
-                                                        val vs = hs.value
-                                                        if (xPx < vs || xPx > vs + (vw * 0.7f).toInt() || ePx < vs + 80) {
-                                                            scope.launch { hs.animateScrollTo((xPx - vw / 5).coerceAtLeast(0)) }
-                                                        }
-                                                    },
-                                                    {
-                                                        if (p.start > nowMs) {
-                                                            dvrFor = Pair(ch, p)
-                                                        } else if (Catchup.can(ch, p, nowMs)) {
-                                                            GuideState.cat = cat
-                                                            onCatchup(ch, p)
-                                                        } else play(ch)
-                                                    },
-                                                    { PicFind.forMenu = p.title; onEdit(ch) }
-                                                )
-                                            }
+                                        for ((pi, p) in progs.withIndex()) {
+                                            // Le programme en cours part toujours du bord gauche de la grille (toutes les lignes alignées),
+                                            // même s'il a commencé après le début de la demi-heure.
+                                            val s = if (pi == 0 && p.start <= nowMs) winStart else maxOf(p.start, winStart)
+                                            val e = minOf(p.stop, winEnd)
+                                            val x = ((s - winStart) / 60000f * DPM).dp
+                                            // Largeur mini 24 dp, mais jamais au point de recouvrir la tuile suivante (plus de tuiles empilées).
+                                            val nx = progs.getOrNull(pi + 1)?.start
+                                            val room = if (nx != null) ((maxOf(nx, s) - s) / 60000f * DPM).dp else 10000.dp
+                                            val w = ((e - s) / 60000f * DPM).dp.coerceAtLeast(minOf(24.dp, room))
+                                            val live = p.start <= nowMs && nowMs < p.stop
+                                            val useReq = pi == tgt
+                                            val xPx = with(density) { x.toPx().toInt() }
+                                            val ePx = with(density) { (x + w).toPx().toInt() }
+                                            if (!useReq && (ePx < loPx || xPx > hiPx)) continue
+                                            val mk = recs.firstOrNull {
+                                                it.chId == ch.id && it.start == p.start &&
+                                                    (it.state == "scheduled" || it.state == "recording")
+                                            }?.let { if (it.kind == "rec") "●" else "⏰" } ?: (if (Catchup.can(ch, p, nowMs)) "R" else "")
+                                            GBlock(
+                                                p, x, w, nowMs, if (useReq) rr else preqs[pi], mk,
+                                                {
+                                                    sel = Pair(ch, p)
+                                                    mids[0] = (xPx + ePx) / 2f
+                                                    mids[2] = if (live) 1f else 0f
+                                                    mids[1] = -1f
+                                                    val vs = hs.value
+                                                    if (xPx < vs || xPx > vs + (vw * 0.7f).toInt() || ePx < vs + 80) {
+                                                        scope.launch { hs.animateScrollTo((xPx - vw / 5).coerceAtLeast(0)) }
+                                                    }
+                                                },
+                                                {
+                                                    if (p.start > nowMs) {
+                                                        dvrFor = Pair(ch, p)
+                                                    } else if (Catchup.can(ch, p, nowMs)) {
+                                                        // Programme passé avec replay : lecture depuis l'archive du fournisseur.
+                                                        GuideState.cat = cat
+                                                        onCatchup(ch, p)
+                                                    } else play(ch)
+                                                },
+                                                // Appui long : le menu proposera "Find better picture" pour CE programme.
+                                                { PicFind.forMenu = p.title; onEdit(ch) }
+                                            )
                                         }
                                     }
                                 }
@@ -1069,7 +1201,8 @@ fun EpgGrid(
                 }
             }
         }
-        SideRail("guide")
+    }
+    SideRail("guide")
     }
     val tt = toast
     if (tt != null) {
@@ -1095,21 +1228,27 @@ fun EpgGrid(
     }
 }
 
+// Place un élément sous son parent (décalé de dy) sans prendre de place dans la mise en page.
 private fun Modifier.below(dy: Dp, x: Dp = 0.dp): Modifier = this.layout { m, c ->
     val pl = m.measure(c.copy(minWidth = 0, minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
     layout(pl.width, 0) { pl.place(x.roundToPx(), dy.roundToPx()) }
 }
 
+
+// Barre de progression commune au bandeau d'info et au mini lecteur (même place, même taille : rien ne bouge en passant de l'un à l'autre).
+// Sous la barre : début, fin et, sur les chaînes avec replay, ● LIVE ou le retard.
 @Composable
 fun ProgTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsPos: Long, noTsMsg: Boolean = false, modifier: Modifier = Modifier) {
     val len = (stop - start).coerceAtLeast(1L).toFloat()
     val fLive = ((nowMs - start) / len).coerceIn(0f, 1f)
     val fPos = if (tsPos > 0L) ((tsPos - start) / len).coerceIn(0f, 1f) else fLive
     val behind = tsPos > 0L
+    // Tuile : 6 + 5 + 29 = 40 dp (TILE_BOTTOM), heures et LIVE dans la tuile avec 8 dp de marge en bas.
     BoxWithConstraints(modifier.fillMaxWidth().padding(top = if (bigTileOn) 6.dp else 8.dp, bottom = if (bigTileOn) 29.dp else 19.dp).height(5.dp)) {
         val w = maxWidth
         val sh = RoundedCornerShape(2.dp)
         Box(Modifier.fillMaxSize().clip(sh).background(Color(0x33FFFFFF)))
+        // Replay : partie encore disponible jusqu'au direct (plus claire), puis la position (vive).
         if (behind) Box(Modifier.width(w * fLive).fillMaxHeight().clip(sh).background(Th.text.copy(alpha = 0.35f)))
         Box(Modifier.width(w * fPos).fillMaxHeight().clip(sh).background(Th.sel))
         if (behind) {
