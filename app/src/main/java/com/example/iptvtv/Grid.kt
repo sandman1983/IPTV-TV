@@ -1571,7 +1571,7 @@ private val GridLeftClip = object : androidx.compose.ui.graphics.Shape {
 // ligne de la chaîne + LIVE, titre, horaires en pastille, barre avec curseur et « ● LIVE › » dessous.
 // Dégradé noir sous la tuile, de plus en plus sombre vers le bas de l'écran.
 // ---------------------------------------------------------------------------------------------------------------
-private val PB_TILE_H = 112.dp
+private val PB_TILE_H = 118.dp
 private val PB_PIC_H = 100.dp
 private val PB_PIC_W = PB_PIC_H * 16f / 9f
 private val PB_RISE = 12.dp
@@ -1585,8 +1585,9 @@ fun PlayBar(
 ) {
     Column(
         Modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(0f to Color.Transparent, 0.30f to Color(0x8C000000), 1f to Color(0xF2000000)))
-            .padding(top = 56.dp)
+            // Dégradé plus haut et plus sombre vers le bas de l'écran.
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color(0x80000000), 0.55f to Color(0xD9000000), 1f to Color(0xFA000000)))
+            .padding(top = 96.dp)
     ) {
         Box(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp).height(PB_TILE_H + PB_RISE)) {
             // La tuile
@@ -1633,12 +1634,13 @@ fun PlayBar(
                         if (sp == null) {
                             Text("No guide information", color = Th.sub, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
                         } else {
-                            Text(sp.title, color = Th.text, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                            Text(sp.title, color = Th.text, fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
                             // Pastille des horaires : son fond déborde à gauche, le texte reste aligné sur le titre ;
                             // badges centrés sur la même ligne que les heures.
                             Row(
-                                Modifier.padding(top = 4.dp).offset(x = (-8).dp).clip(RoundedCornerShape(6.dp)).background(Color(0x59000000))
-                                    .padding(horizontal = 8.dp, vertical = 2.dp).height(20.dp),
+                                // Hauteur fixe assez grande pour les heures et les badges : rien n'est coupé, tout est centré sur une ligne.
+                                Modifier.padding(top = 3.dp).offset(x = (-8).dp).height(24.dp).clip(RoundedCornerShape(6.dp)).background(Color(0x59000000))
+                                    .padding(horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text("${hm(sp.start)} - ${hm(sp.stop)}", color = Th.text, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, softWrap = false)

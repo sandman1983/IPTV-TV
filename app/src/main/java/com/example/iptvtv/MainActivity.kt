@@ -2093,6 +2093,25 @@ fun ChannelCard(
 
 @OptIn(UnstableApi::class)
 @Composable
+// Sortie du mini lecteur : entrée instantanée, sortie en 0,2 s (fondu, et glissement de 30 dp vers le bas si sink).
+fun MiniOut(visible: Boolean, sink: Boolean, content: @Composable () -> Unit) {
+    val p = remember { Animatable(if (visible) 1f else 0f) }
+    LaunchedEffect(visible) {
+        if (visible) p.snapTo(1f)
+        else p.animateTo(0f, tween(200, easing = androidx.compose.animation.core.FastOutLinearInEasing))
+    }
+    if (visible || p.value > 0.01f) {
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                alpha = p.value
+                if (sink) translationY = (1f - p.value) * 30.dp.toPx()
+            }
+        ) { content() }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
 fun PlayerScreen(
     recs: List<Rec>, onDvr: (Channel, Prog, String) -> Unit,
     sources: List<Source>, c: Channel, exo: ExoPlayer, channels: List<Channel>, epg: Epg, all: List<Channel>, cfg: Cfg, exitAsk: Boolean, weather: String, startMini: Boolean, quiet: Boolean, hist: List<Int>,
@@ -2124,6 +2143,11 @@ fun PlayerScreen(
     val born = remember { System.currentTimeMillis() }
     var keepMini by remember { mutableStateOf(false) }
     var mini by remember { mutableStateOf(startMini && !quiet) }
+    // Sortie du mini lecteur : vers le bas (Retour, liste) ou en fondu (guide).
+    var miniSink by remember { mutableStateOf(true) }
+    var miniLeaving by remember { mutableStateOf(false) }
+    val miniScope = rememberCoroutineScope()
+    LaunchedEffect(mini) { if (mini) miniSink = true }
     var miniTick by remember { mutableStateOf(0) }
     val firstC = remember { booleanArrayOf(true) }
     val okFired = remember { booleanArrayOf(true) }
@@ -2412,11 +2436,15 @@ fun PlayerScreen(
             )
         }
         // Mini lecteur : pas de transition (il apparaît et disparaît d'un coup, d'où qu'on vienne).
-        if (mini && !panel) {
+        // Mini lecteur : apparaît d'un coup (le bandeau devient le mini lecteur, à la même place) ; il part en douceur :
+        // Retour / fin du délai = il s'enfonce vers le bas en fondu ; liste des chaînes = il s'enfonce pendant que la rangée
+        // monte à sa place ; guide = simple fondu (comme Sky Glass).
+        MiniOut(mini && !panel, miniSink) {
             MiniPlayer(
                 channels, c, epg, nowMs,
                 { exo.playWhenReady && !tsPaused }, { tsPauseToggle() },
-                { onGuide() }, { miniTick++ },
+                // Guide : le mini lecteur s'efface en fondu (0,18 s), puis le guide s'ouvre.
+                { if (!miniLeaving) { miniLeaving = true; miniSink = false; mini = false; miniScope.launch { delay(180); miniLeaving = false; onGuide() } } }, { miniTick++ },
                 onList = { mini = false; focusId = c.id; panelFromMini = true; panel = true },
                 onZapDir = { d ->
                     // Zapping normal : le mini lecteur se ferme, la barre de zapping s'affiche.
@@ -2536,12 +2564,13 @@ fun SlideIn(visible: Boolean, fromTop: Boolean, modifier: Modifier, instantOut: 
     val p = remember { Animatable(0f) }
     LaunchedEffect(visible) {
         if (!visible && instantOut) p.snapTo(0f)
-        else p.animateTo(if (visible) 1f else 0f, tween(if (visible) 220 else 150, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        // Sortie : il s'enfonce vers le bas en fondu (0,22 s), comme Sky Glass.
+        else p.animateTo(if (visible) 1f else 0f, tween(if (visible) 220 else 220, easing = if (visible) androidx.compose.animation.core.FastOutSlowInEasing else androidx.compose.animation.core.FastOutLinearInEasing))
     }
     if (visible || (p.value > 0.01f && !instantOut)) {
         Box(
             modifier.graphicsLayer {
-                translationY = (1f - p.value) * 24.dp.toPx() * (if (fromTop) -1f else 1f)
+                translationY = (1f - p.value) * (if (visible) 24.dp else 30.dp).toPx() * (if (fromTop) -1f else 1f)
                 alpha = p.value
             }
         ) { content() }
