@@ -112,6 +112,13 @@ private fun CtrlIcon(kind: Int, col: Color, modifier: Modifier = Modifier) {
                     drawRect(col, O(w * 0.34f, y), S(w * 0.66f, h * 0.22f))
                 }
             }
+            7 -> {
+                // Depuis le début : barre + triangle vers la gauche (⏮)
+                drawRect(col, O(w * 0.12f, h * 0.12f), S(w * 0.16f, h * 0.76f))
+                val p = androidx.compose.ui.graphics.Path()
+                p.moveTo(w * 0.88f, h * 0.12f); p.lineTo(w * 0.3f, h * 0.5f); p.lineTo(w * 0.88f, h * 0.88f); p.close()
+                drawPath(p, col)
+            }
             6 -> {
                 // Options de lecture (audio, sous-titres, image) : trois réglettes avec curseurs
                 for ((y, x) in listOf(0.2f to 0.68f, 0.5f to 0.32f, 0.8f to 0.58f)) {
@@ -262,15 +269,15 @@ fun MiniPlayer(
                 // Côté droit : boutons avec leur nom (à la place de la carte NEXT du bandeau d'info).
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (vodTitle != null && p?.title == vodTitle) {
-                        LabelBtn(0, "From the start", sel == -1) { sel = -1; press(-1) }
-                        Spacer(Modifier.width(6.dp))
+                        LabelBtn(7, "From the start", sel == -1) { sel = -1; press(-1) }
+                        Spacer(Modifier.width(10.dp))
                     }
                     LabelBtn(4, "Channel list", sel == 0) { sel = 0; press(0) }
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(10.dp))
                     LabelBtn(5, "Guide", sel == 1) { sel = 1; press(1) }
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(10.dp))
                     LabelBtn(if (playing) 0 else 1, if (playing) "Pause" else "Play", sel == 2) { sel = 2; press(2) }
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(10.dp))
                     LabelBtn(6, "Settings", sel == 3) { sel = 3; press(3) }
                 }
             }
@@ -1734,15 +1741,20 @@ fun NextCard(n: Prog?) {
 // Bouton du mini lecteur : icône + nom dessous (même hauteur que la carte NEXT).
 @Composable
 private fun LabelBtn(kind: Int, label: String, selected: Boolean, onClick: () -> Unit) {
-    val sh = RoundedCornerShape(10.dp)
-    Column(
-        // Compact : laisse la place au nom de la chaîne et aux badges.
-        Modifier.height(50.dp).widthIn(min = 50.dp).clip(sh)
-            .then(if (selected) Modifier.background(pillFill()).glassFrame(sh, width = 2.dp) else Modifier.glass(sh, 0f))
-            .clickable { onClick() }.padding(horizontal = 7.dp, vertical = 5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
-    ) {
-        CtrlIcon(kind, if (selected) pillInk() else Th.text)
-        Text(label, color = if (selected) pillInk() else Th.text, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 2.dp))
+    // Comme Apple TV / Google TV : boutons ronds de même taille, icône seule ; le nom n'apparaît que sous le bouton choisi.
+    Column(Modifier.width(42.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(42.dp).clip(CircleShape)
+                .background(if (selected) Color(0xFFF2F2F2) else Color(0x33FFFFFF))
+                .clickable { onClick() },
+            contentAlignment = Alignment.Center
+        ) {
+            CtrlIcon(kind, if (selected) Color(0xFF111111) else Color.White.copy(alpha = 0.85f))
+        }
+        Text(
+            label, color = Color.White.copy(alpha = if (selected) 0.95f else 0f), fontSize = 10.sp, lineHeight = 12.sp,
+            fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+            modifier = Modifier.padding(top = 4.dp).wrapContentWidth(unbounded = true)
+        )
     }
 }
