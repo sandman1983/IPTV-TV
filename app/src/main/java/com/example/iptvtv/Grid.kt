@@ -263,15 +263,15 @@ fun MiniPlayer(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (vodTitle != null && p?.title == vodTitle) {
                         LabelBtn(0, "From the start", sel == -1) { sel = -1; press(-1) }
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(6.dp))
                     }
                     LabelBtn(4, "Channel list", sel == 0) { sel = 0; press(0) }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(6.dp))
                     LabelBtn(5, "Guide", sel == 1) { sel = 1; press(1) }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(6.dp))
                     LabelBtn(if (playing) 0 else 1, if (playing) "Pause" else "Play", sel == 2) { sel = 2; press(2) }
-                    Spacer(Modifier.width(8.dp))
-                    LabelBtn(6, "Audio & subs", sel == 3) { sel = 3; press(3) }
+                    Spacer(Modifier.width(6.dp))
+                    LabelBtn(6, "Settings", sel == 3) { sel = 3; press(3) }
                 }
             }
         }
@@ -1633,16 +1633,19 @@ fun PlayBar(
                         if (sp == null) {
                             Text("No guide information", color = Th.sub, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
                         } else {
-                            Text(sp.title, color = Th.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                            Text(sp.title, color = Th.text, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                            // Pastille des horaires : son fond déborde à gauche, le texte reste aligné sur le titre ;
+                            // badges centrés sur la même ligne que les heures.
                             Row(
-                                Modifier.padding(top = 4.dp).clip(RoundedCornerShape(6.dp)).background(Color(0x59000000)).padding(horizontal = 8.dp, vertical = 2.dp),
+                                Modifier.padding(top = 4.dp).offset(x = (-8).dp).clip(RoundedCornerShape(6.dp)).background(Color(0x59000000))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp).height(20.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("${hm(sp.start)} - ${hm(sp.stop)}", color = Th.text, fontSize = 15.sp, maxLines = 1, softWrap = false)
+                                Text("${hm(sp.start)} - ${hm(sp.stop)}", color = Th.text, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, softWrap = false)
                                 if (sp.start <= nowMs && nowMs < sp.stop) {
-                                    Text("   +${((sp.stop - nowMs) / 60000L).coerceAtLeast(0)} min", color = Th.sel, fontSize = 15.sp, maxLines = 1, softWrap = false)
+                                    Text("   +${((sp.stop - nowMs) / 60000L).coerceAtLeast(0)} min", color = Th.sel, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, softWrap = false)
                                 } else if (sp.start > nowMs) {
-                                    Text("   in ${((sp.start - nowMs) / 60000L).coerceAtLeast(0)} min", color = Th.sub, fontSize = 15.sp, maxLines = 1, softWrap = false)
+                                    Text("   in ${((sp.start - nowMs) / 60000L).coerceAtLeast(0)} min", color = Th.sub, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, softWrap = false)
                                 }
                                 if (badges.isNotEmpty()) Spacer(Modifier.width(4.dp))
                                 for (b in badges) Badge(b)
@@ -1666,8 +1669,9 @@ private fun PbTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsP
     val behind = tsPos > 0L && tsPos < nowMs - 30000L
     val fPos = if (behind) ((tsPos - start) / len).coerceIn(0f, 1f) else fLive
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().height(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(hm(start), color = Th.text, fontSize = 13.sp, maxLines = 1, softWrap = false)
+        // Heures un peu plus petites, ligne assez haute : plus coupées en bas.
+        Row(Modifier.fillMaxWidth().height(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(hm(start), color = Th.text, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
             BoxWithConstraints(Modifier.weight(1f).padding(horizontal = 10.dp).height(14.dp)) {
                 val w = maxWidth
                 val sh = RoundedCornerShape(2.dp)
@@ -1679,7 +1683,7 @@ private fun PbTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsP
                         .background(Th.sel).border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
                 )
             }
-            Text(hm(stop), color = Th.text, fontSize = 13.sp, maxLines = 1, softWrap = false)
+            Text(hm(stop), color = Th.text, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
         }
         // Sous le curseur : « ● LIVE › » ou le retard ; sans replay, message si ⏪ ⏩.
         BoxWithConstraints(Modifier.fillMaxWidth().height(14.dp)) {
@@ -1730,12 +1734,13 @@ fun NextCard(n: Prog?) {
 private fun LabelBtn(kind: Int, label: String, selected: Boolean, onClick: () -> Unit) {
     val sh = RoundedCornerShape(10.dp)
     Column(
-        Modifier.height(64.dp).widthIn(min = 64.dp).clip(sh)
+        // Compact : laisse la place au nom de la chaîne et aux badges.
+        Modifier.height(50.dp).widthIn(min = 50.dp).clip(sh)
             .then(if (selected) Modifier.background(pillFill()).glassFrame(sh, width = 2.dp) else Modifier.glass(sh, 0f))
-            .clickable { onClick() }.padding(horizontal = 10.dp, vertical = 8.dp),
+            .clickable { onClick() }.padding(horizontal = 7.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
     ) {
         CtrlIcon(kind, if (selected) pillInk() else Th.text)
-        Text(label, color = if (selected) pillInk() else Th.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 4.dp))
+        Text(label, color = if (selected) pillInk() else Th.text, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 2.dp))
     }
 }
