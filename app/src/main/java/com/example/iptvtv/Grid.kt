@@ -679,12 +679,13 @@ fun EpgGrid(
         }
     }
     val slot = 30 * 60000L
-    val nowSlot = remember { (System.currentTimeMillis() / slot) * slot }
+    // La grille avance avec l'heure : à chaque nouvelle demi-heure, elle repart de la demi-heure en cours (comme TiviMate / Sky).
+    val nowSlot = (nowMs / slot) * slot
     // Le passé (replay) a son propre écran : la grille commence toujours à maintenant.
     val pastMin = 0
     val winStart = nowSlot - pastMin * 60000L
     // Longueur de la grille : le réglage « Days ahead », sans aller au-delà de la fin réelle du guide (36 h au moins).
-    val guideMin = remember(epg, GuideDays.hours) {
+    val guideMin = remember(epg, GuideDays.hours, nowSlot) {
         val end = epg.progs.values.maxOfOrNull { it.lastOrNull()?.stop ?: 0L } ?: 0L
         val real = ((end - nowSlot) / 60000L).toInt()
         real.coerceIn(TOTAL_MIN, (GuideDays.aheadMs / 60000L).toInt().coerceAtLeast(TOTAL_MIN))
@@ -708,6 +709,16 @@ fun EpgGrid(
     val rows = remember(chans, cat) { if (cat.isEmpty()) chans else chans.filter { it.cat == cat } }
     val numOf = remember(chans) { chans.withIndex().associate { it.value.id to it.index + 1 } }
     val hs = rememberScrollState(if (kept) GuideState.kH else 0)
+    // Nouvelle demi-heure : la grille repart de la demi-heure en cours ; si on était défilé vers la droite, la vue ne saute pas.
+    val lastSlot = remember { longArrayOf(nowSlot) }
+    LaunchedEffect(nowSlot) {
+        val d = nowSlot - lastSlot[0]
+        lastSlot[0] = nowSlot
+        if (d > 0 && hs.value > 0) {
+            val px = with(density) { (d / 60000f * DPM).dp.toPx() }.toInt()
+            try { hs.scrollTo((hs.value - px).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+        }
+    }
     var vw by remember { mutableStateOf(0) }
     val startIdx = rows.indexOfFirst { it.id == current?.id }.coerceAtLeast(0)
     val ls = rememberLazyListState(
@@ -768,11 +779,19 @@ fun EpgGrid(
     val rowsNow by rememberUpdatedState(rows)
     // Changement de catégorie : la liste repart toujours de la première chaîne
     var catFirst by remember { mutableStateOf(true) }
-    LaunchedEffect(cat) {
-        if (catFirst) catFirst = false else try { ls.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
-    }
     // [0] = centre (px) of the selected tile, [1] = centre kept while moving Up/Down (-1 = none)
     val mids = remember { floatArrayOf(-1f, -1f, 0f) }
+    LaunchedEffect(cat) {
+        if (catFirst) { catFirst = false; return@LaunchedEffect }
+        // Nouvelle catégorie : la sélection (et le panneau de détails) passe tout de suite dans la nouvelle liste —
+        // la chaîne en cours si elle en fait partie, sinon la première chaîne ; programme en cours.
+        val rs = rowsNow
+        val ch = rs.firstOrNull { it.id == current?.id } ?: rs.firstOrNull()
+        mids[1] = -1f
+        if (ch != null) sel = Pair(ch, epg.now(ch.epgId))
+        val idx = if (ch == null) 0 else rs.indexOf(ch)
+        try { ls.scrollToItem((idx - 3).coerceIn(0, (rs.size - 7).coerceAtLeast(0))) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+    }
     // Choix de la tuile d'arrivée de chaque ligne affichée (Haut / Bas gérés par le guide lui-même).
     val rowPick = remember { HashMap<Int, (Float) -> FocusRequester>() }
     val chipState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -807,6 +826,14 @@ fun EpgGrid(
     var wrapId by remember { mutableStateOf<Int?>(null) }
     // Programme à reprendre après l'éditeur / "Find better picture" (heure de début), sinon celui en cours.
     var wrapProg by remember { mutableStateOf<Long?>(null) }
+    // Le programme choisi vient de se terminer (sa tuile disparaît) : la sélection passe au programme en cours de la même chaîne.
+    LaunchedEffect(nowMs) {
+        val s = sel ?: return@LaunchedEffect
+        val p = s.second ?: return@LaunchedEffect
+        if (p.stop > nowMs) return@LaunchedEffect
+        sel = Pair(s.first, epg.now(s.first.epgId))
+        if (gridFocus) { mids[1] = -1f; wrapProg = null; wrapId = s.first.id }
+    }
     // Sortie du menu : la catégorie (si on venait des catégories), sinon le programme choisi (même chaîne, même programme).
     val retNow = androidx.compose.runtime.rememberUpdatedState({
         if (lastChips) { focusChips(); true }
@@ -1104,7 +1131,8 @@ fun EpgGrid(
                 ) {
                     // 7 chaînes par écran + le panneau de détails qui s'ouvre sous la chaîne choisie (comme TiviMate).
                     val rowH = (maxHeight - PANEL_H) / 7
-                    LazyColumn(state = ls, modifier = Modifier.fillMaxSize()) {
+                    // Défilement vertical piloté seulement par le guide (pas de saut automatique d'Android vers la tuile choisie).
+                    LazyColumn(state = ls, modifier = Modifier.fillMaxSize(), userScrollEnabled = false) {
                         items(rows, key = { it.id }) { ch ->
                             val isCur = ch.id == current?.id
                             val rawProgs = epg.progs[ch.epgId]
@@ -1310,7 +1338,7 @@ fun EpgGrid(
                                                 val gxPx = with(density) { gx.toPx().toInt() }
                                                 val gePx = with(density) { (gx + gw).toPx().toInt() }
                                                 if (gePx < loPx || gxPx > hiPx || gw < 6.dp) continue
-                                                GapTile(gx, gw)
+                                                GapTile(gx, gw) { hs.value }
                                             }
                                         }
                                         for ((pi, p) in progs.withIndex()) {
@@ -1525,14 +1553,25 @@ private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp, inVod: Boolean = false)
 
 // Trou du guide : même tuile que les autres, « No information », non sélectionnable.
 @Composable
-private fun GapTile(x: Dp, w: Dp) {
+private fun GapTile(x: Dp, w: Dp, scroll: () -> Int = { 0 }) {
+    // Coupée à gauche : « ‹ No information » reste lisible au bord visible, comme les titres des programmes.
+    val xPx = with(LocalDensity.current) { x.roundToPx() }
+    val cutLeft by remember(xPx) { derivedStateOf { scroll() > xPx + 2 } }
     Box(
         Modifier.offset(x = x).width(w).fillMaxHeight().padding(horizontal = 3.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(9.dp)).background(Th.cell.copy(alpha = 0.96f))
             .glassEdge(RoundedCornerShape(9.dp), 0f).padding(horizontal = 10.dp),
         contentAlignment = Alignment.CenterStart
     ) {
-        if (w > 70.dp) Text("No information", color = M_GRAY, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (w > 70.dp) Text(
+            (if (cutLeft) "‹  " else "") + "No information", color = M_GRAY, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.layout { m, c ->
+                val want = (scroll() - xPx).coerceIn(0, c.maxWidth)
+                val pl = m.measure(c.copy(minWidth = 0, maxWidth = (c.maxWidth - want).coerceAtLeast(0)))
+                val sh = want.coerceAtMost((c.maxWidth - pl.width).coerceAtLeast(0))
+                layout(pl.width, pl.height) { pl.place(sh, 0) }
+            }
+        )
     }
 }
 
