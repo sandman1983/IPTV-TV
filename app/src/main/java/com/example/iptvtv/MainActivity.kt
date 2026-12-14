@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -2055,7 +2056,9 @@ fun OnTag(modifier: Modifier = Modifier) {
     ) {
         Row(Modifier.height(9.dp), verticalAlignment = Alignment.Bottom) {
             for (k in 0..2) {
-                val h = 0.35f + 0.65f * (((a + k * 0.33f) % 1f).let { if (it > 0.5f) 1f - it else it } * 2f)
+                val ph = (a + k * 0.33f) % 1f
+                val tri = if (ph > 0.5f) 1f - ph else ph
+                val h = 0.35f + 0.65f * (tri * 2f)
                 Box(Modifier.padding(end = 1.5.dp).width(2.dp).fillMaxHeight(h).background(Color(0xFFE5484D)))
             }
         }
