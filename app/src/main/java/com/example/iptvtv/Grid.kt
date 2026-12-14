@@ -664,6 +664,7 @@ fun EpgGrid(
     onCatchup: (Channel, Prog) -> Unit = { _, _ -> }, backDirect: Boolean = false, onVod: (LiveHit) -> Unit = {}, onBack: () -> Unit
 ) {
     var dvrFor by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
+    var liveVodFor by remember { mutableStateOf<Triple<Channel, Prog, LiveHit>?>(null) }
     var toast by remember { mutableStateOf<Pair<String, String>?>(null) }
     LaunchedEffect(toast) { if (toast != null) { delay(2200); toast = null } }
     val scope = rememberCoroutineScope()
@@ -783,12 +784,12 @@ fun EpgGrid(
     val mids = remember { floatArrayOf(-1f, -1f, 0f) }
     LaunchedEffect(cat) {
         if (catFirst) { catFirst = false; return@LaunchedEffect }
-        // Nouvelle catégorie : la sélection (et le panneau de détails) passe tout de suite dans la nouvelle liste —
-        // la chaîne en cours si elle en fait partie, sinon la première chaîne ; programme en cours.
+        // Nouvelle catégorie : le panneau de détails ne s'ouvre que sur la chaîne en cours de lecture si elle en fait partie ;
+        // sinon aucun panneau (il s'ouvrira quand on descendra dans la grille).
         val rs = rowsNow
-        val ch = rs.firstOrNull { it.id == current?.id } ?: rs.firstOrNull()
+        val ch = rs.firstOrNull { it.id == current?.id }
         mids[1] = -1f
-        if (ch != null) sel = Pair(ch, epg.now(ch.epgId))
+        sel = if (ch != null) Pair(ch, epg.now(ch.epgId)) else null
         val idx = if (ch == null) 0 else rs.indexOf(ch)
         try { ls.scrollToItem((idx - 3).coerceIn(0, (rs.size - 7).coerceAtLeast(0))) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
     }
@@ -1380,8 +1381,12 @@ fun EpgGrid(
                                                     }
                                                 },
                                                 {
+                                                    // Programme en cours disponible dans le VOD : petit choix (chaîne / VOD) ; sinon la chaîne directement.
+                                                    val lh = if (live) (if (selHitFor == p.title) selHit else null) ?: LiveVod.quick(p.title) else null
                                                     if (p.start > nowMs) {
                                                         dvrFor = Pair(ch, p)
+                                                    } else if (lh != null) {
+                                                        liveVodFor = Triple(ch, p, lh)
                                                     } else if (Catchup.can(ch, p, nowMs)) {
                                                         // Programme passé avec replay : lecture depuis l'archive du fournisseur.
                                                         GuideState.cat = cat
@@ -1441,12 +1446,25 @@ fun EpgGrid(
             }
         }
     }
+    val lv = liveVodFor
+    if (lv != null) {
+        // OK sur un programme en cours qui est aussi dans le VOD : « Watch channel » choisi d'avance (OK, OK = la chaîne).
+        PanelDialog(lv.second.title, { liveVodFor = null }) {
+            item { PItem("Watch channel", "Live on ${niceName(lv.first.name)}", { liveVodFor = null; play(lv.first) }, autoFocus = true) }
+            item { PItem("Watch in your VOD", "From the start", { liveVodFor = null; GuideState.cat = cat; onVod(lv.third) }) }
+        }
+    }
     val d = dvrFor
     if (d != null) {
+        // Déjà trouvé pendant le parcours (programme choisi) ; sinon recherche pendant l'ouverture du menu.
+        val dHit by produceState<LiveHit?>(if (selHitFor == d.second.title) selHit else null, d.second.title) {
+            if (value == null) value = try { LiveVod.find(vodCtx, d.second.title) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null }
+        }
         DvrMenu(
             d.first, d.second, recs, remOn, nowMs, onDvr,
             onWatch = { dvrFor = null; play(d.first) }, onClose = { dvrFor = null },
-            onDone = { msg -> toast = Pair(msg, d.second.title) }
+            onDone = { msg -> toast = Pair(msg, d.second.title) },
+            onVod = dHit?.let { h -> { dvrFor = null; GuideState.cat = cat; onVod(h) } }
         )
     }
 }
