@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.foundation.gestures.animateScrollBy
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -794,7 +796,7 @@ fun EpgGrid(
     // ou revient directement au mini lecteur si le guide a été ouvert depuis lui (comme Kodi / TiviMate).
     BackHandler { if (gridFocus) focusChips() else if (backDirect) onBack() else RailNav.focusMenu?.invoke() ?: onBack() }   // en haut : Retour ouvre le menu
     LaunchedEffect(Unit) {
-        snapshotFlow { sel?.first?.id }.collect { id ->
+        snapshotFlow { sel?.first?.id }.collectLatest { id ->
             if (id != null) {
                 val idx = rowsNow.indexOfFirst { it.id == id }
                 if (idx >= 0) {
@@ -803,7 +805,14 @@ fun EpgGrid(
                     // jusqu'en bas que pour les dernières chaînes.
                     val target = (idx - 3).coerceIn(0, (rowsNow.size - 7).coerceAtLeast(0))
                     if (target != first || ls.firstVisibleItemScrollOffset != 0) {
-                        try { ls.scrollToItem(target) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
+                        // Glissement doux d'une ligne (~0,15 s, comme Sky Q) au lieu d'un saut : la ligne choisie et son panneau restent en place.
+                        try {
+                            androidx.compose.runtime.withFrameNanos { }
+                            val vi = ls.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
+                            if (vi != null && kotlin.math.abs(target - first) <= 2) {
+                                ls.animateScrollBy(vi.offset.toFloat(), androidx.compose.animation.core.tween(150, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                            } else ls.scrollToItem(target)
+                        } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
                     }
                 }
             }
@@ -1140,6 +1149,24 @@ fun EpgGrid(
                                         // Sans cela, sur les chaînes à programmes très courts (tuiles regroupées / qui se chevauchent),
                                         // la recherche de focus partait vers une tuile plus à droite.
                                         .onPreviewKeyEvent { ev ->
+                                            // Droite : toujours le programme suivant de la ligne, même s'il est encore hors de l'écran
+                                            // (ex. « M+ Baloncesto » de 07:00 à 19:00 : la tuile suivante n'était pas encore créée, la sélection restait bloquée).
+                                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionRight) {
+                                                val sp = sel
+                                                if (sp == null || sp.first.id != ch.id) return@onPreviewKeyEvent false
+                                                val ci = if (sp.second == null) -1 else progs.indexOfFirst { it === sp.second }
+                                                val ni = ci + 1
+                                                if (ci < 0 || ni >= progs.size) return@onPreviewKeyEvent false
+                                                val np = progs[ni]
+                                                val nxPx = with(density) { ((maxOf(np.start, winStart) - winStart) / 60000f * DPM).dp.toPx().toInt() }
+                                                if (nxPx <= hiPx - vwE) return@onPreviewKeyEvent false
+                                                scope.launch {
+                                                    try { hs.animateScrollTo((nxPx - vw / 5).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                                                    delay(60)
+                                                    try { preqs[ni].requestFocus() } catch (e: Exception) { }
+                                                }
+                                                return@onPreviewKeyEvent true
+                                            }
                                             if (ev.type != KeyEventType.KeyDown || ev.key != Key.DirectionLeft) false
                                             else {
                                                 val sp = sel
@@ -1210,8 +1237,15 @@ fun EpgGrid(
                                                     mids[2] = if (live) 1f else 0f
                                                     mids[1] = -1f
                                                     val vs = hs.value
-                                                    if (xPx < vs || xPx > vs + (vw * 0.7f).toInt() || ePx < vs + 80) {
-                                                        scope.launch { hs.animateScrollTo((xPx - vw / 5).coerceAtLeast(0)) }
+                                                    // Programme en cours : la grille revient toujours tout à gauche (plus de tuiles coupées sous les chaînes).
+                                                    // Une seconde vérification corrige le défilement automatique d'Android qui pouvait s'arrêter avant.
+                                                    val tgtX = if (useReq) 0 else (xPx - vw / 5).coerceAtLeast(0)
+                                                    if (useReq || xPx < vs || xPx > vs + (vw * 0.7f).toInt() || ePx < vs + 80) {
+                                                        scope.launch {
+                                                            try { hs.animateScrollTo(tgtX) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                                                            delay(40)
+                                                            if (kotlin.math.abs(hs.value - tgtX) > 2) try { hs.scrollTo(tgtX) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                                                        }
                                                     }
                                                 },
                                                 {
