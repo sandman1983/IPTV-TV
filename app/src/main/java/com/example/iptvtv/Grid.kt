@@ -467,8 +467,7 @@ private fun GBlock(
     Box(
         Modifier.offset(x = x).width(w).fillMaxHeight().padding(horizontal = 3.dp, vertical = 4.dp)
             .zIndex(if (f) 1f else 0f)
-            // Tuile choisie un peu plus grande (une seule tuile à la fois : le défilement reste fluide).
-            .graphicsLayer { val s = if (f) 1.05f else 1f; scaleX = s; scaleY = s }
+            // La tuile choisie ne grandit plus (elle recouvrait la case de la chaîne) : cadre et couleur suffisent, comme TiviMate.
             .clip(RoundedCornerShape(9.dp))
             // Tuiles sombres légèrement translucides (couleur du thème) : la vidéo se devine à peine, le texte reste net.
             // Couleurs du thème (gris, noir ou bleu nuit) assez opaques pour que le thème se voie malgré la vidéo.
@@ -874,7 +873,8 @@ fun EpgGrid(
     Box(
         Modifier.fillMaxSize()
             .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) userKey[0] = true; false }
-        // Plus de voile propre au guide (il faisait une coupure visible) : seule la vidéo est derrière.
+            // Voile sombre uni sur toute la vidéo (sans dégradé, donc sans séparation visible).
+            .background(Color(0xE6000000))
     ) {
     // Menu vertical à gauche : le guide commence après lui ; en haut, le titre et les catégories.
     // Menu de gauche ouvert (plus large) : tout le guide glisse vers la droite, au même rythme que le menu (comme TiviMate).
@@ -917,7 +917,7 @@ fun EpgGrid(
         Row(Modifier.fillMaxWidth().height(26.dp)) {
             Spacer(Modifier.width(lw))
             Box(Modifier.weight(1f).fillMaxHeight().onSizeChanged { vw = it.width }.horizontalScroll(hs, enabled = false)) {
-                Box(Modifier.padding(start = 8.dp).width((span * DPM).dp).fillMaxHeight()) {
+                Box(Modifier.padding(start = 3.dp).width((span * DPM).dp).fillMaxHeight()) {
                     Text(
                         "ON NOW", color = ACCENT, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
                         modifier = Modifier.align(Alignment.CenterStart).offset(x = nowX + 4.dp)
@@ -1063,8 +1063,17 @@ fun EpgGrid(
                                 // Chaîne : numéro, logo et nom (voile doré sur la chaîne sélectionnée, lu au dessin).
                                 Row(
                                     // Marge à gauche : la case de la chaîne choisie ne touche plus le bord du menu.
-                                    Modifier.width(lw).fillMaxHeight().padding(start = 10.dp, top = 3.dp, bottom = 3.dp).clip(RoundedCornerShape(9.dp))
-                                        .drawBehind { if (sel?.first?.id == ch.id) drawRect(G_GOLD.copy(alpha = 0.13f)) }
+                                    // Chaque chaîne dans sa case, comme les tuiles des programmes (même hauteur, coins, liseré « verre ») ;
+                                    // la chaîne choisie est plus claire, teintée de la couleur du thème (lu au dessin).
+                                    Modifier.width(lw).fillMaxHeight().padding(start = 10.dp, top = 4.dp, bottom = 4.dp).clip(RoundedCornerShape(9.dp))
+                                        .background(Th.cell.copy(alpha = 0.96f))
+                                        .glassEdge(RoundedCornerShape(9.dp), 0f)
+                                        .drawBehind {
+                                            if (sel?.first?.id == ch.id) {
+                                                drawRect(Color(0x33FFFFFF))
+                                                drawRect(Th.sel.copy(alpha = 0.16f))
+                                            }
+                                        }
                                         .padding(start = 6.dp, end = 6.dp),
                                     // Logos seuls : logo (et icône replay) centrés dans la case.
                                     horizontalArrangement = if (Th.guideCh == 2 && !showNums) Arrangement.Center else Arrangement.Start,
@@ -1143,7 +1152,7 @@ fun EpgGrid(
                                         .focusGroup()
                                         .horizontalScroll(hs)
                                 ) {
-                                    Box(Modifier.padding(start = 8.dp).width((span * DPM).dp).fillMaxHeight()) {
+                                    Box(Modifier.padding(start = 3.dp).width((span * DPM).dp).fillMaxHeight()) {
                                         // Ligne "maintenant" dessinée DERRIÈRE les tuiles : elle ne traverse plus les titres.
                                         if (nowX > 0.dp) {
                                             Box(Modifier.offset(x = nowX).width(2.dp).fillMaxHeight().background(G_GOLD))
@@ -1313,8 +1322,8 @@ private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp) {
     Row(Modifier.fillMaxWidth().height(PANEL_H)) {
         Spacer(Modifier.width(lw))
         Row(
-            Modifier.weight(1f).fillMaxHeight().padding(start = 8.dp, top = 2.dp, bottom = 4.dp, end = 8.dp)
-                .clip(RoundedCornerShape(10.dp)).background(Color(0xE60E1116)).padding(8.dp),
+            // Vignette alignée sur le bord gauche des tuiles.
+            Modifier.weight(1f).fillMaxHeight().padding(start = 6.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(7.dp))) {
