@@ -1163,7 +1163,14 @@ fun App() {
             // Zoom / Fill : la zone vidéo est agrandie au-delà de l'écran (centrée).
             // Accueil : la vidéo se réduit en haut à droite (style Netflix) ; plein écran ailleurs. Passage animé dans les deux sens.
             val heroOn = screen == "" && !(cur != null && full) && cur != null
-            val heroF by animateFloatAsState(if (heroOn) 1f else 0f, tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "heroVid")
+            // Une seule horloge pour la vidéo et le fond de l'accueil (qui se resserre autour d'elle image par image).
+            val heroA = remember { Animatable(0f) }
+            HeroAnim.a = heroA
+            LaunchedEffect(heroOn) {
+                // Agrandissement : inchangé (immédiat côté fond). Réduction : façon Google TV, l'image entière rétrécit dans son coin.
+                heroA.animateTo(if (heroOn) 1f else 0f, tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            }
+            val heroF = heroA.value
             BoxWithConstraints(Modifier.fillMaxSize()) {
             val vW = maxWidth * (1f - (1f - HERO_W) * heroF)
             val vH = maxHeight + (maxWidth * HERO_W * (9f / 16f) - maxHeight) * heroF
@@ -1729,19 +1736,21 @@ fun Home(
         // se fondent dans le fond, sans cadre. Le texte et les cartes ne sont plus posés sur la vidéo.
         val hb = Th.bgBottom
         Box(Modifier.fillMaxSize().drawBehind {
-            val x0 = size.width * (1f - HERO_W)
-            val vh = size.width * HERO_W * (9f / 16f)
-            val fx = size.width * 0.20f
+            // Suit la taille de la vidéo à chaque image : le fond se referme autour d'elle pendant qu'elle rétrécit.
+            val f = HeroAnim.a?.value ?: 1f
+            val x0 = size.width * (1f - HERO_W) * f
+            val vh = size.height + (size.width * HERO_W * (9f / 16f) - size.height) * f
+            val fx = size.width * 0.20f * f
             // Bas : plein sous la vidéo
-            drawRect(hb, androidx.compose.ui.geometry.Offset(0f, vh - 1f), androidx.compose.ui.geometry.Size(size.width, size.height - vh + 1f))
+            if (vh < size.height) drawRect(hb, androidx.compose.ui.geometry.Offset(0f, vh - 1f), androidx.compose.ui.geometry.Size(size.width, size.height - vh + 1f))
             // Gauche : plein, puis fondu vers la vidéo
-            drawRect(
+            if (x0 + fx > 1f) drawRect(
                 Brush.horizontalGradient(0f to hb, x0 / size.width to hb, (x0 + fx * 0.45f) / size.width to hb.copy(alpha = 0.6f), (x0 + fx) / size.width to Color.Transparent),
                 size = androidx.compose.ui.geometry.Size(size.width, vh)
             )
-            // Bas de la vidéo : fondu vers le fond
+            // Bas de la vidéo : fondu vers le fond (s'installe en même temps que la réduction)
             drawRect(
-                Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 0.7f to hb.copy(alpha = 0.75f), 0.85f to hb, 1f to hb, endY = vh),
+                Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 0.7f to hb.copy(alpha = 0.75f * f), 0.85f to hb.copy(alpha = f), 1f to hb.copy(alpha = f), endY = vh),
                 topLeft = androidx.compose.ui.geometry.Offset(x0, 0f), size = androidx.compose.ui.geometry.Size(size.width - x0, vh)
             )
         })
@@ -2048,6 +2057,8 @@ object HomeRowMem {
 
 // Accueil : largeur de la fenêtre vidéo (part de l'écran, en haut à droite).
 const val HERO_W = 0.55f
+// Horloge partagée vidéo ↔ fond de l'accueil (0 = plein écran, 1 = fenêtre en haut à droite).
+object HeroAnim { var a: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>? = null }
 
 // Chaîne en cours de lecture (accueil) : marquée sur sa carte.
 object HomeNow { var id by mutableStateOf(Int.MIN_VALUE) }
