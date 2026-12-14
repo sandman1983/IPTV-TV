@@ -37,6 +37,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 
 // Catégorie choisie dans la barre horizontale : gardée pour la prochaine ouverture.
 object StripState {
@@ -99,10 +104,37 @@ fun ChannelStrip(
 
     val ls = rememberLazyListState(initialFirstVisibleItemIndex = (selIdx - 2).coerceAtLeast(0))
     val cs = rememberLazyListState()
-    // La carte choisie reste en 3e position ; la rangée défile.
-    // (Nouvelle catégorie : la rangée glisse en douceur jusqu'à la chaîne de départ.)
-    LaunchedEffect(selIdx, cat) {
-        if (selIdx >= 0) try { ls.animateScrollToItem((selIdx - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+    // Sélection « Sky Glass » : un seul cadre qui glisse d'une carte à l'autre. La carte choisie est centrée
+    // (cartes coupées de la même largeur à gauche et à droite) ; près du début / de la fin de la liste,
+    // la rangée ne peut plus défiler et c'est le cadre qui avance. Rangée et cadre glissent ensemble (même durée).
+    val dens = LocalDensity.current
+    val stepPx = with(dens) { (STRIP_W + STRIP_GAP).toPx() }
+    val cardPx = with(dens) { STRIP_W.toPx() }
+    val padPx = with(dens) { STRIP_PAD.toPx() }
+    var rowW by remember { mutableStateOf(0) }
+    val frameX = remember { androidx.compose.animation.core.Animatable(Float.NaN) }
+    fun targets(i: Int): Pair<Float, Float> {
+        val n = list.size
+        val content = padPx * 2 + n * stepPx - (stepPx - cardPx)
+        val maxS = (content - rowW).coerceAtLeast(0f)
+        val s = (padPx + i * stepPx + cardPx / 2f - rowW / 2f).coerceIn(0f, maxS)
+        return s to (padPx + i * stepPx - s)
+    }
+    LaunchedEffect(selIdx, cat, rowW) {
+        if (selIdx < 0 || rowW <= 0) return@LaunchedEffect
+        val (s, fx) = targets(selIdx)
+        val cur = ls.firstVisibleItemIndex * stepPx + ls.firstVisibleItemScrollOffset
+        if (frameX.value.isNaN()) {
+            // Ouverture : tout est posé directement (pas de glissade).
+            try { ls.scrollBy(s - cur) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+            frameX.snapTo(fx)
+            return@LaunchedEffect
+        }
+        val spec = androidx.compose.animation.core.tween<Float>(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+        kotlinx.coroutines.coroutineScope {
+            launch { try { ls.animateScrollBy(s - cur, spec) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+            launch { frameX.animateTo(fx, spec) }
+        }
     }
     // En descendant sur la barre : elle ne bouge pas si la catégorie est déjà entièrement visible (comme le guide) ;
     // en la parcourant : la catégorie choisie reste en 3e position.
@@ -212,7 +244,7 @@ fun ChannelStrip(
         // Infos de la chaîne choisie en haut à gauche (même place que dans le Replay).
         list.getOrNull(selIdx)?.let { sc ->
             Column(Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 42.dp).width(400.dp)) {
-                StripHero(sc, epg.now(sc.epgId), numOf[sc.id] ?: 0, showNums, sc.id == current.id, nowMs)
+                StripHero(sc, epg.now(sc.epgId), numOf[sc.id] ?: 0, showNums, sc.id == current.id, nowMs, epg.upcoming(sc.epgId, 1).firstOrNull())
             }
         }
         Column(
@@ -223,8 +255,12 @@ fun ChannelStrip(
         ) {
             val rowFs by androidx.compose.animation.core.animateFloatAsState(if (ls.canScrollBackward) 1f else 0f, label = "rowFs")
             val rowFe by androidx.compose.animation.core.animateFloatAsState(if (ls.canScrollForward) 1f else 0f, label = "rowFe")
+            var tileH by remember { mutableStateOf(0) }
+            val frameA by androidx.compose.animation.core.animateFloatAsState(if (inCats || selIdx < 0) 0f else 1f, androidx.compose.animation.core.tween(180), label = "frameA")
+            Box(Modifier.fillMaxWidth().onSizeChanged { rowW = it.width }) {
             LazyRow(
                 state = ls,
+                userScrollEnabled = false,
                 // Bords gauche et droit en fondu : la carte coupée au bord s'efface au lieu d'être tranchée net.
                 modifier = Modifier.fillMaxWidth()
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
@@ -242,14 +278,25 @@ fun ChannelStrip(
                             )
                         }
                     },
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                // Marge en haut : la carte choisie grandit vers le haut sans être coupée.
-                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 42.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(STRIP_GAP),
+                // Les cartes restent au même niveau (plus d'élévation) : petite marge pour la lueur du cadre.
+                contentPadding = PaddingValues(start = STRIP_PAD, end = STRIP_PAD, top = STRIP_TOP, bottom = 16.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
                 itemsIndexed(list, key = { _, ch -> ch.id }) { i, ch ->
-                    StripTile(ch, epg.now(ch.epgId), numOf[ch.id] ?: 0, showNums, i == selIdx && !inCats, i == selIdx, ch.id == current.id, nowMs)
+                    StripTile(ch, epg.now(ch.epgId), numOf[ch.id] ?: 0, showNums, i == selIdx && !inCats, i == selIdx, ch.id == current.id, nowMs,
+                        Modifier.onSizeChanged { if (it.height > 0) tileH = it.height })
                 }
+            }
+            // Le cadre de sélection, dessiné une seule fois par-dessus la rangée, glisse d'une carte à l'autre.
+            if (tileH > 0 && !frameX.value.isNaN() && frameA > 0.01f) {
+                val topPx = with(dens) { STRIP_TOP.roundToPx() }
+                StripFrame(
+                    frameA,
+                    Modifier.offset { androidx.compose.ui.unit.IntOffset(frameX.value.toInt(), topPx) }
+                        .size(STRIP_W, with(dens) { tileH.toDp() })
+                )
+            }
             }
             // Barre des catégories : barre de verre comme le guide et le replay.
             PillBar(Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp).fillMaxWidth(), fadeStart = cs.canScrollBackward, fadeEnd = cs.canScrollForward) {
@@ -278,7 +325,7 @@ fun ChannelStrip(
 
 // Haut de l'écran, comme l'accueil : logo + chaîne, titre, horaire avec barre, puis la description qui défile lentement.
 @Composable
-private fun StripHero(ch: Channel, p: Prog?, num: Int, showNums: Boolean, playing: Boolean, nowMs: Long) {
+private fun StripHero(ch: Channel, p: Prog?, num: Int, showNums: Boolean, playing: Boolean, nowMs: Long, next: Prog? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (ch.icon.isNotBlank()) {
             AsyncImage(
@@ -306,34 +353,63 @@ private fun StripHero(ch: Channel, p: Prog?, num: Int, showNums: Boolean, playin
     val d = remember(p.desc, p.sub) { dropCredits(p.desc).ifBlank { p.sub } }
     // 6 lignes ; s'il y a plus de texte, il défile très lentement (comme dans le guide).
     if (d.isNotBlank()) SlowDesc(d, Modifier.padding(top = 10.dp).fillMaxWidth().height(115.dp))
+    // Programme suivant, en gris clair discret, sous la description.
+    if (next != null) Text(
+        "Next  ${hm(next.start)}  ${next.title}", color = Color(0xFFC9CED6).copy(alpha = 0.62f), fontSize = 13.sp,
+        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)
+    )
+}
+
+private val STRIP_W = 160.dp
+private val STRIP_GAP = 8.dp
+private val STRIP_PAD = 24.dp
+private val STRIP_TOP = 14.dp
+
+// Cadre de sélection qui glisse : cadre épais aux couleurs du thème, petit éclat (Sky Glass) et légère lueur autour.
+@Composable
+private fun StripFrame(a: Float, modifier: Modifier) {
+    val shape = RoundedCornerShape(10.dp)
+    val glowCol = if (Th.solidFocus) Color.White else Th.sel
+    Box(
+        modifier
+            .drawBehind {
+                // Lueur : quelques contours de plus en plus larges et transparents, seulement à l'extérieur du cadre.
+                val r = 10.dp.toPx()
+                for (k in 1..6) {
+                    val d = k * 1.2.dp.toPx()
+                    drawRoundRect(
+                        glowCol.copy(alpha = 0.16f * a * (1f - k / 7f)),
+                        topLeft = androidx.compose.ui.geometry.Offset(-d, -d),
+                        size = androidx.compose.ui.geometry.Size(size.width + 2 * d, size.height + 2 * d),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r + d),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.4.dp.toPx())
+                    )
+                }
+            }
+            .then(if (Th.shine) Modifier.shine(shape, a, width = 3.dp, glow = false) else Modifier)
+            .border(
+                3.dp,
+                Brush.linearGradient(
+                    if (Th.solidFocus) listOf(Color(0xFF6E7C92).copy(alpha = a), Color(0xFFDCE3EE).copy(alpha = a), Color(0xFF55627A).copy(alpha = a), Color(0xFFAEB9C9).copy(alpha = a))
+                    else listOf(Th.sel.copy(alpha = a), androidx.compose.ui.graphics.lerp(Th.sel, Color.White, 0.65f).copy(alpha = a), Th.sel.copy(alpha = a), androidx.compose.ui.graphics.lerp(Th.sel, Color.White, 0.35f).copy(alpha = a)),
+                    start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
+                ),
+                shape
+            )
+    )
 }
 
 @Composable
-private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focused: Boolean, chosen: Boolean, playing: Boolean, nowMs: Long) {
+private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focused: Boolean, chosen: Boolean, playing: Boolean, nowMs: Long, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val shape = RoundedCornerShape(10.dp)
     // Carte choisie : grandit légèrement, le cadre et le fond clair apparaissent en fondu.
     val g by androidx.compose.animation.core.animateFloatAsState(
-        if (focused) 1f else 0f, androidx.compose.animation.core.tween(180), label = "stripGrow"
+        if (focused) 1f else 0f, androidx.compose.animation.core.tween(260), label = "stripGrow"
     )
-    // Élévation comme les cartes du Replay : la carte grandit de 12 % vers le haut (pied fixe).
-    val sc by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.05f else 1f, label = "stripElev")
+    // Plus d'élévation : toutes les cartes au même niveau, même hauteur. Le cadre est dessiné à part (StripFrame) et glisse.
     Column(
-        Modifier.width(160.dp)
-            .zIndex(if (focused) 1f else 0f)
-            // Soulevée : la carte grandit, monte au-dessus de la rangée et projette une ombre en dessous.
-            .graphicsLayer {
-                scaleX = sc; scaleY = sc
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-                translationY = -10.dp.toPx() * g
-                shadowElevation = 18.dp.toPx() * g
-                this.shape = shape
-                clip = false
-            }
-            // La carte choisie est un peu plus haute (comme sur la capture) ; 5 cartes et demie à l'écran.
-            .padding(top = if (chosen) 0.dp else 8.dp)
-            // Carte choisie : reflet "Sky Glass" (en fondu), avant le clip pour que la lueur déborde au-dessus du coin.
-            .then(if (Th.shine) Modifier.shine(shape, g, width = 3.dp) else Modifier)
+        modifier.width(STRIP_W)
             .clip(shape)
             // Fond plus opaque : le texte reste net même sur une image claire ; la carte choisie est plus claire, teintée de la couleur du thème.
             // Effet "verre" aux couleurs du thème : fond en dégradé diagonal (plus clair en haut à gauche, légère teinte
@@ -362,20 +438,8 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
                 ),
                 shape
             )
-            // Carte choisie : reflet "verre" en haut, puis cadre épais en dégradé (couleur du thème avec un reflet clair).
+            // Carte choisie : reflet "verre" en haut (le cadre glisse par-dessus, dessiné à part).
             .then(if (g > 0.01f) Modifier.background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f * g), 0.35f to Color.Transparent)) else Modifier)
-            // Carte choisie : cadre épais en dégradé (couleur du thème) ; le petit éclat est dessiné par-dessus (shine).
-            .then(
-                if (g > 0.01f) Modifier.border(
-                    3.dp,
-                    Brush.linearGradient(
-                        if (Th.solidFocus) listOf(Color(0xFF6E7C92).copy(alpha = g), Color(0xFFDCE3EE).copy(alpha = g), Color(0xFF55627A).copy(alpha = g), Color(0xFFAEB9C9).copy(alpha = g))
-                        else listOf(Th.sel.copy(alpha = g), androidx.compose.ui.graphics.lerp(Th.sel, Color.White, 0.65f).copy(alpha = g), Th.sel.copy(alpha = g), androidx.compose.ui.graphics.lerp(Th.sel, Color.White, 0.35f).copy(alpha = g)),
-                        start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
-                    ),
-                    shape
-                ) else Modifier
-            )
             .padding(bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
