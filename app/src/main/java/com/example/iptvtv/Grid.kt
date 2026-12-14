@@ -1193,6 +1193,8 @@ fun EpgGrid(
                                     val showLogo = gm != 1 && ch.icon.isNotBlank()
                                     val showName = gm != 2 || ch.icon.isBlank()
                                     if (showLogo) {
+                                        // Logos seuls centrés : même place vide à gauche que l'icône replay à droite, le logo reste au centre de sa case.
+                                        if (gm == 2 && !showNums && ch.arch > 0) Spacer(Modifier.width(16.dp))
                                         // Même boîte pour tous les logos (presque carrée) : ils ont tous la même taille.
                                         Box(
                                             Modifier.size(if (gm == 2) 58.dp else 54.dp, if (gm == 2) 44.dp else 38.dp),
