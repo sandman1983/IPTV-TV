@@ -319,7 +319,7 @@ fun ChanHead(e: Channel) {
 fun DvrMenu(
     ch: Channel, p: Prog, recs: List<Rec>, remOn: Boolean, nowMs: Long,
     onDvr: (Channel, Prog, String) -> Unit,
-    onWatch: () -> Unit, onClose: () -> Unit, onDone: (String) -> Unit = {}
+    onWatch: () -> Unit, onClose: () -> Unit, onDone: (String) -> Unit = {}, onVod: (() -> Unit)? = null
 ) {
     val hasRec = recs.any { it.id == "${ch.id}_${p.start}_rec" && (it.state == "scheduled" || it.state == "recording") }
     val hasRem = recs.any { it.id == "${ch.id}_${p.start}_rem" && it.state == "scheduled" }
@@ -327,12 +327,14 @@ fun DvrMenu(
     PanelDialog(p.title, onClose, actions = { PButton("Close", onClose) }, side = PSide("Record") { _ -> RecSideCard(ch, p, hasRec, hasRem) }) {
         // En cours : regarder d'abord.
         if (live) item { PItem("Watch now", "", { onWatch() }, autoFocus = true) }
+        // À venir mais déjà dans le VOD (comme Sky « disponible maintenant ») : pas besoin d'attendre la diffusion.
+        if (!live && onVod != null) item { PItem("Watch now in your VOD", "Already available, no need to wait", { onVod() }, autoFocus = true) }
         item {
             PItem(
                 if (hasRec) "Cancel recording" else "Record",
                 if (hasRec) "" else if (live) "Starts now" else "Recorded automatically at start time",
                 { onDvr(ch, p, if (hasRec) "unrec" else "rec"); onDone(if (hasRec) "Removed schedule" else "Scheduled recording"); onClose() },
-                autoFocus = !live
+                autoFocus = !live && onVod == null
             )
         }
         item {
