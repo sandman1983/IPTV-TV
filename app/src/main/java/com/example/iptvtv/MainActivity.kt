@@ -2629,90 +2629,21 @@ fun BottomInfo(
     }
     val ev: Prog? = if (evIdx in ups.indices) ups[evIdx] else null
     val sp: Prog? = ev ?: p
-    Column(
-        // Fondu plus sombre : le bandeau défilant de la chaîne ne se mélange plus au texte.
-        // Style "Zapping list" : tout le bandeau dans une grande tuile flottante (pas de fondu).
-        (if (bigTileOn) Modifier.fillMaxWidth().bigTile().padding(top = 4.dp)  // + 4 dp de la rangée = 8 dp, comme le mini lecteur
-        else Modifier.fillMaxWidth().background(infoFade())).then(Modifier.onSizeChanged { if (!bigTileOn) InfoFadeH.px = it.height.toFloat() })
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(end = if (bigTileOn) 16.dp else 28.dp, top = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Vignette collée au bord gauche + numéro + texte (glissent quand on change d'événement)
-            Row(
-                Modifier.weight(1f).graphicsLayer {
-                    translationX = slide.value * dir * 90.dp.toPx()
-                    alpha = 1f - slide.value * 0.9f
-                },
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(Modifier.padding(start = if (bigTileOn) 12.dp else 24.dp).width(150.dp).height(84.dp).clip(RoundedCornerShape(9.dp)).background(Th.cardBg)) {
-                    val picKey = if (sp != null && sp.icon.isNotBlank()) sp.icon else "art|${c.id}|${sp?.title.orEmpty()}"
-                    androidx.compose.animation.Crossfade(targetState = picKey, animationSpec = tween(200), label = "ipic") { k ->
-                        if (k.startsWith("art|")) ArtBg(logo = c.icon, cat = sp?.cat.orEmpty(), title = sp?.title.orEmpty())
-                        else AsyncImage(model = k, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    }
-                }
-                Column(Modifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(22.dp, 11.dp).chevron(true, Th.sub))
-                    Text("$num", color = Th.sel, fontSize = 32.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                    Box(Modifier.size(22.dp, 11.dp).chevron(false, Th.sub))
-                }
-                // Tuile : bloc de texte centré verticalement sur la vignette (même espace au-dessus et en dessous).
-                Column(Modifier.weight(1f).height(88.dp), verticalArrangement = if (bigTileOn) Arrangement.Center else Arrangement.Top) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (c.icon.isNotBlank()) {
-                            AsyncImage(
-                                model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert),
-                                modifier = Modifier.height(20.dp).widthIn(max = 48.dp).padding(end = 8.dp),
-                                contentScale = ContentScale.Fit
-                            )
-                        }
-                        if (bigTileOn) Text(niceName(c.name), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        else OutlinedName(niceName(c.name), 15.sp, Modifier.weight(1f, fill = false))
-                        if (c.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 8.dp))
-                        // Programme en cours aussi dans les films / séries : badge sur la ligne de la chaîne (le titre garde toute la place).
-                        if (vodTitle != null && sp?.title == vodTitle) VodBadge(Modifier.padding(start = 10.dp))
-                    }
-                    if (sp == null) {
-                        Text("No guide information", color = Th.sub, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
-                    } else {
-                        Text(
-                            sp.title, color = Th.text, fontSize = 19.sp, fontWeight = FontWeight.Bold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                            if (ev == null) {
-                                // Pas de « Now hh:mm » : horaires fixes, alignés sous le titre (comme le mini lecteur).
-                                Text("${hm(sp.start)} - ${hm(sp.stop)}", color = Th.text, fontSize = 15.sp, style = TXT_SH)
-                                Text("   +${((sp.stop - nowMs) / 60000).coerceAtLeast(0)} min", color = Th.sel, fontSize = 14.sp, maxLines = 1, softWrap = false)
-                            } else {
-                                Text("${hm(sp.start)} - ${hm(sp.stop)}", color = Th.text, fontSize = 15.sp)
-                                Text("   in ${((sp.start - nowMs) / 60000).coerceAtLeast(0)} min", color = Th.sub, fontSize = 15.sp)
-                            }
-                            Spacer(Modifier.width(6.dp))
-                            if (subN > 0) Badge("SUB")
-                            if (audioN > 1) Badge("AUDIO $audioN")
-                            if (quality.isNotBlank()) Badge(quality)
-                            if (fps > 0) Badge("$fps fps")
-                        }
-                    }
-                }
-            }
-            if (ups.isNotEmpty()) {
-                Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("\u203A", color = Th.sub, fontSize = 30.sp)
-                    Text("  Up next", color = Th.sub, fontSize = 16.sp, maxLines = 1, softWrap = false)
-                }
-            }
+    // Même barre que le mini lecteur (PlayBar) : seul le côté droit change — ici la carte « NEXT ».
+    val liveNow = ev == null && sp != null && sp.start <= nowMs && nowMs < sp.stop && !(tsPos > 0L && tsPos < nowMs - 30000L)
+    val badges = listOfNotNull(
+        if (subN > 0) "SUB" else null, if (audioN > 1) "AUDIO $audioN" else null,
+        quality.ifBlank { null }, if (fps > 0) "$fps fps" else null
+    )
+    val nxt: Prog? = if (evIdx in ups.indices) ups.getOrNull(evIdx + 1) else ups.firstOrNull()
+    PlayBar(
+        c, num, sp, liveNow, nowMs, badges, vodTitle != null && sp?.title == vodTitle,
+        canTs && ev == null, if (ev == null && sp != null && tsPos in sp.start until sp.stop) tsPos else 0L,
+        textMod = Modifier.graphicsLayer {
+            translationX = slide.value * dir * 90.dp.toPx()
+            alpha = 1f - slide.value * 0.9f
         }
-        // Même barre que le mini lecteur (début, fin, ● LIVE) à la place de la catégorie et des conseils de touches.
-        if (sp != null) ProgTimeline(
-            sp.start, sp.stop, nowMs, canTs && ev == null, if (ev == null && tsPos in sp.start until sp.stop) tsPos else 0L,
-            modifier = if (bigTileOn) Modifier.padding(start = 12.dp, end = 16.dp) else Modifier.padding(horizontal = 24.dp)
-        ) else Spacer(Modifier.height(if (bigTileOn) TILE_BOTTOM else 32.dp))
-    }
+    ) { NextCard(nxt) }
 }
 
 // Message d'erreur lisible pour l'écran du lecteur.

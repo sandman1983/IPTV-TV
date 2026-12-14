@@ -252,78 +252,27 @@ fun MiniPlayer(
             }
         }.focusRequester(rootFr).focusable()
     ) {
-        Column(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                // Style "Zapping list" : le mini lecteur dans la même grande tuile flottante que le bandeau d'info.
-                // Sinon : exactement le même fondu que le bandeau d'info (même hauteur depuis le bas de l'écran).
-                .then(
-                    if (bigTileOn) Modifier.bigTile().padding(start = 12.dp, end = 16.dp, top = 8.dp)
-                    else Modifier.infoFadeSame().padding(start = 24.dp, end = 28.dp, top = 60.dp, bottom = 0.dp)
-                )
-        ) {
-            // Même bloc d'info que le bandeau de zapping : vignette, numéro, chaîne, titre, heure + barre.
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
             val numC = channels.indexOfFirst { it.id == c.id } + 1
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(150.dp).height(84.dp).clip(RoundedCornerShape(9.dp)).background(Th.cardBg)) {
-                    val pic = p?.icon.orEmpty()
-                    if (pic.isBlank()) ArtBg(logo = c.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty())
-                    if (pic.isNotBlank()) {
-                        AsyncImage(model = pic, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    }
-                }
-                Column(Modifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("$numC", color = Th.sel, fontSize = 32.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                }
-                // Tuile : bloc de texte centré verticalement sur la vignette (même espace au-dessus et en dessous).
-                Column(Modifier.weight(1f).height(88.dp), verticalArrangement = if (bigTileOn) Arrangement.Center else Arrangement.Top) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (c.icon.isNotBlank()) {
-                            AsyncImage(
-                                model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert),
-                                modifier = Modifier.height(20.dp).widthIn(max = 48.dp).padding(end = 8.dp),
-                                contentScale = ContentScale.Fit
-                            )
-                        }
-                        if (bigTileOn) Text(niceName(c.name), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        else OutlinedName(niceName(c.name), 15.sp, Modifier.weight(1f, fill = false))
-                        if (c.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 8.dp))
-                        if (vodTitle != null && p?.title == vodTitle) VodBadge(Modifier.padding(start = 10.dp))
-                    }
-                    if (p == null) {
-                        Text("No guide information", color = M_GRAY, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
-                    } else {
-                        Text(p.title, color = Th.text, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                            // Pas de « Now hh:mm » : les horaires restent fixes, alignés sous le titre (comme le bandeau d'info).
-                            Text("${hm(p.start)} - ${hm(p.stop)}", color = Th.text, fontSize = 15.sp, style = TXT_SH)
-                            val left = ((p.stop - nowMs) / 60000L).coerceAtLeast(0)
-                            Text("   +$left min", color = Th.sel, fontSize = 14.sp, maxLines = 1, softWrap = false)
-                            // Mêmes badges que le bandeau d'info (SUB, HD / FHD…), juste après le temps restant.
-                            if (stats.isNotBlank()) {
-                                Spacer(Modifier.width(6.dp))
-                                for (b in stats.split(" · ")) if (b.isNotBlank()) Badge(b)
-                            }
-                        }
-                    }
-                }
-                Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            val liveNow = p != null && p.start <= nowMs && nowMs < p.stop && !(tsPos > 0L && tsPos < nowMs - 30000L)
+            PlayBar(
+                c, numC, p, liveNow, nowMs, stats.split(" · ").filter { it.isNotBlank() }, vodTitle != null && p?.title == vodTitle,
+                canTs, tsPos, noTsMsg
+            ) {
+                // Côté droit : boutons avec leur nom (à la place de la carte NEXT du bandeau d'info).
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     if (vodTitle != null && p?.title == vodTitle) {
-                        VodBtn(sel == -1) { sel = -1; press(-1) }
-                        Spacer(Modifier.width(10.dp))
+                        LabelBtn(0, "From the start", sel == -1) { sel = -1; press(-1) }
+                        Spacer(Modifier.width(8.dp))
                     }
-                    CtrlCircle(4, sel == 0) { sel = 0; press(0) }
-                    Spacer(Modifier.width(10.dp))
-                    CtrlCircle(5, sel == 1) { sel = 1; press(1) }
-                    Spacer(Modifier.width(10.dp))
-                    CtrlCircle(if (playing) 0 else 1, sel == 2) { sel = 2; press(2) }
-                    Spacer(Modifier.width(10.dp))
-                    CtrlCircle(6, sel == 3) { sel = 3; press(3) }
+                    LabelBtn(4, "Channel list", sel == 0) { sel = 0; press(0) }
+                    Spacer(Modifier.width(8.dp))
+                    LabelBtn(5, "Guide", sel == 1) { sel = 1; press(1) }
+                    Spacer(Modifier.width(8.dp))
+                    LabelBtn(if (playing) 0 else 1, if (playing) "Pause" else "Play", sel == 2) { sel = 2; press(2) }
+                    Spacer(Modifier.width(8.dp))
+                    LabelBtn(6, "Audio & subs", sel == 3) { sel = 3; press(3) }
                 }
-            }
-            if (p != null) {
-                ProgTimeline(p.start, p.stop, nowMs, canTs, tsPos, noTsMsg)
-            } else {
-                Spacer(Modifier.height(if (bigTileOn) TILE_BOTTOM else 32.dp))
             }
         }
     }
@@ -1612,5 +1561,181 @@ private val GridLeftClip = object : androidx.compose.ui.graphics.Shape {
         )
         p.addRect(androidx.compose.ui.geometry.Rect(r, 0f, size.width, size.height))
         return androidx.compose.ui.graphics.Outline.Generic(p)
+    }
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------
+// Barre de lecture commune au bandeau d'info (zapping) et au mini lecteur (OK) : exactement la même mise en page,
+// seul le côté droit change (carte « NEXT » ou boutons). Grande vignette 16:9 qui dépasse un peu en haut de la tuile,
+// ligne de la chaîne + LIVE, titre, horaires en pastille, barre avec curseur et « ● LIVE › » dessous.
+// Dégradé noir sous la tuile, de plus en plus sombre vers le bas de l'écran.
+// ---------------------------------------------------------------------------------------------------------------
+private val PB_TILE_H = 122.dp
+private val PB_PIC_H = 118.dp
+private val PB_PIC_W = PB_PIC_H * 16f / 9f
+private val PB_RISE = 16.dp
+
+@Composable
+fun PlayBar(
+    c: Channel, num: Int, sp: Prog?, live: Boolean, nowMs: Long, badges: List<String>, inVod: Boolean,
+    canTs: Boolean, tsPos: Long, noTsMsg: Boolean = false,
+    textMod: Modifier = Modifier,
+    right: @Composable () -> Unit
+) {
+    Column(
+        Modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.30f to Color(0x8C000000), 1f to Color(0xF2000000)))
+            .padding(top = 56.dp)
+    ) {
+        Box(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp).height(PB_TILE_H + PB_RISE)) {
+            // La tuile
+            Box(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().height(PB_TILE_H)
+                    .then(if (Th.shine) Modifier.shine(RoundedCornerShape(16.dp), 1f, width = 1.5.dp, glow = false) else Modifier)
+                    .clip(RoundedCornerShape(16.dp)).background(BIG_TILE).glassEdge(RoundedCornerShape(16.dp))
+            )
+            // Vignette 16:9, un peu plus haute que la tuile (dépasse en haut)
+            Box(
+                Modifier.align(Alignment.TopStart).padding(start = 14.dp).size(PB_PIC_W, PB_PIC_H)
+                    .clip(RoundedCornerShape(12.dp)).background(Th.cardBg)
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+            ) {
+                val picKey = if (sp != null && sp.icon.isNotBlank()) sp.icon else "art|${c.id}|${sp?.title.orEmpty()}"
+                androidx.compose.animation.Crossfade(targetState = picKey, animationSpec = androidx.compose.animation.core.tween(200), label = "pbpic") { k ->
+                    if (k.startsWith("art|")) ArtBg(logo = c.icon, cat = sp?.cat.orEmpty(), title = sp?.title.orEmpty())
+                    else AsyncImage(model = k, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                }
+            }
+            // Contenu de la tuile
+            Column(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().height(PB_TILE_H)
+                    .padding(start = 14.dp + PB_PIC_W + 18.dp, end = 16.dp, top = 10.dp, bottom = 6.dp)
+            ) {
+                Row(Modifier.fillMaxWidth().weight(1f)) {
+                    Column(textMod.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (c.icon.isNotBlank()) AsyncImage(
+                                model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert),
+                                modifier = Modifier.height(18.dp).widthIn(max = 44.dp).padding(end = 8.dp), contentScale = ContentScale.Fit
+                            )
+                            Text(
+                                (if (num > 0) "%03d - ".format(num) else "") + niceName(c.name), color = Color.White, fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (live) Text(
+                                "LIVE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 13.sp,
+                                modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(50)).background(Color(0xFFE5484D)).padding(horizontal = 8.dp, vertical = 1.dp)
+                            )
+                            if (c.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 8.dp))
+                            if (inVod) VodBadge(Modifier.padding(start = 10.dp))
+                        }
+                        if (sp == null) {
+                            Text("No guide information", color = Th.sub, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
+                        } else {
+                            Text(sp.title, color = Th.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                            Row(
+                                Modifier.padding(top = 4.dp).clip(RoundedCornerShape(6.dp)).background(Color(0x59000000)).padding(horizontal = 8.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("${hm(sp.start)} - ${hm(sp.stop)}", color = Th.text, fontSize = 15.sp, maxLines = 1, softWrap = false)
+                                if (sp.start <= nowMs && nowMs < sp.stop) {
+                                    Text("   +${((sp.stop - nowMs) / 60000L).coerceAtLeast(0)} min", color = Th.sel, fontSize = 15.sp, maxLines = 1, softWrap = false)
+                                } else if (sp.start > nowMs) {
+                                    Text("   in ${((sp.start - nowMs) / 60000L).coerceAtLeast(0)} min", color = Th.sub, fontSize = 15.sp, maxLines = 1, softWrap = false)
+                                }
+                                if (badges.isNotEmpty()) Spacer(Modifier.width(4.dp))
+                                for (b in badges) Badge(b)
+                            }
+                        }
+                    }
+                    Box(Modifier.padding(start = 12.dp)) { right() }
+                }
+                if (sp != null) PbTimeline(sp.start, sp.stop, nowMs, canTs && sp.start <= nowMs && nowMs < sp.stop, tsPos, noTsMsg)
+                else Spacer(Modifier.height(30.dp))
+            }
+        }
+    }
+}
+
+// Barre de progression : début à gauche, fin à droite, curseur rond à la position, « ● LIVE › » (ou le retard) dessous.
+@Composable
+private fun PbTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsPos: Long, noTsMsg: Boolean) {
+    val len = (stop - start).coerceAtLeast(1L).toFloat()
+    val fLive = ((nowMs - start) / len).coerceIn(0f, 1f)
+    val behind = tsPos > 0L && tsPos < nowMs - 30000L
+    val fPos = if (behind) ((tsPos - start) / len).coerceIn(0f, 1f) else fLive
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().height(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(hm(start), color = Th.text, fontSize = 13.sp, maxLines = 1, softWrap = false)
+            BoxWithConstraints(Modifier.weight(1f).padding(horizontal = 10.dp).height(14.dp)) {
+                val w = maxWidth
+                val sh = RoundedCornerShape(2.dp)
+                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(4.dp).clip(sh).background(Color(0x33FFFFFF)))
+                if (behind) Box(Modifier.align(Alignment.CenterStart).width(w * fLive).height(4.dp).clip(sh).background(Th.text.copy(alpha = 0.35f)))
+                Box(Modifier.align(Alignment.CenterStart).width(w * fPos).height(4.dp).clip(sh).background(Th.sel))
+                if (start <= nowMs && nowMs < stop) Box(
+                    Modifier.align(Alignment.CenterStart).offset(x = w * fPos - 6.dp).size(12.dp).clip(CircleShape)
+                        .background(Th.sel).border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                )
+            }
+            Text(hm(stop), color = Th.text, fontSize = 13.sp, maxLines = 1, softWrap = false)
+        }
+        // Sous le curseur : « ● LIVE › » ou le retard ; sans replay, message si ⏪ ⏩.
+        BoxWithConstraints(Modifier.fillMaxWidth().height(14.dp)) {
+            val startW = 40.dp; val endW = 40.dp
+            val barW = maxWidth - startW - endW - 20.dp
+            val x = startW + 10.dp + barW * fPos
+            if (canTs) {
+                val bm = ((nowMs - tsPos) / 60000L).coerceAtLeast(0L)
+                Text(
+                    if (behind) "−$bm min" else "● LIVE ›", color = if (behind) Th.text else Color(0xFFE5484D),
+                    fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, lineHeight = 13.sp,
+                    modifier = Modifier.offset(x = (x - 22.dp).coerceIn(0.dp, (maxWidth - 60.dp).coerceAtLeast(0.dp)))
+                )
+            } else if (noTsMsg) {
+                Text(
+                    "Time-shift not available on this channel", color = Th.text.copy(alpha = 0.85f), fontSize = 10.sp, lineHeight = 12.sp,
+                    maxLines = 1, softWrap = false, modifier = Modifier.align(Alignment.Center)
+                )
+            }
+        }
+    }
+}
+
+// Carte « NEXT · 14:30 » du bandeau d'info (même place que les boutons du mini lecteur).
+@Composable
+fun NextCard(n: Prog?) {
+    if (n == null) return
+    Row(
+        Modifier.width(250.dp).height(64.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x33FFFFFF))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(10.dp)).padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp)).background(Th.cardBg)) {
+            if (n.icon.isNotBlank()) AsyncImage(model = n.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else ArtBg(title = n.title, cat = n.cat)
+        }
+        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+            Text("NEXT · ${hm(n.start)}", color = Th.sel, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = 12.sp)
+            Text(n.title, color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
+            if (n.sub.isNotBlank()) Text(n.sub, color = Th.sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp)
+        }
+        Text("\u203A", color = Th.sub, fontSize = 22.sp, modifier = Modifier.padding(start = 4.dp))
+    }
+}
+
+// Bouton du mini lecteur : icône + nom dessous (même hauteur que la carte NEXT).
+@Composable
+private fun LabelBtn(kind: Int, label: String, selected: Boolean, onClick: () -> Unit) {
+    val sh = RoundedCornerShape(10.dp)
+    Column(
+        Modifier.height(64.dp).widthIn(min = 64.dp).clip(sh)
+            .then(if (selected) Modifier.background(pillFill()).glassFrame(sh, width = 2.dp) else Modifier.glass(sh, 0f))
+            .clickable { onClick() }.padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+    ) {
+        CtrlIcon(kind, if (selected) pillInk() else Th.text)
+        Text(label, color = if (selected) pillInk() else Th.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 4.dp))
     }
 }
