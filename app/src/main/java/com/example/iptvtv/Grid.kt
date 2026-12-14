@@ -831,28 +831,40 @@ fun EpgGrid(
         // à sa vraie fin (panneau compris) et la sélection descend. (Avant : arrêt calculé à « 7 lignes », trop tôt → panneau coupé.)
         val target = if (idx >= 0) (idx - 3).coerceAtLeast(0) else first
         val spec = androidx.compose.animation.core.tween<Float>(PANEL_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+        // Le panneau grandit sous la chaîne choisie : s'il dépasse le bas de l'écran (bas de liste), la liste remonte
+        // d'autant, image par image, en même temps qu'il s'ouvre (jamais de panneau coupé).
+        fun keepIn() {
+            if (idx < 0) return
+            val li = ls.layoutInfo
+            val vi = li.visibleItemsInfo.firstOrNull { it.index == idx } ?: return
+            val ov = vi.offset + vi.size - li.viewportEndOffset
+            if (ov > 0) ls.dispatchRawDelta(ov.toFloat())
+        }
         try {
             if (a.value >= 1f) {
                 // Ouverture du guide : placé directement.
                 if (idx >= 0 && (target != first || ls.firstVisibleItemScrollOffset != 0)) ls.scrollToItem(target)
+                repeat(3) { androidx.compose.runtime.withFrameNanos { }; keepIn() }
                 return@LaunchedEffect
             }
             val rowPx = ls.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }?.size ?: 0
             if (idx >= 0 && target > first && !ls.canScrollForward) {
                 // Bas de liste atteint : la liste ne bouge plus, seule la sélection descend (panneau animé normalement).
-                a.animateTo(1f, spec)
+                a.animateTo(1f, spec) { keepIn() }
             } else if (idx >= 0 && kotlin.math.abs(target - first) <= 1 && rowPx > 0) {
                 val d = ((target - first) * rowPx - ls.firstVisibleItemScrollOffset).toFloat()
                 if (d != 0f) {
                     // Défilement appliqué directement à chaque image de l'animation (rien ne peut l'interrompre ni le
                     // remplacer par un saut, pas même le défilement automatique d'Android vers la tuile choisie).
                     var prev = 0f
-                    a.animateTo(1f, spec) { val cur = value * d; ls.dispatchRawDelta(cur - prev); prev = cur }
-                } else a.animateTo(1f, spec)
+                    a.animateTo(1f, spec) { val cur = value * d; ls.dispatchRawDelta(cur - prev); prev = cur; keepIn() }
+                } else a.animateTo(1f, spec) { keepIn() }
             } else {
                 if (idx >= 0 && target != first) ls.scrollToItem(target)
                 a.snapTo(1f)
             }
+            // Dernier réglage, une fois le panneau à sa taille finale (mise en page de l'image suivante).
+            repeat(3) { androidx.compose.runtime.withFrameNanos { }; keepIn() }
         } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
     }
     val req = remember { FocusRequester() }
