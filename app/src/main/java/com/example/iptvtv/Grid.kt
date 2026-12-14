@@ -1571,10 +1571,10 @@ private val GridLeftClip = object : androidx.compose.ui.graphics.Shape {
 // ligne de la chaîne + LIVE, titre, horaires en pastille, barre avec curseur et « ● LIVE › » dessous.
 // Dégradé noir sous la tuile, de plus en plus sombre vers le bas de l'écran.
 // ---------------------------------------------------------------------------------------------------------------
-private val PB_TILE_H = 122.dp
-private val PB_PIC_H = 118.dp
+private val PB_TILE_H = 112.dp
+private val PB_PIC_H = 100.dp
 private val PB_PIC_W = PB_PIC_H * 16f / 9f
-private val PB_RISE = 16.dp
+private val PB_RISE = 12.dp
 
 @Composable
 fun PlayBar(
@@ -1610,7 +1610,7 @@ fun PlayBar(
             // Contenu de la tuile
             Column(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth().height(PB_TILE_H)
-                    .padding(start = 14.dp + PB_PIC_W + 18.dp, end = 16.dp, top = 10.dp, bottom = 6.dp)
+                    .padding(start = 14.dp + PB_PIC_W + 18.dp, end = 16.dp, top = 8.dp, bottom = 4.dp)
             ) {
                 Row(Modifier.fillMaxWidth().weight(1f)) {
                     Column(textMod.weight(1f)) {
@@ -1654,6 +1654,7 @@ fun PlayBar(
                     }
                     Box(Modifier.padding(start = 12.dp)) { right() }
                 }
+                Spacer(Modifier.height(6.dp))
                 if (sp != null) PbTimeline(sp.start, sp.stop, nowMs, canTs && sp.start <= nowMs && nowMs < sp.stop, tsPos, noTsMsg)
                 else Spacer(Modifier.height(30.dp))
             }
@@ -1668,40 +1669,35 @@ private fun PbTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsP
     val fLive = ((nowMs - start) / len).coerceIn(0f, 1f)
     val behind = tsPos > 0L && tsPos < nowMs - 30000L
     val fPos = if (behind) ((tsPos - start) / len).coerceIn(0f, 1f) else fLive
-    Column(Modifier.fillMaxWidth()) {
-        // Heures un peu plus petites, ligne assez haute : plus coupées en bas.
-        Row(Modifier.fillMaxWidth().height(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(hm(start), color = Th.text, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
-            BoxWithConstraints(Modifier.weight(1f).padding(horizontal = 10.dp).height(14.dp)) {
-                val w = maxWidth
+    // Sans les heures aux deux bouts (elles sont déjà dans la pastille) : barre sur toute la largeur, comme le mini guide Sky Q.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val w = maxWidth
+        Column(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().height(12.dp)) {
                 val sh = RoundedCornerShape(2.dp)
                 Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(4.dp).clip(sh).background(Color(0x33FFFFFF)))
                 if (behind) Box(Modifier.align(Alignment.CenterStart).width(w * fLive).height(4.dp).clip(sh).background(Th.text.copy(alpha = 0.35f)))
                 Box(Modifier.align(Alignment.CenterStart).width(w * fPos).height(4.dp).clip(sh).background(Th.sel))
                 if (start <= nowMs && nowMs < stop) Box(
-                    Modifier.align(Alignment.CenterStart).offset(x = w * fPos - 6.dp).size(12.dp).clip(CircleShape)
+                    Modifier.align(Alignment.CenterStart).offset(x = (w * fPos - 6.dp).coerceIn(0.dp, w - 12.dp)).size(12.dp).clip(CircleShape)
                         .background(Th.sel).border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
                 )
             }
-            Text(hm(stop), color = Th.text, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
-        }
-        // Sous le curseur : « ● LIVE › » ou le retard ; sans replay, message si ⏪ ⏩.
-        BoxWithConstraints(Modifier.fillMaxWidth().height(14.dp)) {
-            val startW = 40.dp; val endW = 40.dp
-            val barW = maxWidth - startW - endW - 20.dp
-            val x = startW + 10.dp + barW * fPos
-            if (canTs) {
-                val bm = ((nowMs - tsPos) / 60000L).coerceAtLeast(0L)
-                Text(
-                    if (behind) "−$bm min" else "● LIVE ›", color = if (behind) Th.text else Color(0xFFE5484D),
-                    fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, lineHeight = 13.sp,
-                    modifier = Modifier.offset(x = (x - 22.dp).coerceIn(0.dp, (maxWidth - 60.dp).coerceAtLeast(0.dp)))
-                )
-            } else if (noTsMsg) {
-                Text(
-                    "Time-shift not available on this channel", color = Th.text.copy(alpha = 0.85f), fontSize = 10.sp, lineHeight = 12.sp,
-                    maxLines = 1, softWrap = false, modifier = Modifier.align(Alignment.Center)
-                )
+            // Sous le curseur : « ● LIVE › » ou le retard ; sans replay, le message ⏪ ⏩ (ligne assez haute : jamais coupé).
+            Box(Modifier.fillMaxWidth().height(15.dp)) {
+                if (canTs) {
+                    val bm = ((nowMs - tsPos) / 60000L).coerceAtLeast(0L)
+                    Text(
+                        if (behind) "−$bm min" else "● LIVE ›", color = if (behind) Th.text else Color(0xFFE5484D),
+                        fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, lineHeight = 13.sp,
+                        modifier = Modifier.offset(x = (w * fPos - 22.dp).coerceIn(0.dp, (w - 60.dp).coerceAtLeast(0.dp)))
+                    )
+                } else if (noTsMsg) {
+                    Text(
+                        "Time-shift not available on this channel", color = Th.text.copy(alpha = 0.85f), fontSize = 10.sp, lineHeight = 13.sp,
+                        maxLines = 1, softWrap = false, modifier = Modifier.align(Alignment.Center)
+                    )
+                }
             }
         }
     }
