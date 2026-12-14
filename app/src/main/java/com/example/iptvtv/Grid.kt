@@ -339,7 +339,8 @@ object GuideState {
     var kCat = ""; var kCh = Int.MIN_VALUE; var kProg = 0L; var kIdx = 0; var kOff = 0; var kH = 0
 }
 
-private const val DPM = 4
+// Largeur d'une minute dans la grille : 2 heures visibles à l'écran (comme TiviMate / Sparkle).
+private const val DPM = 5.5f
 
 // Programmes très courts (moins de 6 min, ex. dessins animés de 1-2 min) : trop étroits pour être lus, ils se
 // recouvraient. Les programmes courts qui se suivent sont regroupés en une seule tuile "N short programmes" ;
@@ -879,7 +880,9 @@ fun EpgGrid(
             .background(Brush.verticalGradient(0f to Color(0x99000000), 0.10f to Color(0x55000000), 0.18f to Color.Transparent))
     ) {
     // Menu vertical à gauche : le guide commence après lui ; en haut, le titre et les catégories.
-    Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
+    // Menu de gauche ouvert (plus large) : tout le guide glisse vers la droite, au même rythme que le menu (comme TiviMate).
+    val railPush by androidx.compose.animation.core.animateDpAsState(if (RailNav.open.value) RAIL_OPEN - RAIL_W else 0.dp, label = "guidePush")
+    Column(Modifier.fillMaxSize().padding(start = RAIL_W).graphicsLayer { translationX = railPush.toPx() }) {
         Row(
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -914,8 +917,6 @@ fun EpgGrid(
             }
             }
         }
-        // Détails du programme sélectionné : en haut, sur toute la largeur.
-        DetailTop({ sel }, nowMs)
         Row(Modifier.fillMaxWidth().height(26.dp)) {
             Spacer(Modifier.width(lw))
             Box(Modifier.weight(1f).fillMaxHeight().onSizeChanged { vw = it.width }.horizontalScroll(hs, enabled = false)) {
@@ -1021,8 +1022,8 @@ fun EpgGrid(
                         }
                     }
                 ) {
-                    // 7 chaînes par écran (la bande des détails est plus basse).
-                    val rowH = maxHeight / 7
+                    // 7 chaînes par écran + le panneau de détails qui s'ouvre sous la chaîne choisie (comme TiviMate).
+                    val rowH = (maxHeight - PANEL_H) / 7
                     LazyColumn(state = ls, modifier = Modifier.fillMaxSize()) {
                         items(rows, key = { it.id }) { ch ->
                             val isCur = ch.id == current?.id
@@ -1196,6 +1197,10 @@ fun EpgGrid(
                                     }
                                 }
                             }
+                            // Panneau de détails sous la chaîne choisie (style TiviMate / Sparkle) : titre, épisode, horaire,
+                            // description et image du programme à droite, en fondu.
+                            val sp = sel
+                            if (sp != null && sp.first.id == ch.id) DetailInline(sp.second, nowMs, lw)
                         }
                     }
                 }
@@ -1270,6 +1275,54 @@ fun ProgTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsPos: Lo
                 "Time-shift not available on this channel", color = Th.text.copy(alpha = 0.85f), fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
                 modifier = Modifier.align(Alignment.TopCenter).below(4.dp)
             )
+        }
+    }
+}
+
+
+private val PANEL_H = 112.dp
+
+// Détails du programme choisi, ouverts sous sa ligne (TiviMate / Sparkle).
+@Composable
+private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp) {
+    Row(Modifier.fillMaxWidth().height(PANEL_H)) {
+        Spacer(Modifier.width(lw))
+        Box(
+            Modifier.weight(1f).fillMaxHeight().padding(start = 8.dp, top = 2.dp, bottom = 4.dp)
+                .clip(RoundedCornerShape(10.dp)).background(Color(0xE60E1116))
+        ) {
+            // Image du programme à droite, qui se fond dans le panneau.
+            if (pr != null && pr.icon.isNotBlank()) {
+                Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.42f)) {
+                    AsyncImage(model = pr.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xFF0E1116), 0.55f to Color(0x990E1116), 1f to Color(0x330E1116))))
+                }
+            }
+            Column(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 6.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        pr?.title ?: "No information", color = Th.text, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (pr != null && pr.sub.isNotBlank() && pr.sub != pr.desc) {
+                        Text(
+                            "  " + pr.sub, color = Th.text.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                        )
+                    }
+                }
+                if (pr != null) {
+                    Row(Modifier.padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${dayHm(pr.start)} - ${hm(pr.stop)}", color = G_GOLD, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        if (pr.start <= nowMs && nowMs < pr.stop) Bar(fracOf(pr, nowMs), Modifier.padding(start = 10.dp).width(90.dp), 4.dp)
+                        if (pr.cat.isNotBlank()) Text(
+                            "   " + pr.cat, color = Th.text.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    // Description : 2 lignes ; plus longue, elle défile très lentement.
+                    SlowDesc(remember(pr.desc) { dropCredits(pr.desc) }, Modifier.padding(top = 4.dp).fillMaxWidth(0.78f).weight(1f))
+                }
+            }
         }
     }
 }
