@@ -856,10 +856,10 @@ fun EpgGrid(
             if (idx >= 0 && kotlin.math.abs(target - first) <= 1 && rowPx > 0) {
                 val d = ((target - first) * rowPx - ls.firstVisibleItemScrollOffset).toFloat()
                 if (d != 0f) {
-                    ls.scroll {
-                        var prev = 0f
-                        a.animateTo(1f, spec) { val cur = value * d; scrollBy(cur - prev); prev = cur }
-                    }
+                    // Défilement appliqué directement à chaque image de l'animation (rien ne peut l'interrompre ni le
+                    // remplacer par un saut, pas même le défilement automatique d'Android vers la tuile choisie).
+                    var prev = 0f
+                    a.animateTo(1f, spec) { val cur = value * d; ls.dispatchRawDelta(cur - prev); prev = cur }
                 } else a.animateTo(1f, spec)
             } else {
                 if (idx >= 0 && target != first) ls.scrollToItem(target)
