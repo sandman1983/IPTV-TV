@@ -454,8 +454,12 @@ fun ReplayIcon(col: Color, s: Dp, modifier: Modifier = Modifier) {
 @Composable
 private fun GBlock(
     p: Prog?, x: Dp, w: Dp, nowMs: Long, req: FocusRequester?, mark: String,
-    onSel: () -> Unit, onPlay: () -> Unit, onLong: () -> Unit, vod: Boolean = false
+    onSel: () -> Unit, onPlay: () -> Unit, onLong: () -> Unit, vod: Boolean = false, scroll: () -> Int = { 0 }
 ) {
+    // Tuile coupée à gauche (grille défilée vers la droite) : le titre reste lisible au bord visible (« titre collant »,
+    // comme TiviMate / Sky Q), précédé d'un petit ‹ (« a commencé plus tôt »).
+    val xPx = with(LocalDensity.current) { x.roundToPx() }
+    val cutLeft by remember(xPx) { derivedStateOf { scroll() > xPx + 2 } }
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
     val live = p != null && p.start <= nowMs && nowMs < p.stop
@@ -504,9 +508,28 @@ private fun GBlock(
             Modifier.align(Alignment.CenterEnd).size(18.dp).clip(androidx.compose.foundation.shape.CircleShape)
                 .background(if (f && Th.solidFocus) Color(0x33000000) else Color(0x40FFFFFF)),
             contentAlignment = Alignment.Center
-        ) { Text("▶", color = if (f && Th.solidFocus) Color(0xFF0E1116) else Th.text, fontSize = 8.sp, modifier = Modifier.padding(start = 1.dp)) }
-        Column(Modifier.padding(end = if (vod && w > 60.dp) 22.dp else 0.dp), verticalArrangement = Arrangement.Center) {
+        ) {
+            // Triangle dessiné (le caractère ▶ n'est pas centré dans sa police) ; léger décalage à droite pour le centre optique.
+            val tc = if (f && Th.solidFocus) Color(0xFF0E1116) else Th.text
+            Box(Modifier.size(8.dp).drawBehind {
+                val w = size.width; val h = size.height; val dx = w * 0.08f
+                val p = androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.12f + dx, 0f); lineTo(w * 0.12f + dx, h); lineTo(w + dx, h / 2f); close() }
+                drawPath(p, tc)
+            })
+        }
+        Column(
+            Modifier.padding(end = if (vod && w > 60.dp) 22.dp else 0.dp).layout { m, c ->
+                // Décalage lu à la mise en page : suit le défilement image par image ; le titre se raccourcit (…) pour tenir
+                // dans la partie visible de la tuile.
+                val want = (scroll() - xPx).coerceIn(0, c.maxWidth)
+                val pl = m.measure(c.copy(minWidth = 0, maxWidth = (c.maxWidth - want).coerceAtLeast(0)))
+                val sh = want.coerceAtMost((c.maxWidth - pl.width).coerceAtLeast(0))
+                layout(pl.width, pl.height) { pl.place(sh, 0) }
+            },
+            verticalArrangement = Arrangement.Center
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (cutLeft) Text("‹", color = if (f && Th.solidFocus) Color(0xFF0E1116) else M_GRAY, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp))
                 if (mark == "R") {
                     // Replay disponible
                     ReplayIcon(if (f && Th.solidFocus) Th.focusText else Th.sel, 12.dp, Modifier.padding(end = 6.dp))
@@ -801,34 +824,48 @@ fun EpgGrid(
     // Programmes : Retour remonte aux catégories. Catégories : Retour ouvre le menu,
     // ou revient directement au mini lecteur si le guide a été ouvert depuis lui (comme Kodi / TiviMate).
     BackHandler { if (gridFocus) focusChips() else if (backDirect) onBack() else RailNav.focusMenu?.invoke() ?: onBack() }   // en haut : Retour ouvre le menu
-    LaunchedEffect(Unit) {
-        snapshotFlow { sel?.first?.id }.collectLatest { id ->
-            if (id != null) {
-                val idx = rowsNow.indexOfFirst { it.id == id }
-                if (idx >= 0) {
-                    val first = ls.firstVisibleItemIndex
-                    // La barre reste vers le milieu (3e ligne) et c'est la liste qui défile ; la barre ne descend
-                    // jusqu'en bas que pour les dernières chaînes.
-                    val target = (idx - 3).coerceIn(0, (rowsNow.size - 7).coerceAtLeast(0))
-                    if (target != first || ls.firstVisibleItemScrollOffset != 0) {
-                        // Glissement doux d'une ligne (~0,15 s, comme Sky Q) au lieu d'un saut : la ligne choisie et son panneau restent en place.
-                        // Une ligne : la liste glisse d'une hauteur de ligne en même temps que le panneau se referme sous l'ancienne
-                        // chaîne et s'ouvre sous la nouvelle (même durée) : aucun saut, tout bouge d'un seul mouvement.
-                        try {
-                            val vis = ls.layoutInfo.visibleItemsInfo
-                            val rowPx = vis.firstOrNull { it.index == first }?.size ?: 0
-                            // Touche maintenue : on repart de la position actuelle (glissement interrompu), sans saut.
-                            if (kotlin.math.abs(target - first) <= 1 && rowPx > 0) {
-                                // Départ sur la même image que l'animation du panneau (sinon une image de décalage = petit à-coup).
-                                androidx.compose.runtime.withFrameNanos { }
-                                val d = (target - first) * rowPx - ls.firstVisibleItemScrollOffset
-                                ls.animateScrollBy(d.toFloat(), androidx.compose.animation.core.tween(PANEL_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-                            } else ls.scrollToItem(target)
-                        } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
-                    }
-                }
+    // Un seul « temps » pour tout le mouvement Haut / Bas : le panneau se referme sous l'ancienne chaîne, s'ouvre sous la
+    // nouvelle et la liste glisse d'une ligne, tous réglés sur la même animation, image par image (plus d'image de décalage).
+    val selIdNow = sel?.first?.id
+    val shownSelArr = remember { arrayOf<Int?>(selIdNow) }
+    var panelFrom by remember { mutableStateOf<Int?>(null) }
+    var fromScale by remember { mutableStateOf(1f) }
+    var panelAnim by remember { mutableStateOf(androidx.compose.animation.core.Animatable(1f)) }
+    if (selIdNow != shownSelArr[0]) {
+        // Touche maintenue : le panneau qui s'ouvrait repart de la hauteur déjà atteinte.
+        fromScale = panelAnim.value
+        panelFrom = shownSelArr[0]
+        shownSelArr[0] = selIdNow
+        panelAnim = androidx.compose.animation.core.Animatable(0f)
+    }
+    LaunchedEffect(panelAnim) {
+        val a = panelAnim
+        val id = selIdNow
+        val idx = if (id == null) -1 else rowsNow.indexOfFirst { it.id == id }
+        val first = ls.firstVisibleItemIndex
+        // La chaîne choisie reste sur la 4e ligne et c'est la liste qui défile ; seulement en bas de liste la sélection descend.
+        val target = if (idx >= 0) (idx - 3).coerceIn(0, (rowsNow.size - 7).coerceAtLeast(0)) else first
+        val spec = androidx.compose.animation.core.tween<Float>(PANEL_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+        try {
+            if (a.value >= 1f) {
+                // Ouverture du guide : placé directement.
+                if (idx >= 0 && (target != first || ls.firstVisibleItemScrollOffset != 0)) ls.scrollToItem(target)
+                return@LaunchedEffect
             }
-        }
+            val rowPx = ls.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }?.size ?: 0
+            if (idx >= 0 && kotlin.math.abs(target - first) <= 1 && rowPx > 0) {
+                val d = ((target - first) * rowPx - ls.firstVisibleItemScrollOffset).toFloat()
+                if (d != 0f) {
+                    ls.scroll {
+                        var prev = 0f
+                        a.animateTo(1f, spec) { val cur = value * d; scrollBy(cur - prev); prev = cur }
+                    }
+                } else a.animateTo(1f, spec)
+            } else {
+                if (idx >= 0 && target != first) ls.scrollToItem(target)
+                a.snapTo(1f)
+            }
+        } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
     }
     val req = remember { FocusRequester() }
     // Après l'éditeur de chaîne : si la chaîne a été masquée, la sélection passe à sa voisine (suivante, sinon précédente).
@@ -1325,7 +1362,8 @@ fun EpgGrid(
                                                 },
                                                 // Appui long : le menu proposera "Find better picture" pour CE programme.
                                                 { PicFind.forMenu = p.title; onEdit(ch) },
-                                                remember(p.title, LiveVod.ready, LiveVod.memoTick) { LiveVod.quick(p.title) != null }
+                                                remember(p.title, LiveVod.ready, LiveVod.memoTick) { LiveVod.quick(p.title) != null },
+                                                { hs.value }
                                             )
                                         }
                                     }
@@ -1336,13 +1374,19 @@ fun EpgGrid(
                             // Le panneau s'ouvre / se referme en glissant (même durée que la liste) ; en se refermant il garde son contenu.
                             val sp = sel
                             val open = sp != null && sp.first.id == ch.id
+                            val closing = !open && panelFrom == ch.id
                             var shownP by remember { mutableStateOf<Prog?>(null) }
                             if (open) shownP = sp?.second
-                            val ph by androidx.compose.animation.core.animateDpAsState(
-                                if (open) PANEL_H else 0.dp,
-                                androidx.compose.animation.core.tween(PANEL_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "panelH"
-                            )
-                            if (ph > 0.5.dp) Box(Modifier.fillMaxWidth().height(ph).clipToBounds()) {
+                            if (open || closing) Box(
+                                Modifier.fillMaxWidth().clipToBounds().layout { m, c ->
+                                    // Hauteur lue au moment de la mise en page (même image que le glissement de la liste).
+                                    val v = panelAnim.value
+                                    val f = if (open) v else fromScale * (1f - v)
+                                    val h = (PANEL_H.toPx() * f).toInt().coerceAtLeast(0)
+                                    val pl = m.measure(c.copy(minHeight = 0, maxHeight = PANEL_H.roundToPx()))
+                                    layout(c.maxWidth, h) { pl.place(0, 0) }
+                                }
+                            ) {
                                 Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
                                     DetailInline(shownP, nowMs, lw, open && selHit != null && shownP?.title == selHitFor)
                                 }
