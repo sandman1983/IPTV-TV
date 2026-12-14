@@ -1395,7 +1395,8 @@ fun EpgGrid(
                                                 },
                                                 // Appui long : le menu proposera "Find better picture" pour CE programme.
                                                 { PicFind.forMenu = p.title; onEdit(ch) },
-                                                remember(p.title, LiveVod.ready, LiveVod.memoTick) { LiveVod.quick(p.title) != null },
+                                                // Plus d'icône ▶ sur les tuiles (titres complets) : « IN YOUR VOD » reste dans le panneau de détails.
+                                                false,
                                                 { hs.value }
                                             )
                                         }
