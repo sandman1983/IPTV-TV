@@ -866,6 +866,7 @@ fun EpgGrid(
         }
     }
     val nowX = ((nowMs - winStart) / 60000f * DPM).dp
+    val gridFadeB by androidx.compose.animation.core.animateFloatAsState(if (ls.canScrollForward) 1f else 0f, label = "gridFadeB")
 
     // Fond translucide comme avant : le direct reste visible derrière le guide
     // Fond : la vidéo en cours reste visible, avec un voile sombre qui s'épaissit vers le bas et vers la gauche
@@ -954,9 +955,16 @@ fun EpgGrid(
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
-                        val fw = 4.dp.toPx()
+                        // Fondu à droite (programmes qui continuent) et en bas (chaînes suivantes) au lieu d'une coupure nette.
+                        // En bas : seulement s'il reste des chaînes dessous (la dernière chaîne est entière, sans fondu).
+                        val fw = 40.dp.toPx()
                         drawRect(
                             Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fw, endX = size.width),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                        val fb = 40.dp.toPx() * gridFadeB
+                        if (fb > 0.5f) drawRect(
+                            Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - fb, endY = size.height),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
                     }
