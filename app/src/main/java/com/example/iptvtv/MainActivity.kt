@@ -305,6 +305,12 @@ fun mkEpgFilter(chs: List<Channel>, ov: Map<Int, Ov>): EpgFilter {
 private val KODI_RX = Regex("\\[/?(COLOR|B|I|UPPERCASE|LOWERCASE|CAPITALIZE|LIGHT|TABS)(\\s[^\\]]*)?\\]", RegexOption.IGNORE_CASE)
 private val COMMA_RX = Regex(",(?=\\S)")
 private val SEASON_RX = Regex("\\s+T(\\d{1,4})\\s*$")
+// Titres « événement » du guide espagnol : DIRECTO, date 13/12/2026, saison sportive T26/27.
+private val EV_NOISE_RX = Regex("(?i)\\bdirecto\\b|\\b\\d{1,2}/\\d{1,2}/\\d{2,4}\\b|\\bT\\d{1,2}/\\d{1,2}\\b")
+private val EV_LIVE_RX = Regex("(?i)\\bdirecto\\b")
+private val EV_YEAR_RX = Regex("(19|20)\\d{2}")
+private val EV_YEARSUB_RX = Regex("(19|20)\\d{2}(\\s*\\|.*)?")
+private val EV_ROUND_RX = Regex("(?i)^((?:jornada|journée|matchday|ronda|round)\\s*\\d+|J\\d+)\\s*[:·-]\\s*")
 private val SPORT_RX = Regex("deport|sport|cricket|críquet", RegexOption.IGNORE_CASE)
 private // Titre qui n'est qu'un identifiant ("paris-premiere", "rmc-story") : minuscules reliées par des tirets.
 val SLUG_RX = Regex("^[a-z0-9]+(?:-[a-z0-9]+)+$")
@@ -439,6 +445,40 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
                     // Seul titre = identifiant de chaîne ("paris-premiere") : on prend le nom de l'épisode à la place.
                     var subUsed = false
                     if (SLUG_RX.matches(t) && kodiClean(sub).isNotBlank()) { t = kodiClean(sub); subUsed = true }
+                    // Guide espagnol (Movistar+) : « DIRECTO 13/12/2026 T26/27 · DeportePlus con … » ou
+                    // « Premier League T26/27 · Jornada 15: Manchester City - Chelsea » ; dans certaines versions le vrai nom
+                    // est sur la 1re ligne de la description (« DeportePlus con … | 2026 | TP | ★6.8/10 »).
+                    // Le nom de l'émission / du match devient le titre ; Directo, compétition et journée passent sur la ligne du dessous.
+                    var evLine = ""
+                    var descIn = desc
+                    var subIn = sub
+                    if (EV_NOISE_RX.containsMatchIn(t)) {
+                        val live = EV_LIVE_RX.containsMatchIn(t)
+                        var head = t
+                        var name = ""
+                        val dot = t.indexOf('·')
+                        if (dot > 0) { head = t.substring(0, dot); name = t.substring(dot + 1).trim() }
+                        val headClean = EV_NOISE_RX.replace(head, " ").replace(Regex("\\s{2,}"), " ").trim().trim('-', '–', ':', '|', '·').trim()
+                        if (name.isEmpty()) {
+                            val dd = dropGenre(kodiClean(desc), c).trimStart()
+                            val nl = dd.indexOf('\n')
+                            val first = if (nl >= 0) dd.substring(0, nl) else dd
+                            val segs = first.split(" | ")
+                            if (segs.size >= 2 && segs.drop(1).any { EV_YEAR_RX.matches(it.trim()) } && segs[0].isNotBlank()) {
+                                name = segs[0].trim()
+                                descIn = if (nl >= 0) dd.substring(nl + 1) else ""
+                            }
+                        }
+                        var round = ""
+                        if (name.isNotEmpty()) {
+                            val jm = EV_ROUND_RX.find(name)
+                            if (jm != null) { round = jm.groupValues[1].trim(); name = name.substring(jm.range.last + 1).trim() }
+                            t = name
+                        } else if (headClean.isNotEmpty()) t = headClean
+                        evLine = listOf(if (live) "Directo" else "", if (name.isNotEmpty()) headClean else "", round).filter { it.isNotBlank() }.joinToString(" · ")
+                        // « 2026 | TP » en sous-titre : rien d'utile.
+                        if (EV_YEARSUB_RX.matches(kodiClean(sub).trim())) subIn = ""
+                    }
                     var ep = ""
                     val m = EP_RX.find(t)
                     if (m != null && m.range.first > 0) { ep = "T" + m.groupValues[1] + " E" + m.groupValues[2]; t = t.substring(0, m.range.first).trim() }
@@ -447,10 +487,11 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
                         val m2 = SEASON_RX.find(t)
                         if (m2 != null && m2.range.first > 0 && !SPORT_RX.containsMatchIn(c)) { ep = "T" + m2.groupValues[1]; t = t.substring(0, m2.range.first).trim() }
                     }
-                    val d = dropCredits(dropGenre(kodiClean(desc), c))
+                    val d = dropCredits(dropGenre(kodiClean(descIn), c))
                     // Sans sous-titre : la ligne montre seulement l'épisode (la description n'est plus répétée dessous).
-                    val sb = if (subUsed) "" else kodiClean(sub)
-                    val line = if (sb.isNotBlank()) listOf(ep, sb).filter { it.isNotBlank() }.joinToString(" · ") else ep.ifBlank { d }
+                    val sb = if (subUsed) "" else kodiClean(subIn)
+                    val line0 = if (sb.isNotBlank()) listOf(ep, sb).filter { it.isNotBlank() }.joinToString(" · ") else ep
+                    val line = listOf(evLine, line0).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { d }
                     progs.getOrPut(ch) { ArrayList() }.add(Prog(one(t), one(line), one(c), one(icon), st, sp, one(d.take(1500))))
                 }
             }
