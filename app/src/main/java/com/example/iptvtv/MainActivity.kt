@@ -468,7 +468,8 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
                             val first = if (nl >= 0) dd.substring(0, nl) else dd
                             val segs = first.split(" | ")
                             if (segs.size >= 2 && segs.drop(1).any { EV_YEAR_RX.matches(it.trim()) } && segs[0].isNotBlank()) {
-                                name = segs[0].trim()
+                                // « 13/12/2026 | 2026 | TP » (rediffusion) : la ligne n'est qu'une date → retirée, le titre reste.
+                                if (EV_NOISE_RX.replace(segs[0], " ").trim().trim('-', '–', ':', '|', '·').isNotBlank()) name = segs[0].trim()
                                 descIn = if (nl >= 0) dd.substring(nl + 1) else ""
                             }
                         }
