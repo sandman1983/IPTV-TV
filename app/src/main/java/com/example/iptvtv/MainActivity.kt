@@ -1161,7 +1161,15 @@ fun App() {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             // Lecteur vidéo toujours présent en fond : aperçu à l'accueil, plein écran en lecture.
             // Zoom / Fill : la zone vidéo est agrandie au-delà de l'écran (centrée).
-            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            // Accueil : la vidéo se réduit en haut à droite (style Netflix) ; plein écran ailleurs. Passage animé dans les deux sens.
+            val heroOn = screen == "" && !(cur != null && full) && cur != null
+            val heroF by animateFloatAsState(if (heroOn) 1f else 0f, tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "heroVid")
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+            val vW = maxWidth * (1f - (1f - HERO_W) * heroF)
+            val vH = maxHeight + (maxWidth * HERO_W * (9f / 16f) - maxHeight) * heroF
+            val sX = PicMode.scaleX(PicMode.main) * (1f - heroF) + heroF
+            val sY = PicMode.scaleY(PicMode.main) * (1f - heroF) + heroF
+            Box(Modifier.align(Alignment.TopEnd).size(vW, vH), contentAlignment = Alignment.Center) {
             AndroidView(
                 factory = {
                     PlayerView(it).apply {
@@ -1183,8 +1191,9 @@ fun App() {
                     it.resizeMode = PicMode.resize(PicMode.main); SubStyle.size; SubStyle.bg; SubStyle.apply(it)
                     it.visibility = if (liveOff(screen, cfg.bgSound)) android.view.View.INVISIBLE else android.view.View.VISIBLE
                 },
-                modifier = Modifier.requiredSize(maxWidth * PicMode.scaleX(PicMode.main), maxHeight * PicMode.scaleY(PicMode.main))
+                modifier = Modifier.requiredSize(vW * sX, vH * sY)
             )
+            }
             }
             // Roue de chargement quand le flux attend des données (plein écran uniquement).
             if (bufShow && full && screen == "") {
@@ -1707,16 +1716,8 @@ fun Home(
             lastRow = idx
             homeScope.launch {
                 try {
-                    // Glissement doux (0,22 s), appliqué image par image : rien ne peut le transformer en saut.
-                    val ti = idx.coerceAtLeast(0)
-                    val vi = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == ti }
-                    if (vi != null) {
-                        val d = vi.offset.toFloat()
-                        var prev = 0f
-                        androidx.compose.animation.core.Animatable(0f).animateTo(1f, tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)) {
-                            val cur = value * d; listState.dispatchRawDelta(cur - prev); prev = cur
-                        }
-                    } else listState.scrollToItem(ti)
+                    delay(70)
+                    listState.animateScrollToItem(idx.coerceAtLeast(0))
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                 }
@@ -1724,22 +1725,25 @@ fun Home(
         }
     }
     Box(Modifier.fillMaxSize().onFocusChanged { homeAny = it.hasFocus }) {
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to Th.gradTop, 0.4f to Th.gradMid,
-                    0.62f to Th.bgMid, 1f to Th.bgBottom
-                )
-            )
-        )
-        // Fondu comme la liste horizontale : plus sombre à gauche et autour des infos du direct, la vidéo reste visible à droite.
+        // Fond plein partout, sauf la fenêtre vidéo en haut à droite (style Netflix) : ses bords gauche et bas
+        // se fondent dans le fond, sans cadre. Le texte et les cartes ne sont plus posés sur la vidéo.
         val hb = Th.bgBottom
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to hb.copy(alpha = 0.92f), 0.32f to hb.copy(alpha = 0.80f), 0.51f to hb.copy(alpha = 0.50f), 0.69f to hb.copy(alpha = 0.18f), 0.87f to hb.copy(alpha = 0.04f), 1f to Color.Transparent)))
         Box(Modifier.fillMaxSize().drawBehind {
-            drawRect(Brush.radialGradient(
-                0f to hb.copy(alpha = 0.55f), 0.45f to hb.copy(alpha = 0.30f), 0.75f to hb.copy(alpha = 0.08f), 1f to Color.Transparent,
-                center = androidx.compose.ui.geometry.Offset(0f, size.height * 0.32f), radius = size.width * 0.62f
-            ))
+            val x0 = size.width * (1f - HERO_W)
+            val vh = size.width * HERO_W * (9f / 16f)
+            val fx = size.width * 0.20f
+            // Bas : plein sous la vidéo
+            drawRect(hb, androidx.compose.ui.geometry.Offset(0f, vh - 1f), androidx.compose.ui.geometry.Size(size.width, size.height - vh + 1f))
+            // Gauche : plein, puis fondu vers la vidéo
+            drawRect(
+                Brush.horizontalGradient(0f to hb, x0 / size.width to hb, (x0 + fx * 0.45f) / size.width to hb.copy(alpha = 0.6f), (x0 + fx) / size.width to Color.Transparent),
+                size = androidx.compose.ui.geometry.Size(size.width, vh)
+            )
+            // Bas de la vidéo : fondu vers le fond
+            drawRect(
+                Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 0.7f to hb.copy(alpha = 0.75f), 0.85f to hb, 1f to hb, endY = vh),
+                topLeft = androidx.compose.ui.geometry.Offset(x0, 0f), size = androidx.compose.ui.geometry.Size(size.width - x0, vh)
+            )
         })
         // Menu vertical à gauche : le contenu commence après lui.
         // Haut de l'accueil : les infos de la carte choisie (comme Netflix / Google TV), après un court arrêt ;
@@ -1778,20 +1782,21 @@ fun Home(
                                 Text("+${((cp.stop - System.currentTimeMillis()) / 60000).coerceAtLeast(0)} min", color = Th.sub, fontSize = 14.sp, maxLines = 1, softWrap = false)
                             }
                             val dsc = cp.desc.ifBlank { cp.sub }
-                            if (dsc.isNotBlank()) {
-                                Text(
-                                    dsc, color = Th.desc, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.width(380.dp).padding(top = 4.dp)
-                                )
-                            }
+                            // Toujours 2 lignes de haut : toutes les cartes gardent la même mise en page.
+                            Text(
+                                dsc, color = Th.desc, fontSize = 14.sp, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.width(380.dp).padding(top = 4.dp)
+                            )
                         }
                         // Sur une autre carte que la chaîne en lecture : rappel discret de ce qui passe en fond.
-                        if (playing != null && playing.id != cur.id) {
-                            val pp = epg.now(playing.epgId)
-                            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // La ligne garde sa place (invisible) sur la chaîne en lecture : rien ne bouge d'une carte à l'autre.
+                        run {
+                            val show = playing != null && playing.id != cur.id
+                            val pp = playing?.let { epg.now(it.epgId) }
+                            Row(Modifier.padding(top = 8.dp).graphicsLayer { alpha = if (show) 1f else 0f }, verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFE5484D)))
                                 Text(
-                                    "  Playing · ${niceName(playing.name)}" + (if (pp != null) " — ${pp.title}" else ""),
+                                    "  Playing · ${niceName(playing?.name ?: "")}" + (if (pp != null) " — ${pp.title}" else ""),
                                     color = Th.sub.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.widthIn(max = 420.dp)
                                 )
@@ -1823,8 +1828,6 @@ fun Home(
                         )
                     },
                 state = listState,
-                // Défilement piloté seulement par l'accueil (pas de saut automatique d'Android vers la carte choisie).
-                userScrollEnabled = false,
                 // Pas de marge à droite : les rangées vont jusqu'au bord de l'écran (la dernière carte s'y efface).
                 contentPadding = PaddingValues(start = 32.dp, end = 0.dp, top = 4.dp, bottom = maxHeight)
             ) {
@@ -2042,6 +2045,9 @@ object HomeRowMem {
     // Accueil quitté pour un autre écran : défilement de la page et dernière rangée choisie (on y revient tel quel).
     var listIdx = 0; var listOff = 0; var lastRow = ""
 }
+
+// Accueil : largeur de la fenêtre vidéo (part de l'écran, en haut à droite).
+const val HERO_W = 0.55f
 
 // Chaîne en cours de lecture (accueil) : marquée sur sa carte.
 object HomeNow { var id by mutableStateOf(Int.MIN_VALUE) }
