@@ -747,7 +747,7 @@ fun EpgGrid(
         mids[1] = -1f
         sel = if (ch != null) Pair(ch, epg.now(ch.epgId)) else null
         val idx = if (ch == null) 0 else rs.indexOf(ch)
-        try { ls.scrollToItem((idx - 3).coerceIn(0, (rs.size - 7).coerceAtLeast(0))) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+        try { ls.scrollToItem((idx - 3).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
     }
     // Choix de la tuile d'arrivée de chaque ligne affichée (Haut / Bas gérés par le guide lui-même).
     val rowPick = remember { HashMap<Int, (Float) -> FocusRequester>() }
@@ -827,8 +827,9 @@ fun EpgGrid(
         val id = selIdNow
         val idx = if (id == null) -1 else rowsNow.indexOfFirst { it.id == id }
         val first = ls.firstVisibleItemIndex
-        // La chaîne choisie reste sur la 4e ligne et c'est la liste qui défile ; seulement en bas de liste la sélection descend.
-        val target = if (idx >= 0) (idx - 3).coerceIn(0, (rowsNow.size - 7).coerceAtLeast(0)) else first
+        // La chaîne choisie reste sur la 4e ligne et c'est la liste qui défile ; en bas de liste, la liste s'arrête d'elle-même
+        // à sa vraie fin (panneau compris) et la sélection descend. (Avant : arrêt calculé à « 7 lignes », trop tôt → panneau coupé.)
+        val target = if (idx >= 0) (idx - 3).coerceAtLeast(0) else first
         val spec = androidx.compose.animation.core.tween<Float>(PANEL_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)
         try {
             if (a.value >= 1f) {
@@ -837,7 +838,10 @@ fun EpgGrid(
                 return@LaunchedEffect
             }
             val rowPx = ls.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }?.size ?: 0
-            if (idx >= 0 && kotlin.math.abs(target - first) <= 1 && rowPx > 0) {
+            if (idx >= 0 && target > first && !ls.canScrollForward) {
+                // Bas de liste atteint : la liste ne bouge plus, seule la sélection descend (panneau animé normalement).
+                a.animateTo(1f, spec)
+            } else if (idx >= 0 && kotlin.math.abs(target - first) <= 1 && rowPx > 0) {
                 val d = ((target - first) * rowPx - ls.firstVisibleItemScrollOffset).toFloat()
                 if (d != 0f) {
                     // Défilement appliqué directement à chaque image de l'animation (rien ne peut l'interrompre ni le
@@ -876,7 +880,7 @@ fun EpgGrid(
                     sel = Pair(tgt, keepP ?: epg.now(tgt.epgId))
                     wrapProg = keepP?.start
                     val ix = now.indexOfFirst { it.id == tgt.id }
-                    try { ls.scrollToItem((ix - 3).coerceIn(0, (now.size - 7).coerceAtLeast(0))) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
+                    try { ls.scrollToItem((ix - 3).coerceAtLeast(0)) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
                     delay(150)
                     wrapId = tgt.id
                 }
@@ -1742,9 +1746,9 @@ fun NextCard(n: Prog?) {
 @Composable
 private fun LabelBtn(kind: Int, label: String, selected: Boolean, onClick: () -> Unit) {
     // Comme Apple TV / Google TV : boutons ronds de même taille, icône seule ; le nom n'apparaît que sous le bouton choisi.
-    Column(Modifier.width(42.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.width(38.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(42.dp).clip(CircleShape)
+            Modifier.size(38.dp).clip(CircleShape)
                 .background(if (selected) Color(0xFFF2F2F2) else Color(0x33FFFFFF))
                 .clickable { onClick() },
             contentAlignment = Alignment.Center
