@@ -2201,8 +2201,10 @@ fun MiniOut(visible: Boolean, sink: Boolean, content: @Composable () -> Unit) {
     if (visible || p.value > 0.01f) {
         Box(
             Modifier.fillMaxSize().graphicsLayer {
-                alpha = p.value
-                if (sink) translationY = (1f - p.value) * 30.dp.toPx()
+                // Visible : opaque dès la 1re image (avant, une image vide le temps que l'animation démarre → éclair).
+                val v = if (visible) 1f else p.value
+                alpha = v
+                if (sink) translationY = (1f - v) * 30.dp.toPx()
             }
         ) { content() }
     }
@@ -2405,6 +2407,8 @@ fun PlayerScreen(
         if (panel) closePanel()
         else if (mini) mini = false
         else if (evIdx >= 0) evIdx = -1
+        // Barre d'info affichée : Retour la fait seulement disparaître (comme Sky / TiviMate) ; l'appui suivant fait le reste.
+        else if (show) show = false
         else if (tsOn) goLive()
         else if (livePauseAt != 0L) { livePauseAt = 0L; tsPaused = false; exo.playWhenReady = true }
         else if (fromPanel) { fromPanel = false; focusId = c.id; panel = true }
