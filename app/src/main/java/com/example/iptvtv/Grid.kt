@@ -341,8 +341,8 @@ object GuideState {
     var kCat = ""; var kCh = Int.MIN_VALUE; var kProg = 0L; var kIdx = 0; var kOff = 0; var kH = 0
 }
 
-// Largeur d'une minute dans la grille : 2 heures visibles à l'écran (comme TiviMate / Sparkle).
-private const val DPM = 5.5f
+// Largeur d'une minute dans la grille : 2 h 30 visibles à l'écran (les très longs programmes restent lisibles).
+private const val DPM = 4.4f
 
 // Programmes très courts (moins de 6 min, ex. dessins animés de 1-2 min) : trop étroits pour être lus, ils se
 // recouvraient. Les programmes courts qui se suivent sont regroupés en une seule tuile "N short programmes" ;
@@ -806,11 +806,15 @@ fun EpgGrid(
                     val target = (idx - 3).coerceIn(0, (rowsNow.size - 7).coerceAtLeast(0))
                     if (target != first || ls.firstVisibleItemScrollOffset != 0) {
                         // Glissement doux d'une ligne (~0,15 s, comme Sky Q) au lieu d'un saut : la ligne choisie et son panneau restent en place.
+                        // Une ligne : la liste glisse d'une hauteur de ligne en même temps que le panneau se referme sous l'ancienne
+                        // chaîne et s'ouvre sous la nouvelle (même durée) : aucun saut, tout bouge d'un seul mouvement.
                         try {
-                            androidx.compose.runtime.withFrameNanos { }
-                            val vi = ls.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
-                            if (vi != null && kotlin.math.abs(target - first) <= 2) {
-                                ls.animateScrollBy(vi.offset.toFloat(), androidx.compose.animation.core.tween(150, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                            val vis = ls.layoutInfo.visibleItemsInfo
+                            val rowPx = vis.firstOrNull { it.index == first }?.size ?: 0
+                            // Touche maintenue : on repart de la position actuelle (glissement interrompu), sans saut.
+                            if (kotlin.math.abs(target - first) <= 1 && rowPx > 0) {
+                                val d = (target - first) * rowPx - ls.firstVisibleItemScrollOffset
+                                ls.animateScrollBy(d.toFloat(), androidx.compose.animation.core.tween(PANEL_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
                             } else ls.scrollToItem(target)
                         } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex }
                     }
@@ -1151,6 +1155,32 @@ fun EpgGrid(
                                         .onPreviewKeyEvent { ev ->
                                             // Droite : toujours le programme suivant de la ligne, même s'il est encore hors de l'écran
                                             // (ex. « M+ Baloncesto » de 07:00 à 19:00 : la tuile suivante n'était pas encore créée, la sélection restait bloquée).
+                                            // Long programme qui dépasse l'écran (comme TiviMate) : Droite / Gauche font d'abord défiler la grille
+                                            // d'une heure en gardant la sélection ; on passe au programme voisin quand son bord est visible.
+                                            if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionRight || ev.key == Key.DirectionLeft)) {
+                                                val sp = sel
+                                                if (sp != null && sp.first.id == ch.id && sp.second != null) {
+                                                    val ci0 = progs.indexOfFirst { it === sp.second }
+                                                    if (ci0 >= 0) {
+                                                        val cp = progs[ci0]
+                                                        val cs = if (ci0 == 0 && cp.start <= nowMs) winStart else maxOf(cp.start, winStart)
+                                                        val cx0 = with(density) { ((cs - winStart) / 60000f * DPM).dp.toPx() }.toInt()
+                                                        val cx1 = with(density) { ((minOf(cp.stop, winEnd) - winStart) / 60000f * DPM).dp.toPx() }.toInt()
+                                                        val step = with(density) { (60 * DPM).dp.toPx() }.toInt()
+                                                        val v = hs.value
+                                                        if (ev.key == Key.DirectionRight && cx1 > v + vw - 40) {
+                                                            val t = minOf(v + step, cx1 - (vw * 0.8f).toInt()).coerceAtLeast(v + 1)
+                                                            scope.launch { try { hs.animateScrollTo(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                                            return@onPreviewKeyEvent true
+                                                        }
+                                                        if (ev.key == Key.DirectionLeft && cx0 < v && v > 0) {
+                                                            val t = maxOf(v - step, (cx0 - vw / 5).coerceAtLeast(0), 0)
+                                                            scope.launch { try { hs.animateScrollTo(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                                            return@onPreviewKeyEvent true
+                                                        }
+                                                    }
+                                                }
+                                            }
                                             if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionRight) {
                                                 val sp = sel
                                                 if (sp == null || sp.first.id != ch.id) return@onPreviewKeyEvent false
@@ -1177,7 +1207,13 @@ fun EpgGrid(
                                             }
                                         }
                                         .focusGroup()
-                                        .horizontalScroll(hs)
+                                        // Défilement horizontal piloté seulement par le guide (plus de défilement automatique d'Android
+                                        // quand une tuile reçoit la sélection : c'est lui qui laissait des tuiles coupées sous les chaînes).
+                                        .clipToBounds()
+                                        .layout { m, c ->
+                                            val pl = m.measure(c.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity))
+                                            layout(c.maxWidth, pl.height) { pl.place(-hs.value, 0) }
+                                        }
                                 ) {
                                     Box(Modifier.padding(start = 3.dp).width((span * DPM).dp).fillMaxHeight()) {
                                         // Ligne "maintenant" dessinée DERRIÈRE les tuiles : elle ne traverse plus les titres.
@@ -1266,8 +1302,18 @@ fun EpgGrid(
                             }
                             // Panneau de détails sous la chaîne choisie (style TiviMate / Sparkle) : titre, épisode, horaire,
                             // description et image du programme à droite, en fondu.
+                            // Le panneau s'ouvre / se referme en glissant (même durée que la liste) ; en se refermant il garde son contenu.
                             val sp = sel
-                            if (sp != null && sp.first.id == ch.id) DetailInline(sp.second, nowMs, lw)
+                            val open = sp != null && sp.first.id == ch.id
+                            var shownP by remember { mutableStateOf<Prog?>(null) }
+                            if (open) shownP = sp?.second
+                            val ph by androidx.compose.animation.core.animateDpAsState(
+                                if (open) PANEL_H else 0.dp,
+                                androidx.compose.animation.core.tween(PANEL_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "panelH"
+                            )
+                            if (ph > 0.5.dp) Box(Modifier.fillMaxWidth().height(ph).clipToBounds()) {
+                                Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) { DetailInline(shownP, nowMs, lw) }
+                            }
                         }
                     }
                 }
@@ -1348,6 +1394,7 @@ fun ProgTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsPos: Lo
 
 
 private val PANEL_H = 112.dp
+private const val PANEL_MS = 160
 
 // Détails du programme choisi, ouverts sous sa ligne (TiviMate / Sparkle) : vignette 16:9 à gauche, puis titre,
 // épisode, horaire et 2 lignes de description (sans défilement).
