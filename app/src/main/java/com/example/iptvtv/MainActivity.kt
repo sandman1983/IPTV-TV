@@ -458,6 +458,9 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
                         var name = ""
                         val dot = t.indexOf('·')
                         if (dot > 0) { head = t.substring(0, dot); name = t.substring(dot + 1).trim() }
+                        // Rediffusion : l'ordre est inversé (« DeportePlus con … T26/27 · 13/12/2026 ») : la partie après le point
+                        // n'est qu'une date / saison → le vrai nom est avant le point.
+                        if (name.isNotEmpty() && EV_NOISE_RX.replace(name, " ").trim().trim('-', '–', ':', '|', '·').isBlank()) name = ""
                         val headClean = EV_NOISE_RX.replace(head, " ").replace(Regex("\\s{2,}"), " ").trim().trim('-', '–', ':', '|', '·').trim()
                         if (name.isEmpty()) {
                             val dd = dropGenre(kodiClean(desc), c).trimStart()
