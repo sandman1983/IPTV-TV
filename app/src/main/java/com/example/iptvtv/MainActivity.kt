@@ -1163,14 +1163,22 @@ fun App() {
             // Zoom / Fill : la zone vidéo est agrandie au-delà de l'écran (centrée).
             // Accueil : la vidéo se réduit en haut à droite (style Netflix) ; plein écran ailleurs. Passage animé dans les deux sens.
             val heroOn = screen == "" && !(cur != null && full) && cur != null
-            // Une seule horloge pour la vidéo et le fond de l'accueil (qui se resserre autour d'elle image par image).
-            val heroA = remember { Animatable(0f) }
-            HeroAnim.a = heroA
+            // Passage plein écran ↔ accueil façon Netflix : rien ne bouge. Un voile noir couvre l'écran,
+            // la vidéo change de taille derrière lui, puis le voile s'efface (0,24 s).
+            var heroShown by remember { mutableStateOf(heroOn) }
+            val veil = remember { Animatable(0f) }
+            val veilNow = heroOn != heroShown
             LaunchedEffect(heroOn) {
-                // Agrandissement : inchangé (immédiat côté fond). Réduction : façon Google TV, l'image entière rétrécit dans son coin.
-                heroA.animateTo(if (heroOn) 1f else 0f, tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                if (heroShown != heroOn) {
+                    veil.snapTo(1f)
+                    heroShown = heroOn
+                    HeroAnim.shown = heroOn
+                    delay(90) // le temps que la vidéo se redimensionne derrière le voile
+                    veil.animateTo(0f, tween(240, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+                } else HeroAnim.shown = heroOn
             }
-            val heroF = heroA.value
+            val veilA = if (veilNow) 1f else veil.value
+            val heroF = if (heroShown) 1f else 0f
             BoxWithConstraints(Modifier.fillMaxSize()) {
             val vW = maxWidth * (1f - (1f - HERO_W) * heroF)
             val vH = maxHeight + (maxWidth * HERO_W * (9f / 16f) - maxHeight) * heroF
@@ -1356,6 +1364,8 @@ fun App() {
                     onHist = { hist = it; saveHist(ctx, it) }
                 ) }
             }
+            // Voile noir du passage plein écran ↔ accueil (par-dessus tout).
+            if (veilA > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = veilA }.background(Color.Black))
             val ec = editCh
             if (ec != null) {
                 ChannelEditor(ec, all, cfg, epg.chans, { cfg = it; saveCfg(ctx, it) }, nowTitle = remember(ec) { PicFind.forMenu.also { PicFind.forMenu = null } ?: all.firstOrNull { it.id == ec }?.let { epg.now(it.epgId)?.title }.orEmpty() }, now = remember(ec) { all.firstOrNull { it.id == ec }?.let { epg.now(it.epgId) } }) { editCh = null }
@@ -1736,8 +1746,8 @@ fun Home(
         // se fondent dans le fond, sans cadre. Le texte et les cartes ne sont plus posés sur la vidéo.
         val hb = Th.bgBottom
         Box(Modifier.fillMaxSize().drawBehind {
-            // Suit la taille de la vidéo à chaque image : le fond se referme autour d'elle pendant qu'elle rétrécit.
-            val f = HeroAnim.a?.value ?: 1f
+            // Fenêtre vidéo en haut à droite (le passage se fait sous le voile noir).
+            val f = if (HeroAnim.shown) 1f else 0f
             val x0 = size.width * (1f - HERO_W) * f
             val vh = size.height + (size.width * HERO_W * (9f / 16f) - size.height) * f
             val fx = size.width * 0.20f * f
@@ -1776,8 +1786,9 @@ fun Home(
                             }
                             Text(niceName(cur.name), color = Th.sub, fontSize = 16.sp)
                             Spacer(Modifier.width(10.dp))
-                            Box(Modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xFFE5484D)).padding(horizontal = 7.dp, vertical = 2.dp)) {
-                                Text("LIVE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            val lv = progIsLive(cp)
+                            Box(Modifier.clip(RoundedCornerShape(3.dp)).background(if (lv) Color(0xFFE5484D) else Color(0xFFE6E6E6)).padding(horizontal = 7.dp, vertical = 2.dp)) {
+                                Text(if (lv) "LIVE" else "NOW", color = if (lv) Color.White else Color(0xFF111111), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                         Text(
@@ -2055,10 +2066,14 @@ object HomeRowMem {
     var listIdx = 0; var listOff = 0; var lastRow = ""
 }
 
+// Vrai direct d'après le guide (titre ou 1re ligne du sous-titre) : Live, En direct, Directo…
+private val LIVE_RX = Regex("(?i)(^|[\\s(\\[·|:,-])(live|en direct|directo|en vivo|ao vivo|in diretta)([\\s)\\]·|:,!.-]|$)")
+fun progIsLive(p: Prog?): Boolean = p != null && (LIVE_RX.containsMatchIn(p.title) || LIVE_RX.containsMatchIn(p.sub.substringBefore('\n').take(120)))
+
 // Accueil : largeur de la fenêtre vidéo (part de l'écran, en haut à droite).
 const val HERO_W = 0.55f
 // Horloge partagée vidéo ↔ fond de l'accueil (0 = plein écran, 1 = fenêtre en haut à droite).
-object HeroAnim { var a: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>? = null }
+object HeroAnim { var shown by mutableStateOf(false) }
 
 // Chaîne en cours de lecture (accueil) : marquée sur sa carte.
 object HomeNow { var id by mutableStateOf(Int.MIN_VALUE) }
