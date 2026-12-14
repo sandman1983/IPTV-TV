@@ -1240,7 +1240,11 @@ fun App() {
                 screen == "movies" || screen == "series" || screen == "vod" -> CompositionLocalProvider(LocalThemed provides true) {
                     // Films et Séries : deux entrées du menu, même écran.
                     val vk = if (screen == "series") "series" else "movie"
-                    VodScreen(vk, sources.filter { it.enabled && it.type == "xtream" }, cfg, { r -> catchRec = r; if (screen != "catchplay") catchBack = screen; screen = "catchplay" }) { screen = "" }
+                    VodScreen(vk, sources.filter { it.enabled && it.type == "xtream" }, cfg, { r -> catchRec = r; if (screen != "catchplay") catchBack = screen; screen = "catchplay" }) {
+                        // Ouvert depuis le guide (touche Lecture) : Retour y ramène.
+                        screen = if (LiveVod.backTo == "guide") "guide" else ""
+                        LiveVod.backTo = ""
+                    }
                 }
                 screen == "catchplay" -> key(catchRec?.id) { RecPlayerScreen(exo, catchRec, emptyList(), { }) { screen = catchBack } }
                 screen == "replay" -> CompositionLocalProvider(LocalThemed provides true) {
@@ -1294,7 +1298,8 @@ fun App() {
                             screen = "catchplay"
                         }
                     },
-                    backDirect = guideFromMini
+                    backDirect = guideFromMini,
+                    onVod = { v -> LiveVod.open(v); LiveVod.backTo = "guide"; RailNav.back = if (v.kind == "series") "series" else "movies"; screen = if (v.kind == "series") "series" else "movies" }
                 ) {
                     if (guideFromMini) { guideFromMini = false; miniStart = true; quietStart = false; MiniNav.sel = 1 }
                     else if (fromGuide) { fromGuide = false; full = false } else miniStart = true
@@ -1316,7 +1321,7 @@ fun App() {
                     { hist = it; saveHist(ctx, it) },
                     panelAll = shown,
                     // « From the start » : la page du titre dans Films / Séries ; Retour revient à la chaîne.
-                    onVod = { v -> LiveVod.open(v); screen = if (v.kind == "series") "series" else "movies" }
+                    onVod = { v -> LiveVod.open(v); LiveVod.backTo = ""; screen = if (v.kind == "series") "series" else "movies" }
                 ) {
                     if (fromReplay) { fromReplay = false; full = false; screen = "replay" }
                     else if (fromGuide) screen = "guide" else onRootBack { full = false }

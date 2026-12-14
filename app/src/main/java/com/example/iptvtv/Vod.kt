@@ -4469,8 +4469,23 @@ object LiveVod {
         if (memo.containsKey(q)) return@withContext memo[q]
         val r = try { search(ctx, clean, q) } catch (e: Exception) { null }
         memo[q] = r
+        withContext(Dispatchers.Main) { memoTick++ }
         r
     }
+    // Résultat déjà connu, sans réseau (guide : petite icône ▶ sur les tuiles) : recherche déjà faite, sinon titre identique au catalogue.
+    var memoTick by mutableStateOf(0)
+    fun quick(title: String): LiveHit? {
+        if (lite.isEmpty()) return null
+        val clean = cleanTitle(title).first
+        val q = vnorm(clean)
+        if (q.length < 2) return null
+        if (memo.containsKey(q)) return memo[q]
+        lite["movie"]?.byT?.get(q)?.let { return LiveHit(it.substringBeforeLast('|'), "movie", title = clean) }
+        lite["series"]?.byT?.get(q)?.let { return LiveHit(it.substringBeforeLast('|'), "series", title = clean) }
+        return null
+    }
+    // Ouvert depuis le guide : Retour y ramène.
+    var backTo = ""
 
     private fun search(ctx: android.content.Context, clean: String, q: String): LiveHit? {
         val key = Tmdb.key(ctx)

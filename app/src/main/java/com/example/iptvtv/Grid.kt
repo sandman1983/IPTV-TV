@@ -454,7 +454,7 @@ fun ReplayIcon(col: Color, s: Dp, modifier: Modifier = Modifier) {
 @Composable
 private fun GBlock(
     p: Prog?, x: Dp, w: Dp, nowMs: Long, req: FocusRequester?, mark: String,
-    onSel: () -> Unit, onPlay: () -> Unit, onLong: () -> Unit
+    onSel: () -> Unit, onPlay: () -> Unit, onLong: () -> Unit, vod: Boolean = false
 ) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
@@ -499,7 +499,13 @@ private fun GBlock(
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.CenterStart
     ) {
-        Column(verticalArrangement = Arrangement.Center) {
+        // Disponible dans le VOD : petite icône ▶ au bout de la tuile (Lecture sur la télécommande ouvre sa page).
+        if (vod && w > 60.dp) Box(
+            Modifier.align(Alignment.CenterEnd).size(18.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(if (f && Th.solidFocus) Color(0x33000000) else Color(0x40FFFFFF)),
+            contentAlignment = Alignment.Center
+        ) { Text("▶", color = if (f && Th.solidFocus) Color(0xFF0E1116) else Th.text, fontSize = 8.sp, modifier = Modifier.padding(start = 1.dp)) }
+        Column(Modifier.padding(end = if (vod && w > 60.dp) 22.dp else 0.dp), verticalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (mark == "R") {
                     // Replay disponible
@@ -632,7 +638,7 @@ fun EpgGrid(
     chans: List<Channel>, epg: Epg, current: Channel?, showNums: Boolean,
     recs: List<Rec>, remOn: Boolean, dvrSet: Boolean,
     onPlay: (Channel) -> Unit, onDvr: (Channel, Prog, String) -> Unit, onEdit: (Channel) -> Unit, onEditCat: (String) -> Unit, editing: Boolean = false, countryName: String = "", onCountry: () -> Unit = {},
-    onCatchup: (Channel, Prog) -> Unit = { _, _ -> }, backDirect: Boolean = false, onBack: () -> Unit
+    onCatchup: (Channel, Prog) -> Unit = { _, _ -> }, backDirect: Boolean = false, onVod: (LiveHit) -> Unit = {}, onBack: () -> Unit
 ) {
     var dvrFor by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
     var toast by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -813,6 +819,8 @@ fun EpgGrid(
                             val rowPx = vis.firstOrNull { it.index == first }?.size ?: 0
                             // Touche maintenue : on repart de la position actuelle (glissement interrompu), sans saut.
                             if (kotlin.math.abs(target - first) <= 1 && rowPx > 0) {
+                                // Départ sur la même image que l'animation du panneau (sinon une image de décalage = petit à-coup).
+                                androidx.compose.runtime.withFrameNanos { }
                                 val d = (target - first) * rowPx - ls.firstVisibleItemScrollOffset
                                 ls.animateScrollBy(d.toFloat(), androidx.compose.animation.core.tween(PANEL_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
                             } else ls.scrollToItem(target)
@@ -879,6 +887,19 @@ fun EpgGrid(
     }
     val nowX = ((nowMs - winStart) / 60000f * DPM).dp
     val gridFadeB by androidx.compose.animation.core.animateFloatAsState(if (ls.canScrollForward) 1f else 0f, label = "gridFadeB")
+    // Programme choisi disponible dans le VOD ? (recherche complète, après un court arrêt sur la tuile)
+    val vodCtx = androidx.compose.ui.platform.LocalContext.current
+    var selHit by remember { mutableStateOf<LiveHit?>(null) }
+    var selHitFor by remember { mutableStateOf<String?>(null) }
+    val selTitle = sel?.second?.title
+    LaunchedEffect(selTitle, LiveVod.ready) {
+        selHit = null; selHitFor = null
+        if (selTitle.isNullOrBlank()) return@LaunchedEffect
+        LiveVod.quick(selTitle)?.let { selHit = it; selHitFor = selTitle }
+        delay(300)
+        val h = try { LiveVod.find(vodCtx, selTitle) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null }
+        selHit = h; selHitFor = if (h != null) selTitle else null
+    }
 
     // Fond translucide comme avant : le direct reste visible derrière le guide
     // Fond : la vidéo en cours reste visible, avec un voile sombre qui s'épaissit vers le bas et vers la gauche
@@ -986,6 +1007,11 @@ fun EpgGrid(
                     Modifier.weight(1f).fillMaxWidth().onFocusChanged { gridFocus = it.hasFocus }.onPreviewKeyEvent { ev ->
                         // Boucle : Bas sur la dernière chaîne -> première. (Haut sur la première mène aux catégories.)
                         val id = sel?.first?.id
+                        // Lecture ▶ (ou Lecture/Pause) sur un programme disponible dans le VOD : ouvre sa page (Retour revient au guide).
+                        if ((ev.key == Key.MediaPlay || ev.key == Key.MediaPlayPause) && selHit != null && selHitFor == sel?.second?.title) {
+                            if (ev.type == KeyEventType.KeyUp) { GuideState.cat = cat; selHit?.let { onVod(it) } }
+                            return@onPreviewKeyEvent true
+                        }
                         // ⏩ / ⏪ : même heure demain / hier (comme le +24 h de Sky), sur la même chaîne.
                         if ((ev.key == Key.MediaFastForward || ev.key == Key.MediaRewind) && id != null) {
                             if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) {
@@ -1209,10 +1235,14 @@ fun EpgGrid(
                                         .focusGroup()
                                         // Défilement horizontal piloté seulement par le guide (plus de défilement automatique d'Android
                                         // quand une tuile reçoit la sélection : c'est lui qui laissait des tuiles coupées sous les chaînes).
-                                        .clipToBounds()
+                                        // Bord gauche de la zone des programmes à 6 dp de la case de la chaîne, coins arrondis comme les tuiles :
+                                        // une tuile qui défile sous ce bord est coupée proprement, sans toucher la case des logos.
+                                        .padding(start = 6.dp)
+                                        .clip(GridLeftClip)
                                         .layout { m, c ->
                                             val pl = m.measure(c.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity))
-                                            layout(c.maxWidth, pl.height) { pl.place(-hs.value, 0) }
+                                            // -6 dp : la 1re tuile (marges comprises) démarre pile sur ce bord, alignée sur les heures du haut.
+                                            layout(c.maxWidth, pl.height) { pl.place(-hs.value - 6.dp.roundToPx(), 0) }
                                         }
                                 ) {
                                     Box(Modifier.padding(start = 3.dp).width((span * DPM).dp).fillMaxHeight()) {
@@ -1294,7 +1324,8 @@ fun EpgGrid(
                                                     } else play(ch)
                                                 },
                                                 // Appui long : le menu proposera "Find better picture" pour CE programme.
-                                                { PicFind.forMenu = p.title; onEdit(ch) }
+                                                { PicFind.forMenu = p.title; onEdit(ch) },
+                                                remember(p.title, LiveVod.ready, LiveVod.memoTick) { LiveVod.quick(p.title) != null }
                                             )
                                         }
                                     }
@@ -1312,7 +1343,9 @@ fun EpgGrid(
                                 androidx.compose.animation.core.tween(PANEL_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "panelH"
                             )
                             if (ph > 0.5.dp) Box(Modifier.fillMaxWidth().height(ph).clipToBounds()) {
-                                Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) { DetailInline(shownP, nowMs, lw) }
+                                Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
+                                    DetailInline(shownP, nowMs, lw, open && selHit != null && shownP?.title == selHitFor)
+                                }
                             }
                         }
                     }
@@ -1399,7 +1432,7 @@ private const val PANEL_MS = 160
 // Détails du programme choisi, ouverts sous sa ligne (TiviMate / Sparkle) : vignette 16:9 à gauche, puis titre,
 // épisode, horaire et 2 lignes de description (sans défilement).
 @Composable
-private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp) {
+private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp, inVod: Boolean = false) {
     Row(Modifier.fillMaxWidth().height(PANEL_H)) {
         Spacer(Modifier.width(lw))
         Row(
@@ -1411,12 +1444,15 @@ private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp) {
                 if (pr == null || pr.icon.isBlank()) ArtBg()
                 else AsyncImage(model = pr.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Row(verticalAlignment = Alignment.Bottom) {
+            // Marge à droite : la description s'arrête avant le fondu du bord droit.
+            Column(Modifier.weight(1f).padding(start = 14.dp, end = 44.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         pr?.title ?: "No information", color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                     )
+                    // Disponible dans le VOD : même badge que le bandeau d'info (Lecture ▶ de la télécommande l'ouvre).
+                    if (inVod) VodBadge(Modifier.padding(start = 8.dp))
                     if (pr != null && pr.sub.isNotBlank() && pr.sub != pr.desc) {
                         Text(
                             "  " + pr.sub, color = Th.text.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.Medium,
@@ -1453,5 +1489,24 @@ private fun GapTile(x: Dp, w: Dp) {
         contentAlignment = Alignment.CenterStart
     ) {
         if (w > 70.dp) Text("No information", color = M_GRAY, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+
+// Découpe de la zone des programmes : bord gauche arrondi (rayon des tuiles, dans la hauteur des tuiles), le reste plein
+// (la ligne « maintenant » reste continue d'une ligne à l'autre).
+private val GridLeftClip = object : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline {
+        val r = with(density) { 9.dp.toPx() }
+        val v = with(density) { 4.dp.toPx() }
+        val p = androidx.compose.ui.graphics.Path()
+        p.addRoundRect(
+            androidx.compose.ui.geometry.RoundRect(
+                0f, v, size.width, size.height - v,
+                topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(r), bottomLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(r)
+            )
+        )
+        p.addRect(androidx.compose.ui.geometry.Rect(r, 0f, size.width, size.height))
+        return androidx.compose.ui.graphics.Outline.Generic(p)
     }
 }
