@@ -1693,6 +1693,12 @@ fun Home(
             try { (keptReq() ?: rowReqs.firstOrNull())?.requestFocus() } catch (e: Exception) { }
         }
     }
+    var heroSel by remember { mutableStateOf<Channel?>(null) }
+    val heroJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    fun heroFocus(c: Channel) {
+        heroJob[0]?.cancel()
+        heroJob[0] = homeScope.launch { delay(300); heroSel = c }
+    }
     var lastRow by remember { mutableStateOf(-1) }
     fun rowFocus(idx: Int) {
         val aligned = listState.firstVisibleItemIndex == idx && listState.firstVisibleItemScrollOffset == 0
@@ -1700,8 +1706,16 @@ fun Home(
             lastRow = idx
             homeScope.launch {
                 try {
-                    delay(70)
-                    listState.animateScrollToItem(idx.coerceAtLeast(0))
+                    // Glissement doux (0,22 s), appliqué image par image : rien ne peut le transformer en saut.
+                    val ti = idx.coerceAtLeast(0)
+                    val vi = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == ti }
+                    if (vi != null) {
+                        val d = vi.offset.toFloat()
+                        var prev = 0f
+                        androidx.compose.animation.core.Animatable(0f).animateTo(1f, tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)) {
+                            val cur = value * d; listState.dispatchRawDelta(cur - prev); prev = cur
+                        }
+                    } else listState.scrollToItem(ti)
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                 }
@@ -1727,8 +1741,15 @@ fun Home(
             ))
         })
         // Menu vertical à gauche : le contenu commence après lui.
+        // Haut de l'accueil : les infos de la carte choisie (comme Netflix / Google TV), après un court arrêt ;
+        // à l'ouverture, la chaîne en cours. La chaîne en lecture reste rappelée par une ligne grise au-dessus des rangées.
+        HomeNow.id = cur?.id ?: Int.MIN_VALUE
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
             Box(Modifier.weight(0.42f).fillMaxWidth()) {
+                val heroCh = heroSel ?: cur
+                val playing = cur
+                val cur = heroCh
+                val cp = cur?.let { epg.now(it.epgId) }
                 Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 8.dp)) {
                     if (cur != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1763,6 +1784,18 @@ fun Home(
                                 )
                             }
                         }
+                        // Sur une autre carte que la chaîne en lecture : rappel discret de ce qui passe en fond.
+                        if (playing != null && playing.id != cur.id) {
+                            val pp = epg.now(playing.epgId)
+                            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFE5484D)))
+                                Text(
+                                    "  Playing · ${niceName(playing.name)}" + (if (pp != null) " — ${pp.title}" else ""),
+                                    color = Th.sub.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 420.dp)
+                                )
+                            }
+                        }
                     } else {
                     }
                 }
@@ -1782,8 +1815,15 @@ fun Home(
                             androidx.compose.ui.graphics.Brush.verticalGradient(0.78f to Color.Black, 1f to Color.Transparent),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
+                        // En haut : la rangée qui part s'efface doucement sous les infos (plus de bord net).
+                        if (listState.canScrollBackward) drawRect(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 18.dp.toPx() / size.height to Color.Black),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
                     },
                 state = listState,
+                // Défilement piloté seulement par l'accueil (pas de saut automatique d'Android vers la carte choisie).
+                userScrollEnabled = false,
                 // Pas de marge à droite : les rangées vont jusqu'au bord de l'écran (la dernière carte s'y efface).
                 contentPadding = PaddingValues(start = 32.dp, end = 0.dp, top = 4.dp, bottom = maxHeight)
             ) {
@@ -1798,7 +1838,7 @@ fun Home(
                                 modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 2.dp)
                             )
                             key(recent.map { it.id }) {
-                                CardRow(recent, epg, onPlay, { cwIn = true; cwMenu = it }, { rowFocus(baseIdx - 1) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = 0, reqs = rowReqs, ready = rowReady, rowTitle = "#recent") { c, fo -> pvc.focus(c.id, fo) }
+                                CardRow(recent, epg, onPlay, { cwIn = true; cwMenu = it }, { rowFocus(baseIdx - 1) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = 0, reqs = rowReqs, ready = rowReady, rowTitle = "#recent") { c, fo -> pvc.focus(c.id, fo); if (fo) heroFocus(c) }
                             }
                         }
                     }
@@ -1816,7 +1856,7 @@ fun Home(
                                 r.title.uppercase(), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 2.dp)
                             )
-                            CardRow(r.chans, epg, onPlay, { cwIn = false; cwMenu = it }, { rowFocus(baseIdx + ri - (if (ri > 0 && rows[ri - 1].header) 1 else 0)) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = rowNums.getOrElse(ri) { -1 }, reqs = rowReqs, ready = rowReady, rowTitle = r.title) { c, fo -> pvc.focus(c.id, fo) }
+                            CardRow(r.chans, epg, onPlay, { cwIn = false; cwMenu = it }, { rowFocus(baseIdx + ri - (if (ri > 0 && rows[ri - 1].header) 1 else 0)) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = rowNums.getOrElse(ri) { -1 }, reqs = rowReqs, ready = rowReady, rowTitle = r.title) { c, fo -> pvc.focus(c.id, fo); if (fo) heroFocus(c) }
                         }
                     }
                 }
@@ -2002,6 +2042,27 @@ object HomeRowMem {
     var listIdx = 0; var listOff = 0; var lastRow = ""
 }
 
+// Chaîne en cours de lecture (accueil) : marquée sur sa carte.
+object HomeNow { var id by mutableStateOf(Int.MIN_VALUE) }
+
+@Composable
+fun OnTag(modifier: Modifier = Modifier) {
+    val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "onbars")
+    val a by tr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "onA")
+    Row(
+        modifier.clip(RoundedCornerShape(50)).background(Color(0x99000000)).padding(horizontal = 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(Modifier.height(9.dp), verticalAlignment = Alignment.Bottom) {
+            for (k in 0..2) {
+                val h = 0.35f + 0.65f * (((a + k * 0.33f) % 1f).let { if (it > 0.5f) 1f - it else it } * 2f)
+                Box(Modifier.padding(end = 1.5.dp).width(2.dp).fillMaxHeight(h).background(Color(0xFFE5484D)))
+            }
+        }
+        Text("ON", color = Color.White, fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 3.dp))
+    }
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ChannelCard(
@@ -2050,6 +2111,8 @@ fun ChannelCard(
                         modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (pvReady) 1f else 0f }
                     )
                 }
+                // Chaîne en cours de lecture : petite étiquette « ON » avec barres animées (coin haut gauche).
+                if (c.id == HomeNow.id) OnTag(Modifier.align(Alignment.TopStart).padding(6.dp))
                 if (c.icon.isNotBlank()) {
                     CornerShade()
                     AsyncImage(

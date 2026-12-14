@@ -40,7 +40,7 @@ import java.util.Locale
 // Menu vertical à gauche (remplace l'en-tête horizontal) : fin avec les icônes,
 // il s'ouvre avec les noms dès qu'il reçoit la sélection (Gauche depuis le bord de l'écran).
 val RAIL_W = 84.dp
-val RAIL_OPEN = 236.dp
+val RAIL_OPEN = 200.dp
 
 // Navigation et pays, fournis par l'activité (mêmes actions sur tous les écrans).
 object RailNav {
