@@ -873,11 +873,7 @@ fun EpgGrid(
     Box(
         Modifier.fillMaxSize()
             .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) userKey[0] = true; false }
-            .background(Brush.verticalGradient(0f to Color(0xC8000000), 0.4f to Color(0xBF000000), 1f to Color(0xF0000000)))
-            // Plus sombre à gauche (logos) et à droite (description sans cadre) : tout reste lisible sur la vidéo.
-            .background(Brush.horizontalGradient(0f to Color(0x66000000), 0.25f to Color(0x26000000), 0.62f to Color(0x26000000), 0.78f to Color(0x99000000), 1f to Color(0xB3000000)))
-            // Un peu plus sombre tout en haut (titre "Guide" et catégories), qui s'estompe vers le bas.
-            .background(Brush.verticalGradient(0f to Color(0x99000000), 0.10f to Color(0x55000000), 0.18f to Color.Transparent))
+        // Plus de voile propre au guide (il faisait une coupure visible) : seule la vidéo est derrière.
     ) {
     // Menu vertical à gauche : le guide commence après lui ; en haut, le titre et les catégories.
     // Menu de gauche ouvert (plus large) : tout le guide glisse vers la droite, au même rythme que le menu (comme TiviMate).
@@ -1150,6 +1146,26 @@ fun EpgGrid(
                                                 { sel = Pair(ch, null); mids[0] = -1f; mids[1] = -1f; mids[2] = 0f }, { play(ch) }, { onEdit(ch) }
                                             )
                                         }
+                                        // Trous du guide (aucun programme) : tuile « No information » (non sélectionnable), comme TiviMate.
+                                        if (progs.isNotEmpty()) {
+                                            val gaps = ArrayList<Pair<Long, Long>>()
+                                            if (progs[0].start > nowMs) gaps.add(winStart to progs[0].start)
+                                            for (gi in 0 until progs.size - 1) {
+                                                val a = maxOf(progs[gi].stop, winStart)
+                                                val b = progs[gi + 1].start
+                                                if (b - a >= 60000L) gaps.add(a to b)
+                                            }
+                                            val lastStop = progs.last().stop
+                                            if (lastStop < winEnd) gaps.add(maxOf(lastStop, winStart) to winEnd)
+                                            for ((ga, gb) in gaps) {
+                                                val gx = ((ga - winStart) / 60000f * DPM).dp
+                                                val gw = ((minOf(gb, winEnd) - ga) / 60000f * DPM).dp
+                                                val gxPx = with(density) { gx.toPx().toInt() }
+                                                val gePx = with(density) { (gx + gw).toPx().toInt() }
+                                                if (gePx < loPx || gxPx > hiPx || gw < 6.dp) continue
+                                                GapTile(gx, gw)
+                                            }
+                                        }
                                         for ((pi, p) in progs.withIndex()) {
                                             // Le programme en cours part toujours du bord gauche de la grille (toutes les lignes alignées),
                                             // même s'il a commencé après le début de la demi-heure.
@@ -1282,26 +1298,25 @@ fun ProgTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsPos: Lo
 
 private val PANEL_H = 112.dp
 
-// Détails du programme choisi, ouverts sous sa ligne (TiviMate / Sparkle).
+// Détails du programme choisi, ouverts sous sa ligne (TiviMate / Sparkle) : vignette 16:9 à gauche, puis titre,
+// épisode, horaire et 2 lignes de description (sans défilement).
 @Composable
 private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp) {
     Row(Modifier.fillMaxWidth().height(PANEL_H)) {
         Spacer(Modifier.width(lw))
-        Box(
-            Modifier.weight(1f).fillMaxHeight().padding(start = 8.dp, top = 2.dp, bottom = 4.dp)
-                .clip(RoundedCornerShape(10.dp)).background(Color(0xE60E1116))
+        Row(
+            Modifier.weight(1f).fillMaxHeight().padding(start = 8.dp, top = 2.dp, bottom = 4.dp, end = 8.dp)
+                .clip(RoundedCornerShape(10.dp)).background(Color(0xE60E1116)).padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Image du programme à droite, qui se fond dans le panneau.
-            if (pr != null && pr.icon.isNotBlank()) {
-                Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.42f)) {
-                    AsyncImage(model = pr.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xFF0E1116), 0.55f to Color(0x990E1116), 1f to Color(0x330E1116))))
-                }
+            Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(7.dp))) {
+                if (pr == null || pr.icon.isBlank()) ArtBg()
+                else AsyncImage(model = pr.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
-            Column(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 6.dp)) {
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        pr?.title ?: "No information", color = Th.text, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                        pr?.title ?: "No information", color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                     )
                     if (pr != null && pr.sub.isNotBlank() && pr.sub != pr.desc) {
@@ -1312,17 +1327,33 @@ private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp) {
                     }
                 }
                 if (pr != null) {
-                    Row(Modifier.padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${dayHm(pr.start)} - ${hm(pr.stop)}", color = G_GOLD, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         if (pr.start <= nowMs && nowMs < pr.stop) Bar(fracOf(pr, nowMs), Modifier.padding(start = 10.dp).width(90.dp), 4.dp)
                         if (pr.cat.isNotBlank()) Text(
                             "   " + pr.cat, color = Th.text.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                     }
-                    // Description : 2 lignes ; plus longue, elle défile très lentement.
-                    SlowDesc(remember(pr.desc) { dropCredits(pr.desc) }, Modifier.padding(top = 4.dp).fillMaxWidth(0.78f).weight(1f))
+                    val d = remember(pr.desc) { dropCredits(pr.desc).replace('\n', ' ') }
+                    if (d.isNotBlank()) Text(
+                        d, color = Th.text.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 17.sp,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)
+                    )
                 }
             }
         }
+    }
+}
+
+// Trou du guide : même tuile que les autres, « No information », non sélectionnable.
+@Composable
+private fun GapTile(x: Dp, w: Dp) {
+    Box(
+        Modifier.offset(x = x).width(w).fillMaxHeight().padding(horizontal = 3.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(9.dp)).background(Th.cell.copy(alpha = 0.96f))
+            .glassEdge(RoundedCornerShape(9.dp), 0f).padding(horizontal = 10.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        if (w > 70.dp) Text("No information", color = M_GRAY, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
