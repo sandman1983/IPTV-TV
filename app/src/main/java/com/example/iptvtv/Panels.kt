@@ -1763,6 +1763,8 @@ fun SettingsHub(
     val navFocus = remember { booleanArrayOf(startPage.isEmpty()) }
     var themeKeep by remember { mutableStateOf(-1) }
     var chFoc by remember { mutableStateOf(-1) }
+    // Page « Online info » : la sélection revient sur la clé qu'on vient de quitter.
+    var onlineFoc by remember { mutableStateOf(0) }
     var moving by remember { mutableStateOf("") }   // Menu : élément en cours de déplacement
     var msg by remember { mutableStateOf("") }
     var logoMsg by remember { mutableStateOf("") }
@@ -1900,7 +1902,8 @@ fun SettingsHub(
             "src_form" -> page = if (editingId != null) "src_menu" else "src_type"
             "guide_menu", "guide_add", "pick_gdays" -> page = "guides"
             "guide_shift" -> page = "guide_menu"
-            "tmdb_key" -> page = "display"
+            "tmdb_key", "omdb_key" -> page = "online"
+            "online" -> page = "display"
             "guide_url" -> page = "guide_menu"
             "guide_ren" -> page = "guide_menu"
             "chlist", "newcat", "delhidden" -> page = "channels"
@@ -2210,13 +2213,31 @@ fun SettingsHub(
                 PRadio(GuideDays.label(h), "", GuideDays.hours == h, { GuideDays.set(ctx, h); page = "guides" }, autoFocus = GuideDays.hours == h)
             }
         }
-        "tmdb_key" -> PanelShell("TMDB key", { page = "display" }, actions = {
-            PButton("Save", { Tmdb.setKey(ctx, epgIn); page = "display" })
-            PButton("Clear", { Tmdb.setKey(ctx, ""); page = "display" })
-            PButton("Cancel", { page = "display" })
+        "tmdb_key" -> PanelShell("TMDB key", { page = "online" }, actions = {
+            PButton("Save", { Tmdb.setKey(ctx, epgIn); page = "online" })
+            PButton("Clear", { Tmdb.setKey(ctx, ""); page = "online" })
+            PButton("Cancel", { page = "online" })
         }) {
             item { PInfo("On themoviedb.org: create a free account, then Settings > API, and copy the \"API Key\". Used to find better programme pictures.") }
             item { PInput("TMDB API key", epgIn, { epgIn = it }, autoFocus = true) }
+        }
+        "online" -> PanelShell("Online info", { page = "display" }, actions = { PButton("Back", { page = "display" }) }) {
+            item {
+                PItem("TMDB key", (if (Tmdb.key(ctx).isBlank()) "Not set (free key from themoviedb.org) · " else "Set, OK to change · ") + "Pictures, details, trailers, age ratings",
+                    { onlineFoc = 0; epgIn = Tmdb.key(ctx); page = "tmdb_key" }, autoFocus = onlineFoc == 0)
+            }
+            item {
+                PItem("OMDb key", (if (Scores.omdbKey(ctx).isBlank()) "Not set (free key from omdbapi.com) · " else "Set, OK to change · ") + "IMDb and Rotten Tomatoes scores",
+                    { onlineFoc = 1; epgIn = Scores.omdbKey(ctx); page = "omdb_key" }, autoFocus = onlineFoc == 1)
+            }
+        }
+        "omdb_key" -> PanelShell("OMDb key", { page = "online" }, actions = {
+            PButton("Save", { Scores.setOmdbKey(ctx, epgIn); page = "online" })
+            PButton("Clear", { Scores.setOmdbKey(ctx, ""); page = "online" })
+            PButton("Cancel", { page = "online" })
+        }) {
+            item { PInfo("On omdbapi.com: request a free key (1,000 lookups a day). Shows IMDb and Rotten Tomatoes scores on films and series instead of the provider's score.") }
+            item { PInput("OMDb API key", epgIn, { epgIn = it }, autoFocus = true) }
         }
         "guide_menu" -> PanelShell("Guide", { back() }, actions = { PButton("Back", { back() }) }) {
             item { PItem("Rename", cfg.epgNames[selEpg].orEmpty().ifBlank { "No name" }, { epgName = cfg.epgNames[selEpg].orEmpty(); page = "guide_ren" }, autoFocus = true) }
@@ -2489,9 +2510,9 @@ fun SettingsHub(
                 )
             }
             item {
-                // Clé TMDB : images du guide ET fiches VOD.
-                PItem("TMDB key", if (Tmdb.key(ctx).isBlank()) "Not set (free key from themoviedb.org) · guide pictures and VOD details" else "Set, OK to change · guide pictures and VOD details",
-                    { epgIn = Tmdb.key(ctx); page = "tmdb_key" })
+                // Clés des services d'infos en ligne (TMDB, OMDb), regroupées sur une page.
+                PItem("Online info", "TMDB " + (if (Tmdb.key(ctx).isBlank()) "not set" else "set") + " · OMDb " + (if (Scores.omdbKey(ctx).isBlank()) "not set" else "set"),
+                    { page = "online" })
             }
             item {
                 val shown = RailPrefs.ALL.count { it !in RailPrefs.hidden }
