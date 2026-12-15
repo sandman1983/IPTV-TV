@@ -1778,7 +1778,8 @@ fun Home(
                 // seulement quand une autre carte que la chaîne en lecture est choisie.
                 if (playing != null && cur != null && playing.id != cur.id) {
                     val pp = epg.now(playing.epgId)
-                    Row(Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // Posé au bord de la zone noire, sous l'image (un peu plus bas que le bas du haut de l'accueil).
+                    Row(Modifier.align(Alignment.BottomEnd).zIndex(1f).offset(y = 14.dp).padding(end = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFE5484D)))
                         Text(
                             "  Playing · ${niceName(playing.name)}" + (if (pp != null) " — ${pp.title}" else ""),
@@ -1787,7 +1788,7 @@ fun Home(
                         )
                     }
                 }
-                Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 8.dp)) {
+                Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 16.dp)) {
                     if (cur != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (cur.icon.isNotBlank()) {
@@ -1805,17 +1806,24 @@ fun Home(
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(380.dp)
                         )
                         if (cp != null) {
-                            Row(Modifier.width(380.dp).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.widthIn(max = 380.dp).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                 // Créneau complet et temps restant écrit en clair (« +1 min » se lisait comme un retard).
                                 Text(hm(cp.start) + " – " + hm(cp.stop), color = Th.sub, fontSize = 14.sp, maxLines = 1, softWrap = false)
-                                Bar(fracOf(cp, System.currentTimeMillis()), Modifier.weight(1f).padding(horizontal = 10.dp), 5.dp)
+                                // Barre plus courte (largeur fixe) : le temps restant ne déborde plus sur la vidéo.
+                                Bar(fracOf(cp, System.currentTimeMillis()), Modifier.padding(horizontal = 10.dp).width(150.dp), 5.dp)
                                 Text(leftTxt(cp.stop), color = Th.sub, fontSize = 14.sp, maxLines = 1, softWrap = false)
                             }
                             val dsc = cp.desc.ifBlank { cp.sub }
-                            // Toujours 2 lignes de haut : toutes les cartes gardent la même mise en page.
+                            // Toujours 3 lignes de haut : toutes les cartes gardent la même mise en page.
                             Text(
-                                dsc, color = Th.desc, fontSize = 14.sp, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
+                                dsc, color = Th.desc, fontSize = 14.sp, maxLines = 3, minLines = 3, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.width(380.dp).padding(top = 4.dp)
+                            )
+                            // 3e ligne : le programme suivant, en gris discret (toujours la même place).
+                            val nx = epg.upcoming(cur.epgId, 1).firstOrNull()
+                            Text(
+                                if (nx != null) "Next ${hm(nx.start)} · ${nx.title}" else "", color = Color(0xFFB4B4B4).copy(alpha = 0.75f), fontSize = 12.sp,
+                                maxLines = 1, minLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(380.dp).padding(top = 10.dp)
                             )
                         }
                     } else {
