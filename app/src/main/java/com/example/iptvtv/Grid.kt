@@ -1109,12 +1109,15 @@ fun EpgGrid(
                         // Touche maintenue : une ligne à la fois, la suivante seulement quand la précédente est arrivée
                         // (au plus ~11 lignes / s). Avant, sur « All », les appuis s'empilaient pendant que les lignes se dessinaient :
                         // le guide se figeait, puis rattrapait d'un coup, et la sélection pouvait se perdre.
+                        // Boucle en cours : on attend que la première chaîne ait la sélection.
+                        if (wrapId != null && (ev.key == Key.DirectionUp || ev.key == Key.DirectionDown)) return@onPreviewKeyEvent true
                         if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionUp || ev.key == Key.DirectionDown) && ev.nativeKeyEvent.repeatCount > 0) {
                             val nowK = System.currentTimeMillis()
                             val arrived = id != null && (holdLast[0] == null || holdLast[0] == id)
                             if (!arrived || nowK - holdAt[0] < 90L) return@onPreviewKeyEvent true
-                            // En haut / en bas de la liste : l'appui maintenu s'arrête là (un nouvel appui va aux catégories / boucle).
-                            if (rows.isNotEmpty() && ((ev.key == Key.DirectionUp && id == rows.first().id) || (ev.key == Key.DirectionDown && id == rows.last().id))) return@onPreviewKeyEvent true
+                            // En haut de la liste : l'appui maintenu s'arrête là (un nouvel appui va aux catégories).
+                            // En bas : la boucle vers la première chaîne se fait aussi en maintenant la touche.
+                            if (rows.isNotEmpty() && ev.key == Key.DirectionUp && id == rows.first().id) return@onPreviewKeyEvent true
                         }
                         if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && id != null && rows.isNotEmpty() && id == rows.first().id) {
                             RailNav.vKeyAt = 0L   // sortie voulue vers les catégories
@@ -1154,7 +1157,10 @@ fun EpgGrid(
                         if (ev.type == KeyEventType.KeyDown && rows.size > 1 && id != null &&
                             ev.key == Key.DirectionDown && id == rows.last().id
                         ) {
-                            RailNav.vKeyAt = 0L   // boucle vers la première chaîne : c'est elle qui reprend la sélection
+                            // Boucle vers la première chaîne. Le menu de gauche reste fermé pendant le saut (vKeyAt gardé),
+                            // et la ligne quittée n'est pas reprise : c'est la première chaîne qui reçoit la sélection.
+                            holdLast[0] = rows.first().id
+                            wrapProg = null
                             scope.launch {
                                 try { ls.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                                 wrapId = rows.first().id
@@ -1181,12 +1187,16 @@ fun EpgGrid(
                             val preqs = remember(progs.size) { List(progs.size) { FocusRequester() } }
                             LaunchedEffect(wrapId) {
                                 if (wrapId == ch.id) {
-                                    delay(80)
                                     // Retour sur le programme choisi avant (s'il est encore affiché), sinon sur l'actuel.
+                                    // Plusieurs essais rapprochés : la ligne doit d'abord être posée après le défilement.
                                     val wp = wrapProg
                                     val pi = if (wp != null) progs.indexOfFirst { it.start == wp } else -1
-                                    try { (if (pi >= 0 && pi != tgt) preqs[pi] else rr).requestFocus() } catch (ex: Exception) {
-                                        try { rr.requestFocus() } catch (e2: Exception) { }
+                                    for (k in 0 until 10) {
+                                        delay(if (k == 0) 60 else 40)
+                                        val ok = try { (if (pi >= 0 && pi != tgt) preqs[pi] else rr).requestFocus(); true } catch (ex: Exception) {
+                                            try { rr.requestFocus(); true } catch (e2: Exception) { false }
+                                        }
+                                        if (ok) { delay(30); if (sel?.first?.id == ch.id) break }
                                     }
                                     wrapId = null
                                     wrapProg = null

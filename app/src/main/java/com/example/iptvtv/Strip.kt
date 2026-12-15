@@ -123,7 +123,11 @@ fun ChannelStrip(
     }
     // Fondu court de la rangée pour les grands sauts (boucle fin <-> début).
     val rowDip = remember { androidx.compose.animation.core.Animatable(1f) }
+    val prevIdx = remember { intArrayOf(-1) }
     LaunchedEffect(selIdx, cat, rowW) {
+        val pi = prevIdx[0]
+        prevIdx[0] = selIdx
+        if (rowDip.value < 1f) rowDip.snapTo(1f)
         if (selIdx < 0 || rowW <= 0) return@LaunchedEffect
         val (s, fx) = targets(selIdx)
         val cur = ls.firstVisibleItemIndex * stepPx + ls.firstVisibleItemScrollOffset
@@ -135,7 +139,9 @@ fun ChannelStrip(
         }
         // Boucle (de la 1re chaîne à la dernière, ou l'inverse) ou grand saut : avant, la rangée défilait à toute vitesse
         // devant toutes les chaînes (~3 s). Maintenant : fondu bref, la rangée se pose directement au bon endroit (comme TiviMate / Sky).
-        if (kotlin.math.abs(s - cur) > stepPx * 4f) {
+        // Seulement pour la boucle (1re <-> dernière chaîne) ; un défilement rapide normal ne fait jamais disparaître les cartes.
+        val wrapped = pi >= 0 && list.size > 6 && kotlin.math.abs(selIdx - pi) > list.size / 2
+        if (wrapped && kotlin.math.abs(s - cur) > stepPx * 4f) {
             try {
                 rowDip.animateTo(0f, androidx.compose.animation.core.tween(90))
                 ls.scrollBy(s - cur)
@@ -144,10 +150,15 @@ fun ChannelStrip(
             rowDip.animateTo(1f, androidx.compose.animation.core.tween(150))
             return@LaunchedEffect
         }
-        if (rowDip.value < 1f) rowDip.snapTo(1f)
+        // Touche maintenue : si la rangée a pris du retard (plus de 3 cartes), elle rattrape d'un coup, puis glisse normalement.
+        val lag = s - cur
+        if (kotlin.math.abs(lag) > stepPx * 3f) {
+            try { ls.scrollBy(lag - kotlin.math.sign(lag) * stepPx) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+        }
         val spec = androidx.compose.animation.core.tween<Float>(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)
         kotlinx.coroutines.coroutineScope {
-            launch { try { ls.animateScrollBy(s - cur, spec) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+            val cur2 = ls.firstVisibleItemIndex * stepPx + ls.firstVisibleItemScrollOffset
+            launch { try { ls.animateScrollBy(s - cur2, spec) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
             launch { frameX.animateTo(fx, spec) }
         }
     }

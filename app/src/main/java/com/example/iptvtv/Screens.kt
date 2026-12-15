@@ -560,9 +560,9 @@ fun ChannelPanel(
                     (ev.key == Key.DirectionDown && focused.id == list.last().id))
             ) {
                 // Boucle : première chaîne -> dernière, et inversement.
-                // Touche maintenue : on s'arrête au bout (comme Google TV) ; seul un nouvel appui fait la boucle.
-                // Avant, l'appui maintenu bouclait, la chaîne quittée sortait de l'écran et la sélection disparaissait.
-                if (rc > 0) return@onPreviewKeyEvent true
+                // Touche maintenue : la boucle se fait aussi ; la sélection est reposée sur la chaîne visée avant de continuer.
+                // Boucle en cours (la chaîne visée n'a pas encore la sélection) : on attend, sans relancer.
+                if (wrapTo != null) return@onPreviewKeyEvent true
                 val toLast = ev.key == Key.DirectionUp
                 wrapScope.launch {
                     try { ls.scrollToItem(if (toLast) (list.size - 8).coerceAtLeast(0) else 0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
@@ -1326,7 +1326,6 @@ fun SearchScreen(
                         modifier = Modifier.weight(1f).focusRequester(fr).onFocusChanged { ff = it.isFocused }
                             .focusProperties { down = tabReqs[tab] }
                     )
-                    Text("Search program or channel", color = Th.sub, fontSize = 12.sp, maxLines = 1)
                 }
                 Spacer(Modifier.width(12.dp))
                 var mf by remember { mutableStateOf(false) }
