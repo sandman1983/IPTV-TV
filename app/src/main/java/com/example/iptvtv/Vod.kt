@@ -1578,13 +1578,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                     val meta = listOfNotNull(year.ifBlank { null }, firstGenre(i?.genre), (if (ser) i?.seasons?.let { if (it > 0) (if (it == 1) "1 season" else "$it seasons") else null } else i?.durMs?.let { durLabel(it) }?.ifBlank { null }))
                     TitleOrLogo(v.title, i?.logo ?: "", i != null, 56.dp, 0.6f)
                     Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (rating.isNotEmpty()) {
-                            Text(
-                                "★ $rating", color = Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
-                                modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Th.sel.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 3.dp)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                        }
+                        // Note IMDb / RT (ou TMDB) à la place de celle du fournisseur.
+                        ScoreChips(ser, i?.tmdbId.orEmpty())
                         Text(meta.joinToString(" · "), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         // Âge conseillé : même petit cadre que sur la page du film.
                         if (heroCertFor == vodKey(v) && heroCert.isNotBlank()) {
@@ -2781,11 +2776,8 @@ private fun InfoMeta(v: Vod, i: VodInfo?, cert: String = "") {
         i?.eps?.let { if (it > 0) "$it episodes" else null }, (i?.year ?: v.year).ifBlank { null }, firstGenre(i?.genre)
     ) else listOfNotNull((i?.year ?: v.year).ifBlank { null }, firstGenre(i?.genre), i?.durMs?.let { durLabel(it) }?.ifBlank { null })
     Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (rating.isNotEmpty()) {
-            Text("★ $rating", color = Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
-                modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Th.sel.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 3.dp))
-            Spacer(Modifier.width(10.dp))
-        }
+        // Note IMDb / RT (ou TMDB) à la place de celle du fournisseur.
+        ScoreChips(v.kind == "series", i?.tmdbId.orEmpty())
         Text(parts.joinToString(" · "), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         // Âge conseillé : petit cadre (comme Netflix / Apple TV).
         if (cert.isNotBlank()) {
@@ -4768,6 +4760,13 @@ object Cert {
         if (key.isBlank() || tid.isBlank()) return@withContext ""
         val mk = (if (tv) "tv/" else "movie/") + tid + "|" + region
         memo[mk]?.let { return@withContext it }
+        // Gardé sur l'appareil : 6 mois s'il y a un âge, 2 semaines s'il n'y en a pas (TMDB peut l'ajouter plus tard).
+        val sp = ctx.getSharedPreferences("certs", 0)
+        sp.getString(mk, null)?.let { raw ->
+            val c = raw.substringBefore('|'); val ts = raw.substringAfter('|').toLongOrNull() ?: 0L
+            val maxAge = if (c.isNotBlank()) 180L * 86400000L else 14L * 86400000L
+            if (System.currentTimeMillis() - ts < maxAge) { memo[mk] = c; return@withContext c }
+        }
         val byC = HashMap<String, String>()
         try {
             val o = VodData.tmdbGet(key, (if (tv) "tv/" else "movie/") + tid + (if (tv) "/content_ratings" else "/release_dates"))
@@ -4791,6 +4790,104 @@ object Cert {
             else -> out
         }
         memo[mk] = out
+        try { sp.edit().putString(mk, out + "|" + System.currentTimeMillis()).apply() } catch (e: Exception) { }
         out
+    }
+}
+
+// Notes fiables (comme Google TV / Plex) : IMDb et Rotten Tomatoes (OMDb, si une clé est donnée), sinon la note TMDB
+// (seulement avec assez de votes). La note du fournisseur n'est plus affichée. Gardées sur l'appareil, revues chaque semaine.
+object Scores {
+    data class S(val tmdb: Double, val votes: Int, val imdb: String, val rt: String)
+    private val mem = HashMap<String, S>()
+    fun omdbKey(ctx: android.content.Context): String = ctx.getSharedPreferences("scores", 0).getString("omdb_key", "").orEmpty()
+    fun setOmdbKey(ctx: android.content.Context, k: String) {
+        ctx.getSharedPreferences("scores", 0).edit().putString("omdb_key", k.trim()).apply()
+        synchronized(mem) { mem.clear() }
+        ctx.getSharedPreferences("scores_c", 0).edit().clear().apply()
+    }
+    fun peek(tv: Boolean, tid: String): S? = synchronized(mem) { mem[(if (tv) "tv/" else "movie/") + tid] }
+    suspend fun get(ctx: android.content.Context, tv: Boolean, tid: String): S? = withContext(Dispatchers.IO) {
+        if (tid.isBlank()) return@withContext null
+        val mk = (if (tv) "tv/" else "movie/") + tid
+        synchronized(mem) { mem[mk] }?.let { return@withContext it }
+        val sp = ctx.getSharedPreferences("scores_c", 0)
+        var stale: S? = null
+        sp.getString(mk, null)?.let { raw ->
+            try {
+                val o = JSONObject(raw)
+                val s = S(o.optDouble("t", 0.0), o.optInt("c", 0), o.optString("i"), o.optString("r"))
+                if (System.currentTimeMillis() - o.optLong("ts", 0L) < 7L * 86400000L) { synchronized(mem) { mem[mk] = s }; return@withContext s }
+                stale = s
+            } catch (e: Exception) { }
+        }
+        val key = Tmdb.key(ctx)
+        var t = 0.0; var c = 0; var imdbId = ""; var imdb = ""; var rt = ""
+        if (key.isNotBlank()) try {
+            val m = VodData.tmdbGet(key, mk + "?append_to_response=external_ids")
+            if (m != null) {
+                t = m.optDouble("vote_average", 0.0); c = m.optInt("vote_count", 0)
+                imdbId = m.optString("imdb_id").ifBlank { m.optJSONObject("external_ids")?.optString("imdb_id").orEmpty() }
+                if (imdbId == "null") imdbId = ""
+            }
+        } catch (e: Exception) { }
+        val ok = omdbKey(ctx)
+        if (ok.isNotBlank() && imdbId.startsWith("tt")) try {
+            val u = java.net.URL("https://www.omdbapi.com/?i=" + imdbId + "&apikey=" + java.net.URLEncoder.encode(ok, "UTF-8"))
+            val cn = u.openConnection() as java.net.HttpURLConnection
+            cn.connectTimeout = 10000; cn.readTimeout = 15000
+            val o = JSONObject(cn.inputStream.bufferedReader().use { it.readText() })
+            if (o.optString("Response") == "True") {
+                imdb = o.optString("imdbRating").takeIf { it.isNotBlank() && it != "N/A" }.orEmpty()
+                val ra = o.optJSONArray("Ratings")
+                if (ra != null) for (k in 0 until ra.length()) {
+                    val r = ra.optJSONObject(k) ?: continue
+                    if (r.optString("Source") == "Rotten Tomatoes") rt = r.optString("Value")
+                }
+            }
+        } catch (e: Exception) { }
+        val s = if (t <= 0.0 && imdb.isBlank() && stale != null) stale!! else S(t, c, imdb, rt)
+        synchronized(mem) { mem[mk] = s }
+        try {
+            sp.edit().putString(mk, JSONObject().put("t", s.tmdb).put("c", s.votes).put("i", s.imdb).put("r", s.rt).put("ts", System.currentTimeMillis()).toString()).apply()
+        } catch (e: Exception) { }
+        s
+    }
+}
+
+// Petites étiquettes de note : « IMDb 7.8 » et « RT 93% », sinon « ★ 7.6 » (TMDB, 50 votes ou plus) ; rien sinon.
+// Logos officiels si tu les ajoutes toi-même dans res/drawable (imdb.png, tmdb.png, rt_fresh.png, rt_rotten.png) :
+// logo + nombre ; fichier absent : étiquette texte, comme avant.
+@android.annotation.SuppressLint("DiscouragedApi")
+@Composable
+fun ScoreChips(tv: Boolean, tid: String) {
+    val ctx = LocalContext.current
+    val s by produceState(Scores.peek(tv, tid), tv, tid) { if (tid.isNotBlank()) value = Scores.get(ctx, tv, tid) }
+    val sc = s ?: return
+    fun res(name: String): Int = ctx.resources.getIdentifier(name, "drawable", ctx.packageName)
+    @Composable fun chip(logo: String, label: String, num: String) {
+        val id = remember(logo) { res(logo) }
+        if (id != 0) {
+            Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(id), contentDescription = label,
+                    modifier = Modifier.height(18.dp), contentScale = ContentScale.FillHeight
+                )
+                Text(num, color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 6.dp))
+            }
+        } else Text(
+            "$label $num", color = Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, maxLines = 1, softWrap = false,
+            modifier = Modifier.padding(end = 8.dp).clip(RoundedCornerShape(4.dp)).background(Th.sel.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 3.dp)
+        )
+    }
+    if (sc.imdb.isNotBlank()) {
+        chip("imdb", "IMDb", sc.imdb)
+        if (sc.rt.isNotBlank()) {
+            val pc = sc.rt.trimEnd('%').toIntOrNull() ?: 0
+            chip(if (pc >= 60) "rt_fresh" else "rt_rotten", "RT", sc.rt)
+        }
+    } else if (sc.tmdb > 0.0 && sc.votes >= 50) {
+        val n = "%.1f".format(sc.tmdb)
+        if (res("tmdb") != 0) chip("tmdb", "TMDB", n) else chip("tmdb", "★", n)
     }
 }
