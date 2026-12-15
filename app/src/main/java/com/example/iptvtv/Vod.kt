@@ -4618,18 +4618,33 @@ fun TrailerPlayer(videoKey: String, title: String = "", onClose: () -> Unit) {
     val closed = remember { booleanArrayOf(false) }
     fun done() { if (!closed[0]) { closed[0] = true; close() } }
     val embedUrl = "https://www.youtube.com/embed/$videoKey?autoplay=1&controls=0&rel=0&playsinline=1&iv_load_policy=3&fs=0&disablekb=1"
-    // Titre YouTube (long, avec la chaîne) masqué ; seul le titre du film est affiché en haut à gauche.
+    // Tout le calque YouTube (titre, chaîne, partage, logo, bouton pause, « autres vidéos ») est masqué : une seule règle
+    // garde seulement la vidéo (et le message d'erreur), quel que soit le nom que YouTube donne à ses éléments.
+    // Notre titre (le nom du film seul) apparaît au début (4 s) et en pause (avec ❚❚), puis s'efface 3 s après la reprise.
     val tJs = org.json.JSONObject.quote(title)
     val hook = """(function(){
-  if(!document.getElementById('eliteT')){
-    var st=document.createElement('style');st.textContent='.ytp-chrome-top,.ytp-gradient-top,.ytp-title,.ytp-title-channel,.ytp-show-cards-title,.ytp-paid-content-overlay,.ytp-watermark{display:none!important}';document.head.appendChild(st);
-    var tt=$tJs;if(tt){var d=document.createElement('div');d.id='eliteT';d.textContent=tt;d.style.cssText='position:fixed;left:4%;top:5%;z-index:99999;color:#fff;font:600 26px sans-serif;text-shadow:0 2px 6px rgba(0,0,0,.8);pointer-events:none';document.body.appendChild(d);}
+  if(!document.getElementById('eliteCss')){
+    var st=document.createElement('style');st.id='eliteCss';
+    st.textContent='.html5-video-player>:not(.html5-video-container):not(.ytp-error){display:none!important}.ytp-chrome-top,.ytp-chrome-bottom,.ytp-gradient-top,.ytp-gradient-bottom,.ytp-pause-overlay,.ytp-watermark,.ytp-large-play-button{display:none!important}';
+    document.head.appendChild(st);
   }
+  var o=document.getElementById('eliteT');
+  if(!o){
+    o=document.createElement('div');o.id='eliteT';
+    o.style.cssText='position:fixed;left:0;top:0;right:0;padding:3% 4% 7% 4%;z-index:99999;pointer-events:none;background:linear-gradient(rgba(0,0,0,.78),rgba(0,0,0,0));color:#fff;font:600 26px sans-serif;text-shadow:0 2px 6px rgba(0,0,0,.6);display:flex;align-items:center;opacity:0;transition:opacity .4s';
+    var pz=document.createElement('span');pz.id='eliteP';pz.textContent='\u275A\u275A';pz.style.cssText='display:none;font-size:22px;margin-right:16px;letter-spacing:-3px';
+    var tx=document.createElement('span');tx.textContent=$tJs;
+    o.appendChild(pz);o.appendChild(tx);document.body.appendChild(o);
+  }
+  function show(ms){o.style.opacity='1';clearTimeout(o.__t);if(ms>0){o.__t=setTimeout(function(){o.style.opacity='0';},ms);}}
   var t=0;function h(){
   var er=document.querySelector('.ytp-error');if(er&&er.offsetParent!==null){Elite.failed();return;}
   var v=document.querySelector('video');
   if(!v){if(++t<48){setTimeout(h,250);}else{Elite.failed();}return;}
-  if(!v.__elite){v.__elite=1;v.addEventListener('ended',function(){Elite.ended();});}
+  if(!v.__elite){v.__elite=1;v.addEventListener('ended',function(){Elite.ended();});
+    v.addEventListener('pause',function(){document.getElementById('eliteP').style.display='inline';show(0);});
+    v.addEventListener('play',function(){document.getElementById('eliteP').style.display='none';show(3000);});
+    show(4000);}
   var p=v.play();if(p&&p.catch)p.catch(function(){var b=document.querySelector('.ytp-large-play-button');if(b)b.click();});
 }h();})();"""
     val toggleJs = "(function(){var v=document.querySelector('video');if(v){if(v.paused)v.play();else v.pause();}})();"
