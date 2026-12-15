@@ -2493,7 +2493,12 @@ fun PlayerScreen(
                     it.key == Key.DirectionUp -> { if (dn) recSel = (recSel - 1).coerceAtLeast(0) }
                     it.key == Key.DirectionDown -> { if (dn) recSel = (recSel + 1).coerceAtMost((recent.size - 1).coerceAtLeast(0)) }
                     isOk -> { if (it.type == KeyEventType.KeyUp) { val t = recent.getOrNull(recSel); recentOpen = false; if (t != null) onZap(t) } }
-                    it.key == Key.Back || it.key == Key.Escape || it.key == Key.DirectionRight || it.key == Key.DirectionLeft -> {
+                    // Gauche / Droite ferment à l'appui (pas au relâché : le relâché du Gauche qui vient d'ouvrir la liste
+                    // la refermait aussitôt) ; Retour ferme au relâché.
+                    it.key == Key.DirectionRight || it.key == Key.DirectionLeft -> {
+                        if (dn && it.nativeKeyEvent.repeatCount == 0) recentOpen = false
+                    }
+                    it.key == Key.Back || it.key == Key.Escape -> {
                         if (it.type == KeyEventType.KeyUp) recentOpen = false
                     }
                     else -> {}
@@ -2563,7 +2568,8 @@ fun PlayerScreen(
                 true
             } else if (it.key == Key.DirectionLeft) {
                 // Au programme en cours : Gauche ouvre les chaînes récentes (sélection sur la précédente : Gauche + OK = retour).
-                if (it.nativeKeyEvent.repeatCount == 0 && recent.isNotEmpty()) { recSel = 0; show = false; evIdx = -1; recentOpen = true }
+                // Seulement en plein écran (barre d'info cachée) : avec la barre affichée, Gauche ne fait rien.
+                if (!show && it.nativeKeyEvent.repeatCount == 0 && recent.isNotEmpty()) { recSel = 0; evIdx = -1; recentOpen = true }
                 true
             } else {
                 show = true
@@ -2665,11 +2671,18 @@ fun PlayerScreen(
             )
         }
         // Chaînes récentes : panneau étroit qui glisse depuis la gauche, voile léger sur la vidéo.
-        Appear(recentOpen, dx = (-40).dp, modifier = Modifier.fillMaxSize()) {
+        // Glisse depuis le bord gauche (0,22 s) et repart de la même façon ; fond noir légèrement transparent.
+        val recP = remember { Animatable(0f) }
+        LaunchedEffect(recentOpen) {
+            recP.animateTo(if (recentOpen) 1f else 0f, tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        }
+        if (recentOpen || recP.value > 0.01f) {
             val fc = if (Th.solidFocus) Color.White else Th.sel
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f * recP.value))) {
                 Column(
-                    Modifier.width(320.dp).fillMaxHeight().background(Color(0xF00E0F14))
+                    Modifier.width(320.dp).fillMaxHeight()
+                        .graphicsLayer { translationX = -(1f - recP.value) * size.width }
+                        .background(Color.Black.copy(alpha = 0.82f))
                         .padding(top = 26.dp, start = 14.dp, end = 14.dp, bottom = 16.dp)
                 ) {
                     Row(Modifier.padding(start = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
