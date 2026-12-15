@@ -647,6 +647,8 @@ fun App() {
     var miniStart by remember { mutableStateOf(true) }
     // Guide ouvert depuis le mini lecteur : Retour y revient directement.
     var guideFromMini by remember { mutableStateOf(false) }
+    // Guide ouvert depuis le lecteur, puis une chaîne choisie dedans : le Retour final du guide ramène au direct en plein écran.
+    var guideFromPlayer by remember { mutableStateOf(false) }
     var fromGuide by remember { mutableStateOf(false) }
     // Direct lancé depuis l'écran Replay : Retour y ramène.
     var fromReplay by remember { mutableStateOf(false) }
@@ -1227,6 +1229,7 @@ fun App() {
                 // (sinon, au retour de Recherche / Réglages, l'accueil revenait sur « Continue watching »).
                 if (d != "home") HomeNav.cardId = HomeNav.NONE
                 guideFromMini = false
+                guideFromPlayer = false
                 when (d) {
                     "home" -> { full = false; fromGuide = false; fromReplay = false; screen = "" }
                     "guide" -> screen = "guide"
@@ -1299,7 +1302,7 @@ fun App() {
                 }
                 screen == "guide" -> EpgGrid(
                     shownC, epg, cur, cfg.showNums, recs, cfg.remOn, cfg.dvrUri.isNotBlank(),
-                    { play(it); full = true; quietStart = false; miniStart = false; fromGuide = true; fromReplay = false; guideFromMini = false; screen = "" },
+                    { play(it); full = true; quietStart = false; miniStart = false; fromGuide = true; fromReplay = false; if (guideFromMini) guideFromPlayer = true; guideFromMini = false; screen = "" },
                     { ch, p, act ->
                         when (act) {
                             "rec" -> Dvr.schedule(ctx, ch, p, "rec")
@@ -1323,10 +1326,12 @@ fun App() {
                             screen = "catchplay"
                         }
                     },
-                    backDirect = guideFromMini,
+                    backDirect = guideFromMini || guideFromPlayer,
                     onVod = { v -> LiveVod.open(v); LiveVod.backTo = "guide"; RailNav.back = if (v.kind == "series") "series" else "movies"; screen = if (v.kind == "series") "series" else "movies" }
                 ) {
                     if (guideFromMini) { guideFromMini = false; miniStart = true; quietStart = false; MiniNav.sel = 1 }
+                    // Chaîne choisie dans un guide ouvert depuis le lecteur : retour au direct en plein écran, barre d'info affichée.
+                    else if (guideFromPlayer) { guideFromPlayer = false; fromGuide = false; full = true; miniStart = false; quietStart = false }
                     else if (fromGuide) { fromGuide = false; full = false } else miniStart = true
                     screen = ""
                 }
