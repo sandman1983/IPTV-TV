@@ -1647,14 +1647,11 @@ fun PlayBar(
                                 (if (num > 0) "%03d - ".format(num) else "") + niceName(c.name), color = Color.White, fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                             )
-                            // « LIVE » rouge seulement pour un vrai direct (Directo, En direct, Live…) ; sinon « NOW » clair et neutre.
-                            if (live) {
-                                val lv = progIsLive(sp)
-                                Text(
-                                    if (lv) "LIVE" else "NOW", color = if (lv) Color.White else Color(0xFF111111), fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 13.sp,
-                                    modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(50)).background(if (lv) Color(0xFFE5484D) else Color(0xFFE6E6E6)).padding(horizontal = 8.dp, vertical = 1.dp)
-                                )
-                            }
+                            // Pastille NOW (claire, neutre) ; plus de pastille LIVE rouge (pas fiable).
+                            if (live) Text(
+                                "NOW", color = Color(0xFF111111), fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 13.sp,
+                                modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(50)).background(Color(0xFFE6E6E6)).padding(horizontal = 8.dp, vertical = 1.dp)
+                            )
                             if (c.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 8.dp))
                             if (inVod) VodBadge(Modifier.padding(start = 10.dp))
                         }

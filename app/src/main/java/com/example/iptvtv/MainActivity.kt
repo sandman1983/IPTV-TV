@@ -1764,6 +1764,30 @@ fun Home(
                 topLeft = androidx.compose.ui.geometry.Offset(x0, 0f), size = androidx.compose.ui.geometry.Size(size.width - x0, vh)
             )
         })
+        // « Playing » posé sur la fenêtre vidéo (ce qu'on voit derrière), seulement quand une autre carte est choisie.
+        run {
+            val hs = heroSel
+            val pl = cur
+            if (pl != null && hs != null && hs.id != pl.id && HeroAnim.shown) {
+                val pp = epg.now(pl.epgId)
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val vx = maxWidth * (1f - HERO_W) + maxWidth * 0.1f
+                    val vy = maxWidth * HERO_W * (9f / 16f) * 0.6f
+                    Row(
+                        Modifier.offset(vx, vy).widthIn(max = maxWidth * HERO_W * 0.8f).clip(RoundedCornerShape(14.dp))
+                            .background(Color.Black.copy(alpha = 0.55f)).border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFE5484D)))
+                        Text(
+                            "  Playing · ${niceName(pl.name)}" + (if (pp != null) " — ${pp.title}" else ""),
+                            color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
         // Menu vertical à gauche : le contenu commence après lui.
         // Haut de l'accueil : les infos de la carte choisie (comme Netflix / Google TV), après un court arrêt ;
         // à l'ouverture, la chaîne en cours. La chaîne en lecture reste rappelée par une ligne grise au-dessus des rangées.
@@ -1785,11 +1809,6 @@ fun Home(
                                 )
                             }
                             Text(niceName(cur.name), color = Th.sub, fontSize = 16.sp)
-                            Spacer(Modifier.width(10.dp))
-                            val lv = progIsLive(cp)
-                            Box(Modifier.clip(RoundedCornerShape(3.dp)).background(if (lv) Color(0xFFE5484D) else Color(0xFFE6E6E6)).padding(horizontal = 7.dp, vertical = 2.dp)) {
-                                Text(if (lv) "LIVE" else "NOW", color = if (lv) Color.White else Color(0xFF111111), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
                         }
                         Text(
                             cp?.title ?: "", color = Th.text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
@@ -1797,9 +1816,10 @@ fun Home(
                         )
                         if (cp != null) {
                             Row(Modifier.width(380.dp).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(hm(cp.start), color = Th.sub, fontSize = 14.sp)
+                                // Créneau complet et temps restant écrit en clair (« +1 min » se lisait comme un retard).
+                                Text(hm(cp.start) + " – " + hm(cp.stop), color = Th.sub, fontSize = 14.sp, maxLines = 1, softWrap = false)
                                 Bar(fracOf(cp, System.currentTimeMillis()), Modifier.weight(1f).padding(horizontal = 10.dp), 5.dp)
-                                Text("+${((cp.stop - System.currentTimeMillis()) / 60000).coerceAtLeast(0)} min", color = Th.sub, fontSize = 14.sp, maxLines = 1, softWrap = false)
+                                Text(leftTxt(cp.stop), color = Th.sub, fontSize = 14.sp, maxLines = 1, softWrap = false)
                             }
                             val dsc = cp.desc.ifBlank { cp.sub }
                             // Toujours 2 lignes de haut : toutes les cartes gardent la même mise en page.
@@ -1807,20 +1827,6 @@ fun Home(
                                 dsc, color = Th.desc, fontSize = 14.sp, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.width(380.dp).padding(top = 4.dp)
                             )
-                        }
-                        // Sur une autre carte que la chaîne en lecture : rappel discret de ce qui passe en fond.
-                        // La ligne garde sa place (invisible) sur la chaîne en lecture : rien ne bouge d'une carte à l'autre.
-                        run {
-                            val show = playing != null && playing.id != cur.id
-                            val pp = playing?.let { epg.now(it.epgId) }
-                            Row(Modifier.padding(top = 8.dp).graphicsLayer { alpha = if (show) 1f else 0f }, verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFE5484D)))
-                                Text(
-                                    "  Playing · ${niceName(playing?.name ?: "")}" + (if (pp != null) " — ${pp.title}" else ""),
-                                    color = Th.sub.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.widthIn(max = 420.dp)
-                                )
-                            }
                         }
                     } else {
                     }
@@ -2070,6 +2076,12 @@ object HomeRowMem {
 private val LIVE_RX = Regex("(?i)(^|[\\s(\\[·|:,-])(live|en direct|directo|en vivo|ao vivo|in diretta)([\\s)\\]·|:,!.-]|$)")
 fun progIsLive(p: Prog?): Boolean = p != null && (LIVE_RX.containsMatchIn(p.title) || LIVE_RX.containsMatchIn(p.sub.substringBefore('\n').take(120)))
 
+// Temps restant écrit en clair : « 2 min left », « 1 h 05 left ».
+fun leftTxt(stop: Long): String {
+    val left = ((stop - System.currentTimeMillis()) / 60000L).coerceAtLeast(0)
+    return (if (left >= 60) "${left / 60} h ${"%02d".format(left % 60)}" else "$left min") + " left"
+}
+
 // Accueil : largeur de la fenêtre vidéo (part de l'écran, en haut à droite).
 const val HERO_W = 0.55f
 // Horloge partagée vidéo ↔ fond de l'accueil (0 = plein écran, 1 = fenêtre en haut à droite).
@@ -2106,14 +2118,14 @@ fun ChannelCard(
 ) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
-    val scale by animateFloatAsState(if (f) 1.06f else 1f, label = "cardScale")
+    // Sélection façon Sky Glass : la carte ne grandit plus ; un cadre blanc détaché (petit espace) avec une légère lueur apparaît.
+    val fa by animateFloatAsState(if (f) 1f else 0f, tween(160), label = "cardFrame")
     val p = epg.now(c.epgId)
     val outer = RoundedCornerShape(12.dp)
     val inner = RoundedCornerShape(9.dp)
     Column(
         Modifier.width(176.dp)
             .zIndex(if (f) 1f else 0f)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused; onFocusState(it.isFocused); if (it.isFocused) onFocus() }
             .onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
@@ -2121,10 +2133,33 @@ fun ChannelCard(
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                .padding(3.dp)
+                .drawBehind {
+                    if (fa > 0.01f) {
+                        val r = 12.dp.toPx()
+                        // Lueur douce à l'extérieur du cadre
+                        for (k in 1..5) {
+                            val d = k * 1.3.dp.toPx()
+                            drawRoundRect(
+                                Color.White.copy(alpha = 0.10f * fa * (1f - k / 6f)),
+                                topLeft = androidx.compose.ui.geometry.Offset(-d, -d),
+                                size = androidx.compose.ui.geometry.Size(size.width + 2 * d, size.height + 2 * d),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r + d),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(1.3.dp.toPx())
+                            )
+                        }
+                        val w = 2.5.dp.toPx()
+                        drawRoundRect(
+                            Color.White.copy(alpha = fa),
+                            topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
+                            size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(r - w / 2),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(w)
+                        )
+                    }
+                }
+                .padding(5.dp)
         ) {
-            // Carte "verre" aux couleurs du thème ; carte choisie : même cadre verre que la liste horizontale et le guide.
-            Box(Modifier.fillMaxSize().selGlow(inner, f).clip(inner).glass(inner, if (f) 1f else 0f).glassFrame(inner, if (f) 1f else 0f)) {
+            Box(Modifier.fillMaxSize().clip(inner).glass(inner, 0f)) {
                 if (p != null && p.icon.isNotBlank()) {
                     // Vignette décodée à 480 x 270 : nette sur la carte (même agrandie), mais légère en mémoire.
                     val cardCtx = androidx.compose.ui.platform.LocalContext.current
@@ -2161,8 +2196,7 @@ fun ChannelCard(
                     Bar(
                         fracOf(p, System.currentTimeMillis()),
                         // Carte choisie : la barre se pose juste sur le bord intérieur du cadre verre (collée, mais pas cachée).
-                        Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                            .then(if (f) Modifier.padding(start = 2.5.dp, end = 2.5.dp, bottom = 2.5.dp) else Modifier),
+                        Modifier.align(Alignment.BottomStart).fillMaxWidth(),
                         6.dp
                     )
                 }
@@ -2170,18 +2204,17 @@ fun ChannelCard(
         }
         Text(
             p?.title ?: niceName(c.name), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-            maxLines = 1, softWrap = false, overflow = if (f) TextOverflow.Clip else TextOverflow.Ellipsis,
+            // Titre coupé proprement par « … » (le défilement automatique se coupait mal à gauche).
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp, start = 3.dp, end = 6.dp)
-                .then(if (f) Modifier.basicMarquee() else Modifier)
         )
         Row(Modifier.fillMaxWidth().padding(start = 3.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (p != null) {
                 // Nom de la chaîne à gauche, temps restant calé tout à droite.
                 // Nom de la chaîne en blanc atténué (la couleur d'accent est gardée pour la sélection).
                 Text(niceName(c.name), color = Th.text.copy(alpha = 0.78f), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                val left = ((p.stop - System.currentTimeMillis()) / 60000L).coerceAtLeast(0)
                 Text(
-                    "+" + (if (left >= 60) "${left / 60} h ${"%02d".format(left % 60)}" else "$left min"),
+                    leftTxt(p.stop),
                     color = Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 6.dp)
                 )
             }
