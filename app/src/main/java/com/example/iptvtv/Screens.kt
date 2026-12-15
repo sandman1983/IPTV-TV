@@ -1219,13 +1219,11 @@ fun SearchScreen(
         if (android.speech.SpeechRecognizer.isRecognitionAvailable(ctx)) android.speech.SpeechRecognizer.createSpeechRecognizer(ctx) else null
     }
     DisposableEffect(Unit) { onDispose { try { sr?.destroy() } catch (e: Exception) { } } }
-    val voiceIntent = remember {
-        // Espagnol, français et anglais reconnus dans la même écoute.
-        Voice.intent()
-    }
+    // Langue choisie avec la pastille FR / ES / EN (les deux autres en plus, quand le service les accepte).
+    fun voiceIntent() = Voice.intent(lang = Voice.lang(ctx))
     val startListen = {
         if (sr == null) {
-            try { voice.launch(voiceIntent) } catch (e: Exception) { }
+            try { voice.launch(voiceIntent()) } catch (e: Exception) { }
         } else {
             sr.setRecognitionListener(object : android.speech.RecognitionListener {
                 override fun onReadyForSpeech(p: android.os.Bundle?) {}
@@ -1246,7 +1244,7 @@ fun SearchScreen(
                     listening = false
                 }
             })
-            try { sr.startListening(voiceIntent); listening = true } catch (e: Exception) { listening = false }
+            try { sr.startListening(voiceIntent()); listening = true } catch (e: Exception) { listening = false }
         }
     }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -1348,6 +1346,20 @@ fun SearchScreen(
                         drawArc(col, 0f, 180f, false, androidx.compose.ui.geometry.Offset(size.width * 0.18f, size.height * 0.2f), androidx.compose.ui.geometry.Size(size.width * 0.64f, size.height * 0.55f), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
                         drawLine(col, androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.75f), androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.95f), sw)
                     }
+                }
+                // Langue du micro (FR / ES / EN) : OK passe à la suivante ; gardée pour la prochaine fois (aussi dans le VOD).
+                Spacer(Modifier.width(8.dp))
+                var lf by remember { mutableStateOf(false) }
+                Box(
+                    Modifier.height(42.dp).widthIn(min = 46.dp).clip(shape).glass(shape, if (lf) 1f else 0f)
+                        .then(if (lf) Modifier.glassFrame(shape, width = 2.dp) else Modifier)
+                        .onFocusChanged { lf = it.isFocused }
+                        .focusProperties { down = tabReqs[tab] }
+                        .clickable { Voice.cycle(ctx) }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(Voice.label(ctx), color = if (lf) GOLD else Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.height(10.dp))

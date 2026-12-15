@@ -11,13 +11,28 @@ import java.util.Locale
 object Voice {
     private val LANGS = listOf("es-ES", "fr-FR", "en-US")
 
+    // Langue choisie avec la pastille FR / ES / EN à côté du micro (Live TV et VOD), gardée d'une fois sur l'autre.
+    private val ORDER = listOf("fr-FR", "es-ES", "en-US")
+    private val cur = androidx.compose.runtime.mutableStateOf("")
+    fun lang(c: android.content.Context): String {
+        if (cur.value.isEmpty()) cur.value = PlayerPrefs.sp(c).getString("voice_lang", "fr-FR").takeIf { it in ORDER } ?: "fr-FR"
+        return cur.value
+    }
+    fun label(c: android.content.Context): String = lang(c).take(2).uppercase()
+    fun cycle(c: android.content.Context) {
+        val n = ORDER[(ORDER.indexOf(lang(c)) + 1) % ORDER.size]
+        cur.value = n
+        PlayerPrefs.sp(c).edit().putString("voice_lang", n).apply()
+    }
+
     private fun primary(): String {
         val l = Locale.getDefault().language
         return LANGS.firstOrNull { it.startsWith(l) } ?: "es-ES"
     }
 
-    fun intent(prompt: String? = null): Intent {
-        val main = primary()
+    // lang : langue principale imposée (Live TV : français, comme avant) ; sinon celle de l'appareil.
+    fun intent(prompt: String? = null, lang: String? = null): Intent {
+        val main = lang ?: primary()
         val others = LANGS.filter { it != main }
         return Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)

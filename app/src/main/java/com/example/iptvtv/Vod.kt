@@ -3276,13 +3276,11 @@ private fun SearchPage(
     }
     val sr = remember { if (android.speech.SpeechRecognizer.isRecognitionAvailable(ctx)) android.speech.SpeechRecognizer.createSpeechRecognizer(ctx) else null }
     DisposableEffect(Unit) { onDispose { try { sr?.destroy() } catch (e: Exception) { } } }
-    val voiceIntent = remember {
-        // Espagnol, français et anglais reconnus dans la même écoute.
-        Voice.intent(if (ser) "Say a series title" else "Say a movie title")
-    }
+    // Langue choisie avec la touche FR / ES / EN du clavier (les deux autres en plus, quand le service les accepte).
+    fun voiceIntent() = Voice.intent(if (ser) "Say a series title" else "Say a movie title", Voice.lang(ctx))
     fun startListen() {
         if (sr == null) {
-            try { mic.launch(voiceIntent) } catch (e: Exception) { android.widget.Toast.makeText(ctx, "Voice search isn't available on this device", android.widget.Toast.LENGTH_SHORT).show() }
+            try { mic.launch(voiceIntent()) } catch (e: Exception) { android.widget.Toast.makeText(ctx, "Voice search isn't available on this device", android.widget.Toast.LENGTH_SHORT).show() }
             return
         }
         sr.setRecognitionListener(object : android.speech.RecognitionListener {
@@ -3304,7 +3302,7 @@ private fun SearchPage(
                 listening = false
             }
         })
-        try { sr.startListening(voiceIntent); listening = true } catch (e: Exception) { listening = false }
+        try { sr.startListening(voiceIntent()); listening = true } catch (e: Exception) { listening = false }
     }
     val permLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> if (ok) startListen() }
     fun listen() {
@@ -3450,7 +3448,9 @@ private fun SearchPage(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         KeyBtn("", 32.dp, rq("key#mic"), icon = "mic", active = listening, onFocused = { lastKey = "key#mic" }) { genre = null; listen() }
-                        KeyBtn("space", 100.dp, rq("key#space"), onFocused = { lastKey = "key#space" }) { if (query.isNotEmpty() && !query.endsWith(" ")) onQuery("$query ") }
+                        // Langue du micro (FR / ES / EN) : OK passe à la suivante ; gardée pour la prochaine fois (aussi dans Live TV).
+                        KeyBtn(Voice.label(ctx), 33.dp, rq("key#lang"), onFocused = { lastKey = "key#lang" }) { Voice.cycle(ctx) }
+                        KeyBtn("space", 64.dp, rq("key#space"), onFocused = { lastKey = "key#space" }) { if (query.isNotEmpty() && !query.endsWith(" ")) onQuery("$query ") }
                         // ⌫ : une lettre ; appui long : tout effacer
                         KeyBtn("", 69.dp, rq("key#del"), icon = "del", onLong = { onQuery("") }, onFocused = { lastKey = "key#del" }) { if (query.isNotEmpty()) onQuery(query.dropLast(1)) }
                     }
