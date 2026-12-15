@@ -1050,7 +1050,7 @@ fun EpgGrid(
                         val id = sel?.first?.id
                         // Lecture ▶ (ou Lecture/Pause) sur un programme disponible dans le VOD : ouvre sa page (Retour revient au guide).
                         if ((ev.key == Key.MediaPlay || ev.key == Key.MediaPlayPause) && selHit != null && selHitFor == sel?.second?.title) {
-                            if (ev.type == KeyEventType.KeyUp) { GuideState.cat = cat; selHit?.let { onVod(it) } }
+                            if (ev.type == KeyEventType.KeyUp) { GuideState.cat = cat; LiveVod.epHint = LiveVod.hintOf(sel?.second); selHit?.let { onVod(it) } }
                             return@onPreviewKeyEvent true
                         }
                         // ⏩ / ⏪ : même heure demain / hier (comme le +24 h de Sky), sur la même chaîne.
@@ -1430,7 +1430,7 @@ fun EpgGrid(
         // OK sur un programme en cours qui est aussi dans le VOD : « Watch channel » choisi d'avance (OK, OK = la chaîne).
         PanelDialog(lv.second.title, { liveVodFor = null }) {
             item { PItem("Watch channel", "Live on ${niceName(lv.first.name)}", { liveVodFor = null; play(lv.first) }, autoFocus = true) }
-            item { PItem("Watch in your VOD", "From the start", { liveVodFor = null; GuideState.cat = cat; onVod(lv.third) }) }
+            item { PItem("Watch in your VOD", "From the start", { liveVodFor = null; GuideState.cat = cat; LiveVod.epHint = LiveVod.hintOf(lv.second); onVod(lv.third) }) }
         }
     }
     val d = dvrFor
@@ -1443,7 +1443,7 @@ fun EpgGrid(
             d.first, d.second, recs, remOn, nowMs, onDvr,
             onWatch = { dvrFor = null; play(d.first) }, onClose = { dvrFor = null },
             onDone = { msg -> toast = Pair(msg, d.second.title) },
-            onVod = dHit?.let { h -> { dvrFor = null; GuideState.cat = cat; onVod(h) } }
+            onVod = dHit?.let { h -> { LiveVod.epHint = LiveVod.hintOf(d.second); dvrFor = null; GuideState.cat = cat; onVod(h) } }
         )
     }
 }

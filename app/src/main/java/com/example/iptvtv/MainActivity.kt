@@ -2667,7 +2667,7 @@ fun PlayerScreen(
                 canTs = canTs, tsPos = if (tsOn || livePauseAt != 0L) tsCur() else 0L,
                 onTsKey = { d, r -> tsKey(d, r); miniTick++ },
                 vodTitle = if (vodHit != null) p?.title else null,
-                onVod = { vodHit?.let { mini = false; onVod(it) } }
+                onVod = { vodHit?.let { mini = false; LiveVod.epHint = LiveVod.hintOf(p); onVod(it) } }
             )
         }
         // Chaînes récentes : panneau étroit qui glisse depuis la gauche, voile léger sur la vidéo.

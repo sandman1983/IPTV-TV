@@ -2117,8 +2117,12 @@ private fun DetailPage(
     fun done(x: Triple<Long, Long, Long>?) = x != null && x.second > 0L && x.first >= x.second * 0.95
     fun part(x: Triple<Long, Long, Long>?) = x != null && x.first > 5000L && !done(x)
     val all = remember(d) { seasons.flatMap { d?.eps?.get(it).orEmpty() } }
-    // Épisode à reprendre : le dernier regardé, ou le suivant s'il est fini.
-    val target: Ep? = remember(d, watchTick) {
+    // Ouvert depuis le direct avec un épisode indiqué par le guide : il devient l'épisode sélectionné.
+    val hint = remember(v) { if (ser && LiveVod.fromLive) LiveVod.epHint.also { LiveVod.epHint = null } else { LiveVod.epHint = null; null } }
+    var hintEp by remember(v) { mutableStateOf("") }
+    // Épisode à reprendre : le dernier regardé, ou le suivant s'il est fini (ou celui indiqué par le guide).
+    val target: Ep? = remember(d, watchTick, hintEp) {
+        if (hintEp.isNotEmpty()) all.firstOrNull { it.id == hintEp }?.let { return@remember it }
         val last = SerLast.get(ctx, vodKey(v))
         val li = if (last != null) all.indexOfFirst { it.id == last.first } else -1
         if (li < 0) all.firstOrNull() else { val e = all[li]; if (done(w(e))) all.getOrNull(li + 1) ?: e else e }
@@ -2209,10 +2213,30 @@ private fun DetailPage(
     fun rq(k: String) = rowReqs.getOrPut(k) { FocusRequester() }
     rowReqs["main"] = mainReq
     // Retour du lecteur après un épisode : la sélection revient sur cet épisode.
-    val backEp = remember(v) { if (EpBack.forKey == vodKey(v)) EpBack.epId.also { EpBack.forKey = "" } else "" }
+    LaunchedEffect(d != null, tid) {
+        val h = hint ?: return@LaunchedEffect
+        val dd = d ?: return@LaunchedEffect
+        if (hintEp.isNotEmpty()) return@LaunchedEffect
+        val eps = seasons.flatMap { dd.eps[it].orEmpty() }
+        var found: Ep? = if (h.season > 0 && h.ep > 0) eps.firstOrNull { it.season == h.season && it.num == h.ep } else null
+        if (found == null && h.name.length >= 3) {
+            val want = vnorm(h.name)
+            // 1) titres d'épisodes du fournisseur ; 2) noms TMDB de chaque saison (chargés au besoin).
+            found = eps.firstOrNull { vnorm(epTitle(v.title, it)) == want }
+            if (found == null && tid.isNotBlank()) for (sn in seasons) {
+                val m = meta[sn] ?: VodTmdb.season(ctx, tid, sn).also { mm -> meta = meta + (sn to mm) }
+                val n = m.entries.firstOrNull { vnorm(it.value.name) == want }?.key
+                    ?: m.entries.firstOrNull { val x = vnorm(it.value.name); x.length >= 4 && (x.contains(want) || want.contains(x)) }?.key
+                if (n != null) { found = eps.firstOrNull { it.season == sn && it.num == n }; if (found != null) break }
+            }
+        }
+        if (found != null) hintEp = found.id
+    }
+    val backEp0 = remember(v) { if (EpBack.forKey == vodKey(v)) EpBack.epId.also { EpBack.forKey = "" } else "" }
+    val backEp = backEp0.ifEmpty { hintEp }
     val backSim = remember(v) { if (DetailBack.forKey == vodKey(v)) DetailBack.simIdx.also { DetailBack.forKey = "" } else -1 }
     LaunchedEffect(v) { if (backSim >= 0 || (ser && backEp.isNotEmpty())) return@LaunchedEffect; delay(150); try { mainReq.requestFocus() } catch (e: Exception) { } }
-    LaunchedEffect(d != null) {
+    LaunchedEffect(d != null, backEp) {
         val dd = d ?: return@LaunchedEffect
         if (!ser || backEp.isEmpty()) return@LaunchedEffect
         val e = seasons.flatMap { dd.eps[it].orEmpty() }.firstOrNull { it.id == backEp }
@@ -4520,6 +4544,29 @@ object LiveVod {
     }
 
     // Ouvre la page du titre dans Films / Séries.
+    // Épisode indiqué par le guide (numéros de saison / d'épisode, ou titre de l'épisode) : la page de la série
+    // s'ouvre avec la sélection sur cet épisode (bouton principal « Play / Resume » dessus). Rien trouvé : page normale.
+    data class EpHint(val season: Int, val ep: Int, val name: String)
+    var epHint: EpHint? = null
+    private val RX_SE = listOf(
+        Regex("(?i)\\b[ST](\\d{1,3})\\s*[·.:-]?\\s*E(?:p(?:isode)?)?\\.?\\s*(\\d{1,4})\\b"),
+        Regex("(?i)\\b(\\d{1,2})x(\\d{1,3})\\b"),
+        Regex("(?i)\\b(?:saison|season|temporada|stagione|staffel)\\s*(\\d{1,3})\\W+(?:[ée]pisod[eio]o?|episode|episodio|folge|cap[ií]tulo)\\s*(\\d{1,4})\\b")
+    )
+    fun hintOf(p: Prog?): EpHint? {
+        if (p == null) return null
+        var s = 0; var e = 0
+        for (txt in listOf(p.sub, p.title, p.desc.lineSequence().firstOrNull().orEmpty())) {
+            for (rx in RX_SE) { val m = rx.find(txt) ?: continue; s = m.groupValues[1].toIntOrNull() ?: 0; e = m.groupValues[2].toIntOrNull() ?: 0; break }
+            if (s > 0 && e > 0) break
+        }
+        // Titre de l'épisode : le sous-titre sans le repère « T3 E7 · ».
+        var name = p.sub.lineSequence().firstOrNull().orEmpty()
+        for (rx in RX_SE) name = rx.replace(name, "")
+        name = name.trim(' ', '·', '-', ':', '.', ',', '|').trim()
+        if (s <= 0 && name.length < 3) return null
+        return EpHint(s, e, name)
+    }
     fun open(h: LiveHit) {
         VodState.kind = if (h.kind == "series") "series" else "movie"
         VodState.mode = "home"; VodState.rowKey = ""; VodState.cat = ""; VodState.vodId = 0
