@@ -205,7 +205,11 @@ fun MiniPlayer(
     // ⏪ ⏩ sur une chaîne sans replay : court message sous la barre.
     var noTsMsg by remember { mutableStateOf(MiniNav.noTs.also { MiniNav.noTs = false }) }
     LaunchedEffect(noTsMsg) { if (noTsMsg) { delay(2500); noTsMsg = false } }
-    var playing by remember { mutableStateOf(isPlaying()) }
+    // Icône ⏯ toujours à jour (relue à chaque affichage, même si la pause a été faite ailleurs).
+    val playing = isPlaying()
+    // « From the start » disparu (programme changé) alors qu'il était choisi : la sélection passe sur la liste des chaînes.
+    val startShown = vodTitle != null && p?.title == vodTitle
+    LaunchedEffect(startShown) { if (!startShown && sel == -1) sel = 0 }
     LaunchedEffect(Unit) {
         delay(60)
         try { rootFr.requestFocus() } catch (ex: Exception) { }
@@ -215,7 +219,7 @@ fun MiniPlayer(
             -1 -> onVod()
             0 -> onList()
             1 -> onGuide()
-            2 -> { onToggle(); playing = isPlaying() }
+            2 -> onToggle()
             else -> onTracks()
         }
     }
@@ -252,7 +256,7 @@ fun MiniPlayer(
                 }
                 true
             } else if (k == Key.MediaPlayPause || k == Key.MediaPlay || k == Key.MediaPause) {
-                if (down && it.nativeKeyEvent.repeatCount == 0) { onToggle(); playing = isPlaying() }
+                if (down && it.nativeKeyEvent.repeatCount == 0) onToggle()
                 true
             } else {
                 false

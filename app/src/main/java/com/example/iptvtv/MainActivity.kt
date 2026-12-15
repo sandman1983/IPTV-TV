@@ -1764,30 +1764,6 @@ fun Home(
                 topLeft = androidx.compose.ui.geometry.Offset(x0, 0f), size = androidx.compose.ui.geometry.Size(size.width - x0, vh)
             )
         })
-        // « Playing » posé sur la fenêtre vidéo (ce qu'on voit derrière), seulement quand une autre carte est choisie.
-        run {
-            val hs = heroSel
-            val pl = cur
-            if (pl != null && hs != null && hs.id != pl.id && HeroAnim.shown) {
-                val pp = epg.now(pl.epgId)
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val vx = maxWidth * (1f - HERO_W) + maxWidth * 0.1f
-                    val vy = maxWidth * HERO_W * (9f / 16f) * 0.6f
-                    Row(
-                        Modifier.offset(vx, vy).widthIn(max = maxWidth * HERO_W * 0.8f).clip(RoundedCornerShape(14.dp))
-                            .background(Color.Black.copy(alpha = 0.55f)).border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(14.dp))
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFE5484D)))
-                        Text(
-                            "  Playing · ${niceName(pl.name)}" + (if (pp != null) " — ${pp.title}" else ""),
-                            color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
         // Menu vertical à gauche : le contenu commence après lui.
         // Haut de l'accueil : les infos de la carte choisie (comme Netflix / Google TV), après un court arrêt ;
         // à l'ouverture, la chaîne en cours. La chaîne en lecture reste rappelée par une ligne grise au-dessus des rangées.
@@ -1798,6 +1774,19 @@ fun Home(
                 val playing = cur
                 val cur = heroCh
                 val cp = cur?.let { epg.now(it.epgId) }
+                // « Playing » : en bas à droite du haut de l'accueil, juste au-dessus de la 1re rangée (pas sur l'image),
+                // seulement quand une autre carte que la chaîne en lecture est choisie.
+                if (playing != null && cur != null && playing.id != cur.id) {
+                    val pp = epg.now(playing.epgId)
+                    Row(Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFE5484D)))
+                        Text(
+                            "  Playing · ${niceName(playing.name)}" + (if (pp != null) " — ${pp.title}" else ""),
+                            color = Th.sub.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 360.dp)
+                        )
+                    }
+                }
                 Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 8.dp)) {
                     if (cur != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1810,9 +1799,10 @@ fun Home(
                             }
                             Text(niceName(cur.name), color = Th.sub, fontSize = 16.sp)
                         }
+                        // Titre limité à la largeur du bloc de texte : il ne déborde plus sur la vidéo.
                         Text(
                             cp?.title ?: "", color = Th.text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(380.dp)
                         )
                         if (cp != null) {
                             Row(Modifier.width(380.dp).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2120,12 +2110,16 @@ fun ChannelCard(
     val fired = remember { booleanArrayOf(true) }
     // Sélection façon Sky Glass : la carte ne grandit plus ; un cadre blanc détaché (petit espace) avec une légère lueur apparaît.
     val fa by animateFloatAsState(if (f) 1f else 0f, tween(160), label = "cardFrame")
+    val scale by animateFloatAsState(if (f) 1.06f else 1f, label = "cardScale")
+    // Couleur du cadre : celle du thème (blanc seulement pour les thèmes à sélection blanche).
+    val fc = if (Th.solidFocus) Color.White else Th.sel
     val p = epg.now(c.epgId)
     val outer = RoundedCornerShape(12.dp)
     val inner = RoundedCornerShape(9.dp)
     Column(
         Modifier.width(176.dp)
             .zIndex(if (f) 1f else 0f)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused; onFocusState(it.isFocused); if (it.isFocused) onFocus() }
             .onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
@@ -2140,7 +2134,7 @@ fun ChannelCard(
                         for (k in 1..5) {
                             val d = k * 1.3.dp.toPx()
                             drawRoundRect(
-                                Color.White.copy(alpha = 0.10f * fa * (1f - k / 6f)),
+                                fc.copy(alpha = 0.14f * fa * (1f - k / 6f)),
                                 topLeft = androidx.compose.ui.geometry.Offset(-d, -d),
                                 size = androidx.compose.ui.geometry.Size(size.width + 2 * d, size.height + 2 * d),
                                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(r + d),
@@ -2149,7 +2143,7 @@ fun ChannelCard(
                         }
                         val w = 2.5.dp.toPx()
                         drawRoundRect(
-                            Color.White.copy(alpha = fa),
+                            fc.copy(alpha = fa),
                             topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
                             size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
                             cornerRadius = androidx.compose.ui.geometry.CornerRadius(r - w / 2),
@@ -2263,6 +2257,11 @@ fun PlayerScreen(
     LaunchedEffect(numBuf) { if (numBuf.isNotEmpty()) { delay(1500); numGo() } }
     val p = epg.now(c.epgId)
     val ups = epg.upcoming(c.epgId, 4)
+    // Haut / Bas maintenus : la barre d'info défile les chaînes sans les charger ; seule celle où l'on s'arrête est chargée
+    // (0,4 s après le dernier pas, ou dès qu'on relâche) — comme Sky / TiviMate. Un appui simple zappe tout de suite.
+    var pendZap by remember { mutableStateOf<Channel?>(null) }
+    val pendFire by rememberUpdatedState({ pendZap?.let { t -> pendZap = null; if (t.id != c.id) onZap(t) } })
+    LaunchedEffect(pendZap) { if (pendZap != null) { delay(400); pendFire() } }
     // Programme en cours aussi dans les films / séries ? (TMDB, gardé en mémoire par titre)
     val lvCtx = androidx.compose.ui.platform.LocalContext.current
     val vodHit by produceState<LiveHit?>(null, p?.title, LiveVod.ready) { value = p?.title?.let { LiveVod.find(lvCtx, it) } }
@@ -2365,7 +2364,12 @@ fun PlayerScreen(
         } else {
             val at = livePauseAt
             livePauseAt = 0L; tsPaused = false
-            if (canTs && System.currentTimeMillis() - at > 5000L) tsJump(at) else exo.playWhenReady = true
+            val long = System.currentTimeMillis() - at > 5000L
+            if (canTs && long) tsJump(at)
+            else if (long) {
+                // Chaîne sans replay : après une longue pause, on repart au direct (comme Sky) au lieu d'un vieux tampon.
+                try { exo.setMediaItem(MediaItem.fromUri(StreamHdr.split(cNow.url).first)); exo.prepare(); exo.playWhenReady = true } catch (e: Exception) { }
+            } else exo.playWhenReady = true
         }
     }
     // Fin du flux d'archive (rattrapé le direct) : retour au direct.
@@ -2377,10 +2381,21 @@ fun PlayerScreen(
         onDispose { exo.removeListener(l) }
     }
     // En quittant le lecteur pendant un replay : la chaîne repart en direct.
-    DisposableEffect(Unit) { onDispose { if (tsT0 != 0L) goLive() } }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (tsT0 != 0L) goLive()
+            else if (livePauseAt != 0L) {
+                // Sortie pendant une pause du direct : la chaîne repart au direct.
+                livePauseAt = 0L; tsPaused = false
+                try { exo.setMediaItem(MediaItem.fromUri(StreamHdr.split(cNow.url).first)); exo.prepare(); exo.playWhenReady = true } catch (e: Exception) { }
+            }
+        }
+    }
 
     LaunchedEffect(c.id) {
         evIdx = -1
+        // Nouvelle chaîne : badges (HD/FHD, SUB, fps…) vidés jusqu'à ce que le nouveau flux donne les siens.
+        if (!firstC[0]) { res = ""; quality = ""; vFps = 0; tracks = Tracks.EMPTY }
         // Autre chaîne : le replay s'arrête (la nouvelle chaîne démarre en direct).
         tsT0 = 0L; tsPend = null; tsPaused = false; tsShow = false
         if (livePauseAt != 0L) { livePauseAt = 0L; exo.playWhenReady = true }
@@ -2442,8 +2457,7 @@ fun PlayerScreen(
         else if (evIdx >= 0) evIdx = -1
         // Barre d'info affichée : Retour la fait seulement disparaître (comme Sky / TiviMate) ; l'appui suivant fait le reste.
         else if (show) show = false
-        else if (tsOn) goLive()
-        else if (livePauseAt != 0L) { livePauseAt = 0L; tsPaused = false; exo.playWhenReady = true }
+        // Pause ou retard sur le direct : Retour ne les annule plus (on quitte le lecteur ; le direct reprend en sortant).
         else if (fromPanel) { fromPanel = false; focusId = c.id; panel = true }
         else onBack()
     }
@@ -2464,6 +2478,14 @@ fun PlayerScreen(
                 true
             } else if (isOk && numBuf.isNotEmpty()) {
                 if (it.type == KeyEventType.KeyUp) numGo()
+                true
+            } else if (isOk && pendZap != null) {
+                if (it.type == KeyEventType.KeyUp) pendFire()
+                true
+            } else if (it.type == KeyEventType.KeyUp && pendZap != null &&
+                (it.key == Key.DirectionUp || it.key == Key.DirectionDown || it.key == Key.ChannelUp || it.key == Key.ChannelDown)) {
+                // Touche relâchée : on charge tout de suite la chaîne affichée.
+                pendFire()
                 true
             } else if (isOk) {
                 okLong(it, okFired, { mini = true; miniTick++ }, { panelFromMini = false; panel = true; focusId = c.id })
@@ -2517,13 +2539,14 @@ fun PlayerScreen(
             } else {
                 show = true
                 tick++
-                val i = channels.indexOf(c)
+                val base = pendZap ?: c
+                val i = channels.indexOf(base)
                 val n = channels.size
-                if (n > 0 && (it.key == Key.DirectionUp || it.key == Key.ChannelUp)) {
-                    onZap(channels[(i + 1) % n])
-                    true
-                } else if (n > 0 && (it.key == Key.DirectionDown || it.key == Key.ChannelDown)) {
-                    onZap(channels[(i - 1 + n) % n])
+                val held = it.nativeKeyEvent.repeatCount > 0 || pendZap != null
+                if (n > 0 && (it.key == Key.DirectionUp || it.key == Key.ChannelUp || it.key == Key.DirectionDown || it.key == Key.ChannelDown)) {
+                    val up = it.key == Key.DirectionUp || it.key == Key.ChannelUp
+                    val t = channels[if (up) (i + 1) % n else (i - 1 + n) % n]
+                    if (held) { pendZap = t; evIdx = -1 } else onZap(t)
                     true
                 } else {
                     false
@@ -2535,7 +2558,8 @@ fun PlayerScreen(
         if (numBuf.isNotEmpty()) {
             val target = pa.getOrNull((numBuf.toIntOrNull() ?: 0) - 1)
             Column(
-                Modifier.align(Alignment.TopEnd).padding(top = 28.dp, end = 40.dp).clip(RoundedCornerShape(12.dp))
+                // Sous la pastille du replay / de la pause quand elle est affichée (avant, les deux se superposaient).
+                Modifier.align(Alignment.TopEnd).padding(top = if (tsOn || livePauseAt != 0L) 76.dp else 28.dp, end = 40.dp).clip(RoundedCornerShape(12.dp))
                     .background(Th.guideBg.copy(alpha = 0.92f)).border(1.dp, Th.text.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
                     .padding(horizontal = 18.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.End
@@ -2562,12 +2586,15 @@ fun PlayerScreen(
         }
         // Bandeau -> mini lecteur (OK) : même mise en page, il "grandit" sur place, sans transition (comme Apple TV / Google TV).
         SlideIn(show && !panel && !mini, false, Modifier.align(Alignment.BottomCenter), instantOut = mini) {
+            val dz = pendZap
             BottomInfo(
-                c, num, p, ups, evIdx, dir, nowMs, res, weather, quality, vFps, mbps,
-                tracks.groups.count { it.type == C.TRACK_TYPE_AUDIO },
-                tracks.groups.count { it.type == C.TRACK_TYPE_TEXT },
-                vodTitle = if (vodHit != null) p?.title else null,
-                canTs = canTs, tsPos = if (tsOn || livePauseAt != 0L) tsCur() else 0L
+                dz ?: c, if (dz != null) channels.indexOf(dz) + 1 else num, if (dz != null) epg.now(dz.epgId) else p,
+                if (dz != null) epg.upcoming(dz.epgId, 4) else ups, evIdx, dir, nowMs,
+                if (dz != null) "" else res, weather, if (dz != null) "" else quality, if (dz != null) 0 else vFps, mbps,
+                if (dz != null) 0 else tracks.groups.count { it.type == C.TRACK_TYPE_AUDIO },
+                if (dz != null) 0 else tracks.groups.count { it.type == C.TRACK_TYPE_TEXT },
+                vodTitle = if (vodHit != null && dz == null) p?.title else null,
+                canTs = if (dz != null) Catchup.liveOk(dz) else canTs, tsPos = if (dz == null && (tsOn || livePauseAt != 0L)) tsCur() else 0L
             )
         }
         // Mini lecteur : pas de transition (il apparaît et disparaît d'un coup, d'où qu'on vienne).
