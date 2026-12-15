@@ -114,40 +114,46 @@ fun ChannelStrip(
     val padPx = with(dens) { STRIP_PAD.toPx() }
     var rowW by remember { mutableStateOf(0) }
     val frameX = remember { androidx.compose.animation.core.Animatable(Float.NaN) }
+    // Rangée sans fin (comme Sky Glass) : quand les cartes ne tiennent pas toutes à l'écran, la liste est répétée
+    // et après la dernière chaîne vient la première (et inversement) : on glisse d'une carte, jamais de saut ni de fondu.
+    // La carte choisie reste au centre. Si toutes les cartes tiennent à l'écran : rangée normale.
+    val nL = list.size
+    val endless = rowW > 0 && nL > 1 && nL * stepPx > rowW + stepPx
+    val rep = if (endless) (2_000_000 / nL).coerceIn(4, 1000) else 1
+    val vHold = remember { intArrayOf(-1) }
+    val vKey = remember { arrayOf<Any?>(null) }
+    val vSel = if (!endless || selIdx < 0) selIdx else {
+        val key = Pair(list, rep)
+        val old = vHold[0]
+        val v = if (vKey[0] == key && old >= 0) {
+            // Plus court chemin vers la chaîne choisie : Droite sur la dernière -> la première juste à côté.
+            val cur = ((old % nL) + nL) % nL
+            var d = selIdx - cur
+            if (d > nL / 2) d -= nL
+            if (d < -nL / 2) d += nL
+            old + d
+        } else (rep / 2) * nL + selIdx
+        vHold[0] = v; vKey[0] = key
+        v
+    }
     fun targets(i: Int): Pair<Float, Float> {
-        val n = list.size
+        val n = if (endless) nL * rep else list.size
         val content = padPx * 2 + n * stepPx - (stepPx - cardPx)
         val maxS = (content - rowW).coerceAtLeast(0f)
         val s = (padPx + i * stepPx + cardPx / 2f - rowW / 2f).coerceIn(0f, maxS)
         return s to (padPx + i * stepPx - s)
     }
-    // Fondu court de la rangée pour les grands sauts (boucle fin <-> début).
-    val rowDip = remember { androidx.compose.animation.core.Animatable(1f) }
-    val prevIdx = remember { intArrayOf(-1) }
-    LaunchedEffect(selIdx, cat, rowW) {
-        val pi = prevIdx[0]
-        prevIdx[0] = selIdx
-        if (rowDip.value < 1f) rowDip.snapTo(1f)
-        if (selIdx < 0 || rowW <= 0) return@LaunchedEffect
-        val (s, fx) = targets(selIdx)
+    LaunchedEffect(vSel, cat, rowW, endless) {
+        if (vSel < 0 || rowW <= 0) return@LaunchedEffect
+        val (s, fx) = targets(vSel)
         val cur = ls.firstVisibleItemIndex * stepPx + ls.firstVisibleItemScrollOffset
-        if (frameX.value.isNaN()) {
-            // Ouverture : tout est posé directement (pas de glissade).
-            try { ls.scrollBy(s - cur) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
-            frameX.snapTo(fx)
-            return@LaunchedEffect
-        }
-        // Boucle (de la 1re chaîne à la dernière, ou l'inverse) ou grand saut : avant, la rangée défilait à toute vitesse
-        // devant toutes les chaînes (~3 s). Maintenant : fondu bref, la rangée se pose directement au bon endroit (comme TiviMate / Sky).
-        // Seulement pour la boucle (1re <-> dernière chaîne) ; un défilement rapide normal ne fait jamais disparaître les cartes.
-        val wrapped = pi >= 0 && list.size > 6 && kotlin.math.abs(selIdx - pi) > list.size / 2
-        if (wrapped && kotlin.math.abs(s - cur) > stepPx * 4f) {
+        // Ouverture, changement de catégorie ou grand écart : posé directement, sans glissade.
+        if (frameX.value.isNaN() || kotlin.math.abs(s - cur) > stepPx * 6f) {
             try {
-                rowDip.animateTo(0f, androidx.compose.animation.core.tween(90))
-                ls.scrollBy(s - cur)
-                frameX.snapTo(fx)
+                val idx = (s / stepPx).toInt().coerceAtLeast(0)
+                ls.scrollToItem(idx, (s - idx * stepPx).toInt().coerceAtLeast(0))
             } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
-            rowDip.animateTo(1f, androidx.compose.animation.core.tween(150))
+            frameX.snapTo(fx)
             return@LaunchedEffect
         }
         // Touche maintenue : si la rangée a pris du retard (plus de 3 cartes), elle rattrape d'un coup, puis glisse normalement.
@@ -283,7 +289,7 @@ fun ChannelStrip(
             val rowFe by androidx.compose.animation.core.animateFloatAsState(if (ls.canScrollForward) 1f else 0f, label = "rowFe")
             var tileH by remember { mutableStateOf(0) }
             val frameA by androidx.compose.animation.core.animateFloatAsState(if (inCats || selIdx < 0) 0f else 1f, androidx.compose.animation.core.tween(180), label = "frameA")
-            Box(Modifier.fillMaxWidth().onSizeChanged { rowW = it.width }.graphicsLayer { alpha = rowDip.value }) {
+            Box(Modifier.fillMaxWidth().onSizeChanged { rowW = it.width }) {
             LazyRow(
                 state = ls,
                 userScrollEnabled = false,
@@ -309,7 +315,13 @@ fun ChannelStrip(
                 contentPadding = PaddingValues(start = STRIP_PAD, end = STRIP_PAD, top = STRIP_TOP, bottom = 16.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
-                itemsIndexed(list, key = { _, ch -> ch.id }) { i, ch ->
+                if (endless) {
+                    items(nL * rep, key = { it }) { vi ->
+                        val ch = list[vi % nL]
+                        StripTile(ch, epg.now(ch.epgId), numOf[ch.id] ?: 0, showNums, vi == vSel && !inCats, vi == vSel, ch.id == current.id, nowMs,
+                            Modifier.onSizeChanged { if (it.height > 0) tileH = it.height })
+                    }
+                } else itemsIndexed(list, key = { _, ch -> ch.id }) { i, ch ->
                     StripTile(ch, epg.now(ch.epgId), numOf[ch.id] ?: 0, showNums, i == selIdx && !inCats, i == selIdx, ch.id == current.id, nowMs,
                         Modifier.onSizeChanged { if (it.height > 0) tileH = it.height })
                 }
