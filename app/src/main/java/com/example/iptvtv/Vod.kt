@@ -59,7 +59,7 @@ data class VodInfo(val plot: String, val genre: String, val year: String, val du
                    val rating: String, val backdrop: String, val director: String, val cast: String, val logo: String = "", val seasons: Int = 0, val tmdbId: String = "", val eps: Int = 0, val status: String = "")
 
 // Dernière sélection gardée (retour du lecteur au même endroit).
-object VodState { var cat = ""; var vodId = 0; var src = ""; var country: String? = null; var rowKey = ""; var seeAll: String? = null; var mode = "home"; var kind = "movie"; var detailKey = ""; var query = ""; var search = false }
+object VodState { var cat = ""; var vodId = 0; var src = ""; var country: String? = null; var rowKey = ""; var seeAll: String? = null; var mode = "home"; var kind = "movie"; var detailKey = ""; var detailKeys: List<String> = emptyList(); var query = ""; var search = false }
 
 fun vodRecId(v: Vod) = "vod_${v.src}_${v.id}"
 fun vodKey(v: Vod) = if (v.kind == "series") "S:${v.src}:${v.id}" else "${v.src}:${v.id}"
@@ -72,7 +72,21 @@ fun epRecId(src: String, e: Ep) = "ser_${src}_${e.id}"
 object SerLast {
     private fun sp(c: android.content.Context) = c.getSharedPreferences("vod_last", 0)
     // clé de la série -> "idEpisode|saison|numéro|heure"
-    fun set(c: android.content.Context, serKey: String, e: Ep) { sp(c).edit().putString(serKey, "${e.id}|${e.season}|${e.num}|${System.currentTimeMillis()}").apply() }
+    fun set(c: android.content.Context, serKey: String, e: Ep, last: Boolean = false) { sp(c).edit().putString(serKey, "${e.id}|${e.season}|${e.num}|${System.currentTimeMillis()}|${if (last) 1 else 0}").apply() }
+    // Série terminée : son dernier épisode a été regardé jusqu'au bout (et il n'y en a pas d'autre).
+    fun finished(c: android.content.Context, serKey: String): Boolean {
+        val p = sp(c).getString(serKey, null)?.split("|") ?: return false
+        if (p.getOrNull(4) != "1") return false
+        val src = serKey.split(":").getOrNull(1) ?: return false
+        val w = Watch.get(c, "ser_${src}_${p[0]}") ?: return false
+        return w.second > 0L && w.first >= w.second * 0.95
+    }
+    // Un nouvel épisode est apparu après celui noté comme le dernier : la série redevient « à suivre ».
+    fun unmarkLast(c: android.content.Context, serKey: String) {
+        val p = sp(c).getString(serKey, null)?.split("|")?.toMutableList() ?: return
+        if (p.getOrNull(4) != "1") return
+        p[4] = "0"; sp(c).edit().putString(serKey, p.joinToString("|")).apply()
+    }
     fun get(c: android.content.Context, serKey: String): Triple<String, Int, Int>? {
         val p = sp(c).getString(serKey, null)?.split("|") ?: return null
         if (p.size < 3) return null
@@ -969,10 +983,14 @@ private fun buildVodRows(
     val cont = if (kind == "series") {
         // Séries : celles dont un épisode a été regardé, la plus récente d'abord.
         val byKey = base.associateBy { vodKey(it) }
-        SerLast.all(ctx).mapNotNull { byKey[it.first] }.take(ROW_MAX)
+        // Séries terminées (dernier épisode vu jusqu'au bout) : retirées, comme Netflix.
+        SerLast.all(ctx).filter { !SerLast.finished(ctx, it.first) }.mapNotNull { byKey[it.first] }.take(ROW_MAX)
     } else {
         val byRec = base.associateBy { vodRecId(it) }
-        watchedVods(ctx).mapNotNull { byRec[it.first] }.take(ROW_MAX)
+        // Une seule version par film (VF, VOSTFR, 4K…) : la plus récemment regardée.
+        watchedVods(ctx).mapNotNull { byRec[it.first] }
+            .distinctBy { x -> if (x.tmdb.isNotBlank() && x.tmdb != "0") "t" + x.tmdb else "n" + vnorm(x.title) + "|" + x.year }
+            .take(ROW_MAX)
     }
     if (cont.isNotEmpty()) rows.add(VRow("continue", "Continue watching", cont, cont.size, null))
     // Listes TMDB, avec seulement les films que le fournisseur a.
@@ -1298,8 +1316,13 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     fun openItem(v0: Vod) {
         val pk = VerPref.get(ctx, v0)
         val v = if (pk != null && pk != vodKey(v0)) catalog?.films?.firstOrNull { vodKey(it) == pk } ?: v0 else v0
-        detailStack = detailStack + v; VodState.detailKey = vodKey(v)
+        // Déjà dans la chaîne de pages (A → B → A) : on revient à cette page au lieu d'en empiler une copie.
+        val at = detailStack.indexOfFirst { vodKey(it) == vodKey(v) }
+        detailStack = if (at >= 0) detailStack.take(at + 1) else detailStack + v
+        VodState.detailKey = vodKey(v)
     }
+    // La chaîne de pages est gardée : au retour du lecteur, Retour remonte toutes les pages d'avant (pas seulement la dernière).
+    LaunchedEffect(detailStack) { VodState.detailKeys = detailStack.map { vodKey(it) } }
     var searchOpen by remember { mutableStateOf(VodState.search) }
     val idxHolder = remember(catalog) { arrayOfNulls<VodIndex>(1) }
     // « From the start » (depuis le direct) : la page du film s'ouvre à coup sûr. En attendant le catalogue,
@@ -1327,7 +1350,12 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         }
         // Retour du lecteur : la page de détail se rouvre.
         val k = VodState.detailKey
-        if (k.isNotEmpty() && detailStack.isEmpty() && c != null) c.films.firstOrNull { vodKey(it) == k }?.let { detailStack = listOf(it) }
+        if (k.isNotEmpty() && detailStack.isEmpty() && c != null) {
+            val byKey = c.films.associateBy { vodKey(it) }
+            val chain = VodState.detailKeys.mapNotNull { byKey[it] }
+            if (chain.isNotEmpty() && vodKey(chain.last()) == k) detailStack = chain
+            else byKey[k]?.let { detailStack = listOf(it) }
+        }
     }
     // Sécurité : catalogue introuvable après 20 s → retour à la chaîne avec un message.
     LaunchedEffect(liveWait) { if (liveWait) { delay(20000); if (liveWait && detailStack.isEmpty()) liveGiveUp("Your VOD isn't ready yet") } }
@@ -1335,7 +1363,6 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         val s = srcOf(v.src) ?: return
         val id = epRecId(v.src, e)
         if (fromStart) Watch.clear(ctx, id)
-        SerLast.set(ctx, vodKey(v), e)
         VodState.vodId = v.id; VodState.src = v.src; VodState.rowKey = focRowKey; VodState.mode = mode; VodState.cat = browseKey
         val i = VodData.cached(ctx, vodKey(v))
         val url = "${s.host}/series/${s.user}/${s.pass}/${e.id}.${e.ext}"
@@ -1350,6 +1377,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             cur.getOrNull(k + 1).takeIf { k >= 0 }
                 ?: d.seasons.sorted().firstOrNull { it > e.season }?.let { ns -> d.eps[ns].orEmpty().minByOrNull { it.num } }
         }
+        // Dernier épisode de la série (aucun après) : noté, pour que la série quitte « Continue watching » une fois vu.
+        SerLast.set(ctx, vodKey(v), e, last = sd != null && n == null)
         UpNext.set(id, n?.let { ne ->
             UpNextInfo("S${ne.season} · E${ne.num}", EpNames.get(vodKey(v), ne.season, ne.num) ?: epTitle(v.title, ne), EpNames.still(vodKey(v), ne.season, ne.num) ?: sharpImg(ne.img).ifBlank { i?.backdrop ?: v.icon }) {
                 EpBack.forKey = vodKey(v); EpBack.epId = ne.id
@@ -2112,6 +2141,13 @@ private fun DetailPage(
     fun done(x: Triple<Long, Long, Long>?) = x != null && x.second > 0L && x.first >= x.second * 0.95
     fun part(x: Triple<Long, Long, Long>?) = x != null && x.first > 5000L && !done(x)
     val all = remember(d) { seasons.flatMap { d?.eps?.get(it).orEmpty() } }
+    // Série notée « terminée » mais un épisode existe maintenant après le dernier vu : elle revient dans « Continue watching ».
+    LaunchedEffect(d) {
+        if (!ser || d == null) return@LaunchedEffect
+        val last = SerLast.get(ctx, vodKey(v)) ?: return@LaunchedEffect
+        val li = all.indexOfFirst { it.id == last.first }
+        if (li >= 0 && li < all.lastIndex) SerLast.unmarkLast(ctx, vodKey(v))
+    }
     // Ouvert depuis le direct avec un épisode indiqué par le guide : il devient l'épisode sélectionné.
     val hint = remember(v) { if (ser && LiveVod.fromLive) LiveVod.epHint.also { LiveVod.epHint = null } else { LiveVod.epHint = null; null } }
     var hintEp by remember(v) { mutableStateOf("") }
@@ -2763,7 +2799,7 @@ private fun DetailPage(
             }
         }
         // Bande-annonce : dessinée en dernier (au-dessus de toute la page), plein écran.
-        trailerKey?.let { k -> if (trailerOpen) Box(Modifier.fillMaxSize().zIndex(50f)) { TrailerPlayer(k, v.title) { trailerOpen = false } } }
+        trailerKey?.let { k -> if (trailerOpen) Box(Modifier.fillMaxSize().zIndex(50f)) { TrailerPlayer(k) { trailerOpen = false } } }
     }
 }
 
@@ -4607,24 +4643,17 @@ object Trailer {
 // OK : pause / lecture ; Gauche / Droite et ⏪ ⏩ : −10 s / +10 s ; Retour : fermer. Fin de la vidéo : fermeture.
 // Sans barre de progression ni boutons (comme WuPlay). Vidéo dont l'intégration est interdite : l'appli YouTube s'ouvre.
 @Composable
-fun TrailerPlayer(videoKey: String, title: String = "", onClose: () -> Unit) {
+fun TrailerPlayer(videoKey: String, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val close by rememberUpdatedState(onClose)
     val closed = remember { booleanArrayOf(false) }
     fun done() { if (!closed[0]) { closed[0] = true; close() } }
     val embedUrl = "https://www.youtube.com/embed/$videoKey?autoplay=1&controls=0&rel=0&playsinline=1&iv_load_policy=3&fs=0&disablekb=1"
-    // Calque de YouTube (titre, chaîne, partage, « autres vidéos », bouton) : couvert par nos propres bandes posées
-    // PAR-DESSUS la page (vues Android), au début et en pause — YouTube ne peut ni les masquer ni les renommer.
-    // La page signale seulement lecture / pause (Elite.st).
-    val hook = """(function(){
-  var t=0;function h(){
+    val hook = """(function(){var t=0;function h(){
   var er=document.querySelector('.ytp-error');if(er&&er.offsetParent!==null){Elite.failed();return;}
   var v=document.querySelector('video');
   if(!v){if(++t<48){setTimeout(h,250);}else{Elite.failed();}return;}
-  if(!v.__elite){v.__elite=1;v.addEventListener('ended',function(){Elite.ended();});
-    v.addEventListener('pause',function(){Elite.st(1);});
-    v.addEventListener('play',function(){Elite.st(0);});
-    if(!v.paused)Elite.st(0);}
+  if(!v.__elite){v.__elite=1;v.addEventListener('ended',function(){Elite.ended();});}
   var p=v.play();if(p&&p.catch)p.catch(function(){var b=document.querySelector('.ytp-large-play-button');if(b)b.click();});
 }h();})();"""
     val toggleJs = "(function(){var v=document.querySelector('video');if(v){if(v.paused)v.play();else v.pause();}})();"
@@ -4633,7 +4662,6 @@ fun TrailerPlayer(videoKey: String, title: String = "", onClose: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black))
     DisposableEffect(videoKey) {
         val main = android.os.Handler(android.os.Looper.getMainLooper())
-        var cover: ((Boolean) -> Unit)? = null
         val wv = android.webkit.WebView(ctx).apply {
             isFocusable = false; isFocusableInTouchMode = false
             setBackgroundColor(android.graphics.Color.BLACK)
@@ -4648,7 +4676,6 @@ fun TrailerPlayer(videoKey: String, title: String = "", onClose: () -> Unit) {
             }
             addJavascriptInterface(object {
                 @android.webkit.JavascriptInterface fun ended() { main.post { done() } }
-                @android.webkit.JavascriptInterface fun st(paused: Int) { main.post { cover?.invoke(paused == 1) } }
                 @android.webkit.JavascriptInterface fun failed() {
                     main.post {
                         // Intégration refusée : l'appli YouTube (ou une autre appli vidéo) ouvre la vidéo.
@@ -4664,59 +4691,7 @@ fun TrailerPlayer(videoKey: String, title: String = "", onClose: () -> Unit) {
         }
         fun js(code: String) { try { wv.evaluateJavascript(code, null) } catch (e: Exception) { } }
         val dlg = android.app.Dialog(ctx, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        // Bandes noires en fondu (haut : titre du film ; bas), rond ❚❚ au centre et rappel des touches.
-        val dm = ctx.resources.displayMetrics
-        fun dpx(v: Float) = (v * dm.density).toInt()
-        val root = android.widget.FrameLayout(ctx)
-        root.addView(wv, android.widget.FrameLayout.LayoutParams(-1, -1))
-        val ov = android.widget.FrameLayout(ctx).apply { alpha = 1f }
-        val topBand = android.view.View(ctx).apply {
-            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0xD9000000.toInt(), 0x99000000.toInt(), 0x00000000))
-        }
-        ov.addView(topBand, android.widget.FrameLayout.LayoutParams(-1, (dm.heightPixels * 0.26f).toInt(), android.view.Gravity.TOP))
-        val botBand = android.view.View(ctx).apply {
-            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                intArrayOf(0xD9000000.toInt(), 0x99000000.toInt(), 0x00000000))
-        }
-        ov.addView(botBand, android.widget.FrameLayout.LayoutParams(-1, (dm.heightPixels * 0.24f).toInt(), android.view.Gravity.BOTTOM))
-        val titleTv = android.widget.TextView(ctx).apply {
-            setTextColor(android.graphics.Color.WHITE); textSize = 24f; typeface = android.graphics.Typeface.DEFAULT_BOLD
-            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; text = title
-            setShadowLayer(8f, 0f, 2f, 0x99000000.toInt())
-        }
-        ov.addView(titleTv, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.START).apply {
-            leftMargin = (dm.widthPixels * 0.04f).toInt(); topMargin = (dm.heightPixels * 0.055f).toInt(); rightMargin = leftMargin
-        })
-        val centerTv = android.widget.TextView(ctx).apply {
-            setTextColor(android.graphics.Color.WHITE); textSize = 30f; gravity = android.view.Gravity.CENTER; text = "\u275A\u275A"
-            letterSpacing = -0.15f
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0x99000000.toInt()); setStroke(dpx(1.5f), 0x40FFFFFF)
-            }
-            visibility = android.view.View.GONE
-        }
-        ov.addView(centerTv, android.widget.FrameLayout.LayoutParams(dpx(96f), dpx(96f), android.view.Gravity.CENTER))
-        val hintTv = android.widget.TextView(ctx).apply {
-            setTextColor(0xBFFFFFFF.toInt()); textSize = 13f; text = "OK resume  ·  \u25C0 \u25B6 10 s  ·  Back close"
-            visibility = android.view.View.GONE
-        }
-        ov.addView(hintTv, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.BOTTOM or android.view.Gravity.END).apply {
-            rightMargin = dpx(30f); bottomMargin = dpx(22f)
-        })
-        root.addView(ov, android.widget.FrameLayout.LayoutParams(-1, -1))
-        // Visible au début (YouTube montre son titre) ; en pause : rond + rappel ; 4 s après la lecture : s'efface.
-        val hideRun = Runnable { ov.animate().alpha(0f).setDuration(350).start() }
-        cover = { paused ->
-            main.removeCallbacks(hideRun)
-            centerTv.visibility = if (paused) android.view.View.VISIBLE else android.view.View.GONE
-            hintTv.visibility = centerTv.visibility
-            titleTv.text = if (paused) "\u275A\u275A  $title" else title
-            ov.animate().cancel(); ov.animate().alpha(1f).setDuration(180).start()
-            if (!paused) main.postDelayed(hideRun, 4000)
-        }
-        main.postDelayed(hideRun, 9000) // sécurité si la page ne signale jamais la lecture
-        dlg.setContentView(root)
+        dlg.setContentView(wv)
         dlg.setOnKeyListener { _, code, ev ->
             val up = ev.action == android.view.KeyEvent.ACTION_UP
             val down = ev.action == android.view.KeyEvent.ACTION_DOWN
@@ -4734,7 +4709,6 @@ fun TrailerPlayer(videoKey: String, title: String = "", onClose: () -> Unit) {
         try { dlg.show() } catch (e: Exception) { done() }
         wv.loadUrl(embedUrl, mapOf("Referer" to "https://www.themoviedb.org/"))
         onDispose {
-            main.removeCallbacksAndMessages(null)
             try { wv.loadUrl("about:blank"); wv.destroy() } catch (e: Exception) { }
             try { if (dlg.isShowing) dlg.dismiss() } catch (e: Exception) { }
         }

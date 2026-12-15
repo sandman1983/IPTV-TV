@@ -53,6 +53,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -130,6 +131,13 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     var show by remember { mutableStateOf(true) }
     var touch by remember { mutableStateOf(0) }
     var pos by remember { mutableStateOf(0L) }
+    // ⏪ ⏩ / ← → : la position se déplace sur la barre pendant l'appui ; la vidéo ne saute qu'une fois, au relâché
+    // (ou 0,45 s après le dernier pas) — plus de rechargements en rafale quand la touche est maintenue.
+    var scrub by remember { mutableStateOf(-1L) }
+    val scrubScope = rememberCoroutineScope()
+    val scrubJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    // Coupure réseau pendant un film : jusqu'à 3 nouveaux essais, repris au même endroit, avant le message d'erreur.
+    val vodRetries = remember { intArrayOf(0) }
     var dur by remember { mutableStateOf(0L) }
     var playing by remember { mutableStateOf(false) }
     var buffering by remember { mutableStateOf(true) }
@@ -176,11 +184,19 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     val trkDone = remember(rec.id) { booleanArrayOf(false) }
 
     fun poke() { show = true; touch++ }
+    fun scrubCommit() {
+        scrubJob[0]?.cancel()
+        val t = scrub
+        if (t >= 0L) { scrub = -1L; player.seekTo(t) }
+    }
     fun seekBy(d: Long) {
         // Mode découpe : on se déplace dans tout l'enregistrement (pas seulement la plage gardée).
         val lo = if (trimOpen) 0L else vs
         val hi = if (dur > 0) ((if (trimOpen) dur else ve) - 500L).coerceAtLeast(lo) else Long.MAX_VALUE
-        player.seekTo((player.currentPosition + d).coerceIn(lo, hi))
+        val t = ((if (scrub >= 0L) scrub else player.currentPosition) + d).coerceIn(lo, hi)
+        scrub = t; pos = t
+        scrubJob[0]?.cancel()
+        scrubJob[0] = scrubScope.launch { delay(450); scrubCommit() }
         poke()
     }
     fun toggle() {
@@ -193,6 +209,17 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     LaunchedEffect(rec.id) {
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                if (rec.kind == "vod" && vodRetries[0] < 3) {
+                    // Nouvel essai discret, au même endroit (1 s, puis 3 s).
+                    val at = player.currentPosition
+                    val wait = if (vodRetries[0] == 0) 1000L else 3000L
+                    vodRetries[0]++
+                    scrubScope.launch {
+                        delay(wait)
+                        try { player.prepare(); if (at > 0L) player.seekTo(at); player.playWhenReady = true } catch (e: Exception) { }
+                    }
+                    return
+                }
                 err = if (rec.kind == "vod") "This movie can't be played." else "This recording can't be played."
                 show = true
             }
@@ -204,6 +231,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) { cues = cueGroup.cues }
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == Player.STATE_BUFFERING
+                if (state == Player.STATE_READY) vodRetries[0] = 0
                 if (state == Player.STATE_ENDED) {
                     ended[0] = true
                     val d = if (player.duration > 0) player.duration else 0L
@@ -226,7 +254,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
         player.playWhenReady = true
         var n = 0
         while (true) {
-            pos = player.currentPosition
+            pos = if (scrub >= 0L) scrub else player.currentPosition
             val d = player.duration
             dur = if (d != C.TIME_UNSET && d > 0) d else (rec.stop - rec.start).coerceAtLeast(0L)
             playing = player.isPlaying
@@ -331,6 +359,11 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     if (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter) {
                         return@onPreviewKeyEvent okLong(ev, okFired, { toggle() }, { tracksOpen = true })   // OK maintenu = options (audio / sous-titres), comme ailleurs
                     }
+                }
+                // Relâché de ⏪ ⏩ / ← → : la vidéo va à la position choisie.
+                if (ev.type == KeyEventType.KeyUp && scrub >= 0L &&
+                    (ev.key == Key.MediaRewind || ev.key == Key.MediaFastForward || ev.key == Key.DirectionLeft || ev.key == Key.DirectionRight)) {
+                    scrubCommit(); return@onPreviewKeyEvent true
                 }
                 if (confirm || ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val rep = ev.nativeKeyEvent.repeatCount

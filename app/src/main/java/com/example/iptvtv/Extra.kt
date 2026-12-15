@@ -69,7 +69,10 @@ object Watch {
         return Triple(p[0].toLongOrNull() ?: 0L, p[1].toLongOrNull() ?: 0L, p[2].toLongOrNull() ?: 0L)
     }
     fun set(c: android.content.Context, id: String, pos: Long, dur: Long) {
-        sp(c).edit().putString(id, "$pos|$dur|${System.currentTimeMillis()}").apply()
+        // Film (60 min ou plus) arrêté dans les 6 dernières minutes = générique : compté comme vu (comme Netflix),
+        // il quitte « Continue watching ».
+        val p = if (id.startsWith("vod_") && dur >= 60 * 60000L && dur - pos in 0L..(6 * 60000L)) dur else pos
+        sp(c).edit().putString(id, "$p|$dur|${System.currentTimeMillis()}").apply()
     }
     fun clear(c: android.content.Context, id: String) { sp(c).edit().remove(id).apply() }
 }
