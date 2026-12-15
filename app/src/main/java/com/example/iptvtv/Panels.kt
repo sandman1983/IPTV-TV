@@ -2029,10 +2029,11 @@ fun SettingsHub(
                     if (SyncState.busy) "Updating…"
                     else "Last run: " + (if (lastSync > 0) SimpleDateFormat("dd MMM, HH:mm", Locale.ENGLISH).format(Date(lastSync)) else "—"),
                     { if (!SyncState.busy) onReload() },
-                    trailing = {
+                    trailing = { f ->
                         if (SyncState.busy) {
+                            // High Contrast : ligne choisie blanche -> cercle sombre (il était blanc sur blanc, invisible).
                             androidx.compose.material3.CircularProgressIndicator(
-                                Modifier.size(24.dp), color = Th.sel, strokeWidth = 3.dp
+                                Modifier.size(24.dp), color = if (f && Th.solidFocus) Th.focusText else Th.sel, strokeWidth = 3.dp
                             )
                         }
                     }
@@ -2198,7 +2199,7 @@ fun SettingsHub(
             if (msg.isNotBlank()) item { PInfo(msg, true) }
         }
         "guides" -> PanelShell("Guides (EPG)", { back() }, actions = { PButton("Done", { back() }) }) {
-            item { PItem("Add XMLTV guide", "URL of an .xml or .gz file", { epgIn = ""; epgName = ""; page = "guide_add" }, autoFocus = true) }
+            item { PItem("Add XMLTV guide", "", { epgIn = ""; epgName = ""; page = "guide_add" }, autoFocus = true) }
             items(cfg.epgs.size) { i ->
                 val u = cfg.epgs[i]
                 val nm = cfg.epgNames[u].orEmpty()

@@ -1091,6 +1091,18 @@ fun EpgGrid(
                                     val ok = try { pk(mids[1]).requestFocus(); true } catch (e: Exception) { false }
                                     if (ok) return@onPreviewKeyEvent true
                                 }
+                                // Touche maintenue : la ligne suivante n'est pas encore prête. On ne laisse plus la recherche
+                                // d'Android partir ailleurs (elle sortait parfois du guide et ouvrait le menu de gauche) :
+                                // la liste avance jusqu'à cette ligne, puis la sélection s'y pose.
+                                val m1 = mids[1]
+                                scope.launch {
+                                    try {
+                                        if (ls.layoutInfo.visibleItemsInfo.none { it.index == ti }) ls.scrollToItem((ti - 3).coerceAtLeast(0))
+                                        androidx.compose.runtime.withFrameNanos { }
+                                        rowPick[tr.id]?.let { f -> f(m1).requestFocus() }
+                                    } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                                }
+                                return@onPreviewKeyEvent true
                             }
                         }
                         if (ev.type == KeyEventType.KeyDown && rows.size > 1 && id != null &&
