@@ -3018,10 +3018,13 @@ private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long
         Text(
             title.ifBlank { "Episode ${e.num}" }, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = if (showBar) 18.dp else 10.dp)
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = if (showBar) 12.dp else 10.dp)
         )
+        // Barre de progression comme les cartes de l'accueil et les affiches : au ras du bas, toute la largeur ;
+        // carte choisie : posée sur le bord intérieur du cadre (jamais cachée par lui, même agrandie).
         if (showBar) {
-            Box(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 9.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x40FFFFFF))) {
+            Box(Modifier.align(Alignment.BottomStart).then(if (f) Modifier.padding(start = 2.5.dp, end = 2.5.dp, bottom = 2.5.dp) else Modifier)
+                .fillMaxWidth().height(4.dp).background(Color(0x88000000))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth((w!!.first.toFloat() / w.second).coerceIn(0f, 1f)).background(Th.sel))
             }
         }
@@ -4618,33 +4621,18 @@ fun TrailerPlayer(videoKey: String, title: String = "", onClose: () -> Unit) {
     val closed = remember { booleanArrayOf(false) }
     fun done() { if (!closed[0]) { closed[0] = true; close() } }
     val embedUrl = "https://www.youtube.com/embed/$videoKey?autoplay=1&controls=0&rel=0&playsinline=1&iv_load_policy=3&fs=0&disablekb=1"
-    // Tout le calque YouTube (titre, chaîne, partage, logo, bouton pause, « autres vidéos ») est masqué : une seule règle
-    // garde seulement la vidéo (et le message d'erreur), quel que soit le nom que YouTube donne à ses éléments.
-    // Notre titre (le nom du film seul) apparaît au début (4 s) et en pause (avec ❚❚), puis s'efface 3 s après la reprise.
-    val tJs = org.json.JSONObject.quote(title)
+    // Calque de YouTube (titre, chaîne, partage, « autres vidéos », bouton) : couvert par nos propres bandes posées
+    // PAR-DESSUS la page (vues Android), au début et en pause — YouTube ne peut ni les masquer ni les renommer.
+    // La page signale seulement lecture / pause (Elite.st).
     val hook = """(function(){
-  if(!document.getElementById('eliteCss')){
-    var st=document.createElement('style');st.id='eliteCss';
-    st.textContent='.html5-video-player>:not(.html5-video-container):not(.ytp-error){display:none!important}.ytp-chrome-top,.ytp-chrome-bottom,.ytp-gradient-top,.ytp-gradient-bottom,.ytp-pause-overlay,.ytp-watermark,.ytp-large-play-button{display:none!important}';
-    document.head.appendChild(st);
-  }
-  var o=document.getElementById('eliteT');
-  if(!o){
-    o=document.createElement('div');o.id='eliteT';
-    o.style.cssText='position:fixed;left:0;top:0;right:0;padding:3% 4% 7% 4%;z-index:99999;pointer-events:none;background:linear-gradient(rgba(0,0,0,.78),rgba(0,0,0,0));color:#fff;font:600 26px sans-serif;text-shadow:0 2px 6px rgba(0,0,0,.6);display:flex;align-items:center;opacity:0;transition:opacity .4s';
-    var pz=document.createElement('span');pz.id='eliteP';pz.textContent='\u275A\u275A';pz.style.cssText='display:none;font-size:22px;margin-right:16px;letter-spacing:-3px';
-    var tx=document.createElement('span');tx.textContent=$tJs;
-    o.appendChild(pz);o.appendChild(tx);document.body.appendChild(o);
-  }
-  function show(ms){o.style.opacity='1';clearTimeout(o.__t);if(ms>0){o.__t=setTimeout(function(){o.style.opacity='0';},ms);}}
   var t=0;function h(){
   var er=document.querySelector('.ytp-error');if(er&&er.offsetParent!==null){Elite.failed();return;}
   var v=document.querySelector('video');
   if(!v){if(++t<48){setTimeout(h,250);}else{Elite.failed();}return;}
   if(!v.__elite){v.__elite=1;v.addEventListener('ended',function(){Elite.ended();});
-    v.addEventListener('pause',function(){document.getElementById('eliteP').style.display='inline';show(0);});
-    v.addEventListener('play',function(){document.getElementById('eliteP').style.display='none';show(3000);});
-    show(4000);}
+    v.addEventListener('pause',function(){Elite.st(1);});
+    v.addEventListener('play',function(){Elite.st(0);});
+    if(!v.paused)Elite.st(0);}
   var p=v.play();if(p&&p.catch)p.catch(function(){var b=document.querySelector('.ytp-large-play-button');if(b)b.click();});
 }h();})();"""
     val toggleJs = "(function(){var v=document.querySelector('video');if(v){if(v.paused)v.play();else v.pause();}})();"
@@ -4653,6 +4641,7 @@ fun TrailerPlayer(videoKey: String, title: String = "", onClose: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black))
     DisposableEffect(videoKey) {
         val main = android.os.Handler(android.os.Looper.getMainLooper())
+        var cover: ((Boolean) -> Unit)? = null
         val wv = android.webkit.WebView(ctx).apply {
             isFocusable = false; isFocusableInTouchMode = false
             setBackgroundColor(android.graphics.Color.BLACK)
@@ -4667,6 +4656,7 @@ fun TrailerPlayer(videoKey: String, title: String = "", onClose: () -> Unit) {
             }
             addJavascriptInterface(object {
                 @android.webkit.JavascriptInterface fun ended() { main.post { done() } }
+                @android.webkit.JavascriptInterface fun st(paused: Int) { main.post { cover?.invoke(paused == 1) } }
                 @android.webkit.JavascriptInterface fun failed() {
                     main.post {
                         // Intégration refusée : l'appli YouTube (ou une autre appli vidéo) ouvre la vidéo.
@@ -4682,7 +4672,59 @@ fun TrailerPlayer(videoKey: String, title: String = "", onClose: () -> Unit) {
         }
         fun js(code: String) { try { wv.evaluateJavascript(code, null) } catch (e: Exception) { } }
         val dlg = android.app.Dialog(ctx, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        dlg.setContentView(wv)
+        // Bandes noires en fondu (haut : titre du film ; bas), rond ❚❚ au centre et rappel des touches.
+        val dm = ctx.resources.displayMetrics
+        fun dpx(v: Float) = (v * dm.density).toInt()
+        val root = android.widget.FrameLayout(ctx)
+        root.addView(wv, android.widget.FrameLayout.LayoutParams(-1, -1))
+        val ov = android.widget.FrameLayout(ctx).apply { alpha = 1f }
+        val topBand = android.view.View(ctx).apply {
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xD9000000.toInt(), 0x99000000.toInt(), 0x00000000))
+        }
+        ov.addView(topBand, android.widget.FrameLayout.LayoutParams(-1, (dm.heightPixels * 0.26f).toInt(), android.view.Gravity.TOP))
+        val botBand = android.view.View(ctx).apply {
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(0xD9000000.toInt(), 0x99000000.toInt(), 0x00000000))
+        }
+        ov.addView(botBand, android.widget.FrameLayout.LayoutParams(-1, (dm.heightPixels * 0.24f).toInt(), android.view.Gravity.BOTTOM))
+        val titleTv = android.widget.TextView(ctx).apply {
+            setTextColor(android.graphics.Color.WHITE); textSize = 24f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; text = title
+            setShadowLayer(8f, 0f, 2f, 0x99000000.toInt())
+        }
+        ov.addView(titleTv, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.START).apply {
+            leftMargin = (dm.widthPixels * 0.04f).toInt(); topMargin = (dm.heightPixels * 0.055f).toInt(); rightMargin = leftMargin
+        })
+        val centerTv = android.widget.TextView(ctx).apply {
+            setTextColor(android.graphics.Color.WHITE); textSize = 30f; gravity = android.view.Gravity.CENTER; text = "\u275A\u275A"
+            letterSpacing = -0.15f
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0x99000000.toInt()); setStroke(dpx(1.5f), 0x40FFFFFF)
+            }
+            visibility = android.view.View.GONE
+        }
+        ov.addView(centerTv, android.widget.FrameLayout.LayoutParams(dpx(96f), dpx(96f), android.view.Gravity.CENTER))
+        val hintTv = android.widget.TextView(ctx).apply {
+            setTextColor(0xBFFFFFFF.toInt()); textSize = 13f; text = "OK resume  ·  \u25C0 \u25B6 10 s  ·  Back close"
+            visibility = android.view.View.GONE
+        }
+        ov.addView(hintTv, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.BOTTOM or android.view.Gravity.END).apply {
+            rightMargin = dpx(30f); bottomMargin = dpx(22f)
+        })
+        root.addView(ov, android.widget.FrameLayout.LayoutParams(-1, -1))
+        // Visible au début (YouTube montre son titre) ; en pause : rond + rappel ; 4 s après la lecture : s'efface.
+        val hideRun = Runnable { ov.animate().alpha(0f).setDuration(350).start() }
+        cover = { paused ->
+            main.removeCallbacks(hideRun)
+            centerTv.visibility = if (paused) android.view.View.VISIBLE else android.view.View.GONE
+            hintTv.visibility = centerTv.visibility
+            titleTv.text = if (paused) "\u275A\u275A  $title" else title
+            ov.animate().cancel(); ov.animate().alpha(1f).setDuration(180).start()
+            if (!paused) main.postDelayed(hideRun, 4000)
+        }
+        main.postDelayed(hideRun, 9000) // sécurité si la page ne signale jamais la lecture
+        dlg.setContentView(root)
         dlg.setOnKeyListener { _, code, ev ->
             val up = ev.action == android.view.KeyEvent.ACTION_UP
             val down = ev.action == android.view.KeyEvent.ACTION_DOWN
@@ -4700,6 +4742,7 @@ fun TrailerPlayer(videoKey: String, title: String = "", onClose: () -> Unit) {
         try { dlg.show() } catch (e: Exception) { done() }
         wv.loadUrl(embedUrl, mapOf("Referer" to "https://www.themoviedb.org/"))
         onDispose {
+            main.removeCallbacksAndMessages(null)
             try { wv.loadUrl("about:blank"); wv.destroy() } catch (e: Exception) { }
             try { if (dlg.isShowing) dlg.dismiss() } catch (e: Exception) { }
         }
