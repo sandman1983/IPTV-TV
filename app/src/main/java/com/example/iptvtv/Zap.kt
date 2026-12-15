@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -500,14 +501,16 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
     val shape = RoundedCornerShape(12.dp)
     // Même style de sélection que le reste de l'app : High Contrast = carte blanche pleine, texte sombre ;
     // autres thèmes = verre avec liseré de la couleur du thème.
-    val hc = Th.solidFocus
-    val ink = if (hc) Th.focusText else Th.text
-    val inkSub = if (hc) Th.focusSub else Th.sub
-    val acc = if (hc) Th.focusText else Th.sel
+    // Comme la liste « Recent » : carte sombre et texte clair dans tous les thèmes ; seule la couleur du cadre change
+    // (blanc en High Contrast, couleur du thème sinon).
+    val hc = false
+    val ink = Th.text
+    val inkSub = Th.sub
+    val acc = if (Th.solidFocus) Color.White else Th.sel
     // Pilule : la carte dépasse un peu du bord gauche de la pilule ; à droite elle dépasse comme avant.
     // Sélection comme la liste « Recent » : cadre de la couleur du thème (blanc en High Contrast) détaché par un petit espace,
     // avec une légère lueur autour.
-    val fc = if (hc) Color.White else Th.sel
+    val fc = if (Th.solidFocus) Color.White else Th.sel
     Box(
         Modifier.padding(start = if (solid) 6.dp else 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp).fillMaxWidth().height(Z_CARD - 8.dp)
             .drawBehind {
@@ -521,17 +524,25 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                         style = androidx.compose.ui.graphics.drawscope.Stroke(1.3.dp.toPx())
                     )
                 }
+                // Cadre dessiné sous le contenu : les ronds des flèches passent par-dessus (avant, le cadre les cachait).
+                val sw = 2.5.dp.toPx()
+                drawRoundRect(
+                    fc, topLeft = androidx.compose.ui.geometry.Offset(sw / 2f, sw / 2f),
+                    size = androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(15.dp.toPx() - sw / 2f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(sw)
+                )
             }
-            .border(2.5.dp, fc, RoundedCornerShape(15.dp)).padding(3.dp)
+            .padding(3.dp)
     ) {
         // Fond sombre sous le verre (comme les cartes Netflix sur fond clair) : lisible même là où la carte dépasse sur la vidéo.
         Box(
             Modifier.fillMaxSize().clip(shape)
                 // High Contrast : verre gris clair (88 %) comme la tuile choisie des listes, texte sombre ; cadre "verre" du thème.
-                .then(if (hc) Modifier.background(Color(0xE0DCE3EC)) else Modifier.background(if (solid) Th.tile.copy(alpha = 0.90f) else Th.bgBottom.copy(alpha = 0.78f)).background(Color(0x26FFFFFF)))
+                .background(Color.Black.copy(alpha = 0.92f))
                 // Cadre : petit éclat de verre (réglage "Selection shine") ; sinon l'ancien cadre.
                 // Cadre du thème (comme avant) ; le petit éclat est ajouté par-dessus si "Selection shine" est activé.
-                .then(if (hc) Modifier else Modifier.background(fc.copy(alpha = 0.14f)))
+                .background(fc.copy(alpha = 0.14f))
         ) {
             Row(
                 // Changement de chaîne (comme Sky / Google TV / Netflix) : rien ne bouge dans la carte ; le texte change
@@ -591,22 +602,29 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
         // il change tout de suite de chaîne (comme le badge de chaîne de Sky / Apple TV).
         LogoCircle(ch, 48.dp, Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
         // Flèches sur les bords de la carte.
-        if (ev > 0) ZArrow("‹", Modifier.align(Alignment.CenterStart).offset(x = (-11).dp))
-        if (next != null) ZArrow("›", Modifier.align(Alignment.CenterEnd).offset(x = 11.dp))
+        // Flèches : rond centré sur le trait du cadre, dessiné par-dessus (jamais caché).
+        if (ev > 0) ZArrow("‹", Modifier.align(Alignment.CenterStart).offset(x = (-13).dp).zIndex(2f))
+        if (next != null) ZArrow("›", Modifier.align(Alignment.CenterEnd).offset(x = 13.dp).zIndex(2f))
     }
 }
 
 // High Contrast : flèche inversée (rond sombre, liseré et flèche blancs) ; sinon rond de la couleur du thème.
 @Composable
 private fun ZArrow(t: String, modifier: Modifier) {
-    val hc = Th.solidFocus
+    // Rond plein de la couleur du cadre (blanc en High Contrast), chevron sombre dessiné au centre exact
+    // (avant : caractère « ‹ » décalé, et le rond passait sous le cadre).
+    val fc = if (Th.solidFocus) Color.White else Th.sel
+    val left = t == "‹"
     Box(
-        modifier.size(22.dp).clip(CircleShape).background(if (hc) Th.focusText else Th.sel)
-            .then(if (hc) Modifier.border(1.5.dp, Color.White, CircleShape) else Modifier),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(t, color = if (hc) Color.White else Color(0xFF111418), fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.offset(y = (-1).dp))
-    }
+        modifier.size(22.dp).clip(CircleShape).background(fc)
+            .drawBehind {
+                val w = size.width; val h = size.height
+                val path = androidx.compose.ui.graphics.Path()
+                if (left) { path.moveTo(w * 0.58f, h * 0.30f); path.lineTo(w * 0.40f, h * 0.5f); path.lineTo(w * 0.58f, h * 0.70f) }
+                else { path.moveTo(w * 0.42f, h * 0.30f); path.lineTo(w * 0.60f, h * 0.5f); path.lineTo(w * 0.42f, h * 0.70f) }
+                drawPath(path, Color(0xFF111418), style = androidx.compose.ui.graphics.drawscope.Stroke(2.2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
+    )
 }
 
 // Logo de chaîne dans un cercle sombre à fin liseré clair (même taille pour tous les logos).

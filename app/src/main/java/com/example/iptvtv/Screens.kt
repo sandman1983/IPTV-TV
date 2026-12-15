@@ -137,15 +137,44 @@ fun FocusRow(
                     scaleY = (size.height + 2 * gy) / size.height
                 }
             }
+            // Listes en verre, ligne choisie : comme la liste « Recent » — cadre plein de la couleur du thème (blanc en
+            // High Contrast) avec une légère lueur, petit espace (3 dp) puis l'intérieur sombre légèrement teinté.
+            // Dessiné avant le clip : la lueur déborde autour de la ligne.
+            .then(if (glass && f) Modifier.drawBehind {
+                val fc = if (Th.solidFocus) Color.White else Th.sel
+                val r = tileCorner.toPx() + 3.dp.toPx()
+                for (k in 1..5) {
+                    val d = k * 1.3.dp.toPx()
+                    drawRoundRect(
+                        fc.copy(alpha = 0.16f * (1f - k / 6f)),
+                        topLeft = androidx.compose.ui.geometry.Offset(-d, -d),
+                        size = androidx.compose.ui.geometry.Size(size.width + 2 * d, size.height + 2 * d),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r + d),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.3.dp.toPx())
+                    )
+                }
+                val sw = 2.5.dp.toPx()
+                drawRoundRect(
+                    fc, topLeft = androidx.compose.ui.geometry.Offset(sw / 2f, sw / 2f),
+                    size = androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(r - sw / 2f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(sw)
+                )
+                val ins = sw + 3.dp.toPx()
+                val ir = androidx.compose.ui.geometry.CornerRadius((r - ins).coerceAtLeast(2.dp.toPx()))
+                val io = androidx.compose.ui.geometry.Offset(ins, ins)
+                val isz = androidx.compose.ui.geometry.Size(size.width - 2 * ins, size.height - 2 * ins)
+                drawRoundRect(TILE_DARK, topLeft = io, size = isz, cornerRadius = ir)
+                drawRoundRect(fc.copy(alpha = 0.14f), topLeft = io, size = isz, cornerRadius = ir)
+            } else Modifier)
             // Sélection des listes en verre : reflet "Sky Glass" (avant le clip, la lueur déborde au-dessus du coin).
             .clip(RoundedCornerShape(tileCorner))
             // Verre : tuiles au repos presque noires avec le fin liseré des cartes de l'accueil ; la sélection garde le verre.
-            .background(if (f && !soft) fbg else if (glass && !f) TILE_DARK else tcol)
+            .then(if (glass && f) Modifier else Modifier.background(if (f && !soft) fbg else if (glass && !f) TILE_DARK else tcol))
             .then(if (glass && !f) Modifier.glassEdge(RoundedCornerShape(tileCorner)) else Modifier)
-            .then(if (f && soft) Modifier.background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
+            .then(if (f && soft && !glass) Modifier.background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
             .then(
-                // Cadre du thème + petit éclat (dans glassFrame, si "Selection shine" est activé).
-                if (f && glass) Modifier.glassFrame(RoundedCornerShape(tileCorner))
+                if (f && glass) Modifier
                 else if (f && tileBorder != Color.Unspecified) Modifier.border(2.dp, tileBorder, RoundedCornerShape(tileCorner)) else Modifier
             )
     }
@@ -156,7 +185,8 @@ fun FocusRow(
             .clickable { onClick() }.padding(pad),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CompositionLocalProvider(LocalRowFocused provides (f && !soft), LocalRowSel provides f) { content() }
+        // Listes en verre : la ligne choisie reste sombre, texte clair (pas de couleurs « sélection pleine »).
+        CompositionLocalProvider(LocalRowFocused provides (f && !soft && !glass), LocalRowSel provides f) { content() }
     }
 }
 
@@ -731,7 +761,7 @@ fun ChannelPanel(
                             glass = true
                         ) {
                             val rf = LocalRowSel.current
-                            val rfHc = rf && Th.solidFocus
+                            val rfHc = false // ligne choisie sombre (style « Recent ») : couleurs claires partout
                             Box(Modifier.fillMaxSize()) {
                             Row(
                                 Modifier.fillMaxSize().padding(horizontal = 12.dp),
@@ -1452,6 +1482,6 @@ private val EP_LINE_RX = Regex("^T\\d{1,4}(?: E\\d{1,5})?(?= · |$)")
 // Petit nombre atténué à droite d'une catégorie (sombre sur la ligne blanche choisie en Contraste élevé).
 @Composable
 private fun CatCount(n: Int) {
-    val hc = LocalRowSel.current && Th.solidFocus
+    val hc = false // ligne choisie sombre partout (style « Recent »)
     Text("$n", color = if (hc) Th.focusSub else Th.sub, fontSize = 13.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
 }

@@ -413,31 +413,18 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             // Effet "verre" aux couleurs du thème : fond en dégradé diagonal (plus clair en haut à gauche, légère teinte
             // de la couleur d'accent), fin liseré clair en dégradé. La carte choisie : fond plus clair + cadre d'accent en fondu.
             // Au repos : comme les tuiles de la liste des chaînes (noir 82 %) ; la carte choisie garde son verre, en fondu.
+            // Comme la liste « Recent » : carte choisie sombre (comme les autres), juste teintée de la couleur du thème
+            // (blanc en High Contrast) ; le texte reste blanc. Le cadre et sa lueur glissent par-dessus (StripFrame).
             .background(TILE_DARK)
-            .then(if (g > 0.01f) Modifier.background(
-                Brush.linearGradient(
-                    listOf(
-                        androidx.compose.ui.graphics.lerp(Th.cellLive, Th.sel, 0.10f).copy(alpha = 0.88f * g),
-                        Th.cell.copy(alpha = 0.92f * g)
-                    ),
-                    start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
-                )
-            ) else Modifier)
-            .background(Th.selTint.copy(alpha = Th.selTint.alpha * g))
-            // High Contrast : la carte choisie devient blanche (comme les tuiles du guide), en fondu
-            .then(if (Th.solidFocus) Modifier.background(Th.focusBg.copy(alpha = g)) else Modifier)
-            .background(Color.White.copy(alpha = 0.06f * g))
+            .background((if (Th.solidFocus) Color.White else Th.sel).copy(alpha = 0.14f * g))
             .border(
                 1.dp,
                 Brush.linearGradient(
-                    // Liseré un peu plus marqué : chaque carte se détache du fond sombre.
                     listOf(Color.White.copy(alpha = 0.65f * (1f - g)), Th.sel.copy(alpha = 0.38f * (1f - g)), Color.White.copy(alpha = 0.24f * (1f - g))),
                     start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
                 ),
                 shape
             )
-            // Carte choisie : reflet "verre" en haut (le cadre glisse par-dessus, dessiné à part).
-            .then(if (g > 0.01f) Modifier.background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f * g), 0.35f to Color.Transparent)) else Modifier)
             .padding(bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -473,13 +460,13 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
         }
         // Barre d'avancement : en Contraste élevé, sur la carte blanche, elle passe en sombre (sinon blanc sur blanc).
         if (p != null) {
-            val hc = focused && Th.solidFocus
+            val hc = false
             Box(Modifier.fillMaxWidth().height(4.dp).background(if (hc) Color(0x33000000) else Color(0x33FFFFFF))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(if (hc) Th.focusText else Th.sel))
             }
         } else Spacer(Modifier.height(4.dp))
         // Couleurs du texte. Contraste élevé, carte choisie (blanche) : nom presque noir et gras, titre gris foncé, plus léger.
-        val hcF = focused && Th.solidFocus
+        val hcF = false // texte toujours clair (carte choisie sombre, comme « Recent »)
         val nameCol = if (hcF) Color(0xFF0E1116) else Th.text
         val titleCol = if (hcF) Color(0xFF3A414D) else Th.sub
         // Nom de la chaîne ; la chaîne en cours a les 3 petites barres animées (comme dans la liste des chaînes).
