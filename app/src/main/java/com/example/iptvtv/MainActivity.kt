@@ -2268,6 +2268,12 @@ fun PlayerScreen(
     // Haut / Bas maintenus : la barre d'info défile les chaînes sans les charger ; seule celle où l'on s'arrête est chargée
     // (0,4 s après le dernier pas, ou dès qu'on relâche) — comme Sky / TiviMate. Un appui simple zappe tout de suite.
     var pendZap by remember { mutableStateOf<Channel?>(null) }
+    // Chaînes récentes (Gauche en plein écran) : 7 dernières chaînes regardées (tiennent sur l'écran), la précédente en premier.
+    var recentOpen by remember { mutableStateOf(false) }
+    var recSel by remember { mutableStateOf(0) }
+    var recTick by remember { mutableStateOf(0) }
+    val recent = remember(hist, c.id, all) { hist.filter { it != c.id }.distinct().mapNotNull { id -> all.firstOrNull { it.id == id } }.take(7) }
+    LaunchedEffect(recentOpen, recTick) { if (recentOpen) { delay(8000); recentOpen = false } }
     val pendFire by rememberUpdatedState({ pendZap?.let { t -> pendZap = null; if (t.id != c.id) onZap(t) } })
     LaunchedEffect(pendZap) { if (pendZap != null) { delay(400); pendFire() } }
     // Programme en cours aussi dans les films / séries ? (TMDB, gardé en mémoire par titre)
@@ -2479,7 +2485,21 @@ fun PlayerScreen(
                 in android.view.KeyEvent.KEYCODE_NUMPAD_0..android.view.KeyEvent.KEYCODE_NUMPAD_9 -> kc - android.view.KeyEvent.KEYCODE_NUMPAD_0
                 else -> -1
             }
-            if (panel || tracksOpen || editId != null || editCatP != null || mini) {
+            if (recentOpen) {
+                // Panneau « Recent » : Haut / Bas pour choisir, OK pour y aller, Retour / Droite / Gauche pour fermer.
+                val dn = it.type == KeyEventType.KeyDown
+                recTick++
+                when {
+                    it.key == Key.DirectionUp -> { if (dn) recSel = (recSel - 1).coerceAtLeast(0) }
+                    it.key == Key.DirectionDown -> { if (dn) recSel = (recSel + 1).coerceAtMost((recent.size - 1).coerceAtLeast(0)) }
+                    isOk -> { if (it.type == KeyEventType.KeyUp) { val t = recent.getOrNull(recSel); recentOpen = false; if (t != null) onZap(t) } }
+                    it.key == Key.Back || it.key == Key.Escape || it.key == Key.DirectionRight || it.key == Key.DirectionLeft -> {
+                        if (it.type == KeyEventType.KeyUp) recentOpen = false
+                    }
+                    else -> {}
+                }
+                true
+            } else if (panel || tracksOpen || editId != null || editCatP != null || mini) {
                 false
             } else if (digit >= 0) {
                 if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0 && numBuf.length < 4) numBuf += digit.toString()
@@ -2542,7 +2562,8 @@ fun PlayerScreen(
                 tick++
                 true
             } else if (it.key == Key.DirectionLeft) {
-                // Au programme en cours : Gauche ne fait rien (le replay se pilote avec ⏪ ⏯ ⏩ dans le mini lecteur).
+                // Au programme en cours : Gauche ouvre les chaînes récentes (sélection sur la précédente : Gauche + OK = retour).
+                if (it.nativeKeyEvent.repeatCount == 0 && recent.isNotEmpty()) { recSel = 0; show = false; evIdx = -1; recentOpen = true }
                 true
             } else {
                 show = true
@@ -2642,6 +2663,58 @@ fun PlayerScreen(
                 vodTitle = if (vodHit != null) p?.title else null,
                 onVod = { vodHit?.let { mini = false; onVod(it) } }
             )
+        }
+        // Chaînes récentes : panneau étroit qui glisse depuis la gauche, voile léger sur la vidéo.
+        Appear(recentOpen, dx = (-40).dp, modifier = Modifier.fillMaxSize()) {
+            val fc = if (Th.solidFocus) Color.White else Th.sel
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))) {
+                Column(
+                    Modifier.width(320.dp).fillMaxHeight().background(Color(0xF00E0F14))
+                        .padding(top = 26.dp, start = 14.dp, end = 14.dp, bottom = 16.dp)
+                ) {
+                    Row(Modifier.padding(start = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ReplayIcon(fc, 18.dp, Modifier.padding(end = 10.dp))
+                        Text("Recent", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    }
+                    recent.forEachIndexed { i, ch ->
+                        val sel = i == recSel
+                        val pr = epg.now(ch.epgId)
+                        val n = pa.indexOfFirst { it.id == ch.id } + 1
+                        Box(
+                            Modifier.padding(bottom = 6.dp).fillMaxWidth()
+                                .border(2.5.dp, if (sel) fc else Color.Transparent, RoundedCornerShape(12.dp)).padding(3.dp)
+                                .clip(RoundedCornerShape(9.dp)).background(if (sel) fc.copy(alpha = 0.14f) else Color.Transparent)
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                // Petite vignette du programme (sinon le logo sur fond sombre), logo de la chaîne dans le coin.
+                                Box(Modifier.size(76.dp, 43.dp).clip(RoundedCornerShape(6.dp)).background(Th.cell)) {
+                                    if (pr != null && pr.icon.isNotBlank()) {
+                                        AsyncImage(model = pr.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                        if (ch.icon.isNotBlank()) AsyncImage(
+                                            model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
+                                            modifier = Modifier.align(Alignment.BottomStart).padding(3.dp).size(26.dp, 14.dp), contentScale = ContentScale.Fit
+                                        )
+                                    } else if (ch.icon.isNotBlank()) {
+                                        AsyncImage(
+                                            model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
+                                            modifier = Modifier.fillMaxSize().padding(8.dp), contentScale = ContentScale.Fit
+                                        )
+                                    }
+                                }
+                                Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                                    Text(
+                                        (if (n > 0) "%03d · ".format(n) else "") + niceName(ch.name), color = Color.White, fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(pr?.title ?: "No guide information", color = Color.White.copy(alpha = if (sel) 0.8f else 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (pr != null) Bar(fracOf(pr, nowMs), Modifier.padding(top = 4.dp).fillMaxWidth(), 3.dp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
         // Listes des chaînes : la liste verticale et la liste "Zapping" glissent depuis la gauche, les cartes montent du bas.
         Appear(panel && Th.zap, dx = (-40).dp, modifier = Modifier.fillMaxSize()) {
