@@ -209,7 +209,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     LaunchedEffect(rec.id) {
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                if (rec.kind == "vod" && vodRetries[0] < 3) {
+                if ((rec.kind == "vod" || rec.kind == "catchup") && vodRetries[0] < 3) {
                     // Nouvel essai discret, au même endroit (1 s, puis 3 s).
                     val at = player.currentPosition
                     val wait = if (vodRetries[0] == 0) 1000L else 3000L

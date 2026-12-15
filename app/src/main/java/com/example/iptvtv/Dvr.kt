@@ -266,8 +266,28 @@ object Dvr {
         }
     }
 
+    // Coupure pendant l'enregistrement : on se reconnecte tout de suite et on continue dans le même fichier jusqu'à
+    // l'heure de fin (comme TiviMate) ; un petit trou vaut mieux qu'un enregistrement coupé en deux.
     private suspend fun recordStream(url: String, out: OutputStream, endAt: Long) {
         val cnt = Counter()
+        var fails = 0
+        while (System.currentTimeMillis() < endAt - 3000L) {
+            currentCoroutineContext().ensureActive()
+            val before = cnt.n
+            try {
+                recordOnce(url, out, endAt, cnt)
+            } catch (ce: CancellationException) { throw ce
+            } catch (ex: IOException) {
+                // Rien reçu du tout et plusieurs échecs de suite : le flux ne répond pas, on abandonne.
+                if (cnt.n == 0L && ++fails >= 3) throw ex
+            }
+            if (cnt.n > before) fails = 0
+            if (System.currentTimeMillis() < endAt - 3000L) kotlinx.coroutines.delay(2000)
+        }
+        if (cnt.n == 0L) throw IOException("No data received")
+    }
+
+    private suspend fun recordOnce(url: String, out: OutputStream, endAt: Long, cnt: Counter) {
         val m3u8 = Regex("/live/[^/]+/[^/]+/\\d+\\.m3u8$").containsMatchIn(url)
         if (m3u8) {
             // Xtream : le flux .ts direct est plus simple et plus fiable que le HLS.
