@@ -1599,7 +1599,10 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             if (last != null) Text("   ▶ S${last.second} · E${last.third}", color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         } else {
                             val (res, at) = remember(v, watchTick) { canResume(v) }
-                            if (res) Text("   ▶ Resume at " + vClock(at), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            // Temps restant plutôt que l'heure de reprise (comme Netflix / Prime Video).
+                            val wx = remember(v, watchTick) { Watch.get(ctx, vodRecId(v)) }
+                            val leftMin = if (wx != null && wx.second > 0L) ((wx.second - wx.first) / 60000L).coerceAtLeast(1L) else -1L
+                            if (res) Text(if (leftMin > 0) "   ▶ " + (if (leftMin >= 60) "${leftMin / 60} h ${"%02d".format(leftMin % 60)}" else "$leftMin min") + " left" else "   ▶ Resume at " + vClock(at), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
                     if (i != null && i.plot.isNotBlank()) Text(
@@ -2086,7 +2089,10 @@ private fun DetailPage(
     BackHandler { onBack() }
 
     var info by remember(v) { mutableStateOf(VodData.cached(ctx, vodKey(v))) }
-    LaunchedEffect(v) { if (info == null && src != null) info = VodData.info(ctx, src, v) }
+    // Infos chargées (ou échec) : tant que ce n'est pas le cas, pas d'image de fond (avant, l'image du fournisseur
+    // ou celle du film précédent apparaissait un instant avant la bonne).
+    var infoDone by remember(v) { mutableStateOf(info != null) }
+    LaunchedEffect(v) { if (info == null && src != null) info = VodData.info(ctx, src, v); infoDone = true }
     val tid = info?.tmdbId.orEmpty()
     // Bande-annonce (TMDB → YouTube), jouée dans l'app ; Retour revient sur le bouton.
     var trailerKey by remember(v) { mutableStateOf<String?>(null) }
@@ -2285,12 +2291,13 @@ private fun DetailPage(
 
     Box(Modifier.fillMaxSize().background(base)) {
         // Grande image : vive seulement en haut à droite (comme la page Films), sombre derrière le texte et les boutons.
-        val bd = VodPrefs.backOv[vodKey(v)] ?: info?.backdrop.orEmpty().ifBlank { VodPrefs.posterOv[vodKey(v)] ?: v.icon }
+        val bd = VodPrefs.backOv[vodKey(v)] ?: if (!infoDone) "" else info?.backdrop.orEmpty().ifBlank { VodPrefs.posterOv[vodKey(v)] ?: v.icon }
         Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.74f).fillMaxHeight(0.72f)) {
-            if (bd.isNotBlank()) AsyncImage(
+            // Nouvelle image par titre (key) : jamais l'image du titre précédent en fondu.
+            if (bd.isNotBlank()) androidx.compose.runtime.key(vodKey(v)) { AsyncImage(
                 model = coil.request.ImageRequest.Builder(ctx).data(bd).crossfade(300).build(),
                 contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize()
-            )
+            ) }
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base, 0.2f to base.copy(alpha = 0.85f), 0.45f to base.copy(alpha = 0.4f), 0.7f to base.copy(alpha = 0.12f), 1f to Color.Transparent)))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.3f), 0.15f to base.copy(alpha = 0.1f), 0.55f to base.copy(alpha = 0.35f), 0.85f to base.copy(alpha = 0.88f), 1f to base)))
         }
@@ -2383,7 +2390,7 @@ private fun DetailPage(
                         TitleOrLogo(v.title, i?.logo.orEmpty(), i != null, 72.dp, 0.42f)
                         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             InfoMeta(v, i, cert)
-                            Text("   " + verLabel(v), color = Th.sub.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
+                            // (Étiquette « Standard · AVI » / « 4K · MKV » retirée : elle est dans le choix des versions.)
                             for (b in qualityBadges(v)) {
                                 Spacer(Modifier.width(8.dp))
                                 Text(b, color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
@@ -2737,7 +2744,7 @@ private fun DetailPage(
             }
         }
         // Bande-annonce : dessinée en dernier (au-dessus de toute la page), plein écran.
-        trailerKey?.let { k -> if (trailerOpen) Box(Modifier.fillMaxSize().zIndex(50f)) { TrailerPlayer(k) { trailerOpen = false } } }
+        trailerKey?.let { k -> if (trailerOpen) Box(Modifier.fillMaxSize().zIndex(50f)) { TrailerPlayer(k, v.title) { trailerOpen = false } } }
     }
 }
 
@@ -4558,13 +4565,20 @@ object Trailer {
 // OK : pause / lecture ; Gauche / Droite et ⏪ ⏩ : −10 s / +10 s ; Retour : fermer. Fin de la vidéo : fermeture.
 // Sans barre de progression ni boutons (comme WuPlay). Vidéo dont l'intégration est interdite : l'appli YouTube s'ouvre.
 @Composable
-fun TrailerPlayer(videoKey: String, onClose: () -> Unit) {
+fun TrailerPlayer(videoKey: String, title: String = "", onClose: () -> Unit) {
     val ctx = LocalContext.current
     val close by rememberUpdatedState(onClose)
     val closed = remember { booleanArrayOf(false) }
     fun done() { if (!closed[0]) { closed[0] = true; close() } }
     val embedUrl = "https://www.youtube.com/embed/$videoKey?autoplay=1&controls=0&rel=0&playsinline=1&iv_load_policy=3&fs=0&disablekb=1"
-    val hook = """(function(){var t=0;function h(){
+    // Titre YouTube (long, avec la chaîne) masqué ; seul le titre du film est affiché en haut à gauche.
+    val tJs = org.json.JSONObject.quote(title)
+    val hook = """(function(){
+  if(!document.getElementById('eliteT')){
+    var st=document.createElement('style');st.textContent='.ytp-chrome-top,.ytp-gradient-top,.ytp-title,.ytp-title-channel,.ytp-show-cards-title,.ytp-paid-content-overlay,.ytp-watermark{display:none!important}';document.head.appendChild(st);
+    var tt=$tJs;if(tt){var d=document.createElement('div');d.id='eliteT';d.textContent=tt;d.style.cssText='position:fixed;left:4%;top:5%;z-index:99999;color:#fff;font:600 26px sans-serif;text-shadow:0 2px 6px rgba(0,0,0,.8);pointer-events:none';document.body.appendChild(d);}
+  }
+  var t=0;function h(){
   var er=document.querySelector('.ytp-error');if(er&&er.offsetParent!==null){Elite.failed();return;}
   var v=document.querySelector('video');
   if(!v){if(++t<48){setTimeout(h,250);}else{Elite.failed();}return;}
