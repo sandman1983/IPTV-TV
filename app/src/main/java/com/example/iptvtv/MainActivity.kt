@@ -2433,8 +2433,9 @@ fun PlayerScreen(
     // Opening the mini player or the channel list hides the infobar for good (it must not come back when they close).
     LaunchedEffect(mini, panel) { if (mini || panel) { show = false; evIdx = -1 } }
     // Le mini lecteur reste ouvert pendant une pause.
-    LaunchedEffect(mini, miniTick, tsPaused) {
-        if (mini && !tsPaused) {
+    LaunchedEffect(mini, miniTick, tsPaused, tracksOpen) {
+        // Pas de fermeture automatique pendant les réglages ; le délai de 8 s repart à leur fermeture.
+        if (mini && !tsPaused && !tracksOpen) {
             delay(8000)
             mini = false
         }
@@ -2636,7 +2637,8 @@ fun PlayerScreen(
         // Mini lecteur : apparaît d'un coup (le bandeau devient le mini lecteur, à la même place) ; il part en douceur :
         // Retour / fin du délai = il s'enfonce vers le bas en fondu ; liste des chaînes = il s'enfonce pendant que la rangée
         // monte à sa place ; guide = simple fondu (comme Sky Glass).
-        MiniOut(mini && !panel, miniSink) {
+        // Réglages audio / sous-titres ouverts : le mini lecteur s'enfonce (comme Sky) et revient à la fermeture, sur Settings.
+        MiniOut(mini && !panel && !tracksOpen, miniSink) {
             MiniPlayer(
                 channels, c, epg, nowMs,
                 { exo.playWhenReady && !tsPaused }, { tsPauseToggle() },
@@ -2655,7 +2657,7 @@ fun PlayerScreen(
                         onZap(channels[if (d > 0) (i + 1) % n else (i - 1 + n) % n])
                     }
                 },
-                onTracks = { tracksOpen = true; miniTick++ },
+                onTracks = { MiniNav.sel = 3; miniSink = true; tracksOpen = true; miniTick++ },
                 onClose = { mini = false },
                 // Mêmes badges que le bandeau d'info.
                 stats = listOf(

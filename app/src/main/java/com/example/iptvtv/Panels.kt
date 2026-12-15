@@ -438,6 +438,8 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
     val tops = HashMap<FocusRequester, Float>()
     fun entry(): FocusRequester? = last ?: auto ?: tops.entries.filter { it.value >= top - 2f }.minByOrNull { it.value }?.key
     var fadePx = 0f
+    // Glissement d'une ligne en cours (Haut / Bas sur la 4e ligne) : la correction après le focus ne s'en mêle pas.
+    var gliding = false
 
     // Bas : avant que la sélection ne descende, si la ligne suivante (et son titre de section) ne tient pas entière
     // au-dessus du fondu, la liste monte d'un nombre de lignes ENTIÈRES (la ligne du haut reste entière).
@@ -806,6 +808,7 @@ fun PItem(
                 if (it.isFocused && pl != null && !edge) scope.launch {
                     // Garde l'élément sélectionné entièrement visible, loin du bord et du fondu.
                     delay(90)
+                    while (pl.gliding) delay(16)
                     val c = co[0]
                     if (c != null && c.isAttached) {
                         val r = c.boundsInWindow()
@@ -834,8 +837,15 @@ fun PItem(
                         val r = c.boundsInWindow()
                         val rowH = if (pl.rowH > 0f) pl.rowH else r.height + with(dens) { 6.dp.toPx() }
                         val line4 = pl.top + 3f * rowH
-                        if (it.key == Key.DirectionDown && r.top >= line4 - 2f && pl.state.canScrollForward) pl.state.dispatchRawDelta(rowH)
-                        else if (it.key == Key.DirectionUp && r.top <= line4 + 2f && pl.state.canScrollBackward) pl.state.dispatchRawDelta(-rowH)
+                        // La liste glisse d'une ligne en douceur (0,16 s) au lieu de sauter d'un coup.
+                        val dy = if (it.key == Key.DirectionDown && r.top >= line4 - 2f && pl.state.canScrollForward) rowH
+                                 else if (it.key == Key.DirectionUp && r.top <= line4 + 2f && pl.state.canScrollBackward) -rowH else 0f
+                        if (dy != 0f) scope.launch {
+                            pl.gliding = true
+                            try { pl.state.animateScrollBy(dy, androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+                            catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                            finally { pl.gliding = false }
+                        }
                     }
                 }
                 if (holdGuard(it)) true else if (onLong != null) okLong(it, fired, onClick, onLong) else false
