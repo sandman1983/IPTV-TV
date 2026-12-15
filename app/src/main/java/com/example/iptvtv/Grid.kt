@@ -813,6 +813,7 @@ fun EpgGrid(
     // Retour : d'abord vers les catégories (si on est dans la grille), puis ferme le guide
     // Programmes : Retour remonte aux catégories. Catégories : Retour ouvre le menu,
     // ou revient directement au mini lecteur si le guide a été ouvert depuis lui (comme Kodi / TiviMate).
+    val holdLast = remember { arrayOfNulls<Int>(1) }
     BackHandler { if (gridFocus) focusChips() else if (backDirect) onBack() else RailNav.focusMenu?.invoke() ?: onBack() }   // en haut : Retour ouvre le menu
     // Un seul « temps » pour tout le mouvement Haut / Bas : le panneau se referme sous l'ancienne chaîne, s'ouvre sous la
     // nouvelle et la liste glisse d'une ligne, tous réglés sur la même animation, image par image (plus d'image de décalage).
@@ -1047,9 +1048,33 @@ fun EpgGrid(
                     }
             ) {
                 BoxWithConstraints(
-                    Modifier.weight(1f).fillMaxWidth().onFocusChanged { gridFocus = it.hasFocus }.onPreviewKeyEvent { ev ->
+                    Modifier.weight(1f).fillMaxWidth().onFocusChanged {
+                        gridFocus = it.hasFocus
+                        // Touche Haut / Bas maintenue : si la sélection se perd (tuile ou ligne retirée pendant le défilement),
+                        // elle revient tout de suite sur la ligne quittée, au lieu de partir dans le menu de gauche.
+                        if (!it.hasFocus && System.currentTimeMillis() - RailNav.vKeyAt < 700) {
+                            val lid = holdLast[0]; val m1 = mids[1]
+                            scope.launch {
+                                for (k in 0 until 6) {
+                                    androidx.compose.runtime.withFrameNanos { }
+                                    if (gridFocus || RailNav.vKeyAt == 0L) break
+                                    val ri = rows.indexOfFirst { r -> r.id == lid }
+                                    if (ri < 0) break
+                                    try {
+                                        if (ls.layoutInfo.visibleItemsInfo.none { v -> v.index == ri }) ls.scrollToItem((ri - 3).coerceAtLeast(0))
+                                    } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                                    try { rowPick[lid]?.invoke(m1)?.requestFocus() } catch (e: Exception) { }
+                                }
+                            }
+                        }
+                    }.onPreviewKeyEvent { ev ->
                         // Boucle : Bas sur la dernière chaîne -> première. (Haut sur la première mène aux catégories.)
                         val id = sel?.first?.id
+                        // Haut / Bas : l'heure de l'appui (le menu de gauche refuse la sélection juste après) ; autre touche : remis à zéro.
+                        if (ev.type == KeyEventType.KeyDown) {
+                            RailNav.vKeyAt = if (ev.key == Key.DirectionDown || ev.key == Key.DirectionUp) System.currentTimeMillis() else 0L
+                            if (id != null) holdLast[0] = id
+                        }
                         // Lecture ▶ (ou Lecture/Pause) sur un programme disponible dans le VOD : ouvre sa page (Retour revient au guide).
                         if ((ev.key == Key.MediaPlay || ev.key == Key.MediaPlayPause) && selHit != null && selHitFor == sel?.second?.title) {
                             if (ev.type == KeyEventType.KeyUp) { GuideState.cat = cat; LiveVod.epHint = LiveVod.hintOf(sel?.second); selHit?.let { onVod(it) } }
@@ -1076,6 +1101,7 @@ fun EpgGrid(
                             mids[1] = if (mids[2] > 0f) -1f else mids[0].coerceIn(hs.value.toFloat(), (hs.value + vw).toFloat())
                         }
                         if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && id != null && rows.isNotEmpty() && id == rows.first().id) {
+                            RailNav.vKeyAt = 0L   // sortie voulue vers les catégories
                             focusChips()
                             return@onPreviewKeyEvent true
                         }
@@ -1110,6 +1136,7 @@ fun EpgGrid(
                         if (ev.type == KeyEventType.KeyDown && rows.size > 1 && id != null &&
                             ev.key == Key.DirectionDown && id == rows.last().id
                         ) {
+                            RailNav.vKeyAt = 0L   // boucle vers la première chaîne : c'est elle qui reprend la sélection
                             scope.launch {
                                 try { ls.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                                 wrapId = rows.first().id
