@@ -361,6 +361,7 @@ fun ChannelPanel(
     val numOf = remember(all) { all.withIndex().associate { it.value.id to it.index + 1 } }
     var focused by remember { mutableStateOf(current) }
     var wrapTo by remember { mutableStateOf<Int?>(null) }
+    val wrapFrom = remember { arrayOfNulls<Int>(1) }
     val wrapReq = remember { FocusRequester() }
     val wrapScope = rememberCoroutineScope()
     // Catégories : Haut sur la première ligne -> dernière catégorie, Bas sur la dernière -> première ligne.
@@ -465,10 +466,11 @@ fun ChannelPanel(
     LaunchedEffect(wrapTo) {
         if (wrapTo != null) {
             // Plusieurs essais rapprochés : la chaîne visée doit d'abord être affichée après le défilement.
+            // On arrête dès que la sélection a quitté la chaîne de départ (sinon elle rebondissait entre La 1, La 2, Antena 3…).
             for (k in 0 until 12) {
                 delay(if (k == 0) 60 else 40)
-                val ok = try { wrapReq.requestFocus(); true } catch (ex: Exception) { false }
-                if (ok) { delay(40); if (focused.id == wrapTo) break }
+                if (focused.id != wrapFrom[0]) break
+                try { wrapReq.requestFocus() } catch (ex: Exception) { }
             }
             wrapTo = null
         }
@@ -555,6 +557,9 @@ fun ChannelPanel(
                     }
                     true
                 } else false
+            } else if (wrapTo != null && (ev.key == Key.DirectionUp || ev.key == Key.DirectionDown)) {
+                // Boucle en cours : la sélection se pose d'abord sur la chaîne visée.
+                true
             } else if (ev.type == KeyEventType.KeyDown && upIdx < 0 && list.size > 1 &&
                 ((ev.key == Key.DirectionUp && focused.id == list.first().id) ||
                     (ev.key == Key.DirectionDown && focused.id == list.last().id))
@@ -564,6 +569,7 @@ fun ChannelPanel(
                 // Boucle en cours (la chaîne visée n'a pas encore la sélection) : on attend, sans relancer.
                 if (wrapTo != null) return@onPreviewKeyEvent true
                 val toLast = ev.key == Key.DirectionUp
+                wrapFrom[0] = focused.id
                 wrapScope.launch {
                     try { ls.scrollToItem(if (toLast) (list.size - 8).coerceAtLeast(0) else 0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                     wrapTo = if (toLast) list.last().id else list.first().id
