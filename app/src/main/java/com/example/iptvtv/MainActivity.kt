@@ -2268,11 +2268,11 @@ fun PlayerScreen(
     // Haut / Bas maintenus : la barre d'info défile les chaînes sans les charger ; seule celle où l'on s'arrête est chargée
     // (0,4 s après le dernier pas, ou dès qu'on relâche) — comme Sky / TiviMate. Un appui simple zappe tout de suite.
     var pendZap by remember { mutableStateOf<Channel?>(null) }
-    // Chaînes récentes (Gauche en plein écran) : 7 dernières chaînes regardées (tiennent sur l'écran), la précédente en premier.
+    // Chaînes récentes (Gauche en plein écran) : 6 dernières chaînes regardées (tiennent sur l'écran), la précédente en premier.
     var recentOpen by remember { mutableStateOf(false) }
     var recSel by remember { mutableStateOf(0) }
     var recTick by remember { mutableStateOf(0) }
-    val recent = remember(hist, c.id, all) { hist.filter { it != c.id }.distinct().mapNotNull { id -> all.firstOrNull { it.id == id } }.take(7) }
+    val recent = remember(hist, c.id, all) { hist.filter { it != c.id }.distinct().mapNotNull { id -> all.firstOrNull { it.id == id } }.take(6) }
     LaunchedEffect(recentOpen, recTick) { if (recentOpen) { delay(8000); recentOpen = false } }
     val pendFire by rememberUpdatedState({ pendZap?.let { t -> pendZap = null; if (t.id != c.id) onZap(t) } })
     LaunchedEffect(pendZap) { if (pendZap != null) { delay(400); pendFire() } }
@@ -2678,12 +2678,22 @@ fun PlayerScreen(
         }
         if (recentOpen || recP.value > 0.01f) {
             val fc = if (Th.solidFocus) Color.White else Th.sel
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f * recP.value))) {
+            Box(Modifier.fillMaxSize()) {
+                // Fond en fondu comme la barre d'info : noir presque plein derrière la liste, qui s'efface vers la droite (pas de bord net).
+                Box(
+                    Modifier.width(480.dp).fillMaxHeight()
+                        .graphicsLayer { translationX = -(1f - recP.value) * size.width; alpha = recP.value.coerceIn(0f, 1f) }
+                        .background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.92f), 0.55f to Color.Black.copy(alpha = 0.85f), 0.78f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent))
+                )
+                // La liste dans une carte arrondie (« pilule »), posée sur le fondu.
                 Column(
-                    Modifier.width(320.dp).fillMaxHeight()
-                        .graphicsLayer { translationX = -(1f - recP.value) * size.width }
-                        .background(Color.Black.copy(alpha = 0.82f))
-                        .padding(top = 26.dp, start = 14.dp, end = 14.dp, bottom = 16.dp)
+                    Modifier.padding(start = 24.dp, top = 24.dp)
+                        .graphicsLayer { translationX = -(1f - recP.value) * 480.dp.toPx() }
+                        .width(330.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Color(0xFF0E0F14).copy(alpha = 0.78f))
+                        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(22.dp))
+                        .padding(top = 18.dp, start = 12.dp, end = 12.dp, bottom = 10.dp)
                 ) {
                     Row(Modifier.padding(start = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         ReplayIcon(fc, 18.dp, Modifier.padding(end = 10.dp))
@@ -2695,6 +2705,19 @@ fun PlayerScreen(
                         val n = pa.indexOfFirst { it.id == ch.id } + 1
                         Box(
                             Modifier.padding(bottom = 6.dp).fillMaxWidth()
+                                .drawBehind {
+                                    // Légère lueur autour du cadre de sélection (couleur du thème).
+                                    if (sel) for (k in 1..5) {
+                                        val d = k * 1.3.dp.toPx()
+                                        drawRoundRect(
+                                            fc.copy(alpha = 0.16f * (1f - k / 6f)),
+                                            topLeft = androidx.compose.ui.geometry.Offset(-d, -d),
+                                            size = androidx.compose.ui.geometry.Size(size.width + 2 * d, size.height + 2 * d),
+                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx() + d),
+                                            style = androidx.compose.ui.graphics.drawscope.Stroke(1.3.dp.toPx())
+                                        )
+                                    }
+                                }
                                 .border(2.5.dp, if (sel) fc else Color.Transparent, RoundedCornerShape(12.dp)).padding(3.dp)
                                 .clip(RoundedCornerShape(9.dp)).background(if (sel) fc.copy(alpha = 0.14f) else Color.Transparent)
                                 .padding(horizontal = 8.dp, vertical = 6.dp)
