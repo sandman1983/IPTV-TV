@@ -464,8 +464,12 @@ fun ChannelPanel(
     }
     LaunchedEffect(wrapTo) {
         if (wrapTo != null) {
-            delay(80)
-            try { wrapReq.requestFocus() } catch (ex: Exception) { }
+            // Plusieurs essais rapprochés : la chaîne visée doit d'abord être affichée après le défilement.
+            for (k in 0 until 12) {
+                delay(if (k == 0) 60 else 40)
+                val ok = try { wrapReq.requestFocus(); true } catch (ex: Exception) { false }
+                if (ok) { delay(40); if (focused.id == wrapTo) break }
+            }
             wrapTo = null
         }
     }
@@ -556,6 +560,9 @@ fun ChannelPanel(
                     (ev.key == Key.DirectionDown && focused.id == list.last().id))
             ) {
                 // Boucle : première chaîne -> dernière, et inversement.
+                // Touche maintenue : on s'arrête au bout (comme Google TV) ; seul un nouvel appui fait la boucle.
+                // Avant, l'appui maintenu bouclait, la chaîne quittée sortait de l'écran et la sélection disparaissait.
+                if (rc > 0) return@onPreviewKeyEvent true
                 val toLast = ev.key == Key.DirectionUp
                 wrapScope.launch {
                     try { ls.scrollToItem(if (toLast) (list.size - 8).coerceAtLeast(0) else 0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }

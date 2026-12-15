@@ -121,6 +121,8 @@ fun ChannelStrip(
         val s = (padPx + i * stepPx + cardPx / 2f - rowW / 2f).coerceIn(0f, maxS)
         return s to (padPx + i * stepPx - s)
     }
+    // Fondu court de la rangée pour les grands sauts (boucle fin <-> début).
+    val rowDip = remember { androidx.compose.animation.core.Animatable(1f) }
     LaunchedEffect(selIdx, cat, rowW) {
         if (selIdx < 0 || rowW <= 0) return@LaunchedEffect
         val (s, fx) = targets(selIdx)
@@ -131,6 +133,18 @@ fun ChannelStrip(
             frameX.snapTo(fx)
             return@LaunchedEffect
         }
+        // Boucle (de la 1re chaîne à la dernière, ou l'inverse) ou grand saut : avant, la rangée défilait à toute vitesse
+        // devant toutes les chaînes (~3 s). Maintenant : fondu bref, la rangée se pose directement au bon endroit (comme TiviMate / Sky).
+        if (kotlin.math.abs(s - cur) > stepPx * 4f) {
+            try {
+                rowDip.animateTo(0f, androidx.compose.animation.core.tween(90))
+                ls.scrollBy(s - cur)
+                frameX.snapTo(fx)
+            } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+            rowDip.animateTo(1f, androidx.compose.animation.core.tween(150))
+            return@LaunchedEffect
+        }
+        if (rowDip.value < 1f) rowDip.snapTo(1f)
         val spec = androidx.compose.animation.core.tween<Float>(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)
         kotlinx.coroutines.coroutineScope {
             launch { try { ls.animateScrollBy(s - cur, spec) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
@@ -258,7 +272,7 @@ fun ChannelStrip(
             val rowFe by androidx.compose.animation.core.animateFloatAsState(if (ls.canScrollForward) 1f else 0f, label = "rowFe")
             var tileH by remember { mutableStateOf(0) }
             val frameA by androidx.compose.animation.core.animateFloatAsState(if (inCats || selIdx < 0) 0f else 1f, androidx.compose.animation.core.tween(180), label = "frameA")
-            Box(Modifier.fillMaxWidth().onSizeChanged { rowW = it.width }) {
+            Box(Modifier.fillMaxWidth().onSizeChanged { rowW = it.width }.graphicsLayer { alpha = rowDip.value }) {
             LazyRow(
                 state = ls,
                 userScrollEnabled = false,

@@ -814,6 +814,7 @@ fun EpgGrid(
     // Programmes : Retour remonte aux catégories. Catégories : Retour ouvre le menu,
     // ou revient directement au mini lecteur si le guide a été ouvert depuis lui (comme Kodi / TiviMate).
     val holdLast = remember { arrayOfNulls<Int>(1) }
+    val holdAt = remember { longArrayOf(0L) }
     BackHandler { if (gridFocus) focusChips() else if (backDirect) onBack() else RailNav.focusMenu?.invoke() ?: onBack() }   // en haut : Retour ouvre le menu
     // Un seul « temps » pour tout le mouvement Haut / Bas : le panneau se referme sous l'ancienne chaîne, s'ouvre sous la
     // nouvelle et la liste glisse d'une ligne, tous réglés sur la même animation, image par image (plus d'image de décalage).
@@ -1053,17 +1054,22 @@ fun EpgGrid(
                         // Touche Haut / Bas maintenue : si la sélection se perd (tuile ou ligne retirée pendant le défilement),
                         // elle revient tout de suite sur la ligne quittée, au lieu de partir dans le menu de gauche.
                         if (!it.hasFocus && System.currentTimeMillis() - RailNav.vKeyAt < 700) {
-                            val lid = holdLast[0]; val m1 = mids[1]
+                            val m1 = mids[1]
                             scope.launch {
+                                // On laisse d'abord le déplacement normal se faire (2 images) : on ne reprend la main que s'il a échoué.
+                                androidx.compose.runtime.withFrameNanos { }
+                                androidx.compose.runtime.withFrameNanos { }
                                 for (k in 0 until 6) {
-                                    androidx.compose.runtime.withFrameNanos { }
                                     if (gridFocus || RailNav.vKeyAt == 0L) break
+                                    // Vers la ligne visée (pas celle qu'on quitte) : plus de retour en arrière pendant l'appui maintenu.
+                                    val lid = holdLast[0] ?: break
                                     val ri = rows.indexOfFirst { r -> r.id == lid }
                                     if (ri < 0) break
                                     try {
                                         if (ls.layoutInfo.visibleItemsInfo.none { v -> v.index == ri }) ls.scrollToItem((ri - 3).coerceAtLeast(0))
                                     } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                                     try { rowPick[lid]?.invoke(m1)?.requestFocus() } catch (e: Exception) { }
+                                    androidx.compose.runtime.withFrameNanos { }
                                 }
                             }
                         }
@@ -1073,7 +1079,7 @@ fun EpgGrid(
                         // Haut / Bas : l'heure de l'appui (le menu de gauche refuse la sélection juste après) ; autre touche : remis à zéro.
                         if (ev.type == KeyEventType.KeyDown) {
                             RailNav.vKeyAt = if (ev.key == Key.DirectionDown || ev.key == Key.DirectionUp) System.currentTimeMillis() else 0L
-                            if (id != null) holdLast[0] = id
+                            if (id != null && ev.key != Key.DirectionDown && ev.key != Key.DirectionUp) holdLast[0] = id
                         }
                         // Lecture ▶ (ou Lecture/Pause) sur un programme disponible dans le VOD : ouvre sa page (Retour revient au guide).
                         if ((ev.key == Key.MediaPlay || ev.key == Key.MediaPlayPause) && selHit != null && selHitFor == sel?.second?.title) {
@@ -1100,6 +1106,16 @@ fun EpgGrid(
                             // Sur le programme en cours : Haut/Bas restent sur "maintenant" ; ailleurs : tuile voisine
                             mids[1] = if (mids[2] > 0f) -1f else mids[0].coerceIn(hs.value.toFloat(), (hs.value + vw).toFloat())
                         }
+                        // Touche maintenue : une ligne à la fois, la suivante seulement quand la précédente est arrivée
+                        // (au plus ~11 lignes / s). Avant, sur « All », les appuis s'empilaient pendant que les lignes se dessinaient :
+                        // le guide se figeait, puis rattrapait d'un coup, et la sélection pouvait se perdre.
+                        if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionUp || ev.key == Key.DirectionDown) && ev.nativeKeyEvent.repeatCount > 0) {
+                            val nowK = System.currentTimeMillis()
+                            val arrived = id != null && (holdLast[0] == null || holdLast[0] == id)
+                            if (!arrived || nowK - holdAt[0] < 90L) return@onPreviewKeyEvent true
+                            // En haut / en bas de la liste : l'appui maintenu s'arrête là (un nouvel appui va aux catégories / boucle).
+                            if (rows.isNotEmpty() && ((ev.key == Key.DirectionUp && id == rows.first().id) || (ev.key == Key.DirectionDown && id == rows.last().id))) return@onPreviewKeyEvent true
+                        }
                         if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && id != null && rows.isNotEmpty() && id == rows.first().id) {
                             RailNav.vKeyAt = 0L   // sortie voulue vers les catégories
                             focusChips()
@@ -1114,6 +1130,8 @@ fun EpgGrid(
                             val ti = if (ev.key == Key.DirectionUp) ri - 1 else ri + 1
                             val tr = rows.getOrNull(ti)
                             if (ri >= 0 && tr != null) {
+                                holdLast[0] = tr.id   // ligne visée : c'est là que la sélection revient si elle se perd
+                                holdAt[0] = System.currentTimeMillis()
                                 val pk = rowPick[tr.id]
                                 if (pk != null) {
                                     val ok = try { pk(mids[1]).requestFocus(); true } catch (e: Exception) { false }
