@@ -1019,14 +1019,19 @@ fun PInput(label: String, value: String, onChange: (String) -> Unit, autoFocus: 
     val fr = remember { FocusRequester() }
     val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val fm = androidx.compose.ui.platform.LocalFocusManager.current
+    val pl = LocalPanelList.current
+    // Le champ est l'entrée de la liste : le focus y va directement, sans passer d'abord par la colonne de gauche
+    // (avant : la sélection sautait un instant sur la section à gauche, puis revenait à droite sur le champ).
+    if (autoFocus && pl != null) DisposableEffect(Unit) { pl.auto = fr; onDispose { if (pl.auto === fr) pl.auto = null } }
     if (autoFocus) {
         LaunchedEffect(Unit) {
-            delay(150)
+            // Tout de suite (dès que le champ est en place), puis une seconde fois au cas où un autre élément l'aurait pris.
+            try { fr.requestFocus() } catch (ex: Exception) { }
+            androidx.compose.runtime.withFrameNanos { }
             try { fr.requestFocus() } catch (ex: Exception) { }
         }
     }
     var foc by remember { mutableStateOf(false) }
-    val pl = LocalPanelList.current
     val scope = rememberCoroutineScope()
     val dens = androidx.compose.ui.platform.LocalDensity.current
     val co = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
