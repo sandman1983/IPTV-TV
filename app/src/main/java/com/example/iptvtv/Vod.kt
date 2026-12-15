@@ -3267,17 +3267,18 @@ private fun SearchPage(
     // le texte s'écrit au fur et à mesure. Sans service de reconnaissance : la fenêtre d'Android en secours.
     var listening by remember { mutableStateOf(false) }
     var rms by remember { mutableStateOf(0f) }        // niveau de la voix (le cercle du micro grandit avec)
+    // Note d'une proposition du micro : nombre de titres du catalogue qui la contiennent.
+    val voiceTitles = remember(films) { films.map { vnorm(it.title) }.distinct() }
+    val voiceScore: (String) -> Int = { c -> val n = vnorm(c); if (n.isEmpty()) 0 else voiceTitles.count { it.contains(n) } }
     val mic = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
-        val t = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        val t = Voice.pick(r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)) { voiceScore(it) }
         if (!t.isNullOrBlank()) onQuery(t)
     }
     val sr = remember { if (android.speech.SpeechRecognizer.isRecognitionAvailable(ctx)) android.speech.SpeechRecognizer.createSpeechRecognizer(ctx) else null }
     DisposableEffect(Unit) { onDispose { try { sr?.destroy() } catch (e: Exception) { } } }
     val voiceIntent = remember {
-        android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, if (ser) "Say a series title" else "Say a movie title")
+        // Espagnol, français et anglais reconnus dans la même écoute.
+        Voice.intent(if (ser) "Say a series title" else "Say a movie title")
     }
     fun startListen() {
         if (sr == null) {
@@ -3297,7 +3298,8 @@ private fun SearchPage(
                 if (!x.isNullOrBlank()) onQuery(x)
             }
             override fun onResults(b: android.os.Bundle?) {
-                val x = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                // Plusieurs propositions (langues différentes) : on garde celle qui trouve le plus de titres.
+                val x = Voice.pick(b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)) { voiceScore(it) }
                 if (!x.isNullOrBlank()) onQuery(x)
                 listening = false
             }

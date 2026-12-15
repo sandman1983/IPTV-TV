@@ -440,6 +440,31 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
     var fadePx = 0f
     // Glissement d'une ligne en cours (Haut / Bas sur la 4e ligne) : la correction après le focus ne s'en mêle pas.
     var gliding = false
+    // Cadre fixe (comme Sky / TiviMate) : sur la 4e ligne, la liste avance d'une ligne d'un coup avec la sélection
+    // (le cadre ne bouge pas), puis seuls les textes glissent dans leurs lignes jusqu'à leur place.
+    val slide = androidx.compose.animation.core.Animatable(0f)
+    var scope: kotlinx.coroutines.CoroutineScope? = null
+    private var slideJob: kotlinx.coroutines.Job? = null
+    fun startSlide(from: Float, repeat: Boolean) {
+        val sc = scope ?: return
+        slideJob?.cancel()
+        slideJob = sc.launch {
+            try {
+                slide.snapTo(from)
+                slide.animateTo(0f, androidx.compose.animation.core.tween(if (repeat) 110 else 190, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            } catch (e: Exception) {
+                if (e !is kotlinx.coroutines.CancellationException) slide.snapTo(0f)
+            }
+        }
+    }
+    // Écart (en px) entre la ligne actuelle et la suivante / précédente sélectionnable (titre de section sauté).
+    fun stride(curTopInList: Float, dir: Int): Float {
+        val vis = state.layoutInfo.visibleItemsInfo
+        val cur = vis.minByOrNull { kotlin.math.abs(it.offset - curTopInList) } ?: return 0f
+        var n = vis.firstOrNull { it.index == cur.index + dir } ?: return 0f
+        if (rowH > 0f && n.size < rowH * 0.6f) n = vis.firstOrNull { it.index == n.index + dir } ?: return 0f
+        return (n.offset - cur.offset).toFloat()
+    }
 
     // Bas : avant que la sélection ne descende, si la ligne suivante (et son titre de section) ne tient pas entière
     // au-dessus du fondu, la liste monte d'un nombre de lignes ENTIÈRES (la ligne du haut reste entière).
@@ -502,6 +527,7 @@ fun PanelShell(
         } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
     }
     val pl = remember { PanelList(lstate) }
+    pl.scope = rememberCoroutineScope()
     val edgeMode = LocalEdgeScroll.current
     val act = remember { ActScope(FocusRequester()) }
     CompositionLocalProvider(LocalPanelList provides pl, LocalActScope provides act) {
@@ -762,6 +788,7 @@ fun PItem(
     val pl = LocalPanelList.current
     val scope = rememberCoroutineScope()
     val dens = androidx.compose.ui.platform.LocalDensity.current
+    val focusMgr = androidx.compose.ui.platform.LocalFocusManager.current
     val co = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     val mem = LocalPMem.current
     val edge = LocalEdgeScroll.current
@@ -846,20 +873,29 @@ fun PItem(
                         val r = c.boundsInWindow()
                         val rowH = if (pl.rowH > 0f) pl.rowH else r.height + with(dens) { 6.dp.toPx() }
                         val line4 = pl.top + 3f * rowH
-                        // La liste glisse d'une ligne en douceur (0,16 s) au lieu de sauter d'un coup.
-                        val dy = if (it.key == Key.DirectionDown && r.top >= line4 - 2f && pl.state.canScrollForward) rowH
-                                 else if (it.key == Key.DirectionUp && r.top <= line4 + 2f && pl.state.canScrollBackward) -rowH else 0f
-                        if (dy != 0f) scope.launch {
-                            pl.gliding = true
-                            try { pl.state.animateScrollBy(dy, androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
-                            catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
-                            finally { pl.gliding = false }
+                        val down = it.key == Key.DirectionDown
+                        val atLine = if (down) r.top >= line4 - 2f && pl.state.canScrollForward
+                                     else r.top <= line4 + 2f && pl.state.canScrollBackward
+                        if (atLine) {
+                            val st = pl.stride(r.top - pl.top, if (down) 1 else -1)
+                            if (st != 0f) {
+                                // Même image : la liste avance d'une ligne et la sélection passe à la suivante -> le cadre reste sur la 4e ligne.
+                                val used = pl.state.dispatchRawDelta(st)
+                                if (kotlin.math.abs(used) > 0.5f) {
+                                    focusMgr.moveFocus(if (down) androidx.compose.ui.focus.FocusDirection.Down else androidx.compose.ui.focus.FocusDirection.Up)
+                                    // Les textes partent de leur ancienne place et glissent jusqu'à la nouvelle.
+                                    pl.startSlide(used, it.nativeKeyEvent.repeatCount > 0)
+                                    return@onPreviewKeyEvent true
+                                }
+                            }
                         }
                     }
                 }
                 if (holdGuard(it)) true else if (onLong != null) okLong(it, fired, onClick, onLong) else false
             }
             .clickable { onClick() }
+            // Cadre fixe : seul le contenu (textes, icônes) glisse ; le fond et le cadre de la ligne ne bougent pas.
+            .then(if (pl != null && !edge) Modifier.graphicsLayer { translationY = pl.slide.value } else Modifier)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

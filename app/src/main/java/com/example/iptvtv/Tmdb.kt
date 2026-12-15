@@ -69,22 +69,56 @@ object Tmdb {
     suspend fun search(key: String, query: String): List<TmdbPic> = withContext(Dispatchers.IO) {
         val out = ArrayList<TmdbPic>()
         val seen = HashSet<String>()
-        val q = URLEncoder.encode(query, "UTF-8")
-        val res = get(key, "search/multi?query=$q&include_adult=false&language=es-ES").optJSONArray("results")
-        val hits = ArrayList<Triple<String, Int, String>>()   // type, id, libellé
-        if (res != null) for (i in 0 until res.length()) {
-            val o = res.getJSONObject(i)
-            val type = o.optString("media_type")
-            if (type != "movie" && type != "tv") continue
-            val name = o.optString(if (type == "movie") "title" else "name")
-            val year = o.optString(if (type == "movie") "release_date" else "first_air_date").take(4)
-            val label = name + (if (year.isNotBlank()) " ($year)" else "") + if (type == "tv") " · series" else " · film"
-            hits.add(Triple(type, o.optInt("id"), label))
-            val bp = o.optString("backdrop_path", "")
-            if (bp.isNotBlank() && bp != "null" && seen.add(bp)) out.add(TmdbPic(label, "https://image.tmdb.org/t/p/w500$bp"))
+        // Recherche dans les trois langues (espagnol, anglais, français) : un titre espagnol du guide trouve aussi
+        // le film / la série sous son titre anglais (ou original), et inversement. Résultats fusionnés par film / série.
+        val hits = LinkedHashMap<String, Triple<String, Int, String>>()   // "type:id" -> type, id, libellé
+        val names = HashMap<String, LinkedHashSet<String>>()               // "type:id" -> titres trouvés (es, en, fr, original)
+        val years = HashMap<String, String>()
+        val enNames = HashMap<String, String>()
+        val backs = ArrayList<Pair<String, String>>()                      // "type:id", backdrop
+        fun run(q0: String, lang: String) {
+            val q = URLEncoder.encode(q0, "UTF-8")
+            val res = try { get(key, "search/multi?query=$q&include_adult=false&language=$lang").optJSONArray("results") } catch (e: Exception) { if (lang == "es-ES") throw e else null } ?: return
+            for (i in 0 until res.length()) {
+                val o = res.getJSONObject(i)
+                val type = o.optString("media_type")
+                if (type != "movie" && type != "tv") continue
+                val id = o.optInt("id")
+                val k = "$type:$id"
+                val name = o.optString(if (type == "movie") "title" else "name")
+                val orig = o.optString(if (type == "movie") "original_title" else "original_name")
+                val ns = names.getOrPut(k) { LinkedHashSet() }
+                if (name.isNotBlank()) ns.add(name)
+                if (orig.isNotBlank()) ns.add(orig)
+                if (lang == "en-US" && name.isNotBlank()) enNames[k] = name
+                val y = o.optString(if (type == "movie") "release_date" else "first_air_date").take(4)
+                if (y.isNotBlank()) years[k] = y
+                if (!hits.containsKey(k)) hits[k] = Triple(type, id, "")
+                val bp = o.optString("backdrop_path", "")
+                if (bp.isNotBlank() && bp != "null") backs.add(Pair(k, bp))
+            }
         }
-        // Plus d'images pour les deux premiers résultats.
-        for ((type, id, label) in hits.take(2)) {
+        val q1 = query.trim()
+        for (lang in listOf("es-ES", "en-US", "fr-FR")) run(q1, lang)
+        // Rien trouvé : on retente sans ce qui gêne souvent (parenthèses, "T2", sous-titre après " - " ou ":").
+        if (hits.isEmpty()) {
+            val q2 = q1.replace(Regex("\\(.*?\\)|\\[.*?\\]"), " ").split(" - ", ": ").first()
+                .replace(Regex("\\b(T|S|Temp\\.?|Temporada|Saison|Season)\\s*\\d+.*$", RegexOption.IGNORE_CASE), "").trim()
+            if (q2.isNotBlank() && q2 != q1) for (lang in listOf("es-ES", "en-US", "fr-FR")) run(q2, lang)
+        }
+        // Libellé : titre espagnol, puis le titre anglais / original s'il est différent.
+        for ((k, h) in hits.entries.toList()) {
+            val ns = names[k].orEmpty().toList()
+            val main = ns.firstOrNull().orEmpty()
+            val alt = enNames[k]?.takeIf { !it.equals(main, true) } ?: ns.drop(1).firstOrNull { !it.equals(main, true) }
+            val y = years[k].orEmpty()
+            val label = main + (if (alt != null) " / $alt" else "") + (if (y.isNotBlank()) " ($y)" else "") + if (h.first == "tv") " · series" else " · film"
+            hits[k] = Triple(h.first, h.second, label)
+        }
+        for ((k, bp) in backs) if (seen.add(bp)) out.add(TmdbPic(hits[k]?.third.orEmpty(), "https://image.tmdb.org/t/p/w500$bp"))
+        val hitsL = hits.values.toList()
+        // Plus d'images (espagnol, anglais, français, sans texte) pour les trois premiers résultats.
+        for ((type, id, label) in hitsL.take(3)) {
             try {
                 val bd = get(key, "$type/$id/images?include_image_language=es,en,fr,null").optJSONArray("backdrops") ?: continue
                 for (i in 0 until minOf(bd.length(), 8)) {

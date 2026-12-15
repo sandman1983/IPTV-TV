@@ -1202,8 +1202,17 @@ fun SearchScreen(
     }
     val ctx = LocalContext.current
     var listening by remember { mutableStateOf(false) }
+    // Note d'une proposition du micro : nombre de chaînes et de programmes du guide qui la contiennent.
+    val voiceNames = remember(chans, epg.progs) {
+        val l = ArrayList<String>()
+        for (c in chans) l.add(searchNorm(c.name))
+        val seen = HashSet<String>()
+        for ((_, list) in epg.progs) for (p in list) { val n = searchNorm(p.title); if (seen.add(n)) l.add(n) }
+        l
+    }
+    val voiceScore: (String) -> Int = { c -> val n = searchNorm(c); if (n.isEmpty()) 0 else voiceNames.count { it.contains(n) } }
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        val s = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        val s = Voice.pick(r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)) { voiceScore(it) }
         if (!s.isNullOrBlank()) q = s
     }
     val sr = remember {
@@ -1211,11 +1220,8 @@ fun SearchScreen(
     }
     DisposableEffect(Unit) { onDispose { try { sr?.destroy() } catch (e: Exception) { } } }
     val voiceIntent = remember {
-        Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
-            putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        }
+        // Espagnol, français et anglais reconnus dans la même écoute.
+        Voice.intent()
     }
     val startListen = {
         if (sr == null) {
@@ -1234,7 +1240,8 @@ fun SearchScreen(
                     if (!x.isNullOrBlank()) q = x
                 }
                 override fun onResults(b: android.os.Bundle?) {
-                    val x = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    // Plusieurs propositions (langues différentes) : on garde celle qui trouve des chaînes ou des programmes.
+                    val x = Voice.pick(b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)) { voiceScore(it) }
                     if (!x.isNullOrBlank()) q = x
                     listening = false
                 }
