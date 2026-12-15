@@ -660,14 +660,16 @@ fun EpgGrid(
     var cat by remember {
         mutableStateOf(
             if (kept) GuideState.kCat
-            else GuideState.cat.takeIf { c -> c.isEmpty() || chans.any { it.cat == c && it.id == current?.id } } ?: ""
+            else GuideState.cat.takeIf { c -> c.isEmpty() || chans.any { Favs.isIn(it, c) && it.id == current?.id } } ?: ""
         )
     }
     val played = remember { booleanArrayOf(false) }
-    val play: (Channel) -> Unit = { ch -> GuideState.cat = cat; played[0] = true; onPlay(ch) }
-    val cats = remember(chans) { chans.map { it.cat }.distinct() }
+    // Lancée depuis « ★ Favorites » : le zapping reste dans les favoris.
+    val play: (Channel) -> Unit = { ch -> GuideState.cat = cat; played[0] = true; FavZap.on = cat == Favs.CAT; onPlay(ch) }
+    val favIds = Favs.ids
+    val cats = remember(chans, favIds) { Favs.cats(chans, chans.map { it.cat }.distinct()) }
     if (cat.isNotEmpty() && cat !in cats) cat = ""
-    val rows = remember(chans, cat) { if (cat.isEmpty()) chans else chans.filter { it.cat == cat } }
+    val rows = remember(chans, cat, favIds) { if (cat.isEmpty()) chans else Favs.inCat(chans, cat) }
     val numOf = remember(chans) { chans.withIndex().associate { it.value.id to it.index + 1 } }
     val hs = rememberScrollState(if (kept) GuideState.kH else 0)
     // Nouvelle demi-heure : la grille repart de la demi-heure en cours ; si on était défilé vers la droite, la vue ne saute pas.
@@ -985,7 +987,7 @@ fun EpgGrid(
                 // La catégorie qui a le focus reste en 3e position : jamais collée au bord (ni dans le fondu).
                 // Catégorie ouverte en s'y posant (0,3 s, comme Google TV) ; le pays reste sur OK (il ouvre un choix).
                 item { GChip("All", cat.isEmpty(), null, if (cat.isEmpty()) chipReq else null, { chipGo(""); scope.launch { try { chipState.animateScrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }, chipsFocus, onBlur = { chipJob[0]?.cancel() }) { cat = "" } }
-                itemsIndexed(cats) { ci, c2 -> GChip(c2, cat == c2, { onEditCat(c2) }, if (cat == c2) chipReq else null, { chipGo(c2); scope.launch { try { chipState.animateScrollToItem((ci + 1 + (if (countryName.isNotEmpty()) 1 else 0) - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }, chipsFocus, onBlur = { chipJob[0]?.cancel() }) { cat = c2 } }
+                itemsIndexed(cats) { ci, c2 -> GChip(c2, cat == c2, { if (c2 != Favs.CAT) onEditCat(c2) }, if (cat == c2) chipReq else null, { chipGo(c2); scope.launch { try { chipState.animateScrollToItem((ci + 1 + (if (countryName.isNotEmpty()) 1 else 0) - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }, chipsFocus, onBlur = { chipJob[0]?.cancel() }) { cat = c2 } }
             }
             }
         }
@@ -1192,6 +1194,8 @@ fun EpgGrid(
                                                 model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
                                                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alignment = Alignment.Center
                                             )
+                                            // Favori : petite étoile dans le coin du logo.
+                                            if (ch.id in Favs.ids) Text("\u2605", color = Th.sel, fontSize = 10.sp, lineHeight = 10.sp, modifier = Modifier.align(Alignment.TopStart).offset(x = (-4).dp, y = (-3).dp))
                                         }
                                         // Replay : petite icône à part, à côté du logo (pas dessus)
                                         if (gm == 2 && ch.arch > 0) ReplayIcon(Th.sel, 11.dp, Modifier.padding(start = 5.dp))

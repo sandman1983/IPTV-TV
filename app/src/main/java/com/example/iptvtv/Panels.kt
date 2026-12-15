@@ -805,7 +805,7 @@ fun PItem(
                 f = it.isFocused
                 if (it.isFocused) onFocus()
                 if (it.isFocused && pl != null) pl.last = fr
-                if (it.isFocused && pl != null && !edge) scope.launch {
+                if (it.isFocused && pl != null) scope.launch {
                     // Garde l'élément sélectionné entièrement visible, loin du bord et du fondu.
                     delay(90)
                     while (pl.gliding) delay(16)
@@ -815,6 +815,13 @@ fun PItem(
                         // Comme les catégories de la liste des chaînes : la sélection reste sur la 4e ligne et la liste glisse dessous ;
                         // au début et à la fin de la liste, elle va jusqu'au bord.
                         val rowH = if (pl.rowH > 0f) pl.rowH else r.height + with(dens) { 6.dp.toPx() }
+                        // Premier élément à moitié caché en haut (sous le fondu) : la liste revient tout en haut, sans coupure.
+                        if (pl.state.firstVisibleItemIndex == 0 && pl.state.firstVisibleItemScrollOffset > 0 && r.top < pl.top + rowH) {
+                            try { pl.state.animateScrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                            return@launch
+                        }
+                        // Réglages : défilement au bord (géré à l'appui), pas de règle de la 4e ligne.
+                        if (edge) return@launch
                         val d = r.top - (pl.top + 3f * rowH)
                         try {
                             if (d > 1f && pl.state.canScrollForward) pl.state.animateScrollBy(d)
@@ -1023,15 +1030,18 @@ fun PInput(label: String, value: String, onChange: (String) -> Unit, autoFocus: 
     // Le champ est l'entrée de la liste : le focus y va directement, sans passer d'abord par la colonne de gauche
     // (avant : la sélection sautait un instant sur la section à gauche, puis revenait à droite sur le champ).
     if (autoFocus && pl != null) DisposableEffect(Unit) { pl.auto = fr; onDispose { if (pl.auto === fr) pl.auto = null } }
+    var foc by remember { mutableStateOf(false) }
     if (autoFocus) {
         LaunchedEffect(Unit) {
-            // Tout de suite (dès que le champ est en place), puis une seconde fois au cas où un autre élément l'aurait pris.
-            try { fr.requestFocus() } catch (ex: Exception) { }
-            androidx.compose.runtime.withFrameNanos { }
-            try { fr.requestFocus() } catch (ex: Exception) { }
+            // Tout de suite, puis toutes les 50 ms tant que le champ n'a pas la sélection (0,5 s au plus) :
+            // la fenêtre du panneau remet parfois le focus sur la colonne de gauche juste après l'ouverture de la page.
+            for (k in 0 until 10) {
+                if (foc) break
+                try { fr.requestFocus() } catch (ex: Exception) { }
+                delay(50)
+            }
         }
     }
-    var foc by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val dens = androidx.compose.ui.platform.LocalDensity.current
     val co = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
@@ -1369,7 +1379,16 @@ fun ChannelEditor(
         CompositionLocalProvider(LocalPSide provides pside, LocalEdgeScroll provides false, LocalSNav provides (if (page == "move" && !placing) null else snav)) {
         when (page) {
             "edit" -> PanelShell("Edit channel", { back() }, false) {
-                item { PItem("Rename", niceName(e.name), { open("rename", niceName(e.name)) }, autoFocus = true) }
+                // Favoris (comme TiviMate) : en premier, sélectionné à l'ouverture.
+                val isFav = e.id in Favs.ids
+                item { PItem(if (isFav) "Remove from Favorites" else "Add to Favorites", if (isFav) "\u2605 In your favorites" else "Shown in the \u2605 Favorites category", { Favs.toggle(lctx, e.id) }, autoFocus = true) }
+                if (isFav) {
+                    // Ordre des favoris (seulement entre ceux du pays affiché).
+                    val within = if (cfg.country.isEmpty()) all else filterCountry(all, cfg.country, cfg)
+                    item { PItem("Move up in Favorites", "", { Favs.move(lctx, e.id, -1, within) }) }
+                    item { PItem("Move down in Favorites", "", { Favs.move(lctx, e.id, 1, within) }) }
+                }
+                item { PItem("Rename", niceName(e.name), { open("rename", niceName(e.name)) }) }
                 item { PItem("Change logo (URL)", if (e.icon.isBlank()) "None" else e.icon, { open("logo", e.icon) }, icon = e.icon) }
                 item { PItem("Search logo (tv-logos)", "Find a logo by name on GitHub", { open("logosearch", searchName(e.name, all)) }) }
                 item { PItem("Change EPG ID", e.epgId.ifBlank { "None" }, { open("epg", searchName(e.name, all)) }) }

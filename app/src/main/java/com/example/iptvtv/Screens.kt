@@ -326,10 +326,12 @@ fun ChannelPanel(
     val srcFr = remember { FocusRequester() }
     val srcIds = remember(all) { all.map { it.src }.distinct() }
     // Toutes les catégories (de toutes les sources) à la suite : gauche / droite pour changer.
-    val pairs = remember(allC) { srcIds.flatMap { s -> listOf(s to "") + allC.filter { it.src == s }.map { it.cat }.distinct().map { s to it } } }
-    val srcCats = remember(allC, selSrc) { allC.filter { it.src == selSrc }.map { it.cat }.distinct() }
+    // « ★ Favorites » en tête des catégories de chaque source qui a au moins un favori.
+    val favIds = Favs.ids
+    val pairs = remember(allC, favIds) { srcIds.flatMap { s -> val sl = allC.filter { it.src == s }; listOf(s to "") + Favs.cats(sl, sl.map { it.cat }.distinct()).map { s to it } } }
+    val srcCats = remember(allC, selSrc, favIds) { val sl = allC.filter { it.src == selSrc }; Favs.cats(sl, sl.map { it.cat }.distinct()) }
     // Nombre de chaînes (visibles) par catégorie, affiché en petit à droite dans la colonne des catégories.
-    val catCount = remember(allC, selSrc) { allC.filter { it.src == selSrc }.groupingBy { it.cat }.eachCount() }
+    val catCount = remember(allC, selSrc, favIds) { val sl = allC.filter { it.src == selSrc }; sl.groupingBy { it.cat }.eachCount() + (Favs.CAT to Favs.list(sl).size) }
     val allCount = remember(allC, selSrc) { allC.count { it.src == selSrc } }
     // Si la catégorie choisie disparaît (masquée), on passe à sa voisine (la suivante, sinon la précédente).
     val prevCats = remember { arrayOf(srcCats) }
@@ -352,7 +354,10 @@ fun ChannelPanel(
         listSrc = selSrc
         listCat = selCat
     }
-    val list = remember(allC, listSrc, listCat) { allC.filter { it.src == listSrc && (listCat.isEmpty() || it.cat == listCat) } }
+    val list = remember(allC, listSrc, listCat, favIds) {
+        if (listCat == Favs.CAT) Favs.list(allC.filter { it.src == listSrc })
+        else allC.filter { it.src == listSrc && (listCat.isEmpty() || it.cat == listCat) }
+    }
     val numOf = remember(all) { all.withIndex().associate { it.value.id to it.index + 1 } }
     var focused by remember { mutableStateOf(current) }
     var wrapTo by remember { mutableStateOf<Int?>(null) }
@@ -719,7 +724,7 @@ fun ChannelPanel(
                                 (if (cat == selCat) Modifier.focusRequester(catFr) else Modifier)
                                     .then(if (k == srcCats.size - 1) Modifier.focusRequester(catLastReq) else Modifier).focusRequester(catReq(k + 2)).height(rowH2),
                                 { inSrc = false; selCat = cat; catFoc = k + 2 },
-                                { if (selCo != country) onCountryNow(selCo); onEditCat(cat) },
+                                { if (cat != Favs.CAT) { if (selCo != country) onCountryNow(selCo); onEditCat(cat) } },
                                 tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf, glass = true
                             ) {
                                 Text(cat, color = fcolor(if (cat == selCat) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -751,7 +756,7 @@ fun ChannelPanel(
                     items(list, key = { it.id }) { c ->
                         val pr = epg.now(c.epgId)
                         FocusRow(
-                            { onPick(c) },
+                            { FavZap.on = listCat == Favs.CAT; onPick(c) },
                             (if (c.id == wrapTo) Modifier.focusRequester(wrapReq) else if (c.id == fid) Modifier.focusRequester(fr) else Modifier).height(rowH),
                             { focused = c; upIdx = -1 },
                             { if (selCo != country) onCountryNow(selCo); onEdit(c) },
@@ -777,6 +782,8 @@ fun ChannelPanel(
                                 // Contraste élevé : fin contour d'ombre autour du logo (ligne choisie blanche : les logos blancs restent visibles).
                                 Box(Modifier.size(66.dp, 44.dp).padding(horizontal = 6.dp, vertical = 5.dp)) {
                                     if (c.icon.isNotBlank()) ShadowLogo(c.icon, c.invert, Modifier.fillMaxSize(), halo = Th.solidFocus)
+                                    // Favori : petite étoile dans le coin du logo.
+                                    if (c.id in Favs.ids) Text("\u2605", color = Th.sel, fontSize = 10.sp, lineHeight = 10.sp, modifier = Modifier.align(Alignment.TopStart).offset(x = (-5).dp, y = (-4).dp))
                                 }
                                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
                                     // Place gardée pour l'icône replay du coin (le nom ne passe pas dessous).

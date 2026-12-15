@@ -67,19 +67,20 @@ fun ChannelStrip(
     DisposableEffect(Unit) { onDispose { if (selCoNow != country) onCountryNow(selCoNow) } }
     val coList = remember(all, cfgG.catCountry) { listOf("") + countriesPresent(all, cfgG) }
     val allC = remember(all, selCo, cfgG.catCountry) { filterCountry(all, selCo, cfgG) }
-    val cats = remember(allC) { allC.map { it.cat }.distinct() }
+    val favIds = Favs.ids
+    val cats = remember(allC, favIds) { Favs.cats(allC, allC.map { it.cat }.distinct()) }
     val numOf = remember(all) { all.withIndex().associate { it.value.id to it.index + 1 } }
 
     // Ouverture : catégorie mémorisée si la chaîne en cours en fait partie, sinon celle de la chaîne en cours.
     var cat by remember {
         mutableStateOf(
-            StripState.cat.takeIf { c -> c.isEmpty() || allC.any { it.cat == c && it.id == current.id } }
+            StripState.cat.takeIf { c -> c.isEmpty() || allC.any { Favs.isIn(it, c) && it.id == current.id } }
                 ?: (if (allC.any { it.id == current.id }) current.cat else "")
         )
     }
     if (cat.isNotEmpty() && cat !in cats) cat = ""
-    val list = remember(allC, cat) { if (cat.isEmpty()) allC else allC.filter { it.cat == cat } }
-    fun listFor(c: String) = if (c.isEmpty()) allC else allC.filter { it.cat == c }
+    val list = remember(allC, cat, favIds) { if (cat.isEmpty()) allC else Favs.inCat(allC, cat) }
+    fun listFor(c: String) = if (c.isEmpty()) allC else Favs.inCat(allC, c)
 
     // Chaîne sélectionnée (par son id). Si elle disparaît (masquée / supprimée), on prend sa voisine.
     var selId by remember { mutableStateOf(if (list.any { it.id == current.id }) current.id else (list.firstOrNull()?.id ?: Int.MIN_VALUE)) }
@@ -185,7 +186,7 @@ fun ChannelStrip(
                 isOk && !inCats -> {
                     val ch = list.getOrNull(selIdx)
                     if (ch == null) true
-                    else okLong(ev, okFired, { StripState.cat = cat; onPick(ch) }, { onEdit(ch) })
+                    else okLong(ev, okFired, { StripState.cat = cat; FavZap.on = cat == Favs.CAT; onPick(ch) }, { onEdit(ch) })
                 }
                 isOk && inCats -> {
                     val c = chips.getOrNull(chipIdx)
@@ -204,7 +205,7 @@ fun ChannelStrip(
                             cat = c
                             selId = startOf(c)
                             inCats = false
-                        }, { if (c.isNotEmpty()) onEditCat(c) })
+                        }, { if (c.isNotEmpty() && c != Favs.CAT) onEditCat(c) })
                     }
                 }
                 !down -> false

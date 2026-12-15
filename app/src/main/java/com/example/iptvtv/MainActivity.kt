@@ -913,6 +913,7 @@ fun App() {
     }
 
     LaunchedEffect(Unit) { Dvr.cleanup(ctx) }
+    LaunchedEffect(Unit) { Favs.load(ctx) }
     LaunchedEffect(Unit) {
         while (true) {
             val now = System.currentTimeMillis()
@@ -1287,7 +1288,7 @@ fun App() {
                 }
                 screen == "catchplay" -> key(catchRec?.id) { RecPlayerScreen(exo, catchRec, emptyList(), { }) { screen = catchBack } }
                 screen == "replay" -> CompositionLocalProvider(LocalThemed provides true) {
-                    ReplayScreen(if (rc.isEmpty()) shown else filterCountry(shown, rc, cfg), epg, { ch -> play(ch); full = true; quietStart = false; miniStart = false; fromGuide = false; fromReplay = true; screen = "" }, { ch, p ->
+                    ReplayScreen(if (rc.isEmpty()) shown else filterCountry(shown, rc, cfg), epg, { ch -> FavZap.on = false; play(ch); full = true; quietStart = false; miniStart = false; fromGuide = false; fromReplay = true; screen = "" }, { ch, p ->
                         val u = Catchup.url(ch, p)
                         if (u != null) {
                             catchRec = Rec("cu_${ch.id}_${p.start}", ch.id, ch.name, u, p.title, p.start, p.stop, "catchup", "done", path = u, thumb = p.icon, logo = ch.icon)
@@ -1299,7 +1300,7 @@ fun App() {
                 screen == "recplay" -> key(recPlayId) { RecPlayerScreen(exo, recs.firstOrNull { it.id == recPlayId }, recs, { recPlayId = it }) { screen = "recs" } }
                 screen == "multi" -> MultiviewScreen(exo, shown, epg, cur) { screen = menuFrom; menuFrom = "" }
                 screen == "search" -> run {
-                    SearchScreen(shown, epg, recs, cfg.remOn, cur?.id, { play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; screen = "" }, { screen = "recs" },
+                    SearchScreen(shown, epg, recs, cfg.remOn, cur?.id, { FavZap.on = false; play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; screen = "" }, { screen = "recs" },
                         { ch, p, act ->
                             when (act) {
                                 "rec" -> Dvr.schedule(ctx, ch, p, "rec")
@@ -1358,9 +1359,11 @@ fun App() {
                         }
                     },
                     sources,
-                    cur, exo, shownC, epg, all, cfg, reminder != null, weather, miniStart, quietStart, hist, { cfg = it; saveCfg(ctx, it) }, { play(it) }, { guideFromMini = true; screen = "guide" },
+                    // Chaîne lancée depuis « ★ Favorites » : Haut / Bas zappent seulement entre les favoris (numéros normaux gardés).
+                    cur, exo, (if (FavZap.on && Favs.has(cur.id)) Favs.list(shownC).ifEmpty { shownC } else shownC), epg, all, cfg, reminder != null, weather, miniStart, quietStart, hist, { cfg = it; saveCfg(ctx, it) }, { play(it) }, { guideFromMini = true; screen = "guide" },
                     { hist = it; saveHist(ctx, it) },
                     panelAll = shown,
+                    numList = shownC,
                     // « From the start » : la page du titre dans Films / Séries ; Retour revient à la chaîne.
                     onVod = { v -> LiveVod.open(v); LiveVod.backTo = ""; screen = if (v.kind == "series") "series" else "movies" }
                 ) {
@@ -1611,7 +1614,11 @@ fun Home(
         for (r in baseRows) if (!r.header && isEventsCat(r.title)) for (c in r.chans) if (isRealEvent(epg, c)) l.add(c.id)
         l
     }
-    val rows = remember(baseRows, evIds) {
+    // « ★ Favorites » : première rangée (après « Continue watching »), dans l'ordre choisi.
+    val favIds = Favs.ids
+    val rows = remember(baseRows, evIds, favIds, ch) {
+        val fav = Favs.list(ch)
+        (if (fav.isNotEmpty()) listOf(HomeRow(false, Favs.CAT, fav)) else emptyList()) +
         baseRows.mapNotNull { r ->
             if (r.header || !isEventsCat(r.title)) r
             else r.chans.filter { it.id in evIds }.let { if (it.isEmpty()) null else HomeRow(false, r.title, it) }
@@ -2058,7 +2065,7 @@ fun CardRow(
                 }
             }
             val myReq = reqAt(i)
-            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; HomeNav.stamp++; onPlay(c) }, { onEdit(c) }, myReq, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (it) { HomeNav.lastReq = myReq; curIdx[0] = i; if (rowTitle.isNotEmpty()) { HomeRowMem.ch[rowTitle] = c.id; HomeRowMem.lastRow = rowTitle } }; if (i == restoreK && restoreK >= 0) kFocused = it }) {
+            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; HomeNav.stamp++; FavZap.on = rowTitle == Favs.CAT; onPlay(c) }, { onEdit(c) }, myReq, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (it) { HomeNav.lastReq = myReq; curIdx[0] = i; if (rowTitle.isNotEmpty()) { HomeRowMem.ch[rowTitle] = c.id; HomeRowMem.lastRow = rowTitle } }; if (i == restoreK && restoreK >= 0) kFocused = it }) {
                 onRowFocus()
                 // Défilement doux et régulier : la carte choisie se place toujours au même endroit,
                 // avec un bout de la carte précédente visible à gauche (sauf la première carte).
@@ -2267,9 +2274,11 @@ fun PlayerScreen(
     recs: List<Rec>, onDvr: (Channel, Prog, String) -> Unit,
     sources: List<Source>, c: Channel, exo: ExoPlayer, channels: List<Channel>, epg: Epg, all: List<Channel>, cfg: Cfg, exitAsk: Boolean, weather: String, startMini: Boolean, quiet: Boolean, hist: List<Int>,
     onCfg: (Cfg) -> Unit, onZap: (Channel) -> Unit, onGuide: () -> Unit, onHist: (List<Int>) -> Unit,
-    panelAll: List<Channel>? = null, onVod: (LiveHit) -> Unit = {}, onBack: () -> Unit
+    panelAll: List<Channel>? = null, onVod: (LiveHit) -> Unit = {}, numList: List<Channel>? = null, onBack: () -> Unit
 ) {
-    val num = channels.indexOf(c) + 1
+    // Numéro affiché : celui de la chaîne dans la liste normale (même quand on zappe dans les favoris).
+    val nums = numList ?: channels
+    val num = nums.indexOfFirst { it.id == c.id } + 1
     val pa = panelAll ?: channels
     // Touches chiffres : on tape le numéro de la chaîne (le même que dans la liste), on y va après 1,5 s ou avec OK.
     var numBuf by remember { mutableStateOf("") }
@@ -2640,7 +2649,7 @@ fun PlayerScreen(
         SlideIn(show && !panel && !mini, false, Modifier.align(Alignment.BottomCenter), instantOut = mini) {
             val dz = pendZap
             BottomInfo(
-                dz ?: c, if (dz != null) channels.indexOf(dz) + 1 else num, if (dz != null) epg.now(dz.epgId) else p,
+                dz ?: c, if (dz != null) nums.indexOfFirst { it.id == dz.id } + 1 else num, if (dz != null) epg.now(dz.epgId) else p,
                 if (dz != null) epg.upcoming(dz.epgId, 4) else ups, evIdx, dir, nowMs,
                 if (dz != null) "" else res, weather, if (dz != null) "" else quality, if (dz != null) 0 else vFps, mbps,
                 if (dz != null) 0 else tracks.groups.count { it.type == C.TRACK_TYPE_AUDIO },
@@ -2656,7 +2665,7 @@ fun PlayerScreen(
         // Réglages audio / sous-titres ouverts : le mini lecteur s'enfonce (comme Sky) et revient à la fermeture, sur Settings.
         MiniOut(mini && !panel && !tracksOpen, miniSink) {
             MiniPlayer(
-                channels, c, epg, nowMs,
+                nums, c, epg, nowMs,
                 { exo.playWhenReady && !tsPaused }, { tsPauseToggle() },
                 // Guide : le mini lecteur s'efface en fondu (0,18 s), puis le guide s'ouvre.
                 { if (!miniLeaving) { miniLeaving = true; miniSink = false; mini = false; miniScope.launch { delay(180); miniLeaving = false; onGuide() } } }, { miniTick++ },

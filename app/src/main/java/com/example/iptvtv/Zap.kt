@@ -122,18 +122,19 @@ fun ChannelZap(
     DisposableEffect(Unit) { onDispose { if (selCoNow != country) onCountryNow(selCoNow) } }
     val coList = remember(all, cfgG.catCountry) { listOf("") + countriesPresent(all, cfgG) }
     val allC = remember(all, selCo, cfgG.catCountry) { filterCountry(all, selCo, cfgG) }
-    val cats = remember(allC) { allC.map { it.cat }.distinct() }
+    val favIds = Favs.ids
+    val cats = remember(allC, favIds) { Favs.cats(allC, allC.map { it.cat }.distinct()) }
     val numOf = remember(all) { all.withIndex().associate { it.value.id to it.index + 1 } }
 
     var cat by remember {
         mutableStateOf(
-            ZapState.cat.takeIf { c -> c.isEmpty() || allC.any { it.cat == c && it.id == current.id } }
+            ZapState.cat.takeIf { c -> c.isEmpty() || allC.any { Favs.isIn(it, c) && it.id == current.id } }
                 ?: (if (allC.any { it.id == current.id }) current.cat else "")
         )
     }
     if (cat.isNotEmpty() && cat !in cats) cat = ""
-    val list = remember(allC, cat) { if (cat.isEmpty()) allC else allC.filter { it.cat == cat } }
-    fun listFor(c: String) = if (c.isEmpty()) allC else allC.filter { it.cat == c }
+    val list = remember(allC, cat, favIds) { if (cat.isEmpty()) allC else Favs.inCat(allC, cat) }
+    fun listFor(c: String) = if (c.isEmpty()) allC else Favs.inCat(allC, c)
     // Catégorie choisie : la chaîne en cours si elle en fait partie, sinon la première.
     fun startOf(c: String): Int = listFor(c).let { l -> if (l.any { it.id == current.id }) current.id else l.firstOrNull()?.id ?: Int.MIN_VALUE }
 
@@ -279,7 +280,7 @@ fun ChannelZap(
                         okLong(e, okFired, {
                             if (c != cat) { cat = c; selId = startOf(c); ev = 0 }
                             inCats = false
-                        }, { if (c.isNotEmpty()) onEditCat(c) })
+                        }, { if (c.isNotEmpty() && c != Favs.CAT) onEditCat(c) })
                     }
                 }
                 isOk -> {
@@ -288,7 +289,7 @@ fun ChannelZap(
                     if (ch == null) true
                     // Programme à venir : rappel / enregistrement (comme le guide). Sinon : regarder.
                     else if (ev > 0 && p != null && p.start > nowMs) okLong(e, okFired, { dvr = Pair(ch, p) }, { onEdit(ch) })
-                    else okLong(e, okFired, { ZapState.cat = cat; onPick(ch) }, { onEdit(ch) })
+                    else okLong(e, okFired, { ZapState.cat = cat; FavZap.on = cat == Favs.CAT; onPick(ch) }, { onEdit(ch) })
                 }
                 !down -> false
                 k == Key.DirectionUp || k == Key.ChannelUp -> {
