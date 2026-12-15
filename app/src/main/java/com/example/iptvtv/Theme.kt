@@ -150,7 +150,7 @@ object Th {
     fun load(ctx: Context) {
         // Mode performance, effet d'agrandissement de la liste et noms lisibles : réglages fixes (retirés de l'écran Display).
         perf = false
-        upList = ctx.getSharedPreferences("iptv_player", 0).getBoolean("uplist", true)
+        upList = true // « List with thumbnails » retiré : toujours la liste simple
         strip = ctx.getSharedPreferences("iptv_player", 0).getBoolean("strip", false)
         zap = ctx.getSharedPreferences("iptv_player", 0).getBoolean("zap", false)
         shine = true  // toujours actif (le réglage a été retiré)

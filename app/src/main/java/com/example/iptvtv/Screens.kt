@@ -92,8 +92,9 @@ val CH_BG: Color get() = if (Th.perf) Th.guideBgP else Th.guideBg.copy(alpha = 0
 // Côté infos : le sombre de la liste s'efface vers la droite (vers la vignette du programme), la vidéo y reste bien visible.
 val CH_FADE: Brush get() = if (Th.perf) Brush.horizontalGradient(listOf(Th.guideBgP, Th.guideBgP))
     else Brush.horizontalGradient(
-        0f to Th.guideBg.copy(alpha = 0.9f), 0.35f to Th.guideBg.copy(alpha = 0.86f),
-        0.7f to Th.guideBg.copy(alpha = 0.66f), 1f to Th.guideBg.copy(alpha = 0.42f)
+        // Voile plus fort à droite (description) : le texte reste lisible même sur une image claire.
+        0f to Th.guideBg.copy(alpha = 0.92f), 0.35f to Th.guideBg.copy(alpha = 0.9f),
+        0.7f to Th.guideBg.copy(alpha = 0.82f), 1f to Th.guideBg.copy(alpha = 0.7f)
     )
 
 @Composable

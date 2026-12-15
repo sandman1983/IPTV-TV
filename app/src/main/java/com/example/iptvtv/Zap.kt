@@ -314,6 +314,11 @@ fun ChannelZap(
             }
         }.focusRequester(rootFr).focusable()
     ) {
+        // Même fond que la liste « Recent » : noir en fondu depuis le bord gauche, sans bord net sur la vidéo.
+        Box(
+            Modifier.width(480.dp).fillMaxHeight()
+                .background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.92f), 0.44f to Color.Black.copy(alpha = 0.85f), 0.72f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent))
+        )
         val base = Th.bgBottom
         // Seule présentation "Zapping" : la liste dans une grande tuile flottante (l'ancien fondu courbe est supprimé).
         val glass = true
@@ -500,8 +505,24 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
     val inkSub = if (hc) Th.focusSub else Th.sub
     val acc = if (hc) Th.focusText else Th.sel
     // Pilule : la carte dépasse un peu du bord gauche de la pilule ; à droite elle dépasse comme avant.
+    // Sélection comme la liste « Recent » : cadre de la couleur du thème (blanc en High Contrast) détaché par un petit espace,
+    // avec une légère lueur autour.
+    val fc = if (hc) Color.White else Th.sel
     Box(
         Modifier.padding(start = if (solid) 6.dp else 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp).fillMaxWidth().height(Z_CARD - 8.dp)
+            .drawBehind {
+                for (k in 1..5) {
+                    val d = k * 1.3.dp.toPx()
+                    drawRoundRect(
+                        fc.copy(alpha = 0.16f * (1f - k / 6f)),
+                        topLeft = androidx.compose.ui.geometry.Offset(-d, -d),
+                        size = androidx.compose.ui.geometry.Size(size.width + 2 * d, size.height + 2 * d),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(15.dp.toPx() + d),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.3.dp.toPx())
+                    )
+                }
+            }
+            .border(2.5.dp, fc, RoundedCornerShape(15.dp)).padding(3.dp)
     ) {
         // Fond sombre sous le verre (comme les cartes Netflix sur fond clair) : lisible même là où la carte dépasse sur la vidéo.
         Box(
@@ -510,7 +531,7 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                 .then(if (hc) Modifier.background(Color(0xE0DCE3EC)) else Modifier.background(if (solid) Th.tile.copy(alpha = 0.90f) else Th.bgBottom.copy(alpha = 0.78f)).background(Color(0x26FFFFFF)))
                 // Cadre : petit éclat de verre (réglage "Selection shine") ; sinon l'ancien cadre.
                 // Cadre du thème (comme avant) ; le petit éclat est ajouté par-dessus si "Selection shine" est activé.
-                .then(if (hc) Modifier.glassFrame(shape, width = 2.dp) else (if (Th.shine) Modifier.shine(shape, width = 1.5.dp, glow = false) else Modifier).border(1.5.dp, Th.sel, shape))
+                .then(if (hc) Modifier else Modifier.background(fc.copy(alpha = 0.14f)))
         ) {
             Row(
                 // Changement de chaîne (comme Sky / Google TV / Netflix) : rien ne bouge dans la carte ; le texte change

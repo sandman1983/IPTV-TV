@@ -368,34 +368,32 @@ private val STRIP_TOP = 14.dp
 // Cadre de sélection qui glisse : cadre épais aux couleurs du thème, petit éclat (Sky Glass) et légère lueur autour.
 @Composable
 private fun StripFrame(a: Float, modifier: Modifier) {
-    val shape = RoundedCornerShape(10.dp)
-    val glowCol = if (Th.solidFocus) Color.White else Th.sel
+    // Même sélection que la liste « Recent » : cadre plein de la couleur du thème (blanc en High Contrast), détaché de la carte
+    // par un petit espace (3 dp), avec une légère lueur autour.
+    val fc = if (Th.solidFocus) Color.White else Th.sel
     Box(
-        modifier
-            .drawBehind {
-                // Lueur : quelques contours de plus en plus larges et transparents, seulement à l'extérieur du cadre.
-                val r = 10.dp.toPx()
-                for (k in 1..6) {
-                    val d = k * 1.2.dp.toPx()
-                    drawRoundRect(
-                        glowCol.copy(alpha = 0.16f * a * (1f - k / 7f)),
-                        topLeft = androidx.compose.ui.geometry.Offset(-d, -d),
-                        size = androidx.compose.ui.geometry.Size(size.width + 2 * d, size.height + 2 * d),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r + d),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.4.dp.toPx())
-                    )
-                }
-            }
-            .then(if (Th.shine) Modifier.shine(shape, a, width = 3.dp, glow = false) else Modifier)
-            .border(
-                3.dp,
-                Brush.linearGradient(
-                    if (Th.solidFocus) listOf(Color(0xFF6E7C92).copy(alpha = a), Color(0xFFDCE3EE).copy(alpha = a), Color(0xFF55627A).copy(alpha = a), Color(0xFFAEB9C9).copy(alpha = a))
-                    else listOf(Th.sel.copy(alpha = a), androidx.compose.ui.graphics.lerp(Th.sel, Color.White, 0.65f).copy(alpha = a), Th.sel.copy(alpha = a), androidx.compose.ui.graphics.lerp(Th.sel, Color.White, 0.35f).copy(alpha = a)),
-                    start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
-                ),
-                shape
+        modifier.drawBehind {
+            val sw = 2.5.dp.toPx()
+            val g = 3.dp.toPx() + sw / 2f
+            val r = 10.dp.toPx() + g
+            drawRoundRect(
+                fc.copy(alpha = a),
+                topLeft = androidx.compose.ui.geometry.Offset(-g, -g),
+                size = androidx.compose.ui.geometry.Size(size.width + 2 * g, size.height + 2 * g),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(sw)
             )
+            for (k in 1..5) {
+                val d = g + sw / 2f + k * 1.3.dp.toPx()
+                drawRoundRect(
+                    fc.copy(alpha = 0.16f * a * (1f - k / 6f)),
+                    topLeft = androidx.compose.ui.geometry.Offset(-d, -d),
+                    size = androidx.compose.ui.geometry.Size(size.width + 2 * d, size.height + 2 * d),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx() + d),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.3.dp.toPx())
+                )
+            }
+        }
     )
 }
 

@@ -2563,7 +2563,8 @@ fun SettingsHub(
             // Aperçu fixe en haut (ne défile pas avec les choix) : jamais coupé.
             top = { ChSelPreview(if (chFoc >= 0) chFoc else chSelMode()) }
         ) {
-            for (m in 0..3) item {
+            // « List with thumbnails » (1) retiré.
+            for (m in listOf(0, 2, 3)) item {
                 PRadio(
                     CHSEL_NAMES[m], when (m) { 0 -> "Up next as a list"; 1 -> "Up next with thumbnails"; 2 -> "Programme pictures at the bottom, categories below"; else -> "Compact list in a floating tile, live TV stays visible" },
                     m == chSelMode(),
@@ -2619,7 +2620,7 @@ fun SettingsHub(
 // Présentation de la liste des chaînes : 0 liste, 1 liste avec vignettes, 2 cartes horizontales.
 private val GCH_NAMES = listOf("Logos and names", "Names only", "Logos only")
 private val CHSEL_NAMES = listOf("List", "List with thumbnails", "Horizontal cards", "Zapping list")
-private fun chSelMode(): Int = if (Th.zap) 3 else if (Th.strip) 2 else if (Th.upList) 0 else 1
+private fun chSelMode(): Int = if (Th.zap) 3 else if (Th.strip) 2 else 0
 
 
 
