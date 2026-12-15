@@ -1788,7 +1788,7 @@ fun Home(
                         )
                     }
                 }
-                Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 16.dp)) {
+                Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 18.dp)) {
                     if (cur != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (cur.icon.isNotBlank()) {
@@ -1814,9 +1814,9 @@ fun Home(
                                 Text(leftTxt(cp.stop), color = Th.sub, fontSize = 14.sp, maxLines = 1, softWrap = false)
                             }
                             val dsc = cp.desc.ifBlank { cp.sub }
-                            // Toujours 3 lignes de haut : toutes les cartes gardent la même mise en page.
+                            // Toujours 2 lignes de haut : toutes les cartes gardent la même mise en page.
                             Text(
-                                dsc, color = Th.desc, fontSize = 14.sp, maxLines = 3, minLines = 3, overflow = TextOverflow.Ellipsis,
+                                dsc, color = Th.desc, fontSize = 14.sp, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.width(380.dp).padding(top = 4.dp)
                             )
                             // 3e ligne : le programme suivant, en gris discret (toujours la même place).
