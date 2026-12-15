@@ -203,7 +203,7 @@ private fun SNavItem(id: String, label: String, active: Boolean, focusMe: Boolea
             // Quelques essais : la fenêtre du panneau n'est pas toujours prête au premier coup.
             for (k in 0 until 6) {
                 delay(60)
-                if (!focusMe[0]) break
+                if (!focusMe[0] || PInputHold.on) break
                 try { fr.requestFocus(); focusMe[0] = false } catch (e: Exception) { }
             }
             focusMe[0] = false
@@ -457,6 +457,8 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
     }
 }
 val LocalPanelList = androidx.compose.runtime.compositionLocalOf<PanelList?> { null }
+// Champ de texte en train de prendre la sélection (ouverture d'une page « Rename », « EPG ID »…) : la colonne de gauche attend.
+object PInputHold { @Volatile var on = false }
 // Pages des réglages : défilement "au bord" par lignes entières (comme les Paramètres d'Android TV) au lieu de la règle
 // de la 4e ligne (gardée pour les listes d'édition des chaînes et des catégories).
 val LocalEdgeScroll = androidx.compose.runtime.compositionLocalOf { false }
@@ -577,8 +579,8 @@ fun PanelShell(
                             val h = this.size.height
                             val f = (22.dp.toPx() / h).coerceIn(0.01f, 0.2f)
                             pl.fadePx = 22.dp.toPx()
-                            // Réglages : haut fixe, sans fondu (la ligne du haut est toujours entière) ; listes d'édition : fondu en haut aussi.
-                            val topF = if (!edgeMode && lstate.canScrollBackward) f else 0f
+                            // Fondu en haut partout (comme en bas) : il disparaît quand on revient tout en haut de la liste.
+                            val topF = if (lstate.canScrollBackward) f else 0f
                             val botF = if (lstate.canScrollForward) f else 0f
                             drawRect(
                                 androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -645,7 +647,7 @@ fun ColumnScope.SNavItems(snav: SNav) {
         Modifier.weight(1f, fill = false)
             .onFocusChanged { inCol[0] = it.hasFocus; colFoc = it.hasFocus }
             .focusProperties {
-                enter = { navReqs[fid] ?: FocusRequester.Default }
+                enter = { if (PInputHold.on) FocusRequester.Cancel else navReqs[fid] ?: FocusRequester.Default }
                 // Haut / Bas restent dans la colonne des sections.
                 exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up || d == androidx.compose.ui.focus.FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default }
             }
@@ -1032,14 +1034,16 @@ fun PInput(label: String, value: String, onChange: (String) -> Unit, autoFocus: 
     if (autoFocus && pl != null) DisposableEffect(Unit) { pl.auto = fr; onDispose { if (pl.auto === fr) pl.auto = null } }
     var foc by remember { mutableStateOf(false) }
     if (autoFocus) {
+        // Pendant l'ouverture de la page, la colonne de gauche ne peut pas prendre la sélection (elle la reprenait
+        // juste après l'arrivée sur le champ : sélection bloquée à gauche, lettres tapées perdues).
+        DisposableEffect(Unit) { PInputHold.on = true; onDispose { PInputHold.on = false } }
         LaunchedEffect(Unit) {
-            // Tout de suite, puis toutes les 50 ms tant que le champ n'a pas la sélection (0,5 s au plus) :
-            // la fenêtre du panneau remet parfois le focus sur la colonne de gauche juste après l'ouverture de la page.
-            for (k in 0 until 10) {
-                if (foc) break
-                try { fr.requestFocus() } catch (ex: Exception) { }
-                delay(50)
+            // Tout de suite, puis toutes les 40 ms pendant 0,6 s : si quelque chose l'a reprise, le champ la récupère.
+            for (k in 0 until 15) {
+                if (!foc) try { fr.requestFocus() } catch (ex: Exception) { }
+                delay(40)
             }
+            PInputHold.on = false
         }
     }
     val scope = rememberCoroutineScope()
