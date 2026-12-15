@@ -2683,19 +2683,20 @@ fun PlayerScreen(
                 Box(
                     Modifier.width(480.dp).fillMaxHeight()
                         .graphicsLayer { translationX = -(1f - recP.value) * size.width; alpha = recP.value.coerceIn(0f, 1f) }
-                        .background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.92f), 0.55f to Color.Black.copy(alpha = 0.85f), 0.78f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent))
+                        .background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.92f), 0.44f to Color.Black.copy(alpha = 0.85f), 0.72f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent))
                 )
                 // La liste dans une carte arrondie (« pilule »), posée sur le fondu.
                 Column(
-                    Modifier.padding(start = 24.dp, top = 24.dp)
+                    // Centrée en hauteur : autant d'espace en haut qu'en bas.
+                    Modifier.align(Alignment.CenterStart).padding(start = 24.dp)
                         .graphicsLayer { translationX = -(1f - recP.value) * 480.dp.toPx() }
                         .width(330.dp)
                         .clip(RoundedCornerShape(22.dp))
-                        .background(Color(0xFF0E0F14).copy(alpha = 0.78f))
+                        .background(Color.Black.copy(alpha = 0.94f))
                         .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(22.dp))
-                        .padding(top = 18.dp, start = 12.dp, end = 12.dp, bottom = 10.dp)
+                        .padding(top = 14.dp, start = 12.dp, end = 12.dp, bottom = 10.dp)
                 ) {
-                    Row(Modifier.padding(start = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(start = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         ReplayIcon(fc, 18.dp, Modifier.padding(end = 10.dp))
                         Text("Recent", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     }
@@ -2704,7 +2705,7 @@ fun PlayerScreen(
                         val pr = epg.now(ch.epgId)
                         val n = pa.indexOfFirst { it.id == ch.id } + 1
                         Box(
-                            Modifier.padding(bottom = 6.dp).fillMaxWidth()
+                            Modifier.padding(bottom = 4.dp).fillMaxWidth()
                                 .drawBehind {
                                     // Légère lueur autour du cadre de sélection (couleur du thème).
                                     if (sel) for (k in 1..5) {
@@ -2720,11 +2721,11 @@ fun PlayerScreen(
                                 }
                                 .border(2.5.dp, if (sel) fc else Color.Transparent, RoundedCornerShape(12.dp)).padding(3.dp)
                                 .clip(RoundedCornerShape(9.dp)).background(if (sel) fc.copy(alpha = 0.14f) else Color.Transparent)
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 // Petite vignette du programme (sinon le logo sur fond sombre), logo de la chaîne dans le coin.
-                                Box(Modifier.size(76.dp, 43.dp).clip(RoundedCornerShape(6.dp)).background(Th.cell)) {
+                                Box(Modifier.size(68.dp, 38.dp).clip(RoundedCornerShape(6.dp)).background(Th.cell)) {
                                     if (pr != null && pr.icon.isNotBlank()) {
                                         AsyncImage(model = pr.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                         if (ch.icon.isNotBlank()) AsyncImage(
