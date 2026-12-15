@@ -627,6 +627,10 @@ fun App() {
     var status by remember { mutableStateOf("") }
     var report by remember { mutableStateOf<List<String>>(emptyList()) }
     var reload by remember { mutableStateOf(0) }
+    // Retour à l'écran (réveil de la Shield, retour de l'accueil Android) avec un guide trop vieux : nouvelle passe de
+    // synchronisation, silencieuse (le guide actuel reste affiché). Le minuteur ne compte pas le temps de veille.
+    var wakeTick by remember { mutableStateOf(0) }
+    val reloadSeen = remember { intArrayOf(0) }
     var bg by remember { mutableStateOf<Channel?>(null) }
     var full by remember { mutableStateOf(false) }
     var screen by remember { mutableStateOf("") }
@@ -953,6 +957,10 @@ fun App() {
 
     // Coupe le son quand l'app passe en arrière-plan ; reprend la chaîne au retour.
     val lifecycleOwner = LocalLifecycleOwner.current
+    val wakeCheck by rememberUpdatedState({
+        val c = cfgNow
+        if (c.syncHours > 0 && lastSync > 0L && System.currentTimeMillis() - lastSync >= c.syncHours * 3600_000L && !SyncState.busy) wakeTick++
+    })
     DisposableEffect(lifecycleOwner) {
         val stopped = BooleanArray(1)
         val obs = LifecycleEventObserver { _, event ->
@@ -964,6 +972,7 @@ fun App() {
             } else if (event == Lifecycle.Event.ON_START && stopped[0]) {
                 stopped[0] = false
                 resumeTick++
+                wakeCheck()
             }
         }
         lifecycleOwner.lifecycle.addObserver(obs)
@@ -1032,12 +1041,14 @@ fun App() {
     }
 
     // Chargement des sources et des guides, puis rechargement des guides toutes les 30 minutes.
-    LaunchedEffect(sources, cfg.epgs, cfg.epgMine, cfg.ownEpgOnly, cfg.guideShift, reload) {
+    LaunchedEffect(sources, cfg.epgs, cfg.epgMine, cfg.ownEpgOnly, cfg.guideShift, reload, wakeTick) {
         val sources = sources.filter { it.enabled }
         val cacheKey = sources.joinToString("|") { "${it.id}${it.type}${it.host}${it.user}${it.pass}${it.url}${it.epg}${it.output}${it.useAuth}" } +
             "#" + cfg.epgs.joinToString("|") + (if (cfg.epgMine) "#mine" else "") + (if (cfg.ownEpgOnly) "#own" else "") +
             cfg.guideShift.filter { it.value != 0 }.entries.sortedBy { it.key }.joinToString("") { "#gs${it.key}${it.value}" }
-        val force = reload > 0
+        // Forcé seulement par une nouvelle demande « Refresh » (pas par le réveil, qui reste silencieux).
+        val force = reload > reloadSeen[0]
+        reloadSeen[0] = reload
         // 0 = synchronisation périodique désactivée
         val maxAge = if (cfg.syncHours > 0) cfg.syncHours * 3600_000L else Long.MAX_VALUE / 4
         PlayerPrefs.srcInsecure = sources.any { it.insecure }
