@@ -823,6 +823,22 @@ fun EpgGrid(
     var panelFrom by remember { mutableStateOf<Int?>(null) }
     var fromScale by remember { mutableStateOf(1f) }
     var panelAnim by remember { mutableStateOf(androidx.compose.animation.core.Animatable(1f)) }
+    // Touche Haut / Bas maintenue (comme Sparkle / TiviMate) : le panneau de détails se replie et les lignes défilent
+    // légères ; il se rouvre sous la chaîne choisie 0,35 s après qu'on s'arrête (ou qu'on relâche).
+    var holding by remember { mutableStateOf(false) }
+    var holdTick by remember { mutableStateOf(0) }
+    LaunchedEffect(holdTick) {
+        if (holdTick == 0) return@LaunchedEffect
+        delay(350)
+        holding = false
+        // Réouverture : même animation que d'habitude (le panneau grandit, la liste remonte s'il dépasse en bas).
+        fromScale = 0f
+        panelFrom = null
+        panelAnim = androidx.compose.animation.core.Animatable(0f)
+    }
+    val holdF by androidx.compose.animation.core.animateFloatAsState(
+        if (holding) 0f else 1f, androidx.compose.animation.core.tween(if (holding) 120 else 0), label = "holdF"
+    )
     if (selIdNow != shownSelArr[0]) {
         // Touche maintenue : le panneau qui s'ouvrait repart de la hauteur déjà atteinte.
         fromScale = panelAnim.value
@@ -1112,6 +1128,9 @@ fun EpgGrid(
                         // Boucle en cours : on attend que la première chaîne ait la sélection.
                         if (wrapId != null && (ev.key == Key.DirectionUp || ev.key == Key.DirectionDown)) return@onPreviewKeyEvent true
                         if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionUp || ev.key == Key.DirectionDown) && ev.nativeKeyEvent.repeatCount > 0) {
+                            // Appui maintenu : panneau replié jusqu'à l'arrêt.
+                            holding = true
+                            holdTick++
                             val nowK = System.currentTimeMillis()
                             val arrived = id != null && (holdLast[0] == null || holdLast[0] == id)
                             if (!arrived || nowK - holdAt[0] < 90L) return@onPreviewKeyEvent true
@@ -1460,11 +1479,12 @@ fun EpgGrid(
                             val closing = !open && panelFrom == ch.id
                             var shownP by remember { mutableStateOf<Prog?>(null) }
                             if (open) shownP = sp?.second
-                            if (open || closing) Box(
+                            // Touche maintenue : panneau replié (ni image ni texte à préparer pour chaque ligne).
+                            if ((open || closing) && holdF > 0.01f) Box(
                                 Modifier.fillMaxWidth().clipToBounds().layout { m, c ->
                                     // Hauteur lue au moment de la mise en page (même image que le glissement de la liste).
                                     val v = panelAnim.value
-                                    val f = if (open) v else fromScale * (1f - v)
+                                    val f = (if (open) v else fromScale * (1f - v)) * holdF
                                     val h = (PANEL_H.toPx() * f).toInt().coerceAtLeast(0)
                                     val pl = m.measure(c.copy(minHeight = 0, maxHeight = PANEL_H.roundToPx()))
                                     layout(c.maxWidth, h) { pl.place(0, 0) }
