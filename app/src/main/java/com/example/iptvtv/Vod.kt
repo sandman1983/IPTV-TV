@@ -1236,6 +1236,18 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     var foc by remember { mutableStateOf<Vod?>(null) }
     var focList by remember { mutableStateOf<List<Vod>>(emptyList()) }
     var focRowKey by remember { mutableStateOf(VodState.rowKey) }
+    // Bannière (grande image + titre + résumé) : suit la sélection tout de suite sur un appui simple ;
+    // quand on maintient Gauche / Droite (la sélection change de nouveau en moins de 0,25 s), elle reste figée
+    // et ne change qu'environ 0,35 s après le dernier pas (comme Netflix / Apple TV) : la rangée défile sans à-coups.
+    var heroFoc by remember { mutableStateOf<Vod?>(null) }
+    val focAt = remember { longArrayOf(0L) }
+    LaunchedEffect(foc) {
+        val now = System.currentTimeMillis()
+        val fast = now - focAt[0] < 250L
+        focAt[0] = now
+        if (fast && heroFoc != null) delay(350)
+        heroFoc = foc
+    }
     val reqs = remember { HashMap<String, FocusRequester>() }
     fun reqFor(k: String) = reqs.getOrPut(k) { FocusRequester() }
 
@@ -1254,8 +1266,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         val c = try { Cert.find(ctx, t, kind == "series", regionOf(langOfCountry(country.ifEmpty { cfg.country }))) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; "" }
         heroCert = c; heroCertFor = k
     }
-    LaunchedEffect(foc?.src, foc?.id) {
-        val v = foc ?: return@LaunchedEffect
+    LaunchedEffect(heroFoc?.src, heroFoc?.id) {
+        val v = heroFoc ?: return@LaunchedEffect
         val k = vodKey(v)
         val known = VodData.cached(ctx, k)
         if (known != null) { info = known; infoFor = k }
@@ -1274,8 +1286,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         }
     }
     var backdrop by remember { mutableStateOf("") }
-    LaunchedEffect(info, foc, VodPrefs.backOv) {
-        val ov = foc?.let { VodPrefs.backOv[vodKey(it)] }
+    LaunchedEffect(info, heroFoc, VodPrefs.backOv) {
+        val ov = heroFoc?.let { VodPrefs.backOv[vodKey(it)] }
         if (!ov.isNullOrBlank()) backdrop = ov else info?.backdrop?.let { if (it.isNotBlank()) backdrop = it }
     }
 
@@ -1615,7 +1627,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
 
             // Fiche du film choisi (cachée pendant la saisie : le clavier prend le bas de l'écran, les résultats montent sous le champ)
             if (!(mode == "search" && (typing || results.isEmpty()))) Box(Modifier.padding(start = 48.dp, top = 2.dp).width(470.dp).height(196.dp)) {
-                val v = foc
+                val v = heroFoc
                 if (v != null) Column(Modifier.fillMaxSize().clipToBounds().wrapContentHeight(Alignment.Top, unbounded = true)) {
                     val i = if (infoFor == vodKey(v)) info else null
                     val year = i?.year?.ifBlank { null } ?: v.year
