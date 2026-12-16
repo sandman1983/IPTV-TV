@@ -76,7 +76,7 @@ fun OutlinedName(
     }
 }
 
-// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, 8 Frost, 9 Midnight, 
+// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, 9 Midnight, 11 Cinema, 12 Nebula
 // Tous les écrans lisent ces couleurs ; quand le thème change, ils se redessinent tout seuls.
 object Th {
     var mode by mutableStateOf(0)
@@ -142,7 +142,8 @@ object Th {
 
     val light: Boolean get() = eff == 1
     // Thème "High Contrast" : la sélection est un bloc blanc plein, texte noir.
-    val solidFocus: Boolean get() = eff == 7
+    // Cinema (11) et Nebula (12) aussi : sélection pleine et claire (lisible par la luminosité, pas par la couleur).
+    val solidFocus: Boolean get() = eff == 7 || eff == 11 || eff == 12
     // Couleur des noms de chaînes : l'accent du thème ; en High Contrast un bleu clair, pour les distinguer des programmes (blancs).
     val chanName: Color get() = if (eff == 7) Color(0xFF8CC8FF) else sel
     val black: Boolean get() = mode == 2
@@ -160,7 +161,9 @@ object Th {
         mode = when (ctx.getSharedPreferences("iptv_player", 0).getString("theme", "black")) {
             // Deux thèmes : Original (ex-Black) et High Contrast. Les anciens choix (Dark, Midnight Teal…) reviennent à Original.
             "contrast" -> 7
-            "frost" -> 8
+            // Frost retiré : revient à Original.
+            "cinema" -> 11
+            "nebula" -> 12
             else -> 2
         }
     }
@@ -168,7 +171,7 @@ object Th {
     fun set(ctx: Context, m: Int) {
         mode = m
         ctx.getSharedPreferences("iptv_player", 0).edit()
-            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; 8 -> "frost"; 9 -> "midnight"; 10 -> "aurora"; else -> "dark" }).apply()
+            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; 9 -> "midnight"; 10 -> "aurora"; 11 -> "cinema"; 12 -> "nebula"; else -> "dark" }).apply()
     }
 
     // 5 = Midnight Teal, 6 = Amber Noir : couleurs dans TEAL / AMBER ci-dessous (sinon reprend Slate / Black).
@@ -294,44 +297,83 @@ object Th {
         "mvCell" to 0xFF000000L,
         "nowLine" to 0xFFFFFFFFL
     )
-    // Frost : graphite, tuiles en verre givré, accent bleu glacier (style Apple TV).
-    private val FROST: Map<String, Long> = mapOf(
-        "text" to 0xFFF4F6FAL,
-        "sub" to 0xFFA3ACB9L,
-        "accent" to 0xFF9AD8FFL,
-        "accentSoft" to 0xFFCDEBFFL,
-        "focusBg" to 0xFFFFFFFFL,
-        "focusText" to 0xFF0E1014L,
-        "focusSub" to 0xFF4B5563L,
-        "tile" to 0xE61A1E25L,
-        "tileCur" to 0xFF2B3442L,
-        "panel" to 0xF50E1014L,
-        "panel2" to 0xF5121519L,
-        "panel3" to 0xF50B0D10L,
-        "header" to 0xCC0E1014L,
-        "headerBox" to 0xCC171B21L,
-        "bgBottom" to 0xFF0E1014L,
-        "bgMid" to 0xF00E1014L,
-        "barFill" to 0xFF9AD8FFL,
-        "selTint" to 0x339AD8FFL,
-        "selLine" to 0x559AD8FFL,
-        "sel" to 0xFF9AD8FFL,
-        "cardBg" to 0xFF181C22L,
-        "iconBg" to 0xFF1E232BL,
-        "desc" to 0xFFE1E6EDL,
-        "time" to 0xFFBFE4FFL,
-        "gold" to 0xFFDDF1FFL,
-        "goldSoft" to 0xFFC2DCEBL,
-        "popup" to 0xF2121519L,
-        "cell" to 0xFF1A1E25L,
-        "cellLive" to 0xFF232B36L,
-        "chip" to 0xFF1E232BL,
-        "guideBg" to 0xE60E1014L,
-        "logoA" to 0xFF2E3540L,
-        "logoB" to 0xFF1E232BL,
-        "divider" to 0xFF2A3039L,
-        "mvCell" to 0xFF0B0D10L,
-        "nowLine" to 0xFF9AD8FFL
+    // Cinema : salle de cinéma le soir — brun très sombre et chaud, sélection ivoire pleine, champagne, rouge velours pour le direct.
+    private val CINEMA: Map<String, Long> = mapOf(
+        "text" to 0xFFF3EBDDL,
+        "sub" to 0xFFA8978AL,
+        "accent" to 0xFFE0C48AL,
+        "accentSoft" to 0xFFEEDCB4L,
+        "focusBg" to 0xFFF3EBDDL,
+        "focusText" to 0xFF1A1210L,
+        "focusSub" to 0xFF6B5A4CL,
+        "tile" to 0xE61E1714L,
+        "tileCur" to 0xFF3A2A22L,
+        "panel" to 0xF5100C0AL,
+        "panel2" to 0xF5150F0DL,
+        "panel3" to 0xF50C0908L,
+        "header" to 0xCC100C0AL,
+        "headerBox" to 0xCC1A1411L,
+        "bgBottom" to 0xFF100C0AL,
+        "bgMid" to 0xF0100C0AL,
+        "barFill" to 0xFFC9A86AL,
+        "selTint" to 0x33E0C48AL,
+        "selLine" to 0x55E0C48AL,
+        "sel" to 0xFFE0C48AL,
+        "cardBg" to 0xFF1A1411L,
+        "iconBg" to 0xFF221A16L,
+        "desc" to 0xFFE2D6C8L,
+        "time" to 0xFFE0C48AL,
+        "gold" to 0xFFF0DDB0L,
+        "goldSoft" to 0xFFD9C49AL,
+        "popup" to 0xF2150F0DL,
+        "cell" to 0xFF1E1714L,
+        "cellLive" to 0xFF2E211BL,
+        "chip" to 0xFF221A16L,
+        "guideBg" to 0xE6100C0AL,
+        "logoA" to 0xFF3A2C26L,
+        "logoB" to 0xFF241B17L,
+        "divider" to 0xFF2E2420L,
+        "mvCell" to 0xFF0C0908L,
+        "nowLine" to 0xFFD9574FL
+    )
+    // Nebula : ciel profond violet-bleu, sélection blanc lavande pleine, aqua pour les barres et le direct.
+    private val NEBULA: Map<String, Long> = mapOf(
+        "text" to 0xFFEDEBFFL,
+        "sub" to 0xFF9C96C9L,
+        "accent" to 0xFF7FE3E0L,
+        "accentSoft" to 0xFFBFF3F1L,
+        "focusBg" to 0xFFF4F2FFL,
+        "focusText" to 0xFF120E2EL,
+        "focusSub" to 0xFF5B5480L,
+        "tile" to 0xE61D1842L,
+        "tileCur" to 0xFF2E2766L,
+        "panel" to 0xF50F0C26L,
+        "panel2" to 0xF5120E2EL,
+        "panel3" to 0xF50B0920L,
+        "header" to 0xCC0F0C26L,
+        "headerBox" to 0xCC1A1540L,
+        "bgBottom" to 0xFF0F0C26L,
+        "bgMid" to 0xF00F0C26L,
+        "barFill" to 0xFF7FE3E0L,
+        "selTint" to 0x33BFB8FFL,
+        "selLine" to 0x55BFB8FFL,
+        "sel" to 0xFFBFB8FFL,
+        "cardBg" to 0xFF1A1540L,
+        "iconBg" to 0xFF211B4DL,
+        "desc" to 0xFFD9D5F2L,
+        "time" to 0xFF9FEAE7L,
+        "gold" to 0xFFDCD8FFL,
+        "goldSoft" to 0xFFC2BCEFL,
+        "popup" to 0xF2120E2EL,
+        "cell" to 0xFF1D1842L,
+        "cellLive" to 0xFF2A2360L,
+        "chip" to 0xFF211B4DL,
+        "guideBg" to 0xE60F0C26L,
+        "logoA" to 0xFF342C6BL,
+        "logoB" to 0xFF221C4FL,
+        "divider" to 0xFF2B2559L,
+        "mvCell" to 0xFF0B0920L,
+        "nowLine" to 0xFF7FE3E0L
     )
     // Midnight : bleu nuit, sélection azur, ambre pour l'heure / le direct (style Prime Video / Google TV).
     private val MIDNIGHT: Map<String, Long> = mapOf(
@@ -416,7 +458,8 @@ object Th {
             5 -> TEAL[name]?.let { Color(it) } ?: Color(slate)
             6 -> AMBER[name]?.let { Color(it) } ?: Color(black)
             7 -> CONTRAST[name]?.let { Color(it) } ?: Color(dark)
-            8 -> FROST[name]?.let { Color(it) } ?: Color(black)
+            11 -> CINEMA[name]?.let { Color(it) } ?: Color(black)
+            12 -> NEBULA[name]?.let { Color(it) } ?: Color(black)
             9 -> MIDNIGHT[name]?.let { Color(it) } ?: Color(black)
             10 -> AURORA[name]?.let { Color(it) } ?: Color(black)
             else -> pick(dark, light, black, slate, sky)
