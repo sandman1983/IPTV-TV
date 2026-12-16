@@ -164,6 +164,13 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     val upLeft = (vdur - vpos).coerceAtLeast(0L)
     // Épisodes d'une série : les pistes choisies (audio, sous-titres) sont reprises d'un épisode à l'autre.
     val trkKey = remember(rec.id) { if (rec.kind == "vod" && RX_EP_LINE.containsMatchIn(rec.chName)) "s:" + rec.title else "" }
+    // Décalage audio : celui de la chaîne (replay, enregistrement), ou du film / de la série (VOD) ;
+    // à la sortie, celui de la chaîne en direct revient.
+    DisposableEffect(rec.id) {
+        val ak = if (rec.kind != "vod" && rec.chId > 0) "ch_${rec.chId}" else if (trkKey.isNotEmpty()) "a_$trkKey" else "a_v:${rec.id}"
+        val prev = AudioSync.use(ctx, ak)
+        onDispose { AudioSync.use(ctx, prev) }
+    }
     // « Watch credits » gardé par série (sitcoms avec une scène après le générique) : la carte reste, sans compte à rebours.
     val upPrefs = remember { ctx.getSharedPreferences("up_credits", 0) }
     val creditsMode = remember(rec.id) { trkKey.isNotEmpty() && upPrefs.getBoolean(trkKey, false) }

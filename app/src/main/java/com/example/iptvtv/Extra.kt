@@ -660,6 +660,11 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
     var picking by remember { mutableStateOf(-1) }
     val reqs = remember { List(4) { FocusRequester() } }
     val mvHdr = remember { List(4) { HdrHolder() } }
+    // Multiview : pas de décalage audio (celui de la chaîne en direct revient à la sortie).
+    DisposableEffect(Unit) {
+        val prev = AudioSync.use(ctx, "")
+        onDispose { AudioSync.use(ctx, prev) }
+    }
     val players = remember {
         val http = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)

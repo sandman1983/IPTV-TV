@@ -991,6 +991,8 @@ fun App() {
     LaunchedEffect(Unit) { delay(4000); LiveVod.warm(ctx) }
     // Format d'image retenu pour cette chaîne.
     LaunchedEffect(bg?.id) { bg?.let { PicMode.load(ctx, it.id) } }
+    // Décalage audio propre à la chaîne en cours (Audio delay).
+    LaunchedEffect(bg?.id) { bg?.let { AudioSync.use(ctx, "ch_${it.id}") } }
     LaunchedEffect(bg?.id, resumeTick) {
         // Pas de chaîne en direct pendant les enregistrements (ex. retour de l'écran d'accueil Android)
         val c = if (liveOff(screen, cfg.bgSound)) null else bg

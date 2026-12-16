@@ -32,8 +32,15 @@ object PlayerPrefs {
     // Lecteurs de l'app (direct, enregistrements, multiview) : même réglage passthrough / décodeurs partout.
     fun renderers(c: Context): DefaultRenderersFactory {
         val passthrough = c.getSharedPreferences("iptv_audio", Context.MODE_PRIVATE).getBoolean("pt", false)
+        AudioSync.load(c)
         val f = if (passthrough) {
-            DefaultRenderersFactory(c).setEnableDecoderFallback(true)
+            // Passthrough : sortie audio d'origine, avec le décalage audio (Audio delay) appliqué.
+            object : DefaultRenderersFactory(c) {
+                override fun buildAudioSink(
+                    context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean
+                ): androidx.media3.exoplayer.audio.AudioSink? =
+                    super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)?.let { SyncSink(it) }
+            }.setEnableDecoderFallback(true)
         } else {
             // Passthrough désactivé : le son est décodé en PCM stéréo par l'app (pas de Dolby envoyé à l'ampli).
             object : DefaultRenderersFactory(c) {
@@ -45,6 +52,7 @@ object PlayerPrefs {
                         .setEnableFloatOutput(enableFloatOutput)
                         .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                         .build()
+                        .let { SyncSink(it) }
             }.setEnableDecoderFallback(true)
         }
         applyCodecs(c, f)
@@ -247,5 +255,42 @@ object TrackMem {
             }
         }
         if (changed) exo.trackSelectionParameters = b.build()
+    }
+}
+
+
+// Décalage audio (Audio delay, dans Audio & subtitles) : + = le son arrive plus tard, - = plus tôt.
+// Gardé PAR CHAÎNE (et par film / série dans le VOD) : chaque lecteur annonce ce qu'il lit avec use().
+// L'horloge du lecteur suit le son : on décale la position annoncée, et l'image se cale dessus.
+object AudioSync {
+    @Volatile var offsetMs = 0
+    @Volatile var key = ""
+    private fun sp(c: Context) = c.getSharedPreferences("adelay", Context.MODE_PRIVATE)
+    fun load(c: Context) { }
+    // Lecture d'une chaîne / d'un titre : son décalage à lui (0 si jamais réglé). Rend la clé précédente.
+    fun use(c: Context, k: String): String {
+        val prev = key
+        key = k
+        offsetMs = if (k.isEmpty()) 0 else sp(c).getInt(k, 0)
+        return prev
+    }
+    fun set(c: Context, ms: Int) {
+        offsetMs = ms
+        if (key.isEmpty()) return
+        sp(c).edit().apply { if (ms == 0) remove(key) else putInt(key, ms) }.apply()
+    }
+    fun label(ms: Int): String = when {
+        ms == 0 -> "Off"
+        ms > 0 -> "+$ms ms (sound later)"
+        else -> "$ms ms (sound earlier)"
+    }
+    val OPTIONS: List<Int> = (-20..20).map { it * 50 }   // -1000 ms … +1000 ms, pas de 50 ms
+}
+
+@OptIn(UnstableApi::class)
+class SyncSink(sink: androidx.media3.exoplayer.audio.AudioSink) : androidx.media3.exoplayer.audio.ForwardingAudioSink(sink) {
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+        val p = super.getCurrentPositionUs(sourceEnded)
+        return if (p == androidx.media3.exoplayer.audio.AudioSink.CURRENT_POSITION_NOT_SET) p else p + AudioSync.offsetMs * 1000L
     }
 }

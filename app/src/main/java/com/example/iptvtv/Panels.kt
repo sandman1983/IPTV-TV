@@ -1188,7 +1188,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
     val navFocus = remember { booleanArrayOf(true) }
     val navItems = buildList {
         // Ordre : Audio, Sous-titres, Style des sous-titres, puis le format d'image en dernier.
-        add("audio" to "Audio"); add("subs" to "Subtitles")
+        add("audio" to "Audio"); add("sync" to "Audio delay"); add("subs" to "Subtitles")
         add("style" to "Subtitle style")
         if (pic >= 0) add("pic" to "Aspect ratio")
     }
@@ -1208,6 +1208,14 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                         audio.forEachIndexed { i, g ->
                             val (m, d) = trackParts(g.getTrackFormat(0), i + 1)
                             item { PRadio(m, d, g.isSelected, { pick(g) }, autoFocus = i == selA) }
+                        }
+                    }
+                    "sync" -> PanelShell("Audio delay", onClose, false) {
+                        // Son en avance sur les lèvres : + (plus tard) ; son en retard : - (plus tôt). Appliqué tout de suite, gardé ensuite.
+                        var cur by remember { mutableStateOf(AudioSync.offsetMs) }
+                        item { PInfo("Sound before the lips move: choose +. Sound after: choose −. Applies right away and is kept for this channel only.") }
+                        AudioSync.OPTIONS.forEach { ms ->
+                            item { PRadio(AudioSync.label(ms), "", cur == ms, { cur = ms; AudioSync.set(ctx, ms) }, autoFocus = cur == ms) }
                         }
                     }
                     "subs" -> PanelShell("Subtitles", onClose, false) {
