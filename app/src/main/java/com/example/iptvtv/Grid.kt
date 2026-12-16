@@ -1221,6 +1221,9 @@ fun EpgGrid(
                             // et la ligne quittée n'est pas reprise : c'est la première chaîne qui reçoit la sélection.
                             holdLast[0] = rows.first().id
                             wrapProg = null
+                            // Le suivi continu de l'appui maintenu visait encore le bas de la liste : il ramenait la liste en bas
+                            // et annulait la boucle. On l'arrête ici ; il reprend vers le haut avec l'appui suivant.
+                            followTo = -1
                             scope.launch {
                                 try { ls.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                                 wrapId = rows.first().id
