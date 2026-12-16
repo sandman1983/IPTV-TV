@@ -663,9 +663,17 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
     var picking by remember { mutableStateOf(-1) }
     var fromPill by remember { mutableStateOf(false) }
     var justRemoved by remember { mutableStateOf(false) }
+    var menuFor by remember { mutableStateOf(-1) }
     val reqs = remember { List(4) { FocusRequester() } }
     val pillReq = remember { FocusRequester() }
     val mvHdr = remember { List(4) { HdrHolder() } }
+    // Retire une vue : la mise en page se réduit (4 → 3 → 2) ; le son passe à la première vue si besoin.
+    fun removeView(i: Int) {
+        slots[i] = null
+        order.remove(i)
+        if (sel == i) sel = order.firstOrNull() ?: 0
+        justRemoved = true
+    }
     fun freeSlot(): Int = (0 until 4).firstOrNull { slots[it] == null && it !in order } ?: -1
     // Multiview : pas de décalage audio (celui de la chaîne en direct revient à la sortie).
     DisposableEffect(Unit) {
@@ -740,9 +748,23 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
         }
         if (picking != -1) lastPick = picking
     }
+    // Fermeture du menu (appui long) sans ouvrir la liste : retour sur la même vignette (ou sur la vue qui a le son après un retrait).
+    var lastMenu by remember { mutableStateOf(-1) }
+    LaunchedEffect(menuFor) {
+        if (menuFor == -1 && lastMenu != -1 && picking == -1) {
+            delay(120)
+            try {
+                if (justRemoved || lastMenu !in cells) reqs[if (sel in cells) sel else (cells.firstOrNull() ?: 0)].requestFocus()
+                else reqs[lastMenu].requestFocus()
+            } catch (ex: Exception) { }
+            justRemoved = false
+        }
+        if (menuFor != -1) lastMenu = menuFor
+    }
     @Composable
     fun Cell(i: Int, m: Modifier) {
-        MvCell(slots[i], players[i], sel == i && slots[i] != null, reqs[i], epg, m, { fromPill = false; picking = i }, { if (slots[i] != null) sel = i })
+        MvCell(slots[i], players[i], sel == i && slots[i] != null, reqs[i], epg, m, { fromPill = false; picking = i }, { if (slots[i] != null) sel = i },
+            onLong = if (slots[i] != null) ({ menuFor = i }) else null)
     }
     Box(Modifier.fillMaxSize().background(Th.bgBottom).padding(6.dp), contentAlignment = Alignment.Center) {
         val gap = 6.dp
@@ -786,6 +808,16 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
             }
         }
     }
+    // Appui long sur OK : petit menu (comme Apple TV) — changer de chaîne ou retirer la vue.
+    val mi = menuFor
+    if (mi in 0..3 && slots[mi] != null) {
+        val close = { menuFor = -1 }
+        val mNo = order.indexOf(mi) + 1
+        PanelDialog("View $mNo · " + niceName(slots[mi]!!.name), close, actions = { PButton("Close", close) }) {
+            item { PItem("Change channel", "", { fromPill = false; picking = mi; menuFor = -1 }, autoFocus = true, leading = { f -> VMenuIcon("list", f) }) }
+            item { PItem("Remove this view", "", { removeView(mi); menuFor = -1 }, leading = { f -> VMenuIcon("remove", f) }) }
+        }
+    }
     val pi = picking
     if (pi in 0..3) {
         // Deux colonnes : catégories à gauche (sans icône), chaînes de la catégorie à droite (picon + nom).
@@ -806,14 +838,7 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
                     scrollTo = (if (slots[pi] != null) 1 else 0) + inCat.indexOfFirst { it.id == curId }.coerceAtLeast(0)
                 ) {
                     if (slots[pi] != null) {
-                        item { PItem("Remove this view", "", {
-                            // La vue disparaît et la mise en page se réduit (4 → 3 → 2) ; le son passe à la première vue si besoin.
-                            slots[pi] = null
-                            order.remove(pi)
-                            if (sel == pi) sel = order.firstOrNull() ?: 0
-                            justRemoved = true
-                            picking = -1
-                        }, autoFocus = inCat.none { it.id == curId }) }
+                        item { PItem("Remove this view", "", { removeView(pi); picking = -1 }, autoFocus = inCat.none { it.id == curId }) }
                     }
                     itemsIndexed(inCat, key = { i, c -> "${c.id}_$i" }) { idx, c ->
                         PItem(
@@ -833,13 +858,16 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
 @Composable
 private fun MvCell(
     ch: Channel?, pl: ExoPlayer, selected: Boolean, req: FocusRequester, epg: Epg,
-    modifier: Modifier, onClick: () -> Unit, onFocus: () -> Unit
+    modifier: Modifier, onClick: () -> Unit, onFocus: () -> Unit, onLong: (() -> Unit)? = null
 ) {
     var f by remember { mutableStateOf(false) }
+    // Appui court sur OK = choisir la chaîne ; appui long = menu (seulement sur une vue remplie), comme les autres appuis longs de l'app.
+    val fired = remember { booleanArrayOf(false) }
     Box(
         modifier
             .focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
+            .onPreviewKeyEvent { if (onLong == null) false else okLong(it, fired, onClick, onLong) }
             .clip(RoundedCornerShape(12.dp))
             .background(Th.mvCell)
             .border(if (f) 3.dp else 1.dp, if (f) Th.sel else Th.divider, RoundedCornerShape(12.dp))
