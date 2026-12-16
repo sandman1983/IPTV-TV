@@ -648,29 +648,31 @@ private fun CardWrap(w: androidx.compose.ui.unit.Dp, content: @Composable () -> 
 }
 
 // ---------------------------------------------------------------------------
-// Multiview : 4 vignettes (2 x 2), le son suit la vignette sélectionnée
+// Multiview : 2 vues côte à côte au départ, puis 3 (1 grande + 2 petites), puis 4 (2 x 2).
+// La première vue est toujours la grande. Le son suit la vignette sélectionnée.
 // ---------------------------------------------------------------------------
 @OptIn(UnstableApi::class)
 @Composable
 fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: Channel?, onBack: () -> Unit) {
     BackHandler { onBack() }
     val ctx = LocalContext.current
+    // Chaque lecteur garde sa chaîne (pas de rechargement) ; "order" donne l'ordre d'affichage (le premier = la grande vue).
     val slots = remember { mutableStateListOf<Channel?>(start, null, null, null) }
+    val order = remember { mutableStateListOf<Int>().apply { if (start != null) add(0) } }
     var sel by remember { mutableStateOf(0) }
     var picking by remember { mutableStateOf(-1) }
+    var fromPill by remember { mutableStateOf(false) }
+    var justRemoved by remember { mutableStateOf(false) }
     val reqs = remember { List(4) { FocusRequester() } }
+    val pillReq = remember { FocusRequester() }
     val mvHdr = remember { List(4) { HdrHolder() } }
+    fun freeSlot(): Int = (0 until 4).firstOrNull { slots[it] == null && it !in order } ?: -1
     // Multiview : pas de décalage audio (celui de la chaîne en direct revient à la sortie).
     DisposableEffect(Unit) {
         val prev = AudioSync.use(ctx, "")
         onDispose { AudioSync.use(ctx, prev) }
     }
     val players = remember {
-        val http = DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
-            .setUserAgent("VLC/3.0.18 LibVLC/3.0.18")
-            .setConnectTimeoutMs(15000)
-            .setReadTimeoutMs(15000)
         List(4) { pi ->
             ExoPlayer.Builder(ctx, PlayerPrefs.renderers(ctx))
                 .setMediaSourceFactory(DefaultMediaSourceFactory(StreamHdr.factory(ctx, mvHdr[pi])))
@@ -713,28 +715,74 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
             p.volume = if (i == sel) 1f else 0f
         }
     }
+    // Vignettes affichées : les vues remplies, plus une tuile « + » tant qu'il y en a moins de 2.
+    val addTile = if (order.size < 2) freeSlot() else -1
+    val cells: List<Int> = if (addTile >= 0) order.toList() + addTile else order.toList()
     LaunchedEffect(Unit) {
         delay(200)
-        try { reqs[0].requestFocus() } catch (ex: Exception) { }
+        try { reqs[cells.firstOrNull() ?: 0].requestFocus() } catch (ex: Exception) { }
     }
+    // Retour du choix de chaîne : la sélection revient là où l'on était (la pastille « + Add » ou la vignette).
+    var lastPick by remember { mutableStateOf(-1) }
     LaunchedEffect(picking) {
-        if (picking == -1) {
+        if (picking == -1 && lastPick != -1) {
             delay(120)
-            try { reqs[sel].requestFocus() } catch (ex: Exception) { }
+            val showPill = order.size in 2..3
+            try {
+                when {
+                    justRemoved -> reqs[if (sel in cells) sel else (cells.firstOrNull() ?: 0)].requestFocus()
+                    fromPill && slots[lastPick] == null && showPill -> pillReq.requestFocus()
+                    lastPick in cells -> reqs[lastPick].requestFocus()
+                    else -> reqs[if (sel in cells) sel else (cells.firstOrNull() ?: 0)].requestFocus()
+                }
+            } catch (ex: Exception) { }
+            justRemoved = false
         }
+        if (picking != -1) lastPick = picking
     }
-    Box(Modifier.fillMaxSize().background(Th.bgBottom)) {
-        Column(Modifier.fillMaxSize().padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (rIdx in 0 until 2) {
-                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (cIdx in 0 until 2) {
-                        val i = rIdx * 2 + cIdx
-                        MvCell(
-                            slots[i], players[i], sel == i, reqs[i], epg, Modifier.weight(1f).fillMaxHeight(),
-                            { picking = i }, { sel = i }
-                        )
+    @Composable
+    fun Cell(i: Int, m: Modifier) {
+        MvCell(slots[i], players[i], sel == i && slots[i] != null, reqs[i], epg, m, { fromPill = false; picking = i }, { if (slots[i] != null) sel = i })
+    }
+    Box(Modifier.fillMaxSize().background(Th.bgBottom).padding(6.dp), contentAlignment = Alignment.Center) {
+        val gap = 6.dp
+        when (cells.size) {
+            0, 1 -> Box(Modifier.fillMaxWidth(0.5f).aspectRatio(16f / 9f)) { Cell(cells.firstOrNull() ?: 0, Modifier.fillMaxSize()) }
+            2 -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                Cell(cells[0], Modifier.weight(1f).aspectRatio(16f / 9f))
+                Cell(cells[1], Modifier.weight(1f).aspectRatio(16f / 9f))
+            }
+            // 1 grande vue (2/3 de la largeur) + 2 petites empilées : les trois en 16:9.
+            3 -> Row(Modifier.fillMaxWidth().aspectRatio(8f / 3f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                Cell(cells[0], Modifier.weight(2f).fillMaxHeight())
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                    Cell(cells[1], Modifier.weight(1f).fillMaxWidth())
+                    Cell(cells[2], Modifier.weight(1f).fillMaxWidth())
+                }
+            }
+            else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                for (rIdx in 0 until 2) {
+                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        for (cIdx in 0 until 2) Cell(cells[rIdx * 2 + cIdx], Modifier.weight(1f).fillMaxHeight())
                     }
                 }
+            }
+        }
+        // Pastille « + Add » en haut à droite : seulement avec 2 ou 3 vues (avec 1 vue, la tuile « + » suffit ; à 4, c'est complet).
+        if (order.size in 2..3) {
+            var pf by remember { mutableStateOf(false) }
+            Row(
+                Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 18.dp)
+                    .focusRequester(pillReq)
+                    .onFocusChanged { pf = it.isFocused }
+                    .clip(RoundedCornerShape(50))
+                    .background(if (pf) Th.sel else Color(0xB3000000))
+                    .border(if (pf) 0.dp else 1.dp, Th.divider, RoundedCornerShape(50))
+                    .clickable { val f = freeSlot(); if (f >= 0) { fromPill = true; picking = f } }
+                    .padding(horizontal = 16.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("+  Add view", color = if (pf) Th.bgBottom else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -744,7 +792,8 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
         val mvCats = remember(channels) { channels.map { it.cat }.distinct() }
         var mvCat by remember(pi) { mutableStateOf(slots[pi]?.cat?.takeIf { it in mvCats } ?: mvCats.firstOrNull().orEmpty()) }
         val mvNavF = remember(pi) { booleanArrayOf(false) }
-        val mvNav = SNav(mvCat, mvNavF, mvCats.map { it to it }, head = { PanelHead("View ${pi + 1}") }, icons = false, focusGo = true) { mvCat = it }
+        val viewNo = order.indexOf(pi).let { if (it >= 0) it + 1 else order.size + 1 }
+        val mvNav = SNav(mvCat, mvNavF, mvCats.map { it to it }, head = { PanelHead("View $viewNo") }, icons = false, focusGo = true) { mvCat = it }
         DarkZone()
         PanelDialogHost({ picking = -1 }) {
             SNavFrame(mvNav) {
@@ -757,12 +806,19 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
                     scrollTo = (if (slots[pi] != null) 1 else 0) + inCat.indexOfFirst { it.id == curId }.coerceAtLeast(0)
                 ) {
                     if (slots[pi] != null) {
-                        item { PItem("Remove this view", "", { slots[pi] = null; picking = -1 }, autoFocus = inCat.none { it.id == curId }) }
+                        item { PItem("Remove this view", "", {
+                            // La vue disparaît et la mise en page se réduit (4 → 3 → 2) ; le son passe à la première vue si besoin.
+                            slots[pi] = null
+                            order.remove(pi)
+                            if (sel == pi) sel = order.firstOrNull() ?: 0
+                            justRemoved = true
+                            picking = -1
+                        }, autoFocus = inCat.none { it.id == curId }) }
                     }
                     itemsIndexed(inCat, key = { i, c -> "${c.id}_$i" }) { idx, c ->
                         PItem(
                             niceName(c.name), epg.now(c.epgId)?.title.orEmpty(),
-                            { slots[pi] = c; sel = pi; picking = -1 },
+                            { if (pi !in order) order.add(pi); slots[pi] = c; sel = pi; picking = -1 },
                             autoFocus = if (curId != null) c.id == curId else idx == 0, icon = c.icon
                         )
                     }
