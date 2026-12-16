@@ -1175,7 +1175,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
     val textOn = text.any { it.isSelected } || extOn
     // Le choix s'applique tout de suite et le panneau reste ouvert ; Retour ferme.
     fun pick(g: Tracks.Group) {
-        if (g.type == C.TRACK_TYPE_TEXT) online?.off()
+        if (g.type == C.TRACK_TYPE_TEXT) online?.off?.invoke()
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(g.type, false)
             .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0))
@@ -1183,7 +1183,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
         onPicked(g.type, g)
     }
     fun textOff() {
-        online?.off()
+        online?.off?.invoke()
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
@@ -1283,7 +1283,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                         val cur = online?.delay?.value ?: 0
                         item { PInfo("Subtitles before the speech: choose later (+). After the speech: choose earlier (−). Kept for this title.") }
                         SubSync.OPTIONS.forEach { ms ->
-                            item { PRadio(SubSync.label(ms), "", cur == ms, { online?.setDelay(ms) }, autoFocus = cur == ms) }
+                            item { PRadio(SubSync.label(ms), "", cur == ms, { online?.setDelay?.invoke(ms) }, autoFocus = cur == ms) }
                         }
                     }
                     "pic" -> PanelShell("Aspect ratio", onClose, false) {
