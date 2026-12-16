@@ -64,6 +64,16 @@ private fun easeOut(x: Float) = 1f - (1f - x) * (1f - x) * (1f - x)
 // Léger rebond à la fin (dépasse un peu puis revient).
 private fun easeBack(x: Float): Float { val c1 = 1.70158f; val c3 = c1 + 1f; val y = x - 1f; return 1f + c3 * y * y * y + c1 * y * y }
 
+// Séquence (en secondes, ≈ 60 % plus lente que la première version).
+private const val T_RING = 0f;    private const val D_RING = 1.0f
+private const val T_DIA = 0.6f;   private const val D_DIA = 1.0f
+private const val T_PLAY = 1.45f; private const val D_PLAY = 0.65f
+private const val T_TXT = 1.95f;  private const val S_TXT = 0.16f; private const val D_TXT = 0.55f
+private const val T_TV = 2.9f
+private const val T_HALO = 2.6f;  private const val D_HALO = 1.2f
+private const val T_SHINE = 3.5f; private const val D_SHINE = 1.4f
+private const val T_END = 4.95f
+
 @Composable
 fun SplashScreen(maxWaitMs: Int = 30000, onDone: () -> Unit) {
     val fade = remember { Animatable(1f) }
@@ -76,13 +86,21 @@ fun SplashScreen(maxWaitMs: Int = 30000, onDone: () -> Unit) {
     // Se ferme quand l'accueil est prêt (minimum 3 s, maximum 30 s), puis laisse 2 s aux images pour s'afficher.
     LaunchedEffect(Unit) {
         val t0 = System.currentTimeMillis()
-        launch { t.animateTo(3.1f, tween(3100, easing = LinearEasing)) }
+        // L'intro ne démarre qu'une fois l'écran vraiment affiché (+ 0,4 s) : au lancement, les premières images
+        // sont perdues pendant que l'app démarre, et l'anneau était déjà dessiné quand l'écran apparaissait.
+        launch {
+            androidx.compose.runtime.withFrameNanos { }
+            kotlinx.coroutines.delay(400)
+            t.animateTo(T_END, tween((T_END * 1000).toInt(), easing = LinearEasing))
+        }
         launch { prog.animateTo(0.9f, tween(maxWaitMs, easing = LinearEasing)) }
         kotlinx.coroutines.withTimeoutOrNull(maxWaitMs.toLong()) {
             androidx.compose.runtime.snapshotFlow { SplashState.ready }.first { it }
         }
         val el = System.currentTimeMillis() - t0
-        if (el < 3000L) kotlinx.coroutines.delay(3000L - el)
+        // Minimum : la fin de l'intro (≈ 5,4 s), pour qu'elle soit toujours vue en entier.
+        val minMs = 400L + (T_END * 1000).toLong() + 100L
+        if (el < minMs) kotlinx.coroutines.delay(minMs - el)
         prog.animateTo(1f, tween(1800))
         // Sortie : le logo grossit un peu en s'effaçant (comme Apple TV).
         launch { zoom.animateTo(1.12f, tween(450)) }
@@ -93,20 +111,33 @@ fun SplashScreen(maxWaitMs: Int = 30000, onDone: () -> Unit) {
     val glow by inf.animateFloat(0.75f, 1f, infiniteRepeatable(tween(2200), RepeatMode.Reverse), label = "glow")
 
     Box(Modifier.fillMaxSize().alpha(fade.value).background(SP_BG)) {
+        // Halo doré sur toute la surface de l'écran, derrière le logo (plus jamais coupé par le cadre du logo).
+        // Il apparaît après le logo, puis respire doucement. Centre = centre de l'anneau (même calcul que le logo).
+        Canvas(Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value }) {
+            val haloIn = easeOut(seg(t.value, T_HALO, D_HALO))
+            if (haloIn > 0f) {
+                val c = Offset(size.width / 2f, size.height / 2f - 165.dp.toPx() + 118.dp.toPx())
+                val hr = 230.dp.toPx()
+                drawCircle(
+                    Brush.radialGradient(listOf(SP_GOLD.copy(alpha = 0.16f * glow * haloIn), Color.Transparent), center = c, radius = hr),
+                    radius = hr, center = c
+                )
+            }
+        }
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 Modifier.size(520.dp, 330.dp)
                     .graphicsLayer {
                         scaleX = zoom.value; scaleY = zoom.value
                         // Calque séparé seulement pendant le reflet (pour qu'il ne touche que le logo et les lettres).
-                        compositingStrategy = if (t.value in 2.1f..3.0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                        compositingStrategy = if (t.value in T_SHINE..(T_SHINE + D_SHINE)) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                     }
                     .drawWithContent {
                         drawContent()
                         val tv = t.value
-                        if (tv in 2.1f..3.0f) {
+                        if (tv in T_SHINE..(T_SHINE + D_SHINE)) {
                             // Reflet : une bande claire qui traverse une fois, uniquement sur ce qui est dessiné (SrcAtop).
-                            val p = easeOut(seg(tv, 2.1f, 0.9f))
+                            val p = easeOut(seg(tv, T_SHINE, D_SHINE))
                             val bw = size.width * 0.22f
                             val x = -bw + (size.width + 2 * bw) * p
                             drawRect(
@@ -123,36 +154,27 @@ fun SplashScreen(maxWaitMs: Int = 30000, onDone: () -> Unit) {
                 Canvas(Modifier.fillMaxSize()) {
                     val tv = t.value
                     val c = Offset(size.width / 2f, 118.dp.toPx())
-                    // Halo doré : apparaît après le logo, puis respire doucement.
-                    val haloIn = easeOut(seg(tv, 1.6f, 0.8f))
-                    if (haloIn > 0f) drawCircle(
-                        Brush.radialGradient(
-                            listOf(SP_GOLD.copy(alpha = 0.16f * glow * haloIn), Color.Transparent),
-                            center = c, radius = 230.dp.toPx()
-                        ),
-                        radius = 230.dp.toPx(), center = c
-                    )
                     // 1) L'anneau se dessine comme un trait de stylo (0 – 0,6 s).
                     val r = 107.dp.toPx()
-                    val ring = easeOut(seg(tv, 0f, 0.6f))
+                    val ring = easeOut(seg(tv, T_RING, D_RING))
                     if (ring > 0f) drawArc(
                         SP_GOLD.copy(alpha = 0.55f), startAngle = -90f, sweepAngle = 360f * ring, useCenter = false,
                         topLeft = Offset(c.x - r, c.y - r), size = Size(2 * r, 2 * r),
                         style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round)
                     )
                     // 2) Le losange tourne et grandit jusqu'à sa place (0,4 – 1,0 s).
-                    val dg = easeBack(seg(tv, 0.4f, 0.6f))
+                    val dg = easeBack(seg(tv, T_DIA, D_DIA))
                     if (dg > 0f) {
                         val side = 62.dp.toPx() * dg
                         rotate(-45f + 90f * dg, pivot = c) {
                             drawRoundRect(
-                                SP_GOLD.copy(alpha = seg(tv, 0.4f, 0.2f)), topLeft = Offset(c.x - side / 2, c.y - side / 2), size = Size(side, side),
+                                SP_GOLD.copy(alpha = seg(tv, T_DIA, 0.3f)), topLeft = Offset(c.x - side / 2, c.y - side / 2), size = Size(side, side),
                                 cornerRadius = CornerRadius(9.dp.toPx() * dg), style = Stroke(3.dp.toPx())
                             )
                         }
                     }
                     // 3) Le « play » apparaît avec un petit rebond (0,9 – 1,3 s).
-                    val tp = easeBack(seg(tv, 0.9f, 0.4f))
+                    val tp = easeBack(seg(tv, T_PLAY, D_PLAY))
                     if (tp > 0f) {
                         val k = tp
                         val tri = Path().apply {
@@ -171,7 +193,7 @@ fun SplashScreen(maxWaitMs: Int = 30000, onDone: () -> Unit) {
                 ) {
                     val letters = listOf("E", "L", "I", "T", "E", " ", "TV")
                     letters.forEachIndexed { i, ch ->
-                        val start = if (ch == "TV") 1.8f else 1.2f + 0.1f * i
+                        val start = if (ch == "TV") T_TV else T_TXT + S_TXT * i
                         val gold = ch == "TV"
                         Text(
                             ch,
@@ -179,7 +201,7 @@ fun SplashScreen(maxWaitMs: Int = 30000, onDone: () -> Unit) {
                             fontWeight = if (gold) FontWeight.Bold else FontWeight.Light,
                             fontSize = 64.sp, letterSpacing = 14.sp, maxLines = 1, softWrap = false,
                             modifier = Modifier.graphicsLayer {
-                                val a = easeOut(seg(t.value, start, 0.35f))
+                                val a = easeOut(seg(t.value, start, D_TXT))
                                 alpha = a
                                 translationY = (1f - a) * 14.dp.toPx()
                             }
