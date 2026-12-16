@@ -1333,6 +1333,23 @@ fun EpgGrid(
                                 }
                                 // Tuile d'arrivée quand on entre dans cette ligne (Haut / Bas) : le programme en cours,
                                 // ou celui qui couvre le même moment que la tuile quittée (le plus proche, jamais plus loin dans la ligne).
+                                // Touche Haut / Bas maintenue : tuiles « légères » (simple dessin, sans sélection ni actions) pour tout
+                                // ce qui ne peut pas recevoir la sélection ; restent complètes : le programme en cours (tgt) et la tuile
+                                // sous la colonne de la sélection. La sélection arrive donc toujours sur une vraie tuile ;
+                                // à l'arrêt, toutes les tuiles redeviennent complètes.
+                                val c0 = mids[0]
+                                val realSet: Set<Int>? = if (!holding) null else {
+                                    val st = HashSet<Int>()
+                                    st.add(tgt)
+                                    if (c0 >= 0f) for ((qi, q) in progs.withIndex()) {
+                                        val qs = if (qi == 0 && q.start <= nowMs) winStart else maxOf(q.start, winStart)
+                                        val qe = minOf(q.stop, winEnd)
+                                        val x0 = with(density) { ((qs - winStart) / 60000f * DPM).dp.toPx() }
+                                        val x1 = with(density) { ((qe - winStart) / 60000f * DPM).dp.toPx() }.coerceAtLeast(x0 + 1f)
+                                        if (c0 >= x0 - 1f && c0 <= x1 + 1f) st.add(qi)
+                                    }
+                                    st
+                                }
                                 val pick: (Float) -> FocusRequester = { c ->
                                     if (c < 0f || progs.isEmpty()) {
                                         rr
@@ -1345,6 +1362,7 @@ fun EpgGrid(
                                             val x0 = with(density) { ((qs - winStart) / 60000f * DPM).dp.toPx() }
                                             val x1 = with(density) { ((qe - winStart) / 60000f * DPM).dp.toPx() }.coerceAtLeast(x0 + 1f)
                                             if (qi != tgt && (x1 < loPx || x0 > hiPx)) continue
+                                            if (realSet != null && qi !in realSet) continue   // tuile légère : pas de sélection possible
                                             val d0 = if (c < x0) x0 - c else if (c > x1) c - x1 else 0f
                                             if (d0 < bd) { bd = d0; best = qi }
                                         }
@@ -1477,7 +1495,9 @@ fun EpgGrid(
                                                 it.chId == ch.id && it.start == p.start &&
                                                     (it.state == "scheduled" || it.state == "recording")
                                             }?.let { if (it.kind == "rec") "●" else "⏰" } ?: (if (Catchup.can(ch, p, nowMs)) "R" else "")
-                                            GBlock(
+                                            androidx.compose.runtime.key(pi) {
+                                            if (realSet != null && pi !in realSet) LightBlock(p, x, w, nowMs, mk) { hs.value }
+                                            else GBlock(
                                                 p, x, w, nowMs, if (useReq) rr else preqs[pi], mk,
                                                 {
                                                     sel = Pair(ch, p)
@@ -1515,6 +1535,7 @@ fun EpgGrid(
                                                 false,
                                                 { hs.value }
                                             )
+                                            }
                                         }
                                     }
                                 }
@@ -1695,6 +1716,43 @@ private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp, inVod: Boolean = false)
 }
 
 // Trou du guide : même tuile que les autres, « No information », non sélectionnable.
+// Tuile légère (pendant l'appui maintenu Haut / Bas) : même aspect qu'une tuile non choisie, mais un simple dessin
+// (pas de sélection, pas d'actions, pas d'animations) -> beaucoup moins de travail pour chaque chaîne qui entre à l'écran.
+@Composable
+private fun LightBlock(p: Prog?, x: Dp, w: Dp, nowMs: Long, mark: String, scroll: () -> Int) {
+    val xPx = with(LocalDensity.current) { x.roundToPx() }
+    val live = p != null && p.start <= nowMs && nowMs < p.stop
+    val past = p != null && p.stop <= nowMs
+    Box(
+        Modifier.offset(x = x).width(w).fillMaxHeight().padding(horizontal = 3.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (live) Th.cellLive.copy(alpha = 0.97f) else Th.cell.copy(alpha = 0.96f))
+            .glassEdge(RoundedCornerShape(9.dp), 0f)
+            .then(if (live) Modifier.background(G_GOLD.copy(alpha = 0.13f)) else Modifier)
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Row(
+            Modifier.layout { m, c ->
+                // Titre collant au bord visible, comme les tuiles complètes.
+                val want = (scroll() - xPx).coerceIn(0, c.maxWidth)
+                val pl = m.measure(c.copy(minWidth = 0, maxWidth = (c.maxWidth - want).coerceAtLeast(0)))
+                val sh = want.coerceAtMost((c.maxWidth - pl.width).coerceAtLeast(0))
+                layout(pl.width, pl.height) { pl.place(sh, 0) }
+            },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (mark == "R") ReplayIcon(Th.sel, 12.dp, Modifier.padding(end = 6.dp))
+            else if (mark == "●") Box(Modifier.padding(end = 6.dp).size(9.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFE5242B)))
+            Text(
+                (if (mark.isNotEmpty() && mark != "●" && mark != "R") "$mark " else "") + (p?.title ?: "No information"),
+                color = if (past) M_GRAY else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
 @Composable
 private fun GapTile(x: Dp, w: Dp, scroll: () -> Int = { 0 }) {
     // Coupée à gauche : « ‹ No information » reste lisible au bord visible, comme les titres des programmes.
