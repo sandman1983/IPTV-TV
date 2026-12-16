@@ -177,6 +177,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     val subKey = remember(rec.id) { if (trkKey.isNotEmpty()) "a_$trkKey" else "a_v:${rec.id}" }
     val subSave = remember(rec.id) { "sub_" + rec.id }
     val extLabel = remember(rec.id) { mutableStateOf("") }
+    val extSaved = remember(rec.id) { mutableStateOf("") }
     val subDelay = remember(rec.id) { mutableStateOf(SubSync.get(ctx, subKey)) }
     var extCues by remember(rec.id) { mutableStateOf<List<SrtCue>>(emptyList()) }
     val pvHold = remember { arrayOfNulls<PlayerView>(1) }
@@ -191,19 +192,30 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
         if (list.isEmpty()) return
         extCues = list
         extLabel.value = OpenSubs.langName(lang) + (if (release.isNotBlank()) " · $release" else "")
+        extSaved.value = extLabel.value
+        OpenSubs.setOff(ctx, subSave, false)
         // Pistes de sous-titres du fichier coupées pendant ce temps (pas deux sous-titres à la fois).
         try { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build() } catch (e: Exception) { }
     }
     fun extOff() {
         extCues = emptyList(); extLabel.value = ""; cues = emptyList()
         try { pvHold[0]?.subtitleView?.setCues(emptyList()) } catch (e: Exception) { }
-        OpenSubs.forget(ctx, subSave)
+        // Le fichier téléchargé n'est plus oublié : il reste dans la liste des sous-titres, prêt à être repris.
+        if (extSaved.value.isNotEmpty()) OpenSubs.setOff(ctx, subSave, true)
+    }
+    fun extRestore() {
+        val sv = OpenSubs.savedFor(ctx, subSave) ?: return
+        extActivate(sv.first, sv.second, sv.third)
     }
     // Déjà choisi pour ce titre : rechargé tout seul.
     LaunchedEffect(rec.id) {
         if (!isVod) return@LaunchedEffect
         val sv = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { OpenSubs.savedFor(ctx, subSave) }
-        if (sv != null) extActivate(sv.first, sv.second, sv.third)
+        if (sv != null) {
+            extSaved.value = OpenSubs.langName(sv.second) + (if (sv.third.isNotBlank()) " · ${sv.third}" else "")
+            // Repris tout seul, sauf si on avait choisi une autre piste la dernière fois.
+            if (!OpenSubs.isOff(ctx, subSave)) extActivate(sv.first, sv.second, sv.third)
+        }
     }
     // Affichage : à chaque instant, la réplique qui couvre (position − décalage).
     LaunchedEffect(extCues, subDelay.value) {
@@ -231,7 +243,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     }
     val online = remember(rec.id) {
         if (!isVod) null else OnlineSubs(
-            rec.title, extLabel, subDelay,
+            rec.title, extLabel, extSaved, { extRestore() }, subDelay,
             search = { OpenSubs.search(ctx, osQuery) },
             pick = { r ->
                 val f = OpenSubs.download(ctx, r, subSave)

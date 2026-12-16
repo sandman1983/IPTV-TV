@@ -1238,8 +1238,10 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
         val (m, d) = trackParts(audio[i].getTrackFormat(0), i + 1)
         return (if (d.isNotBlank()) "$m · ${d.substringBefore(" · ")}" else m) + "   ${i + 1}/${audio.size}"
     }
+    // Fichier OpenSubtitles téléchargé pour ce titre : toujours dans la liste (même quand une autre piste est choisie).
+    val extSaved = online != null && online.saved.value.isNotEmpty()
     val selT = if (extOn) text.size + 1 else text.indexOfFirst { it.isSelected }.let { if (it < 0) 0 else it + 1 }
-    val totT = text.size + if (extOn) 1 else 0
+    val totT = text.size + if (extOn || extSaved) 1 else 0
     fun subLabel(): String {
         val name = when {
             selT == 0 -> "Off"
@@ -1247,21 +1249,6 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
             else -> trackParts(text[selT - 1].getTrackFormat(0), selT).first
         }
         return "$name   $selT/$totT"
-    }
-    // Gauche / Droite sur la ligne : piste précédente / suivante tout de suite (Gauche sur la 1re : colonne de gauche, comme ailleurs).
-    fun cycleAudio(d: Int): Boolean {
-        if (audio.size < 2) return false
-        val i = selA.coerceAtLeast(0)
-        if (d < 0 && i == 0) return false
-        pick(audio[(i + d + audio.size) % audio.size]); return true
-    }
-    fun cycleSubs(d: Int): Boolean {
-        val n = text.size + 1 + (if (extOn) 1 else 0)
-        if (n < 2) return false
-        if (d < 0 && selT == 0) return false
-        val t = (selT + d + n) % n
-        if (t == 0) textOff() else if (t <= text.size) pick(text[t - 1])
-        return true
     }
     val snav = SNav(sec, navFocus, navItems, head = {
         Text("Audio & subtitles", color = Th.sel, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1281,12 +1268,8 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                     }
                     sec == "audio" -> PanelShell("Audio", onClose, false) {
                         item {
-                            Box(Modifier.onPreviewKeyEvent { ev ->
-                                if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionLeft || ev.key == Key.DirectionRight))
-                                    cycleAudio(if (ev.key == Key.DirectionRight) 1 else -1) else false
-                            }) {
-                                PValue("Audio track", audioLabel(), { if (audio.size > 1) openSub("alist", "track") }, autoFocus = backTo != "delay")
-                            }
+                            // OK : la liste des pistes (Gauche reste pour la colonne de gauche, comme partout).
+                            PValue("Audio track", audioLabel(), { if (audio.size > 1) openSub("alist", "track") }, autoFocus = backTo != "delay")
                         }
                         item {
                             PValue("Audio delay", if (AudioSync.offsetMs == 0) "Off" else (if (AudioSync.offsetMs > 0) "+" else "") + AudioSync.offsetMs + " ms",
@@ -1299,7 +1282,10 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                             val (m, d) = trackParts(g.getTrackFormat(0), i + 1)
                             item { PRadio(m, d, selT == i + 1, { pick(g); closeSub() }, autoFocus = selT == i + 1) }
                         }
-                        if (extOn) item { PRadio("OpenSubtitles", online!!.active.value, true, { closeSub() }, autoFocus = true) }
+                        if (extOn || extSaved) item {
+                            PRadio("OpenSubtitles", online!!.saved.value.ifEmpty { online.active.value }, extOn,
+                                { if (!extOn) online.restore(); closeSub() }, autoFocus = extOn)
+                        }
                     }
                     sec == "subs" && sub == "os" -> {
                         // Recherche à l'ouverture de la page ; OK sur un résultat : téléchargé, affiché, gardé pour la prochaine fois.
@@ -1344,12 +1330,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                     }
                     sec == "subs" -> PanelShell("Subtitles", onClose, false) {
                         item {
-                            Box(Modifier.onPreviewKeyEvent { ev ->
-                                if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionLeft || ev.key == Key.DirectionRight))
-                                    cycleSubs(if (ev.key == Key.DirectionRight) 1 else -1) else false
-                            }) {
-                                PValue("Subtitles", subLabel(), { if (totT > 0) openSub("slist", "track") }, autoFocus = backTo == "" || backTo == "track")
-                            }
+                            PValue("Subtitles", subLabel(), { if (totT > 0) openSub("slist", "track") }, autoFocus = backTo == "" || backTo == "track")
                         }
                         if (online != null) item {
                             PValue("Search online", OpenSubs.langs(ctx).joinToString(", ") { it.uppercase() }, { openSub("os", "search") }, autoFocus = backTo == "search")

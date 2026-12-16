@@ -201,6 +201,9 @@ object OpenSubs {
         return Triple(f, p.getOrElse(1) { "" }, p.getOrElse(2) { "" })
     }
     fun forget(c: Context, saveKey: String) { saved(c).edit().remove(saveKey).apply() }
+    // Fichier gardé mais pas affiché (on a choisi une piste du film ou « Off ») : il reste dans la liste, prêt à être repris.
+    fun isOff(c: Context, saveKey: String) = saved(c).getBoolean("off_$saveKey", false)
+    fun setOff(c: Context, saveKey: String, off: Boolean) { saved(c).edit().apply { if (off) putBoolean("off_$saveKey", true) else remove("off_$saveKey") }.apply() }
 
     // Lecture d'un fichier SRT : horaires et texte (balises <i>, {\an8}… retirées).
     fun parseSrt(f: File): List<SrtCue> {
@@ -244,6 +247,8 @@ object SubSync {
 class OnlineSubs(
     val title: String,
     val active: androidx.compose.runtime.MutableState<String>,      // libellé du sous-titre externe en cours ("" = aucun)
+    val saved: androidx.compose.runtime.MutableState<String>,       // libellé du fichier téléchargé pour ce titre ("" = aucun), même s'il n'est pas affiché
+    val restore: () -> Unit,                                         // reprend le fichier téléchargé
     val delay: androidx.compose.runtime.MutableState<Int>,
     val search: suspend () -> List<OsResult>,
     val pick: suspend (OsResult) -> Unit,
