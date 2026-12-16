@@ -109,6 +109,7 @@ object VodPrefs {
     var posterOv by mutableStateOf(mapOf<String, String>())   // affiche choisie à la main
     var backOv by mutableStateOf(mapOf<String, String>())     // grande image choisie à la main
     var watched by mutableStateOf(setOf<String>())            // marqués « vus »
+    var myList by mutableStateOf(listOf<String>())            // « My List » : clés des titres, le dernier ajouté d'abord
     private var loaded = false
     private fun sp(c: android.content.Context) = c.getSharedPreferences("vod", 0)
 
@@ -126,6 +127,7 @@ object VodPrefs {
             j.optJSONObject("po")?.let { o -> posterOv = o.keys().asSequence().associateWith { o.optString(it) } }
             j.optJSONObject("bo")?.let { o -> backOv = o.keys().asSequence().associateWith { o.optString(it) } }
             j.optJSONArray("wt")?.let { a -> watched = (0 until a.length()).map { a.optString(it) }.toSet() }
+            j.optJSONArray("ml")?.let { a -> myList = (0 until a.length()).map { a.optString(it) } }
         } catch (e: Exception) { }
     }
     private fun save(c: android.content.Context) {
@@ -139,6 +141,7 @@ object VodPrefs {
         j.put("po", JSONObject(posterOv as Map<*, *>))
         j.put("bo", JSONObject(backOv as Map<*, *>))
         j.put("wt", JSONArray(watched.toList()))
+        j.put("ml", JSONArray(myList))
         sp(c).edit().putString("j", j.toString()).apply()
     }
     // Caché : retiré aussi du catalogue gardé sur l'appareil. Ré-affiché : la liste est rechargée pour le retrouver.
@@ -149,6 +152,8 @@ object VodPrefs {
     fun setSort(c: android.content.Context, m: Int) { sort = m; save(c) }
     fun setPoster(c: android.content.Context, k: String, u: String) { posterOv = if (u.isBlank()) posterOv - k else posterOv + (k to u); save(c) }
     fun setBack(c: android.content.Context, k: String, u: String) { backOv = if (u.isBlank()) backOv - k else backOv + (k to u); save(c) }
+    // Ajout : en tête de la liste (comme Netflix). Un titre fini reste dans la liste jusqu'à ce qu'on le retire.
+    fun setMyList(c: android.content.Context, k: String, on: Boolean) { myList = if (on) listOf(k) + (myList - k) else myList - k; save(c) }
     fun setWatched(c: android.content.Context, k: String, on: Boolean) { watched = if (on) watched + k else watched - k; save(c) }
     fun setCountry(c: android.content.Context, k: String, code: String) { cc = if (code.isEmpty()) cc - k else cc + (k to code); save(c) }
     fun rename(c: android.content.Context, k: String, n: String) { names = if (n.isBlank()) names - k else names + (k to n.trim()); save(c) }
@@ -968,7 +973,7 @@ private val SORT_LABELS = listOf("Newest", "Top rated", "A–Z")
 private fun buildVodRows(
     ctx: android.content.Context, k: Catalog, srcIds: Set<String>, country: String, cfg: Cfg,
     hidCats: Set<String>, hidVods: Map<String, String>, names: Map<String, String>, lists: Map<String, List<TItem>>, pins: Set<String>, cc: Map<String, String>,
-    kind: String, unknown: Set<String>
+    kind: String, unknown: Set<String>, myList: List<String> = emptyList()
 ): VRows {
     val catBy = k.cats.associateBy { it.key }
     val okCats = k.cats.filter { it.src in srcIds && it.key !in hidCats && (country.isEmpty() || vodCountry(it, cfg, cc) == country) }
@@ -993,6 +998,12 @@ private fun buildVodRows(
             .take(ROW_MAX)
     }
     if (cont.isNotEmpty()) rows.add(VRow("continue", "Continue watching", cont, cont.size, null))
+    // My List : juste sous « Continue watching » ; films dans Films, séries dans Séries (chaque page n'a que ses titres). Cachée si vide.
+    if (myList.isNotEmpty()) {
+        val byKey = base.associateBy { vodKey(it) }
+        val ml = myList.mapNotNull { byKey[it] }
+        if (ml.isNotEmpty()) rows.add(VRow("mylist", "My List", ml, ml.size, null))
+    }
     // Listes TMDB, avec seulement les films que le fournisseur a.
     val idx = VodIndex(films)
     fun pick(c: List<Vod>, want4k: Boolean): Vod? = if (want4k) c.firstOrNull { is4k(it) } else (c.firstOrNull { !is4k(it) } ?: c.firstOrNull())
@@ -1145,10 +1156,11 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     var watchTick by remember { mutableStateOf(0) }
     val ccMap = VodPrefs.cc
     val knownTick = VodKnown.tick
-    LaunchedEffect(catalog, lists, country, hidCats, hidVods, names, pins, ccMap, watchTick, knownTick) {
+    val myList = VodPrefs.myList
+    LaunchedEffect(catalog, lists, country, hidCats, hidVods, names, pins, ccMap, watchTick, knownTick, myList) {
         val k = catalog ?: return@LaunchedEffect
         val l = lists ?: run { delay(4000); lists ?: emptyMap() }
-        val b = withContext(Dispatchers.Default) { buildVodRows(ctx, k, srcIds, country, cfg, hidCats, hidVods, names, l, pins, ccMap, kind, VodKnown.unknown(ctx)) }
+        val b = withContext(Dispatchers.Default) { buildVodRows(ctx, k, srcIds, country, cfg, hidCats, hidVods, names, l, pins, ccMap, kind, VodKnown.unknown(ctx), myList) }
         built = b; fullBuilt = true
         val cc0 = country
         Thread { VodSnap.save(ctx, kind, cc0, b.rows) }.start()
@@ -1947,6 +1959,19 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                         watchTick++
                     }, leading = { f -> VMenuIcon(if (on) "unwatched" else "watched", f) })
                 }
+                item {
+                    val inL = k in VodPrefs.myList
+                    PItem(if (inL) "Remove from My List" else "Add to My List", "", {
+                        // Retiré depuis la rangée My List : la sélection va sur le voisin (même règle que « Hide »).
+                        val mlRow = rows.firstOrNull { it.key == "mylist" }
+                        val lastOne = inL && lastFocus[0].startsWith("mylist#") && (mlRow?.films?.size ?: 0) <= 1
+                        val nb = if (lastOne) rows.getOrNull(rows.indexOf(mlRow) + 1) ?: rows.getOrNull(rows.indexOf(mlRow) - 1) else null
+                        // Dernier titre retiré : la rangée disparaît, la sélection va sur la 1re affiche de la rangée suivante.
+                        refocusFrom[0] = built; refocus = if (nb != null) "${nb.key}#0" else lastFocus[0]; vodMenu = null
+                        if (nb != null) scope.launch { try { rowStates[nb.key]?.scrollToItem(0) } catch (e: Exception) { } }
+                        VodPrefs.setMyList(ctx, k, !inL)
+                    }, leading = { f -> VMenuIcon(if (inL) "remove" else "add", f) })
+                }
                 // Recharge la fiche de ce seul titre (image de fond sans texte, logo, résumé…), sans tout rafraîchir.
                 item { PItem("Refresh info", "", {
                     vodMenu = null; afterMenu = true
@@ -2480,6 +2505,9 @@ private fun DetailPage(
                                 if (on) Watch.clear(ctx, vodRecId(v))
                                 marked = on
                             }
+                            // My List : « + My List » → « In My List » (OK de nouveau le retire), comme Netflix.
+                            val inL = vodKey(v) in VodPrefs.myList
+                            IconBtn(if (inL) "In My List" else "My List", if (inL) "check" else "plus", null, onFocused = { toTop() }) { VodPrefs.setMyList(ctx, vodKey(v), !inL) }
                             // L'écran 2 (distribution, titres similaires) a son propre bouton : on sait qu'il existe. Retour revient ici.
                             if (!cast.isNullOrEmpty() || !sims.isNullOrEmpty()) IconBtn("Cast & more like this", "people", rq("more"), onFocused = { toTop() }) {
                                 if (!cast.isNullOrEmpty()) goRow("cast#${lastIn[0]}", true) else goRow("sim#${lastIn[1]}", true)
@@ -2677,6 +2705,8 @@ private fun DetailPage(
                             }
                             // Versions de la série (VF, VOSTFR, 4K…, autre catégorie du fournisseur) : comme pour les films.
                             if (versions.size > 1) IconBtn("Versions", "list", null, badge = "${versions.size}", onFocused = { focEp = null; deep = false }) { verOpen = true }
+                            val inL = vodKey(v) in VodPrefs.myList
+                            IconBtn(if (inL) "In My List" else "My List", if (inL) "check" else "plus", null, onFocused = { focEp = null; deep = false }) { VodPrefs.setMyList(ctx, vodKey(v), !inL) }
                             // Écran 2 (distribution, séries similaires) : son propre bouton ; Retour revient ici.
                             if (!cast.isNullOrEmpty() || !sims.isNullOrEmpty()) IconBtn("Cast & more like this", "people", rq("more"), onFocused = { focEp = null; deep = false }) {
                                 if (!cast.isNullOrEmpty()) go("cast#${lastIn[0]}", 3) else go("sim#${lastIn[1]}", 3)
@@ -2995,6 +3025,8 @@ private fun DIcon(kind: String, col: Color) {
                 drawRoundRect(col, androidx.compose.ui.geometry.Offset(w * 0.06f, w * 0.2f), androidx.compose.ui.geometry.Size(w * 0.88f, w * 0.6f), androidx.compose.ui.geometry.CornerRadius(w * 0.1f), style = st)
                 drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.42f, w * 0.36f); lineTo(w * 0.64f, w * 0.5f); lineTo(w * 0.42f, w * 0.64f); close() }, col)
             }
+            "plus" -> { ln(0.5f, 0.12f, 0.5f, 0.88f); ln(0.12f, 0.5f, 0.88f, 0.5f) }
+            "check" -> { ln(0.12f, 0.52f, 0.4f, 0.8f); ln(0.4f, 0.8f, 0.9f, 0.22f) }
             "people" -> {
                 drawCircle(col, w * 0.17f, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.3f), style = st)
                 drawArc(col, 180f, 180f, false, androidx.compose.ui.geometry.Offset(w * 0.16f, w * 0.58f), androidx.compose.ui.geometry.Size(w * 0.68f, w * 0.6f), style = st)
@@ -4083,6 +4115,7 @@ fun VMenuIcon(kind: String, f: Boolean) {
             "watched" -> eye()
             "unwatched", "hide" -> { eye(); ln(0.14f, 0.86f, 0.86f, 0.14f) }
             "remove" -> { drawCircle(col, w * 0.42f, o(0.5f, 0.5f), style = st); ln(0.3f, 0.5f, 0.7f, 0.5f) }
+            "add" -> { drawCircle(col, w * 0.42f, o(0.5f, 0.5f), style = st); ln(0.3f, 0.5f, 0.7f, 0.5f); ln(0.5f, 0.3f, 0.5f, 0.7f) }
             "list" -> { ln(0.12f, 0.25f, 0.88f, 0.25f); ln(0.12f, 0.5f, 0.88f, 0.5f); ln(0.12f, 0.75f, 0.88f, 0.75f) }
             "image" -> {
                 drawRoundRect(col, o(0.1f, 0.18f), androidx.compose.ui.geometry.Size(w * 0.8f, w * 0.64f), androidx.compose.ui.geometry.CornerRadius(w * 0.08f), style = st)
