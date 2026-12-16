@@ -1270,8 +1270,11 @@ fun EpgGrid(
                             val vwE = if (vw > 0) vw else 1800
                             val half = (vwE / 2).coerceAtLeast(1)
                             val chunk by remember(half) { derivedStateOf { hs.value / half } }
-                            val loPx = (chunk - 2) * half
-                            val hiPx = (chunk + 6) * half
+                            // Zone préparée : l'écran visible + une demi-largeur d'écran de chaque côté (avant : un écran à gauche et
+                            // près de trois à droite). Beaucoup moins de tuiles à créer pour chaque chaîne qui entre à l'écran en
+                            // défilant (chaînes à nombreux programmes courts : La 1, Antena 3…) ; Droite / Gauche créent la suivante à temps.
+                            val loPx = (chunk - 1) * half
+                            val hiPx = (chunk + 3) * half
                             Row(Modifier.fillMaxWidth().height(rowH)) {
                                 // Chaîne : numéro, logo et nom (voile doré sur la chaîne sélectionnée, lu au dessin).
                                 Row(
@@ -1341,7 +1344,7 @@ fun EpgGrid(
                                             val qe = minOf(q.stop, winEnd)
                                             val x0 = with(density) { ((qs - winStart) / 60000f * DPM).dp.toPx() }
                                             val x1 = with(density) { ((qe - winStart) / 60000f * DPM).dp.toPx() }.coerceAtLeast(x0 + 1f)
-                                            if (qi != tgt && (x1 < hs.value - vwE || x0 > hs.value + 2 * vwE)) continue
+                                            if (qi != tgt && (x1 < loPx || x0 > hiPx)) continue
                                             val d0 = if (c < x0) x0 - c else if (c > x1) c - x1 else 0f
                                             if (d0 < bd) { bd = d0; best = qi }
                                         }
@@ -1393,7 +1396,8 @@ fun EpgGrid(
                                                 if (ci < 0 || ni >= progs.size) return@onPreviewKeyEvent false
                                                 val np = progs[ni]
                                                 val nxPx = with(density) { ((maxOf(np.start, winStart) - winStart) / 60000f * DPM).dp.toPx().toInt() }
-                                                if (nxPx <= hiPx - vwE) return@onPreviewKeyEvent false
+                                                // Tuile suivante déjà créée (dans la zone préparée) : déplacement normal ; sinon on fait défiler d'abord.
+                                                if (nxPx <= hiPx - 40) return@onPreviewKeyEvent false
                                                 scope.launch {
                                                     try { hs.animateScrollTo((nxPx - vw / 5).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                                                     delay(60)
