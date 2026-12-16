@@ -118,7 +118,9 @@ fun ChannelStrip(
     // et après la dernière chaîne vient la première (et inversement) : on glisse d'une carte, jamais de saut ni de fondu.
     // La carte choisie reste au centre. Si toutes les cartes tiennent à l'écran : rangée normale.
     val nL = list.size
-    val endless = rowW > 0 && nL > 1 && nL * stepPx > rowW + stepPx
+    // Rangée sans fin désactivée (à la demande) : la liste commence à gauche par la 1re chaîne.
+    // La boucle (dernière <-> première) se fait d'un saut direct, sans fondu ni défilement devant toute la liste.
+    val endless = false
     val rep = if (endless) (2_000_000 / nL).coerceIn(4, 1000) else 1
     val vHold = remember { intArrayOf(-1) }
     val vKey = remember { arrayOf<Any?>(null) }
