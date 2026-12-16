@@ -1474,6 +1474,9 @@ fun EpgGrid(
                             // Panneau de détails sous la chaîne choisie (style TiviMate / Sparkle) : titre, épisode, horaire,
                             // description et image du programme à droite, en fondu.
                             // Le panneau s'ouvre / se referme en glissant (même durée que la liste) ; en se refermant il garde son contenu.
+                            // Zone à part (RowScopeOnly) : un changement de sélection ne redessine que ce panneau,
+                            // plus toutes les lignes visibles et leurs tuiles (c'est ce qui faisait avancer la liste par à-coups).
+                            RowScopeOnly {
                             val sp = sel
                             val open = sp != null && sp.first.id == ch.id
                             val closing = !open && panelFrom == ch.id
@@ -1493,6 +1496,7 @@ fun EpgGrid(
                                 Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
                                     DetailInline(shownP, nowMs, lw, open && selHit != null && shownP?.title == selHitFor)
                                 }
+                            }
                             }
                         }
                     }
@@ -1587,6 +1591,9 @@ fun ProgTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsPos: Lo
 
 
 private val PANEL_H = 112.dp
+// Portée de recomposition à part : ce qui est lu dedans (sélection, panneau) ne fait recomposer que ce bloc.
+@Composable
+private fun RowScopeOnly(content: @Composable () -> Unit) { content() }
 private const val PANEL_MS = 160
 
 // Détails du programme choisi, ouverts sous sa ligne (TiviMate / Sparkle) : vignette 16:9 à gauche, puis titre,
