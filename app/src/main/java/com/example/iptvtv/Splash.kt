@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +28,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -53,13 +58,25 @@ object SplashState {
 private val SP_BG = Color(0xFF06070B)
 private val SP_GOLD = Color(0xFFD4AF6A)
 
+// Petites aides pour la séquence d'ouverture (t en secondes).
+private fun seg(t: Float, start: Float, dur: Float) = ((t - start) / dur).coerceIn(0f, 1f)
+private fun easeOut(x: Float) = 1f - (1f - x) * (1f - x) * (1f - x)
+// Léger rebond à la fin (dépasse un peu puis revient).
+private fun easeBack(x: Float): Float { val c1 = 1.70158f; val c3 = c1 + 1f; val y = x - 1f; return 1f + c3 * y * y * y + c1 * y * y }
+
 @Composable
 fun SplashScreen(maxWaitMs: Int = 30000, onDone: () -> Unit) {
     val fade = remember { Animatable(1f) }
     val prog = remember { Animatable(0f) }
+    // Séquence d'ouverture (≈ 3 s) : l'anneau se dessine, le losange tourne, le « play » apparaît, les lettres montent,
+    // puis un reflet passe une fois. Tout se joue au début, avant que l'accueil ne charge derrière (pas d'à-coups).
+    // Les valeurs ne sont lues qu'au dessin (Canvas / graphicsLayer) : pas de recomposition pendant l'animation.
+    val t = remember { Animatable(0f) }
+    val zoom = remember { Animatable(1f) }
     // Se ferme quand l'accueil est prêt (minimum 3 s, maximum 30 s), puis laisse 2 s aux images pour s'afficher.
     LaunchedEffect(Unit) {
         val t0 = System.currentTimeMillis()
+        launch { t.animateTo(3.1f, tween(3100, easing = LinearEasing)) }
         launch { prog.animateTo(0.9f, tween(maxWaitMs, easing = LinearEasing)) }
         kotlinx.coroutines.withTimeoutOrNull(maxWaitMs.toLong()) {
             androidx.compose.runtime.snapshotFlow { SplashState.ready }.first { it }
@@ -67,6 +84,8 @@ fun SplashScreen(maxWaitMs: Int = 30000, onDone: () -> Unit) {
         val el = System.currentTimeMillis() - t0
         if (el < 3000L) kotlinx.coroutines.delay(3000L - el)
         prog.animateTo(1f, tween(1800))
+        // Sortie : le logo grossit un peu en s'effaçant (comme Apple TV).
+        launch { zoom.animateTo(1.12f, tween(450)) }
         fade.animateTo(0f, tween(450))
         onDone()
     }
@@ -75,53 +94,106 @@ fun SplashScreen(maxWaitMs: Int = 30000, onDone: () -> Unit) {
 
     Box(Modifier.fillMaxSize().alpha(fade.value).background(SP_BG)) {
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(520.dp, 330.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(520.dp, 330.dp)
+                    .graphicsLayer {
+                        scaleX = zoom.value; scaleY = zoom.value
+                        // Calque séparé seulement pendant le reflet (pour qu'il ne touche que le logo et les lettres).
+                        compositingStrategy = if (t.value in 2.1f..3.0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        val tv = t.value
+                        if (tv in 2.1f..3.0f) {
+                            // Reflet : une bande claire qui traverse une fois, uniquement sur ce qui est dessiné (SrcAtop).
+                            val p = easeOut(seg(tv, 2.1f, 0.9f))
+                            val bw = size.width * 0.22f
+                            val x = -bw + (size.width + 2 * bw) * p
+                            drawRect(
+                                Brush.horizontalGradient(
+                                    listOf(Color.Transparent, Color.White.copy(alpha = 0.45f), Color.Transparent),
+                                    startX = x - bw / 2, endX = x + bw / 2
+                                ),
+                                blendMode = BlendMode.SrcAtop
+                            )
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
                 Canvas(Modifier.fillMaxSize()) {
+                    val tv = t.value
                     val c = Offset(size.width / 2f, 118.dp.toPx())
-                    // Halo doré
-                    drawCircle(
+                    // Halo doré : apparaît après le logo, puis respire doucement.
+                    val haloIn = easeOut(seg(tv, 1.6f, 0.8f))
+                    if (haloIn > 0f) drawCircle(
                         Brush.radialGradient(
-                            listOf(SP_GOLD.copy(alpha = 0.16f * glow), Color.Transparent),
+                            listOf(SP_GOLD.copy(alpha = 0.16f * glow * haloIn), Color.Transparent),
                             center = c, radius = 230.dp.toPx()
                         ),
                         radius = 230.dp.toPx(), center = c
                     )
-                    // Anneau fixe (plus d'arc qui tourne : un seul indicateur, la barre du bas ;
-                    // l'arc saccadait à la fin, quand l'accueil se prépare derrière l'écran de démarrage).
+                    // 1) L'anneau se dessine comme un trait de stylo (0 – 0,6 s).
                     val r = 107.dp.toPx()
-                    drawCircle(SP_GOLD.copy(alpha = 0.55f), radius = r, center = c, style = Stroke(1.5.dp.toPx()))
-                    // Losange arrondi
-                    val side = 62.dp.toPx()
-                    rotate(45f, pivot = c) {
-                        drawRoundRect(
-                            SP_GOLD, topLeft = Offset(c.x - side / 2, c.y - side / 2), size = Size(side, side),
-                            cornerRadius = CornerRadius(9.dp.toPx()), style = Stroke(3.dp.toPx())
+                    val ring = easeOut(seg(tv, 0f, 0.6f))
+                    if (ring > 0f) drawArc(
+                        SP_GOLD.copy(alpha = 0.55f), startAngle = -90f, sweepAngle = 360f * ring, useCenter = false,
+                        topLeft = Offset(c.x - r, c.y - r), size = Size(2 * r, 2 * r),
+                        style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                    // 2) Le losange tourne et grandit jusqu'à sa place (0,4 – 1,0 s).
+                    val dg = easeBack(seg(tv, 0.4f, 0.6f))
+                    if (dg > 0f) {
+                        val side = 62.dp.toPx() * dg
+                        rotate(-45f + 90f * dg, pivot = c) {
+                            drawRoundRect(
+                                SP_GOLD.copy(alpha = seg(tv, 0.4f, 0.2f)), topLeft = Offset(c.x - side / 2, c.y - side / 2), size = Size(side, side),
+                                cornerRadius = CornerRadius(9.dp.toPx() * dg), style = Stroke(3.dp.toPx())
+                            )
+                        }
+                    }
+                    // 3) Le « play » apparaît avec un petit rebond (0,9 – 1,3 s).
+                    val tp = easeBack(seg(tv, 0.9f, 0.4f))
+                    if (tp > 0f) {
+                        val k = tp
+                        val tri = Path().apply {
+                            moveTo(c.x - 9.dp.toPx() * k, c.y - 21.dp.toPx() * k)
+                            lineTo(c.x + 21.dp.toPx() * k, c.y)
+                            lineTo(c.x - 9.dp.toPx() * k, c.y + 21.dp.toPx() * k)
+                            close()
+                        }
+                        drawPath(tri, SP_GOLD)
+                    }
+                }
+                // 4) E-L-I-T-E monte lettre par lettre, puis « TV » en doré (1,2 – 2,15 s).
+                Row(
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val letters = listOf("E", "L", "I", "T", "E", " ", "TV")
+                    letters.forEachIndexed { i, ch ->
+                        val start = if (ch == "TV") 1.8f else 1.2f + 0.1f * i
+                        val gold = ch == "TV"
+                        Text(
+                            ch,
+                            color = if (gold) SP_GOLD else Color(0xFFF5F2EA),
+                            fontWeight = if (gold) FontWeight.Bold else FontWeight.Light,
+                            fontSize = 64.sp, letterSpacing = 14.sp, maxLines = 1, softWrap = false,
+                            modifier = Modifier.graphicsLayer {
+                                val a = easeOut(seg(t.value, start, 0.35f))
+                                alpha = a
+                                translationY = (1f - a) * 14.dp.toPx()
+                            }
                         )
                     }
-                    // Triangle "play"
-                    val tri = Path().apply {
-                        moveTo(c.x - 9.dp.toPx(), c.y - 21.dp.toPx())
-                        lineTo(c.x + 21.dp.toPx(), c.y)
-                        lineTo(c.x - 9.dp.toPx(), c.y + 21.dp.toPx())
-                        close()
-                    }
-                    drawPath(tri, SP_GOLD)
                 }
-                Text(
-                    buildAnnotated(),
-                    fontSize = 64.sp, letterSpacing = 14.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp)
-                )
             }
         }
         // Barre de chargement + texte
         Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.width(280.dp).height(3.dp).background(Color(0x33FFFFFF))) {
-                Box(Modifier.fillMaxSize().let { it }) {
-                    Box(
-                        Modifier.fillMaxWidth(prog.value.coerceIn(0f, 1f)).height(3.dp).background(SP_GOLD)
-                    )
-                }
+                Box(
+                    Modifier.fillMaxWidth(prog.value.coerceIn(0f, 1f)).height(3.dp).background(SP_GOLD)
+                )
             }
             Spacer(Modifier.height(18.dp))
             Text("Getting everything ready…", color = Color(0xFF8E8A80), fontSize = 15.sp, letterSpacing = 2.sp)
