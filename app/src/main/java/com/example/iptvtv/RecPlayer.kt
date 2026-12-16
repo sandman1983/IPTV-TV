@@ -757,7 +757,9 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                 }
             }
         }
-        DelayPillView(Modifier.align(Alignment.BottomCenter).padding(bottom = 120.dp))
+        // Pastille de décalage : les commandes du lecteur se cachent (comme Kodi / VLC), seuls l'image et les sous-titres restent.
+        LaunchedEffect(DelayPill.kind) { if (DelayPill.kind.isNotEmpty()) { show = false } }
+        DelayPillView(Modifier.align(Alignment.BottomCenter).padding(bottom = 170.dp))
         if (tracksOpen) TracksDialog(tracks, player, PicMode.rec, { PicMode.rec = it }, onPicked = { ty, g -> TrackMem.save(ctx, trkKey, ty, g) }, online = online) { tracksOpen = false }
         if (confirm) {
             // Même transparence que la boîte "Exit the app?" : pas de voile sur l'image.

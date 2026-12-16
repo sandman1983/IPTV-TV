@@ -2816,7 +2816,9 @@ fun PlayerScreen(
                 onClose = { closePanel() }
             ) }
         }
-        DelayPillView(Modifier.align(Alignment.BottomCenter).padding(bottom = 120.dp))
+        // Pastille de décalage : les commandes du lecteur se cachent (comme Kodi / VLC), seuls l'image et les sous-titres restent.
+        LaunchedEffect(DelayPill.kind) { if (DelayPill.kind.isNotEmpty()) { show = false; mini = false } }
+        DelayPillView(Modifier.align(Alignment.BottomCenter).padding(bottom = 170.dp))
         if (tracksOpen) {
             val pctx = LocalContext.current
             TracksDialog(tracks, exo, PicMode.main, { m -> PicMode.setMain(pctx, c.id, m) }) { tracksOpen = false }

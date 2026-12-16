@@ -606,14 +606,14 @@ fun PanelShell(
                             val f = (22.dp.toPx() / h).coerceIn(0.01f, 0.2f)
                             pl.fadePx = 22.dp.toPx()
                             // Fondu en haut partout (comme en bas) : il disparaît quand on revient tout en haut de la liste.
-                            // Réglages (lignes entières) : fondu seulement sur une ligne réellement coupée au bord ;
-                            // une ligne entière en haut ou en bas (celle qu'on sélectionne) n'est plus voilée.
                             val li = lstate.layoutInfo
                             val vis = li.visibleItemsInfo
                             val topCut = vis.firstOrNull()?.let { it.offset < li.viewportStartOffset - 1 } ?: false
                             val botCut = vis.lastOrNull()?.let { it.offset + it.size > li.viewportEndOffset + 1 } ?: false
-                            val topF = if (if (edgeMode) topCut else lstate.canScrollBackward) f else 0f
-                            val botF = if (if (edgeMode) botCut else lstate.canScrollForward) f else 0f
+                            // Toutes les listes : le fondu ne couvre qu'une ligne coupée au bord, jamais une ligne entière
+                            // (celle qu'on sélectionne en haut ou en bas reste nette).
+                            val topF = if (topCut) f else 0f
+                            val botF = if (botCut) f else 0f
                             drawRect(
                                 androidx.compose.ui.graphics.Brush.verticalGradient(
                                     0f to (if (topF > 0f) Color.Transparent else Color.Black),
@@ -1201,48 +1201,90 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
     var sec by remember { mutableStateOf(if (text.isNotEmpty()) "subs" else "audio") }
     val navFocus = remember { booleanArrayOf(true) }
     val navItems = buildList {
-        // Ordre : Audio, Sous-titres, Style des sous-titres, puis le format d'image en dernier.
-        add("audio" to "Audio"); add("sync" to "Audio delay"); add("subs" to "Subtitles")
-        // VOD : sous-titres OpenSubtitles (recherche) et leur décalage (seulement quand l'un d'eux est choisi).
-        if (online != null) { add("os" to "Find subtitles"); if (extOn) add("sdelay" to "Subtitle delay") }
+        // 4 sections (comme Kodi / Plex) : Audio, Sous-titres, Style des sous-titres, Format d'image.
+        // Le décalage, la recherche en ligne… sont des lignes au bas de leur section, plus des sections à part.
+        add("audio" to "Audio"); add("subs" to "Subtitles")
         add("style" to "Subtitle style")
         if (pic >= 0) add("pic" to "Aspect ratio")
     }
+    // Sous-page ouverte dans une section : liste des pistes audio ("alist"), des sous-titres ("slist"), recherche en ligne ("os").
+    var sub by remember { mutableStateOf("") }
+    // En revenant d'une sous-page, la sélection retourne sur la ligne quittée.
+    var backTo by remember { mutableStateOf("") }
+    fun openSub(p: String, from: String) { backTo = from; sub = p }
+    fun closeSub() { sub = "" }
+    // Pistes : audio dans l'ordre du fichier ; sous-titres : Off (0), pistes du fichier, puis OpenSubtitles s'il est actif.
+    val selA = audio.indexOfFirst { it.isSelected }
+    fun audioLabel(): String {
+        if (audio.isEmpty()) return "None"
+        val i = selA.coerceAtLeast(0)
+        val (m, d) = trackParts(audio[i].getTrackFormat(0), i + 1)
+        return (if (d.isNotBlank()) "$m · ${d.substringBefore(" · ")}" else m) + "   ${i + 1}/${audio.size}"
+    }
+    val selT = if (extOn) text.size + 1 else text.indexOfFirst { it.isSelected }.let { if (it < 0) 0 else it + 1 }
+    val totT = text.size + if (extOn) 1 else 0
+    fun subLabel(): String {
+        val name = when {
+            selT == 0 -> "Off"
+            extOn && selT == text.size + 1 -> "OpenSubtitles · " + online!!.active.value.substringBefore(" · ")
+            else -> trackParts(text[selT - 1].getTrackFormat(0), selT).first
+        }
+        return "$name   $selT/$totT"
+    }
+    // Gauche / Droite sur la ligne : piste précédente / suivante tout de suite (Gauche sur la 1re : colonne de gauche, comme ailleurs).
+    fun cycleAudio(d: Int): Boolean {
+        if (audio.size < 2) return false
+        val i = selA.coerceAtLeast(0)
+        if (d < 0 && i == 0) return false
+        pick(audio[(i + d + audio.size) % audio.size]); return true
+    }
+    fun cycleSubs(d: Int): Boolean {
+        val n = text.size + 1 + (if (extOn) 1 else 0)
+        if (n < 2) return false
+        if (d < 0 && selT == 0) return false
+        val t = (selT + d + n) % n
+        if (t == 0) textOff() else if (t <= text.size) pick(text[t - 1])
+        return true
+    }
     val snav = SNav(sec, navFocus, navItems, head = {
         Text("Audio & subtitles", color = Th.sel, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }, focusId = sec, focusGo = true) { sec = it }
+    }, focusId = sec, focusGo = true) { sec = it; sub = "" }
     PanelDialogHost(onClose) {
         // Pas de voile gris : la vidéo reste nette à gauche.
         val dw = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
         SideEffect { dw?.setDimAmount(0f) }
         SNavFrame(snav) {
-            key(sec) {
-                when (sec) {
-                    "audio" -> PanelShell("Audio", onClose, false) {
-                        if (audio.isEmpty()) item { PInfo("This video has a single audio track.") }
-                        val selA = audio.indexOfFirst { it.isSelected }.coerceAtLeast(0)
+            key(sec, sub) {
+                when {
+                    sec == "audio" && sub == "alist" -> PanelShell("Audio track", { closeSub() }, true) {
                         audio.forEachIndexed { i, g ->
                             val (m, d) = trackParts(g.getTrackFormat(0), i + 1)
-                            item { PRadio(m, d, g.isSelected, { pick(g) }, autoFocus = i == selA) }
+                            item { PRadio(m, d, g.isSelected, { pick(g); closeSub() }, autoFocus = i == selA.coerceAtLeast(0)) }
                         }
                     }
-                    "sync" -> PanelShell("Audio delay", onClose, false) {
-                        // Réglage dans une pastille en bas de l'écran (comme Kodi / VLC) : on voit les lèvres pendant le réglage.
-                        item { PItem("Adjust audio delay", "Now: " + (if (AudioSync.offsetMs == 0) "Off" else (if (AudioSync.offsetMs > 0) "+" else "") + AudioSync.offsetMs + " ms") + " · kept for this channel",
-                            { DelayPill.openAudio(ctx); onClose() }, autoFocus = true) }
-                        item { PInfo("Left / Right in the player: sound earlier / later. Up: reset. OK: done.") }
+                    sec == "audio" -> PanelShell("Audio", onClose, false) {
+                        item {
+                            Box(Modifier.onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionLeft || ev.key == Key.DirectionRight))
+                                    cycleAudio(if (ev.key == Key.DirectionRight) 1 else -1) else false
+                            }) {
+                                PValue("Audio track", audioLabel(), { if (audio.size > 1) openSub("alist", "track") }, autoFocus = backTo != "delay")
+                            }
+                        }
+                        item {
+                            PValue("Audio delay", if (AudioSync.offsetMs == 0) "Off" else (if (AudioSync.offsetMs > 0) "+" else "") + AudioSync.offsetMs + " ms",
+                                { DelayPill.openAudio(ctx); onClose() }, autoFocus = backTo == "delay")
+                        }
                     }
-                    "subs" -> PanelShell("Subtitles", onClose, false) {
-                        item { PRadio("Off", "", !textOn, { textOff() }, autoFocus = !textOn) }
-                        if (extOn) item { PRadio("OpenSubtitles", online!!.active.value, true, { }, autoFocus = true) }
+                    sec == "subs" && sub == "slist" -> PanelShell("Subtitles", { closeSub() }, true) {
+                        item { PRadio("Off", "", selT == 0, { textOff(); closeSub() }, autoFocus = selT == 0) }
                         text.forEachIndexed { i, g ->
                             val (m, d) = trackParts(g.getTrackFormat(0), i + 1)
-                            item { PRadio(m, d, g.isSelected && !extOn, { pick(g) }, autoFocus = g.isSelected && !extOn) }
+                            item { PRadio(m, d, selT == i + 1, { pick(g); closeSub() }, autoFocus = selT == i + 1) }
                         }
-                        if (text.isEmpty() && !extOn) item { PInfo("No subtitles in this video.") }
-                        if (online != null) item { PItem("Search online…", "OpenSubtitles · " + OpenSubs.langs(ctx).joinToString(", ") { OpenSubs.langName(it) }, { sec = "os" }) }
+                        if (extOn) item { PRadio("OpenSubtitles", online!!.active.value, true, { closeSub() }, autoFocus = true) }
                     }
-                    "os" -> {
+                    sec == "subs" && sub == "os" -> {
                         // Recherche à l'ouverture de la page ; OK sur un résultat : téléchargé, affiché, gardé pour la prochaine fois.
                         var res by remember { mutableStateOf<List<OsResult>?>(null) }
                         var err by remember { mutableStateOf("") }
@@ -1253,7 +1295,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                                 err = (e as? OpenSubs.OsError)?.message ?: "OpenSubtitles can't be reached. Check the connection."
                             }
                         }
-                        PanelShell("Find subtitles", onClose, false) {
+                        PanelShell("Search online", { closeSub() }, true) {
                         val r = res
                         when {
                             err.isNotEmpty() -> item { PInfo(err, error = true) }
@@ -1272,7 +1314,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                                     PRadio(x.release, det, false, {
                                         busy = true
                                         osScope.launch {
-                                            try { online!!.pick(x); sec = "subs" } catch (e: Exception) {
+                                            try { online!!.pick(x); backTo = "track"; sub = "" } catch (e: Exception) {
                                                 if (e is kotlinx.coroutines.CancellationException) throw e
                                                 err = (e as? OpenSubs.OsError)?.message ?: "Download failed. Try another one."
                                             } finally { busy = false }
@@ -1283,12 +1325,29 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                         }
                         }
                     }
-                    "sdelay" -> PanelShell("Subtitle delay", onClose, false) {
-                        // Même pastille que pour le son ; gardé pour ce film / cette série.
-                        val cur = online?.delay?.value ?: 0
-                        item { PItem("Adjust subtitle delay", "Now: " + (if (cur == 0) "Off" else (if (cur > 0) "+" else "") + "%.1f s".format(cur / 1000f)) + " · kept for this title",
-                            { online?.let { DelayPill.openSub(it) }; onClose() }, autoFocus = true) }
-                        item { PInfo("Left / Right in the player: subtitles earlier / later. Up: reset. OK: done.") }
+                    sec == "subs" -> PanelShell("Subtitles", onClose, false) {
+                        item {
+                            Box(Modifier.onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionLeft || ev.key == Key.DirectionRight))
+                                    cycleSubs(if (ev.key == Key.DirectionRight) 1 else -1) else false
+                            }) {
+                                PValue("Subtitles", subLabel(), { if (totT > 0) openSub("slist", "track") }, autoFocus = backTo == "" || backTo == "track")
+                            }
+                        }
+                        if (online != null) item {
+                            PValue("Search online", OpenSubs.langs(ctx).joinToString(", ") { it.uppercase() }, { openSub("os", "search") }, autoFocus = backTo == "search")
+                        }
+                        if (extOn) item {
+                            val cur = online!!.delay.value
+                            PValue("Subtitle delay", if (cur == 0) "Off" else (if (cur > 0) "+" else "") + "%.1f s".format(cur / 1000f),
+                                { DelayPill.openSub(online!!); onClose() }, autoFocus = backTo == "sdelay")
+                        }
+                    }
+                    sec == "pic" -> PanelShell("Aspect ratio", onClose, false) {
+                        val subs = listOf("Whole picture, black bars if needed", "Fills the screen, edges cropped", "Fills the screen, picture stretched")
+                        listOf("Fit", "Zoom", "Fill").forEachIndexed { i, l ->
+                            item { PRadio(l, subs[i], pic == i, { onPic(i) }, autoFocus = pic == i) }
+                        }
                     }
                     else -> PanelShell("Subtitle style", onClose, false) {
                         item { PSwitch("Large subtitles", "", SubStyle.size == 2, { SubStyle.size = if (SubStyle.size == 2) 1 else 2; SubStyle.save(ctx) }, autoFocus = true) }
