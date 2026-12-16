@@ -688,7 +688,9 @@ fun ColumnScope.SNavItems(snav: SNav) {
         Modifier.weight(1f, fill = false)
             .onFocusChanged { inCol[0] = it.hasFocus; colFoc = it.hasFocus }
             .focusProperties {
-                enter = { if (PInputHold.on) FocusRequester.Cancel else navReqs[fid] ?: FocusRequester.Default }
+                // Juste après un appui long sur OK (la page change pendant que la touche est encore enfoncée) : la colonne
+                // ne prend pas la sélection au passage — elle va directement sur le premier élément de la nouvelle page.
+                enter = { if (PInputHold.on || (HoldGuard.block && System.currentTimeMillis() - HoldGuard.since < 500)) FocusRequester.Cancel else navReqs[fid] ?: FocusRequester.Default }
                 // Haut / Bas restent dans la colonne des sections.
                 exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up || d == androidx.compose.ui.focus.FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default }
             }
