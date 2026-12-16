@@ -83,7 +83,7 @@ class SNav(
     val go: (String) -> Unit
 )
 val LocalSNav = androidx.compose.runtime.compositionLocalOf<SNav?> { null }
-val SNAV_ITEMS = listOf("sources" to "Sources", "guides" to "Guides (EPG)", "channels" to "Channels", "player" to "Player", "dvr" to "DVR", "display" to "Display", "about" to "About")
+val SNAV_ITEMS = listOf("sources" to "Sources", "guides" to "Guides (EPG)", "channels" to "Channels", "player" to "Player", "dvr" to "DVR", "display" to "Display", "remote" to "Remote control", "about" to "About")
 
 // Petites icônes au trait des sections.
 @Composable
@@ -110,6 +110,8 @@ private fun SNavIcon(id: String, col: Color) {
             }
             "dvr" -> { drawCircle(col, w * 0.42f, c0, style = st); drawCircle(col, w * 0.17f, c0) }
             "display" -> { rr(0.08f, 0.14f, 0.84f, 0.56f); ln(0.5f, 0.7f, 0.5f, 0.86f); ln(0.32f, 0.88f, 0.68f, 0.88f) }
+            // Télécommande : boîtier allongé, croix de direction (rond) et deux touches.
+            "remote" -> { rr(0.28f, 0.06f, 0.44f, 0.88f); drawCircle(col, w * 0.11f, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.32f), style = st); ln(0.42f, 0.6f, 0.58f, 0.6f); ln(0.42f, 0.74f, 0.58f, 0.74f) }
             // Audio / sous-titres
             "audio" -> {
                 val p = androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.12f, w * 0.38f); lineTo(w * 0.3f, w * 0.38f); lineTo(w * 0.52f, w * 0.18f); lineTo(w * 0.52f, w * 0.82f); lineTo(w * 0.3f, w * 0.62f); lineTo(w * 0.12f, w * 0.62f); close() }
@@ -1969,6 +1971,10 @@ fun SettingsHub(
     var chFoc by remember { mutableStateOf(-1) }
     // Page « Online info » : la sélection revient sur la clé qu'on vient de quitter.
     var onlineFoc by remember { mutableStateOf(0) }
+    // Remote control : bouton en cours de réglage, appui long ou non, message de « Add a button ».
+    var rcBtn by remember { mutableStateOf("") }
+    var rcLong by remember { mutableStateOf(false) }
+    var learnMsg by remember { mutableStateOf("") }
     var osApi by remember { mutableStateOf("") }
     var osUser by remember { mutableStateOf("") }
     var osPass by remember { mutableStateOf("") }
@@ -2097,7 +2103,8 @@ fun SettingsHub(
     fun back() {
         msg = ""
         when (page) {
-            "", "sources", "guides", "channels", "player", "dvr", "display", "about" -> onExit()
+            "", "sources", "guides", "channels", "player", "dvr", "display", "remote", "about" -> onExit()
+            "rc_pick", "rc_learn", "pick_tsjump" -> page = "remote"
             "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad" -> page = "player"
             "logos" -> page = "channels"
             "pick_recstart", "pick_recstop" -> page = "dvr"
@@ -2186,6 +2193,7 @@ fun SettingsHub(
         page in listOf("player", "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad") -> "player"
         page in listOf("dvr", "series", "recs", "rec_menu", "pick_recstart", "pick_recstop") -> "dvr"
         page == "about" -> "about"
+        page in listOf("remote", "rc_pick", "rc_learn", "pick_tsjump") -> "remote"
         else -> "display"
     }
     SideEffect { if (page.isNotEmpty()) SetMem.sec = sec }
@@ -2199,8 +2207,74 @@ fun SettingsHub(
             item { PItem("Player", "Preview, audio and subtitles", { page = "player" }) }
             item { PItem("DVR", "Recordings, reminders, storage", { page = "dvr" }) }
             item { PItem("Display", "Theme, channel numbers", { page = "display" }) }
+            item { PItem("Remote control", "Buttons in full-screen live TV, timeshift jump", { page = "remote" }) }
             item { PItem("About", "", { page = "about" }) }
         }
+        "remote" -> {
+            KeyMap.rev.value
+            val btns = KeyMap.allBtns(ctx)
+            PanelShell("Remote control", { back() }, actions = { PButton("Done", { back() }) }) {
+                item { PValue("Timeshift jump", KeyMap.tsLabel(KeyMap.tsJump(ctx)), { page = "pick_tsjump" }, autoFocus = true) }
+                item { PInfo("Applies in full-screen live TV, with nothing else open. Back, Home, OK, Up, Down and the number keys keep their role.") }
+                btns.forEach { b ->
+                    if (b.short) item {
+                        val a = KeyMap.get(ctx, b.id, false)
+                        PItem(b.label, KeyMap.actLabel(a.ifEmpty { b.defShort }), { rcBtn = b.id; rcLong = false; page = "rc_pick" })
+                    }
+                    if (b.long) item {
+                        val a = KeyMap.get(ctx, b.id, true)
+                        PItem("${b.label} (hold down)", KeyMap.actLabel(a.ifEmpty { b.defLong }), { rcBtn = b.id; rcLong = true; page = "rc_pick" })
+                    }
+                }
+                item { PItem("Add a button…", "Press any button on your remote to set it", { learnMsg = ""; page = "rc_learn" }) }
+                item { PItem("Reset", "Back to the app's default buttons", { KeyMap.reset(ctx) }) }
+            }
+        }
+        "rc_pick" -> {
+            KeyMap.rev.value
+            val b = KeyMap.allBtns(ctx).firstOrNull { it.id == rcBtn }
+            if (b == null) { LaunchedEffect(Unit) { page = "remote" } } else {
+                val def = if (rcLong) b.defLong else b.defShort
+                val cur = KeyMap.get(ctx, b.id, rcLong).ifEmpty { def }
+                val opts = ArrayList<Pair<String, String>>()
+                if (KeyMap.ACTIONS.none { it.first == def } && def.isNotEmpty()) opts.add(def to KeyMap.actLabel(def))
+                opts.addAll(KeyMap.ACTIONS)
+                if (b.id.startsWith("k")) opts.add("__remove" to "Remove this button")
+                PickList(
+                    b.label + (if (rcLong) " (hold down)" else ""), opts, cur,
+                    { a ->
+                        if (a == "__remove") KeyMap.removeLearned(ctx, b.codes[0]) else KeyMap.set(ctx, b.id, rcLong, a, def)
+                        page = "remote"
+                    },
+                    { page = "remote" },
+                    sub = { a -> if (a == def) "Default" else "" }
+                )
+            }
+        }
+        "rc_learn" -> PanelShell("Add a button", { page = "remote" }, actions = { PButton("Cancel", { page = "remote" }) }) {
+            item {
+                // La prochaine touche pressée est apprise (sauf Retour, qui annule, et les touches au rôle fixe).
+                Box(Modifier.onPreviewKeyEvent { ev ->
+                    val code = ev.nativeKeyEvent.keyCode
+                    if (code == android.view.KeyEvent.KEYCODE_BACK || code == android.view.KeyEvent.KEYCODE_ESCAPE) false
+                    else {
+                        if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) {
+                            if (KeyMap.BTNS.any { code in it.codes }) learnMsg = "This button is already in the list."
+                            else if (KeyMap.addLearned(ctx, code)) { rcBtn = "k$code"; rcLong = false; page = "rc_pick" }
+                            else learnMsg = "This button can't be changed (Back, Home, Up, Down, numbers, volume)."
+                        }
+                        true
+                    }
+                }) {
+                    PItem("Press a button on your remote", learnMsg.ifEmpty { "Back to cancel" }, { }, autoFocus = true)
+                }
+            }
+        }
+        "pick_tsjump" -> PickList(
+            "Timeshift jump", KeyMap.TS_JUMPS.map { it to KeyMap.tsLabel(it) }, KeyMap.tsJump(ctx),
+            { v -> KeyMap.setTsJump(ctx, v); page = "remote" }, { page = "remote" },
+            sub = { v -> "Hold: " + KeyMap.tsLabel(v * 5) + " per step" }
+        )
         "sources" -> PanelShell("Sources", { back() }, actions = { PButton("Done", { back() }) }) {
             item {
                 PItem(

@@ -2396,7 +2396,8 @@ fun PlayerScreen(
     // Touches ⏪ ⏩ (mini lecteur ouvert) : 1 min, maintenu 5 min ; ⏩ s'arrête au direct.
     fun tsKey(d: Int, rep: Int) {
         if (!canTs) return
-        val step = (if (rep >= 3) 5 else 1) * 60000L
+        // Saut réglable (Settings › Remote control › Timeshift jump) ; maintenu : 5 fois plus.
+        val step = (if (rep >= 3) 5 else 1) * KeyMap.tsJump(lvCtx) * 1000L
         tsJump(tsCur() + d * step)
     }
     // ⏯ / bouton pause : en replay, pause / lecture ; en direct, vraie pause (la reprise repart de l'heure de la pause).
@@ -2467,6 +2468,33 @@ fun PlayerScreen(
         if (mini && !tsPaused && !tracksOpen) {
             delay(8000)
             mini = false
+        }
+    }
+    // Actions des touches réglées dans Settings › Remote control (plein écran, rien d'ouvert).
+    fun keyAct(a: String, rc: Int) {
+        when (a) {
+            "ch_up", "ch_down" -> {
+                val n = channels.size
+                val i = channels.indexOf(c)
+                if (n > 0) onZap(channels[if (a == "ch_up") (i + 1) % n else (i - 1 + n) % n])
+            }
+            "last" -> recent.firstOrNull()?.let { onZap(it) }
+            "recent" -> if (recent.isNotEmpty()) { recSel = 0; evIdx = -1; recentOpen = true }
+            "list" -> { panelFromMini = false; panel = true; focusId = c.id }
+            "guide" -> onGuide()
+            "mini" -> { mini = true; miniTick++ }
+            "info" -> { evIdx = -1; show = true; tick++ }
+            "seek_back", "seek_fwd" -> {
+                if (canTs) tsKey(if (a == "seek_back") -1 else 1, rc) else if (rc == 0) MiniNav.noTs = true
+                if (!mini) { MiniNav.sel = 2; mini = true }
+                miniTick++
+            }
+            "pause" -> { tsPauseToggle(); MiniNav.sel = 2; mini = true; miniTick++ }
+            "tracks" -> tracksOpen = true
+            "adelay" -> DelayPill.openAudio(lvCtx)
+            "aspect" -> PicMode.setMain(lvCtx, c.id, (PicMode.main + 1) % 3)
+            "fav" -> Favs.toggle(lvCtx, c.id)
+            else -> {}
         }
     }
     LaunchedEffect(panel, tracksOpen, editId, editCatP, exitAsk, mini) {
@@ -2551,6 +2579,9 @@ fun PlayerScreen(
                 (it.key == Key.DirectionUp || it.key == Key.DirectionDown || it.key == Key.ChannelUp || it.key == Key.ChannelDown)) {
                 // Touche relâchée : on charge tout de suite la chaîne affichée.
                 pendFire()
+                true
+            } else if (!show && evIdx < 0 && KeyMap.handle(lvCtx, it, { a, r -> keyAct(a, r) }, { mini = true; miniTick++ }, okFired) != null) {
+                // Touche réglée dans Settings › Remote control (plein écran seulement).
                 true
             } else if (isOk) {
                 okLong(it, okFired, { mini = true; miniTick++ }, { panelFromMini = false; panel = true; focusId = c.id })
