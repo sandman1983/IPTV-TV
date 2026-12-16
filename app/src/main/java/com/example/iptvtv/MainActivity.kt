@@ -1284,6 +1284,8 @@ fun App() {
                     val vk = if (screen == "series") "series" else "movie"
                     VodScreen(vk, sources.filter { it.enabled && it.type == "xtream" }, cfg, { r -> catchRec = r; if (screen != "catchplay") catchBack = screen; screen = "catchplay" }) {
                         // Ouvert depuis le guide (touche Lecture) : Retour y ramène.
+                        // Retour au guide : il revient sur le programme et la catégorie quittés (pas sur la chaîne en cours).
+                        GuideState.fromVod = LiveVod.backTo == "guide"
                         screen = if (LiveVod.backTo == "guide") "guide" else ""
                         LiveVod.backTo = ""
                     }

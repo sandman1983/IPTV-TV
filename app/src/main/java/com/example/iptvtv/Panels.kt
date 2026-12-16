@@ -608,12 +608,17 @@ fun PanelShell(
                             // Fondu en haut partout (comme en bas) : il disparaît quand on revient tout en haut de la liste.
                             val li = lstate.layoutInfo
                             val vis = li.visibleItemsInfo
-                            val topCut = vis.firstOrNull()?.let { it.offset < li.viewportStartOffset - 1 } ?: false
-                            val botCut = vis.lastOrNull()?.let { it.offset + it.size > li.viewportEndOffset + 1 } ?: false
+                            // Hauteur du fondu = partie encore visible de la ligne coupée (au plus 22 dp) : quand c'est un titre
+                            // de section presque sorti (ex. « VIDEO » au-dessus de la 1re ligne), le fondu ne déborde plus sur la ligne entière.
+                            val maxF = 22.dp.toPx()
+                            val topPx = vis.firstOrNull()?.let { if (it.offset < li.viewportStartOffset - 1) (it.offset + it.size - li.viewportStartOffset).toFloat().coerceIn(0f, maxF) else 0f } ?: 0f
+                            val botPx = vis.lastOrNull()?.let { if (it.offset + it.size > li.viewportEndOffset + 1) (li.viewportEndOffset - it.offset).toFloat().coerceIn(0f, maxF) else 0f } ?: 0f
+                            val topCut = topPx > 0.5f
+                            val botCut = botPx > 0.5f
                             // Toutes les listes : le fondu ne couvre qu'une ligne coupée au bord, jamais une ligne entière
                             // (celle qu'on sélectionne en haut ou en bas reste nette).
-                            val topF = if (topCut) f else 0f
-                            val botF = if (botCut) f else 0f
+                            val topF = if (topCut) (topPx / h).coerceIn(0.001f, f) else 0f
+                            val botF = if (botCut) (botPx / h).coerceIn(0.001f, f) else 0f
                             drawRect(
                                 androidx.compose.ui.graphics.Brush.verticalGradient(
                                     0f to (if (topF > 0f) Color.Transparent else Color.Black),

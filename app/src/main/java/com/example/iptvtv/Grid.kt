@@ -299,6 +299,8 @@ object GuideState {
     // (Pas quand on lance une chaîne : au retour du lecteur, le guide revient sur la chaîne en cours.)
     var keep = false
     var kCat = ""; var kCh = Int.MIN_VALUE; var kProg = 0L; var kIdx = 0; var kOff = 0; var kH = 0
+    // Retour du VOD ouvert depuis le guide (« Watch in VOD ») : le guide revient tel quel, sur le programme quitté.
+    var fromVod = false
 }
 
 // Largeur d'une minute dans la grille : 2 h 30 visibles à l'écran (les très longs programmes restent lisibles).
@@ -656,7 +658,10 @@ fun EpgGrid(
     // La catégorie n'est mémorisée que si on lance une chaîne depuis le guide ; sinon on revient sur la chaîne en cours.
     // Seulement au retour de Recherche / Réglages / Multiview (le menu va rouvrir sur leur icône) ;
     // ouvert depuis le menu ou le mini lecteur, le guide repart de la chaîne en cours.
-    val kept = remember { (GuideState.keep && RailNav.back.isNotEmpty() && RailNav.back != "guide").also { GuideState.keep = false } }
+    val kept = remember {
+        (GuideState.keep && (GuideState.fromVod || (RailNav.back.isNotEmpty() && RailNav.back != "guide")))
+            .also { GuideState.keep = false; GuideState.fromVod = false }
+    }
     var cat by remember {
         mutableStateOf(
             if (kept) GuideState.kCat
@@ -1966,7 +1971,8 @@ private fun LabelBtn(kind: Int, label: String, selected: Boolean, onClick: () ->
     Column(Modifier.width(38.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.size(38.dp).clip(CircleShape)
-                .background(if (selected) Color(0xFFF2F2F2) else Color(0x33FFFFFF))
+                // Bouton choisi : couleur du thème (doré dans le thème d'origine), blanc seulement en Contraste élevé.
+                .background(if (selected) (if (Th.solidFocus) Color(0xFFF2F2F2) else Th.sel) else Color(0x33FFFFFF))
                 .clickable { onClick() },
             contentAlignment = Alignment.Center
         ) {
