@@ -826,15 +826,48 @@ fun EpgGrid(
     // Touche Haut / Bas maintenue (comme Sparkle / TiviMate) : le panneau de détails se replie et les lignes défilent
     // légères ; il se rouvre sous la chaîne choisie 0,35 s après qu'on s'arrête (ou qu'on relâche).
     var holding by remember { mutableStateOf(false) }
+    var followTo by remember { mutableStateOf(-1) }
     var holdTick by remember { mutableStateOf(0) }
     LaunchedEffect(holdTick) {
         if (holdTick == 0) return@LaunchedEffect
         delay(350)
         holding = false
+        followTo = -1
         // Réouverture : même animation que d'habitude (le panneau grandit, la liste remonte s'il dépasse en bas).
         fromScale = 0f
         panelFrom = null
         panelAnim = androidx.compose.animation.core.Animatable(0f)
+    }
+    // Suivi continu pendant l'appui maintenu : à chaque image, la liste avance vers la ligne visée (4e ligne)
+    // avec une vitesse régulière ; quand la sélection avance au même rythme, le mouvement est fluide, sans arrêt entre les lignes.
+    // (La boucle ne tourne que pendant le suivi : aucune image calculée pour rien le reste du temps.)
+    val following = followTo >= 0
+    LaunchedEffect(following) {
+        if (!following) return@LaunchedEffect
+        var last = 0L
+        while (followTo >= 0) {
+            val t = androidx.compose.runtime.withFrameNanos { it }
+            val dt = if (last == 0L) 0.016f else ((t - last) / 1e9f).coerceIn(0.001f, 0.05f)
+            last = t
+            val ft = followTo
+            if (ft < 0) break
+            val vi = ls.layoutInfo.visibleItemsInfo
+            val rowPx = vi.firstOrNull()?.size?.toFloat() ?: continue
+            if (rowPx <= 0f) continue
+            val curPx = ls.firstVisibleItemIndex * rowPx + ls.firstVisibleItemScrollOffset
+            val diff = ft * rowPx - curPx
+            if (kotlin.math.abs(diff) < 0.5f || (diff > 0 && !ls.canScrollForward) || (diff < 0 && !ls.canScrollBackward)) {
+                if (!holding) followTo = -1
+                continue
+            }
+            // Loin (ex. boucle) : saut direct ; sinon rapprochement doux et régulier.
+            if (kotlin.math.abs(diff) > rowPx * 4f) { try { ls.scrollToItem(ft) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }; continue }
+            val k = 1f - kotlin.math.exp(-dt * 16f)
+            var step = diff * k
+            val minStep = rowPx * 6f * dt
+            if (kotlin.math.abs(step) < minStep) step = kotlin.math.sign(diff) * minOf(minStep, kotlin.math.abs(diff))
+            ls.dispatchRawDelta(step)
+        }
     }
     val holdF by androidx.compose.animation.core.animateFloatAsState(
         if (holding) 0f else 1f, androidx.compose.animation.core.tween(if (holding) 120 else 0), label = "holdF"
@@ -854,6 +887,13 @@ fun EpgGrid(
         // La chaîne choisie reste sur la 4e ligne et c'est la liste qui défile ; en bas de liste, la liste s'arrête d'elle-même
         // à sa vraie fin (panneau compris) et la sélection descend. (Avant : arrêt calculé à « 7 lignes », trop tôt → panneau coupé.)
         val target = if (idx >= 0) (idx - 3).coerceAtLeast(0) else first
+        // Touche maintenue : la liste suit la sélection d'un mouvement continu (voir plus bas), sans animation par ligne
+        // (avant : chaque ligne démarrait et s'arrêtait -> à-coups et petits retours en arrière).
+        if (holding && a.value < 1f && idx >= 0) {
+            followTo = target
+            a.snapTo(1f)
+            return@LaunchedEffect
+        }
         val spec = androidx.compose.animation.core.tween<Float>(PANEL_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)
         // Le panneau grandit sous la chaîne choisie : s'il dépasse le bas de l'écran (bas de liste), la liste remonte
         // d'autant, image par image, en même temps qu'il s'ouvre (jamais de panneau coupé).
@@ -1132,7 +1172,8 @@ fun EpgGrid(
                             holding = true
                             holdTick++
                             val nowK = System.currentTimeMillis()
-                            val arrived = id != null && (holdLast[0] == null || holdLast[0] == id)
+                            // Ligne visée ancienne (ex. avant un changement de catégorie) : ne bloque plus l'appui maintenu.
+                            val arrived = id != null && (holdLast[0] == null || holdLast[0] == id || nowK - holdAt[0] > 250L)
                             if (!arrived || nowK - holdAt[0] < 90L) return@onPreviewKeyEvent true
                             // En haut de la liste : l'appui maintenu s'arrête là (un nouvel appui va aux catégories).
                             // En bas : la boucle vers la première chaîne se fait aussi en maintenant la touche.
