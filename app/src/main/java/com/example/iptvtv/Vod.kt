@@ -1307,6 +1307,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         val url = "${s.host}/movie/${s.user}/${s.pass}/${v.id}.${v.ext}"
         // Ligne courte sous le logo dans le lecteur (comme Netflix) : année · un seul genre.
         val sub = listOfNotNull(i?.year?.ifBlank { null } ?: v.year.ifBlank { null }, firstGenre(i?.genre)).joinToString(" · ")
+        // Pour la recherche de sous-titres (OpenSubtitles) dans le lecteur.
+        SubHint.put(id, OsQuery(i?.tmdbId?.ifBlank { null } ?: v.tmdb.takeIf { it != "0" }.orEmpty(), false, 0, 0, v.title, i?.year?.ifBlank { null } ?: v.year))
         onPlay(Rec(id, 0, sub.ifBlank { "Movie" }, url, v.title, 0L, i?.durMs ?: 0L, "vod", "done", path = url, thumb = i?.backdrop ?: v.icon, logo = "", note = i?.logo ?: ""))
     }
     // Série : ouvre le panneau saisons / épisodes. Film : lecture (reprise si commencé).
@@ -1385,6 +1387,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 playEp(v, ne, false)
             }
         })
+        // Pour la recherche de sous-titres (OpenSubtitles) dans le lecteur : la série + saison / épisode.
+        SubHint.put(id, OsQuery(i?.tmdbId?.ifBlank { null } ?: v.tmdb.takeIf { it != "0" }.orEmpty(), true, e.season, e.num, v.title, i?.year?.ifBlank { null } ?: v.year))
         onPlay(Rec(id, 0, sub, url, v.title, 0L, e.durMs, "vod", "done", path = url, thumb = e.img.ifBlank { i?.backdrop ?: v.icon }, logo = "", note = i?.logo ?: ""))
     }
     fun canResume(v: Vod): Pair<Boolean, Long> {

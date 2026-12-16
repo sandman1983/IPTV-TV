@@ -1060,7 +1060,7 @@ fun PInfo(text: String, error: Boolean = false) {
 }
 
 @Composable
-fun PInput(label: String, value: String, onChange: (String) -> Unit, autoFocus: Boolean = false) {
+fun PInput(label: String, value: String, onChange: (String) -> Unit, autoFocus: Boolean = false, password: Boolean = false) {
     val fr = remember { FocusRequester() }
     val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val fm = androidx.compose.ui.platform.LocalFocusManager.current
@@ -1089,6 +1089,8 @@ fun PInput(label: String, value: String, onChange: (String) -> Unit, autoFocus: 
         Text(label, color = if (foc) Th.text else P_SUB, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp))
         androidx.compose.foundation.text.BasicTextField(
             value = value, onValueChange = onChange, singleLine = true,
+            // Mot de passe : points à l'écran.
+            visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
             textStyle = androidx.compose.ui.text.TextStyle(color = Th.text, fontSize = 15.sp),
             cursorBrush = androidx.compose.ui.graphics.SolidColor(Th.text),
             modifier = Modifier.fillMaxWidth()
@@ -1162,14 +1164,18 @@ object PicMode {
 
 @OptIn(UnstableApi::class)
 @Composable
-fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> Unit = {}, onPicked: (Int, Tracks.Group?) -> Unit = { _, _ -> }, onClose: () -> Unit) {
+fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> Unit = {}, onPicked: (Int, Tracks.Group?) -> Unit = { _, _ -> }, online: OnlineSubs? = null, onClose: () -> Unit) {
     val ctx = LocalContext.current
+    val osScope = rememberCoroutineScope()
     LaunchedEffect(Unit) { SubStyle.load(ctx) }
     val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
     val text = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
-    val textOn = text.any { it.isSelected }
+    // Sous-titre OpenSubtitles en cours : les pistes du fichier sont coupées pendant ce temps.
+    val extOn = online != null && online.active.value.isNotEmpty()
+    val textOn = text.any { it.isSelected } || extOn
     // Le choix s'applique tout de suite et le panneau reste ouvert ; Retour ferme.
     fun pick(g: Tracks.Group) {
+        if (g.type == C.TRACK_TYPE_TEXT) online?.off()
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(g.type, false)
             .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0))
@@ -1177,6 +1183,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
         onPicked(g.type, g)
     }
     fun textOff() {
+        online?.off()
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
@@ -1189,6 +1196,8 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
     val navItems = buildList {
         // Ordre : Audio, Sous-titres, Style des sous-titres, puis le format d'image en dernier.
         add("audio" to "Audio"); add("sync" to "Audio delay"); add("subs" to "Subtitles")
+        // VOD : sous-titres OpenSubtitles (recherche) et leur décalage (seulement quand l'un d'eux est choisi).
+        if (online != null) { add("os" to "Find subtitles"); if (extOn) add("sdelay" to "Subtitle delay") }
         add("style" to "Subtitle style")
         if (pic >= 0) add("pic" to "Aspect ratio")
     }
@@ -1210,21 +1219,72 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                             item { PRadio(m, d, g.isSelected, { pick(g) }, autoFocus = i == selA) }
                         }
                     }
-                    "sync" -> PanelShell("Audio delay", onClose, false) {
+                    "sync" -> {
                         // Son en avance sur les lèvres : + (plus tard) ; son en retard : - (plus tôt). Appliqué tout de suite, gardé ensuite.
                         var cur by remember { mutableStateOf(AudioSync.offsetMs) }
+                        PanelShell("Audio delay", onClose, false) {
                         item { PInfo("Sound before the lips move: choose +. Sound after: choose −. Applies right away and is kept for this channel only.") }
                         AudioSync.OPTIONS.forEach { ms ->
                             item { PRadio(AudioSync.label(ms), "", cur == ms, { cur = ms; AudioSync.set(ctx, ms) }, autoFocus = cur == ms) }
                         }
+                        }
                     }
                     "subs" -> PanelShell("Subtitles", onClose, false) {
                         item { PRadio("Off", "", !textOn, { textOff() }, autoFocus = !textOn) }
+                        if (extOn) item { PRadio("OpenSubtitles", online!!.active.value, true, { }, autoFocus = true) }
                         text.forEachIndexed { i, g ->
                             val (m, d) = trackParts(g.getTrackFormat(0), i + 1)
-                            item { PRadio(m, d, g.isSelected, { pick(g) }, autoFocus = g.isSelected) }
+                            item { PRadio(m, d, g.isSelected && !extOn, { pick(g) }, autoFocus = g.isSelected && !extOn) }
                         }
-                        if (text.isEmpty()) item { PInfo("No subtitles in this video.") }
+                        if (text.isEmpty() && !extOn) item { PInfo("No subtitles in this video.") }
+                        if (online != null) item { PItem("Search online…", "OpenSubtitles · " + OpenSubs.langs(ctx).joinToString(", ") { OpenSubs.langName(it) }, { sec = "os" }) }
+                    }
+                    "os" -> {
+                        // Recherche à l'ouverture de la page ; OK sur un résultat : téléchargé, affiché, gardé pour la prochaine fois.
+                        var res by remember { mutableStateOf<List<OsResult>?>(null) }
+                        var err by remember { mutableStateOf("") }
+                        var busy by remember { mutableStateOf(false) }
+                        LaunchedEffect(Unit) {
+                            try { res = online!!.search() } catch (e: Exception) {
+                                if (e is kotlinx.coroutines.CancellationException) throw e
+                                err = (e as? OpenSubs.OsError)?.message ?: "OpenSubtitles can't be reached. Check the connection."
+                            }
+                        }
+                        PanelShell("Find subtitles", onClose, false) {
+                        val r = res
+                        when {
+                            err.isNotEmpty() -> item { PInfo(err, error = true) }
+                            busy -> item { PInfo("Downloading…") }
+                            r == null -> item { PInfo("Searching OpenSubtitles…") }
+                            r.isEmpty() -> item { PInfo("No subtitles found in " + OpenSubs.langs(ctx).joinToString(" or ") { OpenSubs.langName(it) } + ".") }
+                            else -> r.take(40).forEachIndexed { i, x ->
+                                val det = listOfNotNull(
+                                    "${x.downloads} downloads",
+                                    if (x.hi) "Hearing impaired" else null,
+                                    if (x.machine) "Auto-translated" else null
+                                ).joinToString(" · ")
+                                item {
+                                    PRadio(OpenSubs.langName(x.lang) + " · " + x.release, det, false, {
+                                        busy = true
+                                        osScope.launch {
+                                            try { online!!.pick(x); sec = "subs" } catch (e: Exception) {
+                                                if (e is kotlinx.coroutines.CancellationException) throw e
+                                                err = (e as? OpenSubs.OsError)?.message ?: "Download failed. Try another one."
+                                            } finally { busy = false }
+                                        }
+                                    }, autoFocus = i == 0)
+                                }
+                            }
+                        }
+                        }
+                    }
+                    "sdelay" -> PanelShell("Subtitle delay", onClose, false) {
+                        // Fichier complet sur l'appareil : plus tôt ou plus tard, appliqué tout de suite, gardé pour ce film / cette série.
+                        val cur = online?.delay?.value ?: 0
+                        item { PInfo("Subtitles before the speech: choose later (+). After the speech: choose earlier (−). Kept for this title.") }
+                        SubSync.OPTIONS.forEach { ms ->
+                            item { PRadio(SubSync.label(ms), "", cur == ms, { online?.setDelay(ms) }, autoFocus = cur == ms) }
+                        }
                     }
                     "pic" -> PanelShell("Aspect ratio", onClose, false) {
                         val subs = listOf("Whole picture, black bars if needed", "Fills the screen, edges cropped", "Fills the screen, picture stretched")
@@ -1847,6 +1907,9 @@ fun SettingsHub(
     var chFoc by remember { mutableStateOf(-1) }
     // Page « Online info » : la sélection revient sur la clé qu'on vient de quitter.
     var onlineFoc by remember { mutableStateOf(0) }
+    var osApi by remember { mutableStateOf("") }
+    var osUser by remember { mutableStateOf("") }
+    var osPass by remember { mutableStateOf("") }
     var moving by remember { mutableStateOf("") }   // Menu : élément en cours de déplacement
     var msg by remember { mutableStateOf("") }
     var logoMsg by remember { mutableStateOf("") }
@@ -1973,7 +2036,7 @@ fun SettingsHub(
         msg = ""
         when (page) {
             "", "sources", "guides", "channels", "player", "dvr", "display", "about" -> onExit()
-            "pick_alang", "pick_tlang", "pick_buf", "pick_vdec", "pick_adec", "pick_pad" -> page = "player"
+            "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad" -> page = "player"
             "logos" -> page = "channels"
             "pick_recstart", "pick_recstop" -> page = "dvr"
             "sync", "setup" -> page = "sources"
@@ -1984,7 +2047,7 @@ fun SettingsHub(
             "src_form" -> page = if (editingId != null) "src_menu" else "src_type"
             "guide_menu", "guide_add", "pick_gdays" -> page = "guides"
             "guide_shift" -> page = "guide_menu"
-            "tmdb_key", "omdb_key" -> page = "online"
+            "tmdb_key", "omdb_key", "os_acct" -> page = "online"
             "online" -> page = "display"
             "guide_url" -> page = "guide_menu"
             "guide_ren" -> page = "guide_menu"
@@ -2058,7 +2121,7 @@ fun SettingsHub(
         page in listOf("sources", "sync", "setup") || page.startsWith("src_") -> "sources"
         page == "guides" || page.startsWith("guide_") || page == "pick_gdays" -> "guides"
         page in listOf("channels", "logos", "delhidden", "newcat", "chlist") -> "channels"
-        page in listOf("player", "pick_alang", "pick_tlang", "pick_buf", "pick_vdec", "pick_adec", "pick_pad") -> "player"
+        page in listOf("player", "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad") -> "player"
         page in listOf("dvr", "series", "recs", "rec_menu", "pick_recstart", "pick_recstop") -> "dvr"
         page == "about" -> "about"
         else -> "display"
@@ -2313,6 +2376,20 @@ fun SettingsHub(
                 PItem("OMDb key", (if (Scores.omdbKey(ctx).isBlank()) "Not set (free key from omdbapi.com) · " else "Set, OK to change · ") + "IMDb and Rotten Tomatoes scores",
                     { onlineFoc = 1; epgIn = Scores.omdbKey(ctx); page = "omdb_key" }, autoFocus = onlineFoc == 1)
             }
+            item {
+                PItem("OpenSubtitles", (if (!OpenSubs.ready(ctx)) "Not set (free account on opensubtitles.com) · " else "Set, OK to change · ") + "Subtitles for films and series",
+                    { onlineFoc = 2; osApi = OpenSubs.apiKey(ctx); osUser = OpenSubs.user(ctx); osPass = OpenSubs.pass(ctx); page = "os_acct" }, autoFocus = onlineFoc == 2)
+            }
+        }
+        "os_acct" -> PanelShell("OpenSubtitles", { page = "online" }, actions = {
+            PButton("Save", { OpenSubs.setAccount(ctx, osApi, osUser, osPass); page = "online" })
+            PButton("Clear", { OpenSubs.setAccount(ctx, "", "", ""); page = "online" })
+            PButton("Cancel", { page = "online" })
+        }) {
+            item { PInfo("On opensubtitles.com: create a free account, then open \"API consumers\" and create a key. A free account allows about 20 downloads a day; subtitles already downloaded don't count again.") }
+            item { PInput("API key", osApi, { osApi = it }, autoFocus = true) }
+            item { PInput("Username", osUser, { osUser = it }) }
+            item { PInput("Password", osPass, { osPass = it }, password = true) }
         }
         "omdb_key" -> PanelShell("OMDb key", { page = "online" }, actions = {
             PButton("Save", { Scores.setOmdbKey(ctx, epgIn); page = "online" })
@@ -2469,11 +2546,11 @@ fun SettingsHub(
             { code -> PlayerPrefs.sp(ctx).edit().putString("buf", code).apply(); page = "player" },
             { page = "player" }, sub = { "Restart the app to apply" }
         )
-        "pick_alang", "pick_tlang" -> CompositionLocalProvider(LocalEdgeScroll provides false) {
+        "pick_alang", "pick_tlang", "pick_tlang2" -> CompositionLocalProvider(LocalEdgeScroll provides false) {
             // Longues listes de langues : règle de la 4e ligne (comme les listes de chaînes).
-            val key = if (page == "pick_alang") "alang" else "tlang"
+            val key = when (page) { "pick_alang" -> "alang"; "pick_tlang2" -> "tlang2"; else -> "tlang" }
             PickList(
-                if (key == "alang") "Preferred audio language" else "Subtitle language", LANG_OPTIONS, PlayerPrefs.str(ctx, key, ""),
+                when (key) { "alang" -> "Preferred audio language"; "tlang2" -> "Second subtitle language"; else -> "Subtitle language" }, LANG_OPTIONS, PlayerPrefs.str(ctx, key, ""),
                 { code -> PlayerPrefs.sp(ctx).edit().putString(key, code).apply(); page = "player" },
                 { page = "player" }
             )
@@ -2507,6 +2584,9 @@ fun SettingsHub(
             item { PValue("Extra time after the programme", if (Catchup.padMin == 0) "Off" else "+${Catchup.padMin} min", { page = "pick_pad" }) }
             item { PHeader("Text") }
             item { PValue("Subtitle language", langLabel(PlayerPrefs.str(ctx, "tlang", "")), { page = "pick_tlang" }) }
+            // OpenSubtitles (VOD) : 2e langue cherchée, et téléchargement automatique quand le film n'a rien dans ces langues.
+            item { PValue("Second subtitle language", langLabel(PlayerPrefs.str(ctx, "tlang2", "")), { page = "pick_tlang2" }) }
+            item { PrefSwitch("Auto-download subtitles", "VOD · OpenSubtitles, when none in your languages", "osauto", false) }
             item { PHeader("Advanced") }
             item { PrefSwitch("Allow insecure streams", "", "insecure", false) }
         }

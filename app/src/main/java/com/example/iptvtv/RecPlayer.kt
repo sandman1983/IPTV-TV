@@ -171,6 +171,93 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
         val prev = AudioSync.use(ctx, ak)
         onDispose { AudioSync.use(ctx, prev) }
     }
+    // --- Sous-titres OpenSubtitles (VOD seulement) ---
+    val isVod = rec.kind == "vod"
+    // Décalage gardé par film / série ; fichier choisi gardé par film / épisode.
+    val subKey = remember(rec.id) { if (trkKey.isNotEmpty()) "a_$trkKey" else "a_v:${rec.id}" }
+    val subSave = remember(rec.id) { "sub_" + rec.id }
+    val extLabel = remember(rec.id) { mutableStateOf("") }
+    val subDelay = remember(rec.id) { mutableStateOf(SubSync.get(ctx, subKey)) }
+    var extCues by remember(rec.id) { mutableStateOf<List<SrtCue>>(emptyList()) }
+    val pvHold = remember { arrayOfNulls<PlayerView>(1) }
+    val osQuery = remember(rec.id) {
+        SubHint.get(rec.id) ?: run {
+            val m = Regex("S(\\d+)\\s*·\\s*E(\\d+)").find(rec.chName)
+            OsQuery("", m != null, m?.groupValues?.get(1)?.toIntOrNull() ?: 0, m?.groupValues?.get(2)?.toIntOrNull() ?: 0, rec.title, "")
+        }
+    }
+    fun extActivate(f: java.io.File, lang: String, release: String) {
+        val list = OpenSubs.parseSrt(f)
+        if (list.isEmpty()) return
+        extCues = list
+        extLabel.value = OpenSubs.langName(lang) + (if (release.isNotBlank()) " · $release" else "")
+        // Pistes de sous-titres du fichier coupées pendant ce temps (pas deux sous-titres à la fois).
+        try { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build() } catch (e: Exception) { }
+    }
+    fun extOff() {
+        extCues = emptyList(); extLabel.value = ""; cues = emptyList()
+        try { pvHold[0]?.subtitleView?.setCues(emptyList()) } catch (e: Exception) { }
+        OpenSubs.forget(ctx, subSave)
+    }
+    // Déjà choisi pour ce titre : rechargé tout seul.
+    LaunchedEffect(rec.id) {
+        if (!isVod) return@LaunchedEffect
+        val sv = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { OpenSubs.savedFor(ctx, subSave) }
+        if (sv != null) extActivate(sv.first, sv.second, sv.third)
+    }
+    // Affichage : à chaque instant, la réplique qui couvre (position − décalage).
+    LaunchedEffect(extCues, subDelay.value) {
+        val list = extCues
+        if (list.isEmpty()) return@LaunchedEffect
+        var shown: SrtCue? = null
+        var first = true
+        while (true) {
+            val t = player.currentPosition - subDelay.value
+            var lo = 0; var hi = list.size - 1; var hit: SrtCue? = null
+            while (lo <= hi) {
+                val mid = (lo + hi) ushr 1
+                val c = list[mid]
+                if (t < c.start) hi = mid - 1 else if (t >= c.end) lo = mid + 1 else { hit = c; break }
+            }
+            if (first || hit !== shown) {
+                first = false
+                shown = hit
+                val cl = if (hit == null) emptyList() else listOf(androidx.media3.common.text.Cue.Builder().setText(hit.text).build())
+                cues = cl
+                try { if (SubStyle.pos != 0) pvHold[0]?.subtitleView?.setCues(cl) } catch (e: Exception) { }
+            }
+            delay(100)
+        }
+    }
+    val online = remember(rec.id) {
+        if (!isVod) null else OnlineSubs(
+            rec.title, extLabel, subDelay,
+            search = { OpenSubs.search(ctx, osQuery) },
+            pick = { r ->
+                val f = OpenSubs.download(ctx, r, subSave)
+                extActivate(f, r.lang, r.release)
+            },
+            off = { extOff() },
+            setDelay = { ms -> subDelay.value = ms; SubSync.set(ctx, subKey, ms) }
+        )
+    }
+    // Téléchargement automatique (réglage) : rien dans le fichier dans vos langues, et rien de choisi avant.
+    val autoTried = remember(rec.id) { booleanArrayOf(false) }
+    fun maybeAuto(t: Tracks) {
+        if (!isVod || autoTried[0] || t.isEmpty || extLabel.value.isNotEmpty()) return
+        autoTried[0] = true
+        if (!PlayerPrefs.bool(ctx, "osauto", false) || !OpenSubs.ready(ctx)) return
+        val want = OpenSubs.langs(ctx)
+        val has = t.groups.any { g -> g.type == C.TRACK_TYPE_TEXT && (g.getTrackFormat(0).language ?: "").substringBefore('-') in want }
+        if (has || OpenSubs.savedFor(ctx, subSave) != null) return
+        scrubScope.launch {
+            try {
+                val r = OpenSubs.search(ctx, osQuery).firstOrNull { !it.machine } ?: return@launch
+                val f = OpenSubs.download(ctx, r, subSave)
+                extActivate(f, r.lang, r.release)
+            } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+        }
+    }
     // « Watch credits » gardé par série (sitcoms avec une scène après le générique) : la carte reste, sans compte à rebours.
     val upPrefs = remember { ctx.getSharedPreferences("up_credits", 0) }
     val creditsMode = remember(rec.id) { trkKey.isNotEmpty() && upPrefs.getBoolean(trkKey, false) }
@@ -233,9 +320,14 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             override fun onTracksChanged(t: Tracks) {
                 tracks = t; hdr = isHdr(player)
                 if (!trkDone[0] && trkKey.isNotEmpty() && !t.isEmpty) { trkDone[0] = true; TrackMem.apply(ctx, trkKey, player, t) }
+                // Sous-titre OpenSubtitles en cours : les pistes du fichier restent coupées ; sinon, éventuel téléchargement auto.
+                if (extLabel.value.isNotEmpty()) {
+                    if (!player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT))
+                        try { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build() } catch (e: Exception) { }
+                } else maybeAuto(t)
             }
             override fun onVideoSizeChanged(s: androidx.media3.common.VideoSize) { vsz = s; hdr = isHdr(player) }
-            override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) { cues = cueGroup.cues }
+            override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) { if (extLabel.value.isEmpty()) cues = cueGroup.cues }
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_READY) vodRetries[0] = 0
@@ -415,6 +507,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     useController = false
                     isFocusable = false
                     this.player = player
+                    pvHold[0] = this
                     setErrorMessageProvider { _ -> android.util.Pair(0, "") }
                 }
             },
@@ -662,7 +755,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                 }
             }
         }
-        if (tracksOpen) TracksDialog(tracks, player, PicMode.rec, { PicMode.rec = it }, onPicked = { ty, g -> TrackMem.save(ctx, trkKey, ty, g) }) { tracksOpen = false }
+        if (tracksOpen) TracksDialog(tracks, player, PicMode.rec, { PicMode.rec = it }, onPicked = { ty, g -> TrackMem.save(ctx, trkKey, ty, g) }, online = online) { tracksOpen = false }
         if (confirm) {
             // Même transparence que la boîte "Exit the app?" : pas de voile sur l'image.
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
