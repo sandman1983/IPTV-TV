@@ -443,6 +443,8 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             .onFocusChanged { rootFocused = it.isFocused }
             .focusable()
             .onPreviewKeyEvent { ev ->
+                // Pastille de décalage (audio / sous-titres) ouverte : elle prend toutes les touches.
+                if (DelayPill.kind.isNotEmpty()) return@onPreviewKeyEvent DelayPill.key(ev)
                 // Retour : géré ici (avant le système) pour que la fenêtre se ferme au premier appui,
                 // sans que le focus soit simplement retiré du bouton
                 if (ev.key == Key.Back) {
@@ -755,6 +757,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                 }
             }
         }
+        DelayPillView(Modifier.align(Alignment.BottomCenter).padding(bottom = 120.dp))
         if (tracksOpen) TracksDialog(tracks, player, PicMode.rec, { PicMode.rec = it }, onPicked = { ty, g -> TrackMem.save(ctx, trkKey, ty, g) }, online = online) { tracksOpen = false }
         if (confirm) {
             // Même transparence que la boîte "Exit the app?" : pas de voile sur l'image.

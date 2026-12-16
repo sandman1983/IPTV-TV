@@ -2506,6 +2506,8 @@ fun PlayerScreen(
 
     Box(
         Modifier.fillMaxSize().focusRequester(fr).focusable().onPreviewKeyEvent {
+            // Pastille de décalage audio ouverte : elle prend toutes les touches.
+            if (DelayPill.kind.isNotEmpty()) return@onPreviewKeyEvent DelayPill.key(it)
             val isOk = it.key == Key.DirectionCenter || it.key == Key.Enter || it.key == Key.NumPadEnter
             val kc = it.nativeKeyEvent.keyCode
             val digit = when (kc) {
@@ -2814,6 +2816,7 @@ fun PlayerScreen(
                 onClose = { closePanel() }
             ) }
         }
+        DelayPillView(Modifier.align(Alignment.BottomCenter).padding(bottom = 120.dp))
         if (tracksOpen) {
             val pctx = LocalContext.current
             TracksDialog(tracks, exo, PicMode.main, { m -> PicMode.setMain(pctx, c.id, m) }) { tracksOpen = false }

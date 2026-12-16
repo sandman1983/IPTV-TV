@@ -606,8 +606,14 @@ fun PanelShell(
                             val f = (22.dp.toPx() / h).coerceIn(0.01f, 0.2f)
                             pl.fadePx = 22.dp.toPx()
                             // Fondu en haut partout (comme en bas) : il disparaît quand on revient tout en haut de la liste.
-                            val topF = if (lstate.canScrollBackward) f else 0f
-                            val botF = if (lstate.canScrollForward) f else 0f
+                            // Réglages (lignes entières) : fondu seulement sur une ligne réellement coupée au bord ;
+                            // une ligne entière en haut ou en bas (celle qu'on sélectionne) n'est plus voilée.
+                            val li = lstate.layoutInfo
+                            val vis = li.visibleItemsInfo
+                            val topCut = vis.firstOrNull()?.let { it.offset < li.viewportStartOffset - 1 } ?: false
+                            val botCut = vis.lastOrNull()?.let { it.offset + it.size > li.viewportEndOffset + 1 } ?: false
+                            val topF = if (if (edgeMode) topCut else lstate.canScrollBackward) f else 0f
+                            val botF = if (if (edgeMode) botCut else lstate.canScrollForward) f else 0f
                             drawRect(
                                 androidx.compose.ui.graphics.Brush.verticalGradient(
                                     0f to (if (topF > 0f) Color.Transparent else Color.Black),
@@ -780,7 +786,8 @@ fun PItem(
     onLong: (() -> Unit)? = null,
     leading: (@Composable (Boolean) -> Unit)? = null,
     trailing: (@Composable (Boolean) -> Unit)? = null,
-    onFocus: () -> Unit = {}
+    onFocus: () -> Unit = {},
+    titleSize: Int = 16
 ) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
@@ -912,7 +919,7 @@ fun PItem(
         }
         Column(Modifier.weight(1f)) {
             Text(
-                title, color = if (f) (if (Th.solidFocus) Th.focusText else P_DARK) else Th.text, fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                title, color = if (f) (if (Th.solidFocus) Th.focusText else P_DARK) else Th.text, fontSize = titleSize.sp, fontWeight = FontWeight.Medium,
                 maxLines = 1, softWrap = false, overflow = if (f) TextOverflow.Clip else TextOverflow.Ellipsis,
                 modifier = if (f) Modifier.basicMarquee() else Modifier
             )
@@ -970,9 +977,9 @@ fun PValue(title: String, value: String, onClick: () -> Unit, autoFocus: Boolean
 }
 
 @Composable
-fun PRadio(title: String, sub: String, selected: Boolean, onClick: () -> Unit, autoFocus: Boolean = false, onFocus: () -> Unit = {}) {
+fun PRadio(title: String, sub: String, selected: Boolean, onClick: () -> Unit, autoFocus: Boolean = false, onFocus: () -> Unit = {}, titleSize: Int = 16) {
     PItem(
-        title, sub, onClick, autoFocus = autoFocus, onFocus = onFocus,
+        title, sub, onClick, autoFocus = autoFocus, onFocus = onFocus, titleSize = titleSize,
         leading = { f ->
             val c = if (f && Th.solidFocus) Th.focusText else if (selected) Th.sel else Th.text
             Box(Modifier.size(18.dp).border(2.dp, c, CircleShape).padding(4.dp)) {
@@ -1219,15 +1226,11 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                             item { PRadio(m, d, g.isSelected, { pick(g) }, autoFocus = i == selA) }
                         }
                     }
-                    "sync" -> {
-                        // Son en avance sur les lèvres : + (plus tard) ; son en retard : - (plus tôt). Appliqué tout de suite, gardé ensuite.
-                        var cur by remember { mutableStateOf(AudioSync.offsetMs) }
-                        PanelShell("Audio delay", onClose, false) {
-                        item { PInfo("Sound before the lips move: choose +. Sound after: choose −. Applies right away and is kept for this channel only.") }
-                        AudioSync.OPTIONS.forEach { ms ->
-                            item { PRadio(AudioSync.label(ms), "", cur == ms, { cur = ms; AudioSync.set(ctx, ms) }, autoFocus = cur == ms) }
-                        }
-                        }
+                    "sync" -> PanelShell("Audio delay", onClose, false) {
+                        // Réglage dans une pastille en bas de l'écran (comme Kodi / VLC) : on voit les lèvres pendant le réglage.
+                        item { PItem("Adjust audio delay", "Now: " + (if (AudioSync.offsetMs == 0) "Off" else (if (AudioSync.offsetMs > 0) "+" else "") + AudioSync.offsetMs + " ms") + " · kept for this channel",
+                            { DelayPill.openAudio(ctx); onClose() }, autoFocus = true) }
+                        item { PInfo("Left / Right in the player: sound earlier / later. Up: reset. OK: done.") }
                     }
                     "subs" -> PanelShell("Subtitles", onClose, false) {
                         item { PRadio("Off", "", !textOn, { textOff() }, autoFocus = !textOn) }
@@ -1259,12 +1262,14 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                             r.isEmpty() -> item { PInfo("No subtitles found in " + OpenSubs.langs(ctx).joinToString(" or ") { OpenSubs.langName(it) } + ".") }
                             else -> r.take(40).forEachIndexed { i, x ->
                                 val det = listOfNotNull(
+                                    OpenSubs.langName(x.lang),
                                     "${x.downloads} downloads",
                                     if (x.hi) "Hearing impaired" else null,
                                     if (x.machine) "Auto-translated" else null
                                 ).joinToString(" · ")
                                 item {
-                                    PRadio(OpenSubs.langName(x.lang) + " · " + x.release, det, false, {
+                                    // Nom de la version en entier (plus petit), langue et détails dessous.
+                                    PRadio(x.release, det, false, {
                                         busy = true
                                         osScope.launch {
                                             try { online!!.pick(x); sec = "subs" } catch (e: Exception) {
@@ -1272,25 +1277,18 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                                                 err = (e as? OpenSubs.OsError)?.message ?: "Download failed. Try another one."
                                             } finally { busy = false }
                                         }
-                                    }, autoFocus = i == 0)
+                                    }, autoFocus = i == 0, titleSize = 13)
                                 }
                             }
                         }
                         }
                     }
                     "sdelay" -> PanelShell("Subtitle delay", onClose, false) {
-                        // Fichier complet sur l'appareil : plus tôt ou plus tard, appliqué tout de suite, gardé pour ce film / cette série.
+                        // Même pastille que pour le son ; gardé pour ce film / cette série.
                         val cur = online?.delay?.value ?: 0
-                        item { PInfo("Subtitles before the speech: choose later (+). After the speech: choose earlier (−). Kept for this title.") }
-                        SubSync.OPTIONS.forEach { ms ->
-                            item { PRadio(SubSync.label(ms), "", cur == ms, { online?.setDelay?.invoke(ms) }, autoFocus = cur == ms) }
-                        }
-                    }
-                    "pic" -> PanelShell("Aspect ratio", onClose, false) {
-                        val subs = listOf("Whole picture, black bars if needed", "Fills the screen, edges cropped", "Fills the screen, picture stretched")
-                        listOf("Fit", "Zoom", "Fill").forEachIndexed { i, l ->
-                            item { PRadio(l, subs[i], pic == i, { onPic(i) }, autoFocus = pic == i) }
-                        }
+                        item { PItem("Adjust subtitle delay", "Now: " + (if (cur == 0) "Off" else (if (cur > 0) "+" else "") + "%.1f s".format(cur / 1000f)) + " · kept for this title",
+                            { online?.let { DelayPill.openSub(it) }; onClose() }, autoFocus = true) }
+                        item { PInfo("Left / Right in the player: subtitles earlier / later. Up: reset. OK: done.") }
                     }
                     else -> PanelShell("Subtitle style", onClose, false) {
                         item { PSwitch("Large subtitles", "", SubStyle.size == 2, { SubStyle.size = if (SubStyle.size == 2) 1 else 2; SubStyle.save(ctx) }, autoFocus = true) }
@@ -2674,7 +2672,7 @@ fun SettingsHub(
             }
             item {
                 // Clés des services d'infos en ligne (TMDB, OMDb), regroupées sur une page.
-                PItem("Online info", "TMDB " + (if (Tmdb.key(ctx).isBlank()) "not set" else "set") + " · OMDb " + (if (Scores.omdbKey(ctx).isBlank()) "not set" else "set"),
+                PItem("Online info", "TMDB " + (if (Tmdb.key(ctx).isBlank()) "not set" else "set") + " · OMDb " + (if (Scores.omdbKey(ctx).isBlank()) "not set" else "set") + " · OpenSubtitles " + (if (OpenSubs.ready(ctx)) "set" else "not set"),
                     { page = "online" })
             }
             item {
