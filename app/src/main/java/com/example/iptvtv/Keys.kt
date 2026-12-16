@@ -3,6 +3,7 @@ package com.example.iptvtv
 import android.content.Context
 import android.view.KeyEvent as AKey
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.input.key.type
 
 // Touches de la télécommande (Settings › Remote control), comme Sparkle / TiviMate / Kodi.
 // Seulement en plein écran sur le direct, sans rien d'ouvert (pas de barre d'info, liste ni panneau) :

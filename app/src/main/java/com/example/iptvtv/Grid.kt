@@ -658,6 +658,8 @@ fun EpgGrid(
     // La catégorie n'est mémorisée que si on lance une chaîne depuis le guide ; sinon on revient sur la chaîne en cours.
     // Seulement au retour de Recherche / Réglages / Multiview (le menu va rouvrir sur leur icône) ;
     // ouvert depuis le menu ou le mini lecteur, le guide repart de la chaîne en cours.
+    // Retour du VOD : pas d'icône du menu à rouvrir, la sélection revient directement sur la tuile quittée.
+    val keptVod = remember { GuideState.keep && GuideState.fromVod }
     val kept = remember {
         (GuideState.keep && (GuideState.fromVod || (RailNav.back.isNotEmpty() && RailNav.back != "guide")))
             .also { GuideState.keep = false; GuideState.fromVod = false }
@@ -983,6 +985,13 @@ fun EpgGrid(
     val userKey = remember { booleanArrayOf(false) }
     LaunchedEffect(Unit) {
         // Retour d'un autre écran : le menu s'ouvre sur l'icône quittée ; la grille garde sa sélection pour la sortie du menu.
+        if (keptVod) {
+            // Même mécanisme que la boucle : la ligne quittée reprend la sélection, sur le programme quitté (plusieurs essais).
+            delay(150)
+            wrapProg = GuideState.kProg.takeIf { it > 0L }
+            wrapId = GuideState.kCh.takeIf { it != Int.MIN_VALUE }
+            return@LaunchedEffect
+        }
         if (kept) return@LaunchedEffect
         delay(200)
         for (k in 0 until 25) {
