@@ -1610,7 +1610,9 @@ fun Home(
     var cwClear by remember { mutableStateOf(false) }
     val cp = cur?.let { epg.now(it.epgId) }
     val pvc = rememberCardPreview(ch, cur?.id)
-    val recent = remember(hist, ch) { hist.mapNotNull { id -> ch.firstOrNull { it.id == id } } }
+    // « Recent channels » : la même liste que l'historique de zapping (Gauche en plein écran) : les 6 dernières chaînes
+    // regardées, sans celle en cours (elle est déjà dans la fenêtre vidéo en haut).
+    val recent = remember(hist, ch, cur?.id) { hist.filter { it != cur?.id }.distinct().mapNotNull { id -> ch.firstOrNull { it.id == id } }.take(6) }
     val baseRows = remember(ch, sources, merge) { buildRows(ch, sources, merge) }
     // Catégorie "Events" : sur l'accueil, seulement les chaînes qui passent un vrai événement (pas le programme de remplissage).
     val evIds = remember(baseRows, epg) {
@@ -1889,7 +1891,7 @@ fun Home(
                     item {
                         Column(Modifier.heightIn(min = rowH)) {
                             Text(
-                                "CONTINUE WATCHING", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                "RECENT CHANNELS", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 2.dp)
                             )
                             key(recent.map { it.id }) {
@@ -1929,7 +1931,7 @@ fun Home(
                 if (cm.icon.isNotBlank()) Box(Modifier.size(120.dp, 72.dp)) { ShadowLogo(cm.icon, cm.invert, Modifier.fillMaxSize(), halo = false) }
                 Text(niceName(cm.name), color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 3, modifier = Modifier.padding(top = 10.dp))
                 val np = epg.now(cm.epgId)?.title.orEmpty()
-                Text(if (cwIn) "Continue watching" else np, color = Th.sub, fontSize = 13.sp, maxLines = 2, modifier = Modifier.padding(top = 4.dp))
+                Text(if (cwIn) "Recent channels" else np, color = Th.sub, fontSize = 13.sp, maxLines = 2, modifier = Modifier.padding(top = 4.dp))
             }
         }
         // Même menu sur toutes les cartes de l'accueil : l'image d'abord (le plus utilisé), modifier la chaîne en bas.
@@ -1937,18 +1939,18 @@ fun Home(
         if (!cwClear) PanelDialog("Options", close, actions = { PButton("Close", close) }, side = side) {
             if (nowT.isNotBlank()) item { PItem("Find better picture", "", { cwMenu = null; PicFind.title = nowT }, autoFocus = true, leading = { f -> VMenuIcon("image", f) }) }
             item { PItem("Watch", "", { cwMenu = null; onPlay(cm) }, autoFocus = nowT.isBlank(), leading = { f -> VMenuIcon("play", f) }) }
-            if (cwIn) item { PItem("Remove from Continue watching", "", {
+            if (cwIn) item { PItem("Remove from Recent channels", "", {
                 // La sélection va sur la chaîne voisine (ou sur la rangée suivante si celle-ci se vide).
-                val i = hist.indexOf(cm.id)
+                val i = recent.indexOfFirst { it.id == cm.id }
                 val nh = hist.filter { it != cm.id }
                 val nb = recent.filter { it.id != cm.id }.getOrNull(i.coerceAtMost(recent.size - 2).coerceAtLeast(0))
                 if (nb != null) { HomeNav.cardRowTitle = "#recent"; HomeNav.cardId = nb.id }
                 cwMenu = null
                 onHist(nh)
             }, leading = { f -> VMenuIcon("remove", f) }) }
-            if (cwIn) item { PItem("Clear Continue watching", "", { cwClear = true }, leading = { f -> VMenuIcon("clear", f) }) }
+            if (cwIn) item { PItem("Clear Recent channels", "", { cwClear = true }, leading = { f -> VMenuIcon("clear", f) }) }
             item { PItem("Edit channel", "", { cwMenu = null; onEdit(cm) }, leading = { f -> VMenuIcon("list", f) }) }
-        } else PanelDialog("Clear Continue watching?", close, actions = { PButton("Cancel", close) }, side = side) {
+        } else PanelDialog("Clear Recent channels?", close, actions = { PButton("Cancel", close) }, side = side) {
             item { PItem("Yes, clear the row", "", { cwMenu = null; cwClear = false; onHist(emptyList()) }, leading = { f -> VMenuIcon("clear", f) }) }
             item { PItem("No, keep it", "", close, autoFocus = true, leading = { f -> VMenuIcon("restart", f) }) }
         }
