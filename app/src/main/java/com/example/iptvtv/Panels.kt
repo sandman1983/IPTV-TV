@@ -634,7 +634,9 @@ fun PanelShell(
                     state = lstate,
                     // Réglages (lignes entières) : pas de marge en haut (aucun bout de ligne au-dessus de la première),
                     // petite marge en bas (une page qui tient à l'écran ne défile pas du tout).
-                    contentPadding = if (edgeMode) PaddingValues(top = 0.dp, bottom = 6.dp) else PaddingValues(top = 6.dp, bottom = 40.dp)
+                    // Réglages : une marge en haut et en bas, pour que le cadre (et le reflet) de la ligne choisie ne soit jamais
+                    // rogné par le bord de la liste quand elle est tout en haut ou tout en bas.
+                    contentPadding = if (edgeMode) PaddingValues(top = 10.dp, bottom = 12.dp) else PaddingValues(top = 6.dp, bottom = 40.dp)
                 ) { content() }
                 // Deux colonnes : pas de colonne de boutons à droite. Seuls les vrais boutons (Save, Delete…) restent,
                 // sous la liste ; Done / Back / Close / Cancel disparaissent (la touche Retour fait la même chose).
@@ -863,8 +865,16 @@ fun PItem(
                             try { pl.state.animateScrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                             return@launch
                         }
-                        // Réglages : défilement au bord (géré à l'appui), pas de règle de la 4e ligne.
-                        if (edge) return@launch
+                        // Réglages : défilement au bord (géré à l'appui), pas de règle de la 4e ligne ; la ligne choisie
+                        // garde toujours une petite marge avec le bord (avant, en montant, elle se collait au bord et son cadre était rogné).
+                        if (edge) {
+                            val pad = with(dens) { 10.dp.toPx() }
+                            try {
+                                if (r.top < pl.top + pad && pl.state.canScrollBackward) pl.state.animateScrollBy(r.top - (pl.top + pad))
+                                else if (r.bottom > pl.bottom - pad && pl.state.canScrollForward) pl.state.animateScrollBy(r.bottom - (pl.bottom - pad))
+                            } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                            return@launch
+                        }
                         val d = r.top - (pl.top + 3f * rowH)
                         try {
                             if (d > 1f && pl.state.canScrollForward) pl.state.animateScrollBy(d)

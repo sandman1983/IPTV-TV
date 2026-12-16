@@ -2370,8 +2370,20 @@ fun PlayerScreen(
     }
     fun tsJump(t: Long) {
         val now = System.currentTimeMillis()
-        if (t >= now - 30000L) { goLive(); if (!exo.playWhenReady) exo.playWhenReady = true; return }
+        // Retour au direct seulement à moins de 5 s du direct (avant : 30 s, si bien qu'un saut de 10 s ou 30 s
+        // en arrière depuis le direct ne faisait rien).
+        if (t >= now - 5000L) { goLive(); if (!exo.playWhenReady) exo.playWhenReady = true; return }
         livePauseAt = 0L
+        // Déjà en replay et la cible est dans le flux chargé : simple déplacement dans le flux (instantané, à la seconde près).
+        if (tsT0 != 0L && tsPend == null && exo.isCurrentMediaItemSeekable) {
+            val off = t - tsT0
+            val dur = exo.duration
+            if (off >= 0L && (dur <= 0L || off < dur - 2000L)) {
+                try { exo.seekTo(off) } catch (e: Exception) { }
+                show = false; tsShow = true; tsUi++
+                return
+            }
+        }
         tsPend = t.coerceAtLeast(now - c.arch * 86400000L + 60000L)
         show = false
         tsShow = true
@@ -2384,7 +2396,8 @@ fun PlayerScreen(
         val behind = (System.currentTimeMillis() - t0) / 60000L
         val u = Catchup.at(c, t0, behind + 120L) ?: return@LaunchedEffect
         try {
-            exo.setMediaItem(MediaItem.fromUri(u))
+            // Le serveur ne sait démarrer qu'à la minute : on démarre à la minute, puis on se place à la seconde voulue.
+            exo.setMediaItem(MediaItem.fromUri(u), (t - t0).coerceAtLeast(0L))
             exo.prepare()
             exo.playWhenReady = true
         } catch (e: Exception) { }
