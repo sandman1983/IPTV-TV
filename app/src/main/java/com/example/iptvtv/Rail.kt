@@ -130,9 +130,12 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
     }
     val reqs = remember { HashMap<String, FocusRequester>() }
     fun req(k: String) = reqs.getOrPut(k) { FocusRequester() }
+    // L'écran en cours a été masqué dans les réglages (ex. on est sur Replay et on masque Replay) : son icône n'existe plus,
+    // le menu s'ouvre alors sur Accueil (sinon la sélection ne pouvait plus entrer dans le menu : bloqué sur l'écran).
+    val act = if (top.any { it.key == active } || bottom.any { it.key == active }) active else "home"
 
-    DisposableEffect(active) {
-        val f = { try { req(active).requestFocus() } catch (e: Exception) { } ; Unit }
+    DisposableEffect(act) {
+        val f = { try { req(act).requestFocus() } catch (e: Exception) { } ; Unit }
         RailNav.focusMenu = f
         onDispose { if (RailNav.focusMenu === f) RailNav.focusMenu = null }
     }
@@ -174,7 +177,7 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
                 // au retour de Recherche / Réglages / Multiview : sur leur icône (sinon cette règle renvoyait la sélection sur Accueil).
                 .focusProperties { enter = { d ->
                     if (d != FocusDirection.Left && System.currentTimeMillis() - RailNav.vKeyAt < 700) FocusRequester.Cancel
-                    else reqs[RailNav.back.takeIf { it.isNotEmpty() && it != active } ?: active] ?: FocusRequester.Default
+                    else reqs[RailNav.back.takeIf { it.isNotEmpty() && it != active && (top.any { t -> t.key == it } || bottom.any { t -> t.key == it }) } ?: act] ?: FocusRequester.Default
                 } }
                 // Sans groupe de focus, la règle "enter" n'était pas appliquée : Gauche allait sur l'élément à la même hauteur (Recherche).
                 .focusGroup()
