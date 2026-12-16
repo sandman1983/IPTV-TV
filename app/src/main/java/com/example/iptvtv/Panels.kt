@@ -508,8 +508,11 @@ fun PanelShell(
     val pmem = LocalPMem.current
     val pmKey = remember { pmem?.page?.invoke()?.let { "$it|$title" } }
     val savedPos = pmKey?.let { pmem?.pos?.get(it) }
+    // À l'ouverture, la liste est placée directement avec l'élément choisi sur la 4e ligne (la règle du cadre fixe) :
+    // plus de petite glissade d'une ligne juste après l'ouverture. Listes « au bord » : position d'origine (3e ligne).
+    val openRow = if (LocalEdgeScroll.current) 2 else 3
     val lstate = androidx.compose.foundation.lazy.rememberLazyListState(
-        initialFirstVisibleItemIndex = savedPos?.first ?: (scrollTo - 2).coerceAtLeast(0),
+        initialFirstVisibleItemIndex = savedPos?.first ?: (scrollTo - openRow).coerceAtLeast(0),
         initialFirstVisibleItemScrollOffset = savedPos?.second ?: 0
     )
     if (pmem != null && pmKey != null) DisposableEffect(Unit) {
