@@ -302,7 +302,15 @@ fun applyCfg(src: List<Channel>, g: Cfg, icons: Map<String, String>): List<Chann
             invert = o?.inv ?: false
         )
         Pair(pos[c.id] ?: (g.order.size + i), c2)
-    }.sortedBy { it.first }.map { it.second }
+    }.sortedBy { it.first }.let { l ->
+        // « All » = les catégories dans leur ordre, chacune avec ses chaînes (comme Sky / TiviMate) : une chaîne nouvelle
+        // ou renumérotée par le fournisseur (absente de l'ordre gardé) va au bout de SA catégorie, pas tout en bas de la liste.
+        val n = g.order.size
+        val cats = LinkedHashMap<String, ArrayList<Channel>>()
+        for ((p, c) in l) if (p < n) cats.getOrPut(c.cat) { ArrayList() }.add(c)
+        for ((p, c) in l) if (p >= n) cats.getOrPut(c.cat) { ArrayList() }.add(c)
+        cats.values.flatten()
+    }
 }
 
 // ---- Pays : regroupe les catégories (UK / Spain / France / Other) ----
