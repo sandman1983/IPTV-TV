@@ -2850,7 +2850,9 @@ fun SettingsHub(
                         Key.DirectionUp -> { if (it.type == KeyEventType.KeyDown) RailPrefs.move(ctx, k, -1); true }
                         Key.DirectionDown -> { if (it.type == KeyEventType.KeyDown) RailPrefs.move(ctx, k, 1); true }
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                            if (it.type == KeyEventType.KeyDown) armed[0] = true
+                            // Seulement un vrai nouvel appui (pas les répétitions de l'appui long qui vient de lancer le déplacement) :
+                            // sinon, relâcher OK terminait aussitôt le déplacement (il fallait garder OK enfoncé).
+                            if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) armed[0] = true
                             else if (armed[0]) { armed[0] = false; moving = "" }
                             true
                         }
