@@ -170,6 +170,10 @@ private object VodData {
     // Fiches gardées sur l'appareil : logos et images tout de suite, même après un redémarrage de l'app.
     private var diskLoaded = false
     private var dirty = 0
+    // Date de chaque fiche : au-delà de 30 jours, elle est redemandée sans bruit (logo, image, résumé à jour), comme Netflix / Plex.
+    private val infoTs = HashMap<String, Long>()
+    private const val INFO_MAX_AGE = 30L * 24 * 3600000L
+    private fun stale(k: String): Boolean = synchronized(infoCache) { System.currentTimeMillis() - (infoTs[k] ?: System.currentTimeMillis()) > INFO_MAX_AGE }
     // vod_info6 : nouvelle règle des logos (langue originale d'abord) → les fiches sont redemandées une fois.
     private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_info6.json")
 
@@ -185,6 +189,8 @@ private object VodData {
                             val x = o.optJSONObject(key) ?: continue
                             infoCache[key] = VodInfo(x.optString("p"), x.optString("g"), x.optString("y"), x.optLong("d"),
                                 x.optString("r"), x.optString("b"), x.optString("dr"), x.optString("c"), x.optString("l"), x.optInt("sn"), x.optString("ti"), x.optInt("ne"), x.optString("st"))
+                            // Fiche sans date (enregistrée avant) : comptée à partir d'aujourd'hui.
+                            infoTs[key] = x.optLong("t", 0L).takeIf { it > 0L } ?: System.currentTimeMillis()
                         }
                     }
                 } catch (e: Exception) { }
@@ -198,7 +204,7 @@ private object VodData {
     // « Refresh info » : oublie la fiche d'un seul titre ; la prochaine lecture la recharge (fournisseur + TMDB).
     fun forget(c: android.content.Context, k: String) {
         cached(c, k)
-        synchronized(infoCache) { infoCache.remove(k) }
+        synchronized(infoCache) { infoCache.remove(k); infoTs.remove(k) }
         dirty = 0; saveDisk(c)
     }
 
@@ -206,7 +212,7 @@ private object VodData {
         val o = JSONObject()
         synchronized(infoCache) {
             for ((k, v) in infoCache) o.put(k, JSONObject().put("p", v.plot.take(800)).put("g", v.genre).put("y", v.year).put("d", v.durMs)
-                .put("r", v.rating).put("b", v.backdrop).put("dr", v.director).put("c", v.cast.take(200)).put("l", v.logo).put("sn", v.seasons).put("ti", v.tmdbId).put("ne", v.eps).put("st", v.status))
+                .put("r", v.rating).put("b", v.backdrop).put("dr", v.director).put("c", v.cast.take(200)).put("l", v.logo).put("sn", v.seasons).put("ti", v.tmdbId).put("ne", v.eps).put("st", v.status).put("t", infoTs[k] ?: System.currentTimeMillis()))
         }
         try { file(c).writeText(o.toString()) } catch (e: Exception) { }
     }
@@ -325,7 +331,9 @@ private object VodData {
     // Fiche du film : celle du fournisseur, complétée par TMDB (grande image, résumé) si elle manque.
     suspend fun info(ctx: android.content.Context, s: Source, v: Vod): VodInfo = withContext(Dispatchers.IO) {
         val k = vodKey(v)
-        cached(ctx, k)?.let { return@withContext it }
+        // Fiche gardée : servie telle quelle, sauf après 30 jours (redemandée ; l'ancienne reste affichée en attendant).
+        val old = cached(ctx, k)
+        if (old != null && !stale(k)) return@withContext old
         val ser = v.kind == "series"
         var plot = ""; var genre = ""; var year = v.year; var dur = 0L; var rating = v.rating
         var back = ""; var dir = ""; var cast = ""; var tmdb = v.tmdb; var seasons = 0
@@ -416,10 +424,16 @@ private object VodData {
             }
         } catch (e: Exception) { }
         val r = VodInfo(plot, genre, year, dur, rating, back, dir, cast, logo, seasons, tid, nEps, status)
-        synchronized(infoCache) { infoCache[k] = r; dirty++ }
+        // Rafraîchissement raté (réseau) : on garde l'ancienne fiche plutôt qu'une fiche vide (nouvel essai demain).
+        val failed = old != null && r.logo.isBlank() && r.backdrop.isBlank() && r.plot.isBlank()
+        val fin = if (failed) old!! else r
+        synchronized(infoCache) {
+            infoCache[k] = fin; dirty++
+            infoTs[k] = if (failed) System.currentTimeMillis() - INFO_MAX_AGE + 24 * 3600000L else System.currentTimeMillis()
+        }
         // Écrit sur l'appareil toutes les 5 nouvelles fiches (et pas à chaque fois).
         if (dirty >= 5) { dirty = 0; saveDisk(ctx) }
-        r
+        fin
     }
 
     fun tmdbGet(key: String, path: String): JSONObject? {
@@ -2102,23 +2116,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             val rc = menuRowCat
             PanelDialog("Options", close, actions = { PButton("Close", close) }, side = PSide(if (ser) "Series" else "Movie") { _ -> VodSideCard(vm.icon, stripLeadTags(vm.title), vm.year) }) {
                 val k = vodKey(vm)
+                // Menu court (comme Netflix / Apple TV) : la lecture se lance depuis la fiche du titre.
                 item { PItem("View details", "", { vodMenu = null; openItem(vm) }, autoFocus = true, leading = { f -> VMenuIcon("info", f) }) }
-                if (!ser) item { PItem(if (res) "Resume" else "Play", "", { vodMenu = null; play(vm, !res) }, leading = { f -> VMenuIcon("play", f) }) }
-                if (res) item { PItem("Play from start", "", { vodMenu = null; play(vm, true) }, leading = { f -> VMenuIcon("restart", f) }) }
-                if (res || sLast != null) item { PItem("Clear progress", "", {
-                    // Le titre quitte « Continuer » : la sélection va sur son voisin.
-                    refocusFrom[0] = built; refocus = lastFocus[0]; vodMenu = null
-                    Watch.clear(ctx, vodRecId(vm)); SerLast.clear(ctx, k); watchTick++
-                }, leading = { f -> VMenuIcon("clear", f) }) }
-                item {
-                    val on = k in VodPrefs.watched
-                    PItem(if (on) "Mark as unwatched" else "Mark as watched", "", {
-                        VodPrefs.setWatched(ctx, k, !on)
-                        if (!on) { Watch.clear(ctx, vodRecId(vm)); SerLast.clear(ctx, k) }
-                        refocusFrom[0] = built; refocus = lastFocus[0]; vodMenu = null
-                        watchTick++
-                    }, leading = { f -> VMenuIcon(if (on) "unwatched" else "watched", f) })
-                }
                 item {
                     val inL = k in VodPrefs.myList
                     PItem(if (inL) "Remove from My List" else "Add to My List", "", {
@@ -2132,17 +2131,20 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                         VodPrefs.setMyList(ctx, k, !inL)
                     }, leading = { f -> VMenuIcon(if (inL) "remove" else "add", f) })
                 }
-                // Recharge la fiche de ce seul titre (image de fond sans texte, logo, résumé…), sans tout rafraîchir.
-                item { PItem("Refresh info", "", {
-                    vodMenu = null; afterMenu = true
-                    val s = srcOf(vm.src)
-                    if (s != null) scope.launch {
-                        VodData.forget(ctx, k)
-                        val r = try { VodData.info(ctx, s, vm) } catch (e: Exception) { null }
-                        if (r != null && infoFor == k) info = r
+                item {
+                    val on = k in VodPrefs.watched
+                    PItem(if (on) "Mark as unwatched" else "Mark as watched", "", {
+                        VodPrefs.setWatched(ctx, k, !on)
+                        if (!on) { Watch.clear(ctx, vodRecId(vm)); SerLast.clear(ctx, k) }
+                        refocusFrom[0] = built; refocus = lastFocus[0]; vodMenu = null
                         watchTick++
-                    }
-                }, leading = { f -> VMenuIcon("restart", f) }) }
+                    }, leading = { f -> VMenuIcon(if (on) "unwatched" else "watched", f) })
+                }
+                // Dans la rangée « Continue watching » seulement : le titre la quitte (la sélection va sur son voisin).
+                if ((res || sLast != null) && lastFocus[0].startsWith("continue#")) item { PItem("Remove from Continue watching", "", {
+                    refocusFrom[0] = built; refocus = lastFocus[0]; vodMenu = null
+                    Watch.clear(ctx, vodRecId(vm)); SerLast.clear(ctx, k); watchTick++
+                }, leading = { f -> VMenuIcon("clear", f) }) }
                 item { PItem(if (ser) "Hide this series" else "Hide this movie", "", { refocusFrom[0] = built; refocus = lastFocus[0]; VodPrefs.hideVod(ctx, vm, true); vodMenu = null }, leading = { f -> VMenuIcon("hide", f) }) }
                 if (rc != null) item { PItem("Remove this row", "", {
                     // Rangée retirée : la sélection va sur la 1re affiche de la rangée suivante (ou de celle d'avant).
@@ -2153,7 +2155,6 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                     if (nb != null) { focRowKey = nb.key; scope.launch { try { rowStates[nb.key]?.scrollToItem(0) } catch (e: Exception) { } } }
                     close()
                 }, leading = { f -> VMenuIcon("remove", f) }) }
-                if (VodPrefs.hidVods.isNotEmpty()) item { PItem("Hidden titles (${VodPrefs.hidVods.size})", "", { hiddenList = "vods"; vodMenu = null }, leading = { f -> VMenuIcon("list", f) }) }
             }
         }
         val cm = catMenu
