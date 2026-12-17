@@ -53,6 +53,8 @@ object RailNav {
     var back = ""
     // Ouvre le menu sur l'écran en cours (Retour en haut de Films / Séries).
     var focusMenu: (() -> Unit)? = null
+    // Met la sélection sur un élément du menu (ex. « settings » à la fermeture des Réglages ouverts par-dessus Films / Séries).
+    var focusItem: ((String) -> Unit)? = null
     // Dernier appui Haut / Bas dans le guide : juste après, le menu ne prend pas la sélection (seul Gauche l'ouvre).
     var vKeyAt = 0L
     // En quittant le menu (Droite / Retour) : l'écran remet la sélection où elle était (vrai si c'est fait).
@@ -137,7 +139,9 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
     DisposableEffect(act) {
         val f = { try { req(act).requestFocus() } catch (e: Exception) { } ; Unit }
         RailNav.focusMenu = f
-        onDispose { if (RailNav.focusMenu === f) RailNav.focusMenu = null }
+        val fi: (String) -> Unit = { k -> try { req(k).requestFocus() } catch (e: Exception) { } }
+        RailNav.focusItem = fi
+        onDispose { if (RailNav.focusMenu === f) RailNav.focusMenu = null; if (RailNav.focusItem === fi) RailNav.focusItem = null }
     }
     // Menu fermé avec l'écran : il n'a plus la sélection.
     DisposableEffect(Unit) { onDispose { RailNav.hasFocus = false; RailNav.open.value = false } }

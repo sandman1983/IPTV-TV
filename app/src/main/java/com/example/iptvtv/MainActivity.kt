@@ -636,6 +636,11 @@ fun App() {
     var screen by remember { mutableStateOf("") }
     // Écran d'où l'on a ouvert Recherche / Réglages / Multiview depuis le menu : Retour y revient (et non toujours à l'accueil).
     var menuFrom by remember { mutableStateOf("") }
+    // Réglages ouverts depuis Films / Séries / Enregistrements : l'écran reste dessous (assombri), comme Netflix / Google TV ;
+    // pas de chaîne en direct qui démarre, rien ne se recharge à la fermeture.
+    val setOver = screen == "settings" && sources.isNotEmpty() && menuFrom in setOf("movies", "series", "vod", "recs")
+    val liveScreen = if (setOver) menuFrom else screen
+    var setClosed by remember { mutableStateOf(0) }
     var settingsPage by remember { mutableStateOf("") }
     var lastSync by remember { mutableStateOf(AppMem.lastSync) }
     SideEffect { AppMem.lastSync = lastSync }
@@ -797,8 +802,8 @@ fun App() {
     val wasRecs = remember { booleanArrayOf(false) }
     // Films / Séries aussi (toujours) : l'écran cache la chaîne,
     // elle ne garderait que le son et une connexion au fournisseur ; elle reprend en revenant.
-    LaunchedEffect(screen, cfg.bgSound) {
-        if (liveOff(screen, cfg.bgSound)) {
+    LaunchedEffect(liveScreen, cfg.bgSound) {
+        if (liveOff(liveScreen, cfg.bgSound)) {
             wasRecs[0] = true
             try { exo.stop() } catch (e: Exception) { }
         } else if (wasRecs[0]) {
@@ -995,7 +1000,7 @@ fun App() {
     LaunchedEffect(bg?.id) { bg?.let { AudioSync.use(ctx, "ch_${it.id}") } }
     LaunchedEffect(bg?.id, resumeTick) {
         // Pas de chaîne en direct pendant les enregistrements (ex. retour de l'écran d'accueil Android)
-        val c = if (liveOff(screen, cfg.bgSound)) null else bg
+        val c = if (liveOff(liveScreen, cfg.bgSound)) null else bg
         if (c != null) {
             resetTracks(exo)
             retries[0] = 0
@@ -1220,7 +1225,7 @@ fun App() {
                 // apparaissait un instant en sortant d'une vidéo.
                 update = {
                     it.resizeMode = PicMode.resize(PicMode.main); SubStyle.size; SubStyle.bg; SubStyle.apply(it)
-                    it.visibility = if (liveOff(screen, cfg.bgSound)) android.view.View.INVISIBLE else android.view.View.VISIBLE
+                    it.visibility = if (liveOff(liveScreen, cfg.bgSound)) android.view.View.INVISIBLE else android.view.View.VISIBLE
                 },
                 modifier = Modifier.requiredSize(vW * sX, vH * sY)
             )
@@ -1268,7 +1273,7 @@ fun App() {
                 }
             }
             when {
-                sources.isEmpty() || screen == "settings" -> CompositionLocalProvider(LocalThemed provides true) { SettingsHub(
+                sources.isEmpty() || (screen == "settings" && !setOver) -> CompositionLocalProvider(LocalThemed provides true) { SettingsHub(
                     if (sources.isEmpty()) "src_type" else settingsPage,
                     sources, cfg, all, epg.chans, report, lastSync, recs,
                     { a, i -> recAct(a, i) },
@@ -1278,10 +1283,10 @@ fun App() {
                     sources.isNotEmpty(),
                     { screen = menuFrom; menuFrom = "" }
                 ) }
-                screen == "recs" -> CompositionLocalProvider(LocalThemed provides true) { RecordingsScreen(recs, all, epg, cfg.dvrUri, { a, i -> recAct(a, i) }) { screen = "" } }
-                screen == "movies" || screen == "series" || screen == "vod" -> CompositionLocalProvider(LocalThemed provides true) {
+                liveScreen == "recs" -> CompositionLocalProvider(LocalThemed provides true) { RecordingsScreen(recs, all, epg, cfg.dvrUri, { a, i -> recAct(a, i) }) { screen = "" } }
+                liveScreen == "movies" || liveScreen == "series" || liveScreen == "vod" -> CompositionLocalProvider(LocalThemed provides true) {
                     // Films et Séries : deux entrées du menu, même écran.
-                    val vk = if (screen == "series") "series" else "movie"
+                    val vk = if (liveScreen == "series") "series" else "movie"
                     VodScreen(vk, sources.filter { it.enabled && it.type == "xtream" }, cfg, { r -> catchRec = r; if (screen != "catchplay") catchBack = screen; screen = "catchplay" }) {
                         // Ouvert depuis le guide (touche Lecture) : Retour y ramène.
                         // Retour au guide : il revient sur le programme et la catégorie quittés (pas sur la chaîne en cours).
@@ -1386,6 +1391,31 @@ fun App() {
                     onReplay = { replayCountry = null; screen = "replay" },
                     onHist = { hist = it; saveHist(ctx, it) }
                 ) }
+            }
+            // Réglages par-dessus Films / Séries / Enregistrements : l'écran reste dessous, assombri.
+            if (setOver) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+                CompositionLocalProvider(LocalThemed provides true) { SettingsHub(
+                    settingsPage,
+                    sources, cfg, all, epg.chans, report, lastSync, recs,
+                    { a, i -> recAct(a, i) },
+                    { l -> saveSources(ctx, l); sources = l },
+                    { cfg = it; saveCfg(ctx, it) },
+                    { reload++ },
+                    sources.isNotEmpty(),
+                    { screen = menuFrom; menuFrom = ""; setClosed++ }
+                ) }
+            }
+            // Fermeture : la sélection revient sur l'icône Réglages du menu (Retour la referme sur l'écran, Droite y retourne).
+            LaunchedEffect(setClosed) {
+                if (setClosed > 0) {
+                    for (t in 0 until 24) {
+                        delay(40)
+                        RailNav.focusItem?.invoke("settings")
+                        if (RailNav.hasFocus) { RailNav.returning = true; break }
+                    }
+                    RailNav.back = ""
+                }
             }
             // Voile noir du passage plein écran ↔ accueil (par-dessus tout).
             if (veilA > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = veilA }.background(Color.Black))
