@@ -187,6 +187,25 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             OsQuery("", m != null, m?.groupValues?.get(1)?.toIntOrNull() ?: 0, m?.groupValues?.get(2)?.toIntOrNull() ?: 0, rec.title, "")
         }
     }
+    // --- Skip intro / Skip recap (séries VOD, horaires communautaires IntroDB) ---
+    val skipMode = remember(rec.id) { SkipIntro.mode(ctx) }
+    var segs by remember(rec.id) { mutableStateOf<List<SkipSeg>>(emptyList()) }
+    LaunchedEffect(rec.id) {
+        if (isVod && skipMode != "off" && osQuery.tv)
+            segs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { try { SkipIntro.load(ctx, osQuery) } catch (e: Exception) { emptyList() } }
+    }
+    val skipDone = remember(rec.id) { mutableStateListOf<String>() }
+    // Plage en cours (la pastille disparaît 1,5 s avant la fin de l'intro).
+    val curSeg = if (segs.isEmpty()) null else segs.firstOrNull { it.kind !in skipDone && pos >= it.startMs && pos < it.endMs - 1500L }
+    val skipReq = remember { FocusRequester() }
+    var skipFocused by remember { mutableStateOf(false) }
+    val skipDrain = remember { androidx.compose.animation.core.Animatable(1f) }
+    val skipArmed = remember { booleanArrayOf(false) }
+    var skipToast by remember { mutableStateOf("") }
+    LaunchedEffect(curSeg?.kind) {
+        if (curSeg != null) { skipDrain.snapTo(1f); skipDrain.animateTo(0f, androidx.compose.animation.core.tween(8000, easing = androidx.compose.animation.core.LinearEasing)) }
+    }
+    LaunchedEffect(skipToast) { if (skipToast.isNotEmpty()) { delay(2500); skipToast = "" } }
     fun extActivate(f: java.io.File, lang: String, release: String) {
         val list = OpenSubs.parseSrt(f)
         if (list.isEmpty()) return
@@ -309,6 +328,19 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
         if (ended[0]) { ended[0] = false; player.seekTo(vs); player.play() }
         else if (player.isPlaying) player.pause() else player.play()
         poke()
+    }
+    // Passe l'intro / le résumé : saut à la fin de la plage ; la sélection revient sur l'image si elle était sur la pastille.
+    fun skipNow(sg: SkipSeg) {
+        skipDone.add(sg.kind)
+        scrub = -1L
+        try { player.seekTo(sg.endMs) } catch (e: Exception) { }
+        pos = sg.endMs
+        if (skipFocused) try { root.requestFocus() } catch (e: Exception) { }
+    }
+    // Réglage « Skip automatically » : passe tout seul, avec un petit message (comme l'option de Plex).
+    LaunchedEffect(curSeg?.kind) {
+        val sg = curSeg
+        if (sg != null && skipMode == "auto") { skipNow(sg); skipToast = if (sg.kind == "recap") "Recap skipped" else "Intro skipped" }
     }
 
     // Chargement, reprise et suivi de la position
@@ -467,6 +499,20 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     }
                     return@onPreviewKeyEvent true
                 }
+                // Skip intro, commandes cachées : la pastille est choisie d'office, OK passe l'intro / le résumé
+                // (au relâché, pour ne pas lancer en même temps les options de l'appui long ni la pause).
+                if (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter) {
+                    val skipOn = curSeg != null && skipMode == "button" && !show && rootFocused && !confirm && !tracksOpen && !trimOpen && !upShow
+                    if (ev.type == KeyEventType.KeyDown && skipOn) {
+                        if (ev.nativeKeyEvent.repeatCount == 0) skipArmed[0] = true
+                        return@onPreviewKeyEvent true
+                    }
+                    if (ev.type == KeyEventType.KeyUp && skipArmed[0]) {
+                        skipArmed[0] = false
+                        curSeg?.let { skipNow(it) }
+                        return@onPreviewKeyEvent true
+                    }
+                }
                 // OK maintenu = options audio / sous-titres (la vitesse est dans la rangée de boutons)
                 if (!confirm && rootFocused && !tracksOpen && !trimOpen) {
                     if (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter) {
@@ -500,7 +546,9 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                             // Haut : plus de rangée au-dessus de la barre (audio et découpe sont dans la rangée du bas).
                             // Haut : le bouton Trim à côté du titre (enregistrements seulement).
                             Key.DirectionUp -> {
-                                if (show && !trimOpen && rec.kind == "rec") { try { trimTopReq.requestFocus() } catch (e: Exception) { } }
+                                // Commandes affichées : Haut depuis la barre atteint la pastille Skip intro (au-dessus, à droite).
+                                if (show && !trimOpen && curSeg != null && skipMode == "button") { try { skipReq.requestFocus() } catch (e: Exception) { } }
+                                else if (show && !trimOpen && rec.kind == "rec") { try { trimTopReq.requestFocus() } catch (e: Exception) { } }
                                 poke(); true
                             }
                             Key.DirectionDown -> {
@@ -768,6 +816,37 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     }
                 }
             }
+        }
+        // Skip intro / Skip recap : en bas à droite (comme Netflix) ; commandes affichées : au-dessus de la barre, non choisie
+        // (OK reste aux commandes ; Haut depuis la barre la choisit, Bas revient).
+        if (curSeg != null && skipMode == "button" && !tracksOpen && !trimOpen && !confirm && !upShow && DelayPill.kind.isEmpty() && err.isEmpty()) {
+            val sg = curSeg
+            Box(
+                Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = if (show) 150.dp else 48.dp)
+                    .onPreviewKeyEvent { ev ->
+                        if (ev.type != KeyEventType.KeyDown) false
+                        else when (ev.key) {
+                            Key.DirectionDown -> { try { root.requestFocus() } catch (e: Exception) { }; poke(); true }
+                            Key.DirectionUp, Key.DirectionLeft, Key.DirectionRight -> { poke(); true }
+                            else -> { touch++; false }
+                        }
+                    }
+            ) {
+                SkipPill(
+                    if (sg.kind == "recap") "Skip recap" else "Skip intro",
+                    selected = skipFocused || (!show && rootFocused),
+                    canQuiet = !show,
+                    drainOf = { skipDrain.value },
+                    req = skipReq, onFocus = { skipFocused = it }, onClick = { skipNow(sg) }
+                )
+            }
+        }
+        if (skipToast.isNotEmpty()) {
+            Text(
+                skipToast, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = if (show) 150.dp else 48.dp)
+                    .clip(RoundedCornerShape(50)).background(Color(0xA6141414)).padding(horizontal = 16.dp, vertical = 8.dp)
+            )
         }
         // Pastille de décalage : les commandes du lecteur se cachent (comme Kodi / VLC), seuls l'image et les sous-titres restent.
         LaunchedEffect(DelayPill.kind) { if (DelayPill.kind.isNotEmpty()) { show = false } }

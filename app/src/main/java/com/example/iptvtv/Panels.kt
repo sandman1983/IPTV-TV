@@ -2102,7 +2102,7 @@ fun SettingsHub(
         when (page) {
             "", "sources", "guides", "channels", "player", "dvr", "display", "remote", "about" -> onExit()
             "rc_pick", "rc_learn", "pick_tsjump" -> page = "remote"
-            "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad" -> page = "player"
+            "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad", "pick_skip" -> page = "player"
             "logos" -> page = "channels"
             "pick_recstart", "pick_recstop" -> page = "dvr"
             "sync", "setup" -> page = "sources"
@@ -2187,7 +2187,7 @@ fun SettingsHub(
         page in listOf("sources", "sync", "setup") || page.startsWith("src_") -> "sources"
         page == "guides" || page.startsWith("guide_") || page == "pick_gdays" -> "guides"
         page in listOf("channels", "logos", "delhidden", "newcat", "chlist") -> "channels"
-        page in listOf("player", "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad") -> "player"
+        page in listOf("player", "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad", "pick_skip") -> "player"
         page in listOf("dvr", "series", "recs", "rec_menu", "pick_recstart", "pick_recstop") -> "dvr"
         page == "about" -> "about"
         page in listOf("remote", "rc_pick", "rc_learn", "pick_tsjump") -> "remote"
@@ -2688,6 +2688,12 @@ fun SettingsHub(
                 { page = "player" }
             )
         }
+        "pick_skip" -> PickList(
+            "Skip intro", listOf("button" to "Show button", "auto" to "Skip automatically", "off" to "Off"), SkipIntro.mode(ctx),
+            { m -> SkipIntro.setMode(ctx, m); page = "player" },
+            { page = "player" },
+            sub = { m -> when (m) { "button" -> "OK skips the intro or recap of series"; "auto" -> "Skips without asking, with a short message"; else -> "Never" } }
+        )
         "pick_recstart" -> PickList(
             "Recording start time", REC_START_OPTIONS.map { it to recStartLabel(it) }, cfg.recStart,
             { m -> onCfg(cfg.copy(recStart = m)); page = "dvr" }, { page = "dvr" }
@@ -2720,6 +2726,8 @@ fun SettingsHub(
             // OpenSubtitles (VOD) : 2e langue cherchée, et téléchargement automatique quand le film n'a rien dans ces langues.
             item { PValue("Second subtitle language", langLabel(PlayerPrefs.str(ctx, "tlang2", "")), { page = "pick_tlang2" }) }
             item { PrefSwitch("Auto-download subtitles", "VOD · OpenSubtitles, when none in your languages", "osauto", false) }
+            // Séries VOD : horaires communautaires (IntroDB).
+            item { PValue("Skip intro", SkipIntro.label(SkipIntro.mode(ctx)), { page = "pick_skip" }) }
             item { PHeader("Advanced") }
             item { PrefSwitch("Allow insecure streams", "", "insecure", false) }
         }
