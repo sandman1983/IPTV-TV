@@ -128,7 +128,9 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     val next = if (idx >= 0) list.getOrNull(idx + 1) else null
     val prev = if (idx > 0) list.getOrNull(idx - 1) else null
 
-    var show by remember { mutableStateOf(true) }
+    // Film / épisode avec âge à montrer (comme Netflix) : l'âge d'abord, commandes et titre ensuite.
+    val ageFirst = remember(rec.id) { rec.kind == "vod" && AgeNote.enabled(ctx) && RatingHint.get(rec.id) != null }
+    var show by remember { mutableStateOf(!ageFirst) }
     var touch by remember { mutableStateOf(0) }
     var pos by remember { mutableStateOf(0L) }
     // ⏪ ⏩ / ← → : la position se déplace sur la barre pendant l'appui ; la vidéo ne saute qu'une fois, au relâché
@@ -190,7 +192,11 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     // --- Âge conseillé au lancement (comme Netflix) : en haut à gauche, ~1 s après le départ, 6 s, une fois par lecture ---
     val ageQ = remember(rec.id) { RatingHint.get(rec.id) }
     var ageTxt by remember(rec.id) { mutableStateOf<Pair<String, String>?>(null) }
-    LaunchedEffect(rec.id) { if (isVod && ageQ != null && AgeNote.enabled(ctx)) ageTxt = try { AgeNote.load(ctx, ageQ) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null } }
+    LaunchedEffect(rec.id) {
+        if (isVod && ageQ != null && AgeNote.enabled(ctx)) ageTxt = try { AgeNote.load(ctx, ageQ) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null }
+        // Pas d'âge trouvé : les commandes (titre) s'affichent comme d'habitude.
+        if (ageFirst && ageTxt == null) show = true
+    }
     var ageShow by remember(rec.id) { mutableStateOf(false) }
     val ageDone = remember(rec.id) { booleanArrayOf(false) }
     // --- Skip intro / Skip recap (séries VOD, horaires communautaires IntroDB) ---
@@ -455,7 +461,8 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     LaunchedEffect(ageTxt, playing, show, tracksOpen, buffering) {
         if (ageTxt != null && !ageDone[0] && playing && !buffering && !show && !tracksOpen) { delay(1000); ageDone[0] = true; ageShow = true }
     }
-    LaunchedEffect(ageShow) { if (ageShow) { delay(6000); ageShow = false } }
+    // Après l'âge : le titre et les commandes apparaissent un moment (puis se cachent d'eux-mêmes).
+    LaunchedEffect(ageShow) { if (ageShow) { delay(6000); ageShow = false; if (ageFirst) { delay(450); if (!show) poke() } } }
     // La lecture se met en pause pendant le choix des points de rognage
     val resumeTrim = remember { booleanArrayOf(false) }
     LaunchedEffect(trimOpen) {

@@ -459,6 +459,30 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
             }
         }
     }
+    // Glissement doux de toute la liste (pages LocalGlide) : les pas rapprochés s'additionnent, rien n'est perdu.
+    var glide = false
+    private var glideRemain = 0f
+    private var glideJob: kotlinx.coroutines.Job? = null
+    fun glideBy(d: Float, repeat: Boolean) {
+        val sc = scope ?: return
+        glideRemain += d
+        glideJob?.cancel()
+        glideJob = sc.launch {
+            gliding = true
+            try {
+                val total = glideRemain
+                var done = 0f
+                val a = androidx.compose.animation.core.Animatable(0f)
+                a.animateTo(total, androidx.compose.animation.core.tween(if (repeat) 110 else 180, easing = androidx.compose.animation.core.FastOutSlowInEasing)) {
+                    val step = value - done
+                    state.dispatchRawDelta(step)
+                    done += step
+                    glideRemain -= step
+                }
+                glideRemain = 0f
+            } finally { gliding = false }
+        }
+    }
     // Écart (en px) entre la ligne actuelle et la suivante / précédente sélectionnable (titre de section sauté).
     fun stride(curTopInList: Float, dir: Int): Float {
         val vis = state.layoutInfo.visibleItemsInfo
@@ -489,6 +513,9 @@ object PInputHold { @Volatile var on = false }
 // Pages des réglages : défilement "au bord" par lignes entières (comme les Paramètres d'Android TV) au lieu de la règle
 // de la 4e ligne (gardée pour les listes d'édition des chaînes et des catégories).
 val LocalEdgeScroll = androidx.compose.runtime.compositionLocalOf { false }
+// Pages de réglages aux lignes de hauteurs différentes (titres de section, lignes à 2 textes) : toute la liste glisse
+// doucement sous la 4e ligne (comme Sparkle), au lieu de « saut d'une ligne + textes qui glissent ».
+val LocalGlide = androidx.compose.runtime.compositionLocalOf { false }
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
@@ -534,6 +561,7 @@ fun PanelShell(
     val pl = remember { PanelList(lstate) }
     pl.scope = rememberCoroutineScope()
     val edgeMode = LocalEdgeScroll.current
+    pl.glide = LocalGlide.current
     val act = remember { ActScope(FocusRequester()) }
     CompositionLocalProvider(LocalPanelList provides pl, LocalActScope provides act) {
     val snav = LocalSNav.current
@@ -908,7 +936,15 @@ fun PItem(
                                      else r.top <= line4 + 2f && pl.state.canScrollBackward
                         if (atLine) {
                             val st = pl.stride(r.top - pl.top, if (down) 1 else -1)
-                            if (st != 0f) {
+                            if (st != 0f && pl.glide) {
+                                // Toute la liste glisse (lignes, fonds, titres de section) : la ligne suivante monte jusqu'à la 4e ligne.
+                                val can = if (down) pl.state.canScrollForward else pl.state.canScrollBackward
+                                if (can) {
+                                    focusMgr.moveFocus(if (down) androidx.compose.ui.focus.FocusDirection.Down else androidx.compose.ui.focus.FocusDirection.Up)
+                                    pl.glideBy(st, it.nativeKeyEvent.repeatCount > 0)
+                                    return@onPreviewKeyEvent true
+                                }
+                            } else if (st != 0f) {
                                 // Même image : la liste avance d'une ligne et la sélection passe à la suivante -> le cadre reste sur la 4e ligne.
                                 val used = pl.state.dispatchRawDelta(st)
                                 if (kotlin.math.abs(used) > 0.5f) {
@@ -925,7 +961,7 @@ fun PItem(
             }
             .clickable { onClick() }
             // Cadre fixe : seul le contenu (textes, icônes) glisse ; le fond et le cadre de la ligne ne bougent pas.
-            .then(if (pl != null && !edge) Modifier.graphicsLayer { translationY = pl.slide.value } else Modifier)
+            .then(if (pl != null && !edge && !pl.glide) Modifier.graphicsLayer { translationY = pl.slide.value } else Modifier)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -2101,7 +2137,8 @@ fun SettingsHub(
         msg = ""
         when (page) {
             "", "sources", "guides", "channels", "player", "dvr", "display", "remote", "about" -> onExit()
-            "rc_pick", "rc_learn", "pick_tsjump" -> page = "remote"
+            "rc_pick", "rc_learn" -> page = "remote"
+            "pick_tsjump" -> page = "player"
             "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad", "pick_skip" -> page = "player"
             "logos" -> page = "channels"
             "pick_recstart", "pick_recstop" -> page = "dvr"
@@ -2190,7 +2227,8 @@ fun SettingsHub(
         page in listOf("player", "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad", "pick_skip") -> "player"
         page in listOf("dvr", "series", "recs", "rec_menu", "pick_recstart", "pick_recstop") -> "dvr"
         page == "about" -> "about"
-        page in listOf("remote", "rc_pick", "rc_learn", "pick_tsjump") -> "remote"
+        page in listOf("remote", "rc_pick", "rc_learn") -> "remote"
+        page == "pick_tsjump" -> "player"
         else -> "display"
     }
     SideEffect { if (page.isNotEmpty()) SetMem.sec = sec }
@@ -2211,8 +2249,7 @@ fun SettingsHub(
         "remote" -> {
             KeyMap.rev.value
             val btns = KeyMap.allBtns(ctx)
-            CompositionLocalProvider(LocalEdgeScroll provides false) { PanelShell("Remote control", { back() }, actions = { PButton("Done", { back() }) }) {
-                item { PValue("Timeshift jump", KeyMap.tsLabel(KeyMap.tsJump(ctx)), { page = "pick_tsjump" }, autoFocus = true) }
+            CompositionLocalProvider(LocalEdgeScroll provides false, LocalGlide provides true) { PanelShell("Remote control", { back() }, actions = { PButton("Done", { back() }) }) {
                 item { PInfo("Applies in full-screen live TV, with nothing else open. Back, Home, OK, Up, Down and the number keys keep their role.") }
                 btns.forEach { b ->
                     if (b.short) item {
@@ -2270,7 +2307,7 @@ fun SettingsHub(
         }
         "pick_tsjump" -> PickList(
             "Timeshift jump", KeyMap.TS_JUMPS.map { it to KeyMap.tsLabel(it) }, KeyMap.tsJump(ctx),
-            { v -> KeyMap.setTsJump(ctx, v); page = "remote" }, { page = "remote" },
+            { v -> KeyMap.setTsJump(ctx, v); page = "player" }, { page = "player" },
             sub = { v -> "Hold: " + KeyMap.tsLabel(v * 5) + " per step" }
         )
         "sources" -> PanelShell("Sources", { back() }, actions = { PButton("Done", { back() }) }) {
@@ -2462,7 +2499,7 @@ fun SettingsHub(
             item { PInput("XMLTV guide for this source (optional)", fEpg, { fEpg = it }) }
             if (msg.isNotBlank()) item { PInfo(msg, true) }
         }
-        "guides" -> CompositionLocalProvider(LocalEdgeScroll provides false) { PanelShell("Guides (EPG)", { back() }, actions = { PButton("Done", { back() }) }) {
+        "guides" -> CompositionLocalProvider(LocalEdgeScroll provides false, LocalGlide provides true) { PanelShell("Guides (EPG)", { back() }, actions = { PButton("Done", { back() }) }) {
             item { PItem("Add XMLTV guide", "", { epgIn = ""; epgName = ""; page = "guide_add" }, autoFocus = true) }
             items(cfg.epgs.size) { i ->
                 val u = cfg.epgs[i]
@@ -2703,8 +2740,11 @@ fun SettingsHub(
             "Recording stop time", REC_STOP_OPTIONS.map { it to recStopLabel(it) }, cfg.recStop,
             { m -> onCfg(cfg.copy(recStop = m)); page = "dvr" }, { page = "dvr" }
         )
-        "player" -> CompositionLocalProvider(LocalEdgeScroll provides false) { PanelShell("Player", { back() }, actions = { PButton("Done", { back() }) }) {
+        "player" -> CompositionLocalProvider(LocalEdgeScroll provides false, LocalGlide provides true) { PanelShell("Player", { back() }, actions = { PButton("Done", { back() }) }) {
             // Une ligne par réglage : valeur à droite (OK ouvre la liste) ou interrupteur.
+            // Saut du timeshift (⏪ ⏩ en direct) : réglage du lecteur, comme dans Sparkle / TiviMate (avant : page Remote control).
+            item { PHeader("Live TV") }
+            item { PValue("Timeshift jump", KeyMap.tsLabel(KeyMap.tsJump(ctx)), { page = "pick_tsjump" }) }
             item { PHeader("Video") }
             item { PValue("Video decoder", if (PlayerPrefs.str(ctx, "vdec", "hw") == "sw") "Software" else "Hardware", { page = "pick_vdec" }) }
             item { PValue("Playback buffer", (PlayerPrefs.str(ctx, "buf", "20").toIntOrNull() ?: 20).toString() + " s", { page = "pick_buf" }) }
