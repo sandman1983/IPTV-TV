@@ -859,7 +859,7 @@ fun PItem(
     if (autoFocus) {
         LaunchedEffect(Unit) {
             delay(120)
-            if (pl != null && pl.autoDone) return@LaunchedEffect
+            if (pl != null && (pl.autoDone || pl.last != null)) return@LaunchedEffect
             try { fr.requestFocus(); if (pl != null) pl.autoDone = true } catch (ex: Exception) { }
         }
     }
@@ -883,7 +883,9 @@ fun PItem(
             .onFocusChanged {
                 f = it.isFocused
                 if (it.isFocused) onFocus()
-                if (it.isFocused && pl != null) pl.last = fr
+                // Dès qu'on est dans la liste, la sélection automatique d'ouverture est terminée : un premier élément
+                // qui revient à l'écran (après être sorti en défilant) ne reprend plus la sélection (saut tout en haut).
+                if (it.isFocused && pl != null) { pl.last = fr; pl.autoDone = true }
                 if (it.isFocused && pl != null) scope.launch {
                     // Garde l'élément sélectionné entièrement visible, loin du bord et du fondu.
                     delay(90)
@@ -1583,7 +1585,8 @@ fun ChannelEditor(
     PanelDialogHost({ back() }) {
         CompositionLocalProvider(LocalPSide provides pside, LocalEdgeScroll provides false, LocalSNav provides (if (page == "move" && !placing) null else snav)) {
         when (page) {
-            "edit" -> PanelShell("Edit channel", { back() }, false) {
+            // Lignes de hauteurs différentes : toute la liste glisse (comme Player / Sparkle) ; la sélection ne peut plus se perdre en remontant.
+            "edit" -> CompositionLocalProvider(LocalGlide provides true) { PanelShell("Edit channel", { back() }, false) {
                 // Favoris (comme TiviMate) : en premier, sélectionné à l'ouverture.
                 val isFav = e.id in Favs.ids
                 item { PItem(if (isFav) "Remove from Favorites" else "Add to Favorites", if (isFav) "\u2605 In your favorites" else "Shown in the \u2605 Favorites category", { Favs.toggle(lctx, e.id) }, autoFocus = true) }
@@ -1602,7 +1605,7 @@ fun ChannelEditor(
                 if (Catchup.liveOk(e)) item { PItem("Replay start", rshiftLabel(Catchup.shift(e.id)), { page = "rshift" }) }
                 item { PSwitch("Invert logotype colors", "", e.invert, { upd { it.copy(inv = !e.invert) } }) }
                 item { PItem("Reset this channel", "", { onCfg(cfg.copy(ov = cfg.ov - e.id)) }) }
-            }
+            } }
             "move" -> {
                 val list = all.filter { it.cat == e.cat && (showHid || !it.hidden || it.id == e.id) }
                 if (placing) {
