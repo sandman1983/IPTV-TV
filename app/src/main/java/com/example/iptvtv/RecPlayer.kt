@@ -463,6 +463,8 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             trimOpen && !confirm -> trimOpen = false
             confirm -> confirm = false
             upShow -> { upGone = true; try { root.requestFocus() } catch (e: Exception) { } }   // Retour = regarder le générique
+            // Pastille Skip intro / recap à l'écran (commandes cachées) : Retour la fait disparaître (on regarde l'intro), sans quitter.
+            !show && curSeg != null && skipMode == "button" && !tracksOpen -> { skipDone.add(curSeg.kind); try { root.requestFocus() } catch (e: Exception) { } }
             show && !tracksOpen -> { show = false; try { root.requestFocus() } catch (e: Exception) { } }
             else -> onBack()   // image seule : on quitte directement (la position est gardée)
         }
@@ -786,7 +788,8 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             // « À suivre » compact (comme Netflix) : petite image à gauche, titre à droite, deux boutons de même hauteur.
             // Le bouton « Next episode » se remplit en doré pendant le compte à rebours.
             val secs = upCd
-            val fill = if (ended[0] || creditsMode) -1f else (1f - upCd.toFloat() / UP_CD).coerceIn(0f, 1f)
+            // Plus de remplissage doré : le compte à rebours reste écrit sur le bouton (« Next episode · 8 »).
+            val fill = -1f
             Column(
                 Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = if (show) 140.dp else 36.dp)
                     .width(340.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg.copy(alpha = 0.92f))

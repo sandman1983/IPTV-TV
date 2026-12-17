@@ -117,7 +117,7 @@ object SkipIntro {
 }
 
 // Pastille « Skip intro » : verre sombre, cadre doré quand elle est choisie (blanc plein en High Contrast),
-// petite ligne dorée qui se vide en 8 s ; ensuite plus petite et discrète (OK la déclenche toujours).
+// sans ligne de chargement ; après 8 s elle devient plus petite et discrète (OK la déclenche toujours).
 @Composable
 fun SkipPill(
     label: String, selected: Boolean, canQuiet: Boolean, drainOf: () -> Float,
@@ -152,14 +152,6 @@ fun SkipPill(
             }
             Spacer(Modifier.width(8.dp))
             Text(label, color = ink, fontSize = if (quiet && !selected) 13.sp else 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        }
-        if (drain > 0f && !quiet) {
-            // matchParentSize : la ligne prend la largeur de la pastille (sans l'agrandir).
-            Box(Modifier.matchParentSize()) {
-                Box(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 3.dp).fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)).background(Color(0x2EFFFFFF))) {
-                    Box(Modifier.fillMaxWidth(drain.coerceIn(0f, 1f)).height(2.dp).background(if (solid) Th.focusText else Th.sel))
-                }
-            }
         }
     }
 }

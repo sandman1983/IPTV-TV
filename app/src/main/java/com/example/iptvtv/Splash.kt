@@ -64,15 +64,15 @@ private fun easeOut(x: Float) = 1f - (1f - x) * (1f - x) * (1f - x)
 // Léger rebond à la fin (dépasse un peu puis revient).
 private fun easeBack(x: Float): Float { val c1 = 1.70158f; val c3 = c1 + 1f; val y = x - 1f; return 1f + c3 * y * y * y + c1 * y * y }
 
-// Séquence (en secondes, ≈ 60 % plus lente que la première version).
-private const val T_RING = 0f;    private const val D_RING = 1.0f
-private const val T_DIA = 0.6f;   private const val D_DIA = 1.0f
-private const val T_PLAY = 1.45f; private const val D_PLAY = 0.65f
-private const val T_TXT = 1.95f;  private const val S_TXT = 0.16f; private const val D_TXT = 0.55f
-private const val T_TV = 2.9f
-private const val T_HALO = 2.6f;  private const val D_HALO = 1.2f
-private const val T_SHINE = 3.5f; private const val D_SHINE = 1.4f
-private const val T_END = 4.95f
+// Séquence (en secondes) : ×1,4 par rapport à la version précédente — environ 2 s de plus (≈ 7 s au total).
+private const val T_RING = 0f;    private const val D_RING = 1.4f
+private const val T_DIA = 0.85f;  private const val D_DIA = 1.4f
+private const val T_PLAY = 2.05f; private const val D_PLAY = 0.9f
+private const val T_TXT = 2.75f;  private const val S_TXT = 0.22f; private const val D_TXT = 0.75f
+private const val T_TV = 4.05f
+private const val T_HALO = 3.65f; private const val D_HALO = 1.7f
+private const val T_SHINE = 4.9f; private const val D_SHINE = 1.95f
+private const val T_END = 6.95f
 
 @Composable
 fun SplashScreen(maxWaitMs: Int = 30000, onDone: () -> Unit) {
