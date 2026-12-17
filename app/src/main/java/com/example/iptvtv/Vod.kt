@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -168,7 +170,8 @@ private object VodData {
     // Fiches gardées sur l'appareil : logos et images tout de suite, même après un redémarrage de l'app.
     private var diskLoaded = false
     private var dirty = 0
-    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_info5.json")
+    // vod_info6 : nouvelle règle des logos (langue originale d'abord) → les fiches sont redemandées une fois.
+    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_info6.json")
 
     fun cached(c: android.content.Context, k: String): VodInfo? {
         synchronized(infoCache) {
@@ -356,7 +359,8 @@ private object VodData {
         var logo = ""; var tid = ""; var nEps = 0; var status = ""
         val key = Tmdb.key(ctx)
         if (key.isNotBlank()) try {
-            val ap = "?language=en-US&append_to_response=images,credits&include_image_language=en,null,fr,es"
+            // Logos : aussi dans la langue originale du titre (italien, allemand, portugais…).
+            val ap = "?language=en-US&append_to_response=images,credits&include_image_language=en,null,fr,es,it,de,pt,nl,sv,da,no,fi,pl,tr,ca,ro,cs,hu,ja,ko,zh,ru,hi,ar,th,he,el"
             var m: JSONObject? = null
             val tp = if (ser) "tv" else "movie"
             if (tmdb.isNotBlank() && tmdb != "0") m = tmdbGet(key, "$tp/$tmdb$ap")
@@ -369,6 +373,7 @@ private object VodData {
             }
             if (m != null) {
                 tid = m.optInt("id", 0).let { if (it > 0) it.toString() else "" }
+                if (tid.isNotEmpty() && VodTitles.providerTmdb(v) == tid) VodTitles.put(ctx, vodKey(v), VodTitles.pick(m, ser))
                 if (ser) { nEps = m.optInt("number_of_episodes", 0); status = m.optString("status").let { if (it == "Returning Series") "Returning" else it } }
                 if (cast.isBlank()) m.optJSONObject("credits")?.optJSONArray("cast")?.let { a -> cast = (0 until minOf(3, a.length())).mapNotNull { a.optJSONObject(it)?.optString("name") }.joinToString(", ") }
                 val bp = m.optString("backdrop_path")
@@ -395,10 +400,16 @@ private object VodData {
                 if (ls != null) {
                     val all = (0 until ls.length()).mapNotNull { ls.optJSONObject(it) }
                         .filter { it.optString("file_path").endsWith(".png", true) }
-                    // Anglais, puis sans texte, puis français / espagnol (beaucoup de films locaux n'ont que ceux-là).
-                    val pick = all.firstOrNull { it.optString("iso_639_1") == "en" }
-                        ?: all.firstOrNull { it.isNull("iso_639_1") || it.optString("iso_639_1").isBlank() || it.optString("iso_639_1") == "null" }
-                        ?: all.firstOrNull { it.optString("iso_639_1") == "fr" || it.optString("iso_639_1") == "es" }
+                    // Comme Kodi : le logo dans la langue originale du titre d'abord, puis anglais, puis sans texte, puis les autres.
+                    // Titre à autre alphabet (japonais, coréen…) : son titre affiché est anglais, donc logo anglais d'abord.
+                    fun lg(x: JSONObject) = x.optString("iso_639_1")
+                    fun noText(x: JSONObject) = x.isNull("iso_639_1") || lg(x).isBlank() || lg(x) == "null"
+                    val ol = m.optString("original_language")
+                    val latin = VodTitles.isLatin(m.optString(if (ser) "original_name" else "original_title"))
+                    val pick = (if (latin && ol.isNotBlank()) all.firstOrNull { lg(it) == ol } else null)
+                        ?: all.firstOrNull { lg(it) == "en" }
+                        ?: all.firstOrNull { noText(it) }
+                        ?: all.firstOrNull { lg(it) == "fr" || lg(it) == "es" }
                         ?: all.firstOrNull()
                     if (pick != null) logo = "https://image.tmdb.org/t/p/w500" + pick.optString("file_path")
                 }
@@ -882,10 +893,12 @@ private object VodKnown {
                 id = first(yp) ?: return@withContext true          // erreur réseau : on ne cache rien
                 if (id.isEmpty() && yp.isNotEmpty()) id = first("") ?: return@withContext true
             }
-            // 2) ses logos
+            // 2) ses logos — et, dans la même demande, le titre de référence (titre original / anglais).
             ok = if (id.isEmpty()) false else try {
-                val ls = VodData.tmdbGet(key, "$tp/$id/images?include_image_language=en,null,fr,es")?.optJSONArray("logos")
+                val m = VodData.tmdbGet(key, "$tp/$id?language=en-US&append_to_response=images&include_image_language=en,null,fr,es")
                     ?: return@withContext true
+                if (VodTitles.providerTmdb(v) == id) VodTitles.put(c, k, VodTitles.pick(m, ser))
+                val ls = m.optJSONObject("images")?.optJSONArray("logos") ?: return@withContext true
                 (0 until ls.length()).any { ls.optJSONObject(it)?.optString("file_path")?.endsWith(".png", true) == true }
             } catch (e: Exception) { return@withContext true }
         }
@@ -894,6 +907,68 @@ private object VodKnown {
         ok
     }
 }
+
+// ---- Titre de référence (comme Kodi) : le titre original (français pour un film français, espagnol pour un film espagnol,
+// anglais pour un film américain…) ; pour les langues à autre alphabet (japonais, coréen, arabe…), le titre anglais.
+// Utilisé partout (affiches, bannière, fiche, tri A–Z) ; la recherche trouve aussi le nom du fournisseur.
+// Seulement pour les titres dont le fournisseur donne le numéro TMDB (sinon, son nom est gardé). Gardé pour toujours.
+private object VodTitles {
+    private val map = HashMap<String, String>()   // clé du titre → titre de référence ("" = garder le nom du fournisseur)
+    private var loaded = false
+    private var dirty = 0
+    var tick by mutableStateOf(0)
+    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_titles.json")
+    private fun load(c: android.content.Context) {
+        if (loaded) return
+        loaded = true
+        try { val f = file(c); if (f.exists()) { val o = JSONObject(f.readText()); for (k in o.keys()) map[k] = o.optString(k) } } catch (e: Exception) { }
+    }
+    fun known(c: android.content.Context, k: String): Boolean = synchronized(map) { load(c); map.containsKey(k) }
+    fun put(c: android.content.Context, k: String, ref: String) { synchronized(map) { load(c); if (map[k] != ref) { map[k] = ref; dirty++ } } }
+    fun save(c: android.content.Context) {
+        val o = JSONObject()
+        synchronized(map) { if (dirty == 0 && file(c).exists()) return; for ((k, v) in map) o.put(k, v); dirty = 0 }
+        try { file(c).writeText(o.toString()) } catch (e: Exception) { }
+    }
+    // Copie de la liste avec les titres de référence (un seul passage, sous verrou).
+    fun applyAll(c: android.content.Context, l: List<Vod>): List<Vod> = synchronized(map) {
+        load(c)
+        if (map.isEmpty()) l else l.map { v -> val r = map[vodKey(v)]; if (!r.isNullOrBlank() && r != v.title) v.copy(title = r) else v }
+    }
+    fun isLatin(s: String): Boolean = s.all { ch ->
+        !ch.isLetter() || Character.UnicodeScript.of(ch.code) == Character.UnicodeScript.LATIN
+    }
+    // Le titre de référence d'après la fiche TMDB (demandée en anglais : "title" / "name" = anglais).
+    fun pick(m: JSONObject, ser: Boolean): String {
+        val orig = m.optString(if (ser) "original_name" else "original_title").trim()
+        val en = m.optString(if (ser) "name" else "title").trim()
+        return if (orig.isNotEmpty() && isLatin(orig)) orig else en.ifEmpty { orig }
+    }
+    fun providerTmdb(v: Vod): String = if (v.tmdb.isNotBlank() && v.tmdb != "0") v.tmdb.trim() else ""
+    // Recherche ponctuelle (arrière-plan) : false = erreur réseau (on réessaiera plus tard).
+    fun fetch(c: android.content.Context, v: Vod): Boolean {
+        val k = vodKey(v)
+        val id = providerTmdb(v)
+        if (id.isEmpty()) { put(c, k, ""); return true }
+        val key = Tmdb.key(c)
+        if (key.isBlank()) return false
+        val tp = if (v.kind == "series") "tv" else "movie"
+        val m = try { VodData.tmdbGet(key, "$tp/$id?language=en-US") } catch (e: Exception) { null } ?: return false
+        put(c, k, pick(m, v.kind == "series"))
+        return true
+    }
+}
+
+// Clé de tri A–Z : accents enlevés, article de tête ignoré (The / A / An, Le / La / Les / L', El / Los / Las, Un / Une, Il).
+private val AZ_ARTICLES = setOf("the", "a", "an", "le", "la", "les", "l", "el", "los", "las", "un", "une", "il")
+private val AZ_KEY_CACHE = java.util.concurrent.ConcurrentHashMap<String, String>()
+private fun azKey(t: String): String = AZ_KEY_CACHE.getOrPut(t) {
+    val n = RX_MARKS.replace(java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD), "")
+    val w = n.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+    (if (w.size > 1 && w[0] in AZ_ARTICLES) w.drop(1) else w).joinToString(" ")
+}
+// Lettre de la colonne A–Z : la 1re lettre de la clé, « # » pour un chiffre ou un autre signe.
+private fun azLetter(t: String): Char = azKey(t).firstOrNull()?.let { if (it in 'a'..'z') it.uppercaseChar() else '#' } ?: '#'
 
 // ---- Rapprochement TMDB ↔ fournisseur : numéro TMDB d'abord, sinon titre nettoyé + année ----
 private val RX_NONAL = Regex("[^a-z0-9]+")
@@ -965,7 +1040,7 @@ private const val ROW_MAX = 60
 
 private fun sortFilms(l: List<Vod>, m: Int): List<Vod> = when (m) {
     1 -> l.sortedByDescending { it.rating.replace(',', '.').toDoubleOrNull() ?: -1.0 }
-    2 -> l.sortedBy { it.title.lowercase() }
+    2 -> l.sortedBy { azKey(it.title) }
     else -> l
 }
 private val SORT_LABELS = listOf("Newest", "Top rated", "A–Z")
@@ -975,6 +1050,8 @@ private fun buildVodRows(
     hidCats: Set<String>, hidVods: Map<String, String>, names: Map<String, String>, lists: Map<String, List<TItem>>, pins: Set<String>, cc: Map<String, String>,
     kind: String, unknown: Set<String>, myList: List<String> = emptyList()
 ): VRows {
+    // Titres de référence (titre original / anglais) pour tout : affiches, bannière, fiche, tri A–Z.
+    @Suppress("NAME_SHADOWING") val k = Catalog(k.ts, k.cats, VodTitles.applyAll(ctx, k.films))
     val catBy = k.cats.associateBy { it.key }
     val okCats = k.cats.filter { it.src in srcIds && it.key !in hidCats && (country.isEmpty() || vodCountry(it, cfg, cc) == country) }
     val okKeys = okCats.map { it.key }.toHashSet()
@@ -1156,8 +1233,9 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     var watchTick by remember { mutableStateOf(0) }
     val ccMap = VodPrefs.cc
     val knownTick = VodKnown.tick
+    val titleTick = VodTitles.tick
     val myList = VodPrefs.myList
-    LaunchedEffect(catalog, lists, country, hidCats, hidVods, names, pins, ccMap, watchTick, knownTick, myList) {
+    LaunchedEffect(catalog, lists, country, hidCats, hidVods, names, pins, ccMap, watchTick, knownTick, myList, titleTick) {
         val k = catalog ?: return@LaunchedEffect
         val l = lists ?: run { delay(4000); lists ?: emptyMap() }
         val b = withContext(Dispatchers.Default) { buildVodRows(ctx, k, srcIds, country, cfg, hidCats, hidVods, names, l, pins, ccMap, kind, VodKnown.unknown(ctx), myList) }
@@ -1208,11 +1286,29 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         if (qw.isEmpty() || query.trim().length < 2) { results = emptyList(); return@LaunchedEffect }
         delay(250)
         results = withContext(Dispatchers.Default) {
-            val ix = index[0] ?: built?.byCat?.values?.flatten().orEmpty().distinctBy { vodKey(it) }.map { it to sWords(it.title) }.also { index[0] = it }
+            val ix = index[0] ?: built?.byCat?.values?.flatten().orEmpty().distinctBy { vodKey(it) }.map { it to (sWords(it.title) + sWords(cleanTitle(it.name).first)).distinct() }.also { index[0] = it }
             ix.mapNotNull { (v, tw) -> sScore(qw, tw).let { if (it < 0) null else Triple(v, it, tw.size) } }
                 .sortedWith(compareByDescending<Triple<Vod, Int, Int>> { it.second }.thenBy { it.third }.thenBy { it.first.title })
                 .map { it.first }.let { dedupe(it) }.take(200)
         }
+    }
+    // Titres de référence de tout le catalogue, une fois, en arrière-plan (4 demandes à la fois) ; la page se retrie
+    // toutes les 150 réponses. Ensuite, seuls les nouveaux titres sont demandés.
+    LaunchedEffect(catalog) {
+        val k = catalog ?: return@LaunchedEffect
+        delay(5000)
+        val todo = withContext(Dispatchers.Default) { k.films.distinctBy { vodKey(it) }.filter { !VodTitles.known(ctx, vodKey(it)) } }
+        if (todo.isEmpty()) return@LaunchedEffect
+        var done = 0
+        for (chunk in todo.chunked(4)) {
+            val r = withContext(Dispatchers.IO) { chunk.map { v -> async { VodTitles.fetch(ctx, v) } }.awaitAll() }
+            if (r.none { it }) { delay(30000); continue }   // réseau / clé indisponible : pause, puis on continue
+            done += chunk.size
+            if (done % 150 < 4) { withContext(Dispatchers.IO) { VodTitles.save(ctx) }; VodTitles.tick++ }
+            delay(40)
+        }
+        withContext(Dispatchers.IO) { VodTitles.save(ctx) }
+        VodTitles.tick++
     }
     // Vérification en arrière-plan : les films des rangées (et de la catégorie ouverte) encore jamais vérifiés.
     // Les inconnus de TMDB disparaissent dès qu'ils sont trouvés ; chaque film n'est vérifié qu'une fois.
@@ -1229,7 +1325,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             delay(60)
         }
         if (found > 0) VodKnown.tick++
-        withContext(Dispatchers.IO) { VodKnown.save(ctx) }
+        withContext(Dispatchers.IO) { VodKnown.save(ctx); VodTitles.save(ctx) }
     }
 
     // Sélection
@@ -1778,7 +1874,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionRight && sortMode == 2 && lastFocus[0].startsWith("grid#")) {
                                 val gi = lastFocus[0].removePrefix("grid#").toIntOrNull() ?: return@onPreviewKeyEvent false
                                 if (gi % 4 != 3 && gi != gridFilms.lastIndex) return@onPreviewKeyEvent false
-                                val ch = gridFilms.getOrNull(gi)?.let { x -> sWords(x.title).firstOrNull()?.firstOrNull()?.let { if (it.isLetter()) it.uppercaseChar() else '#' } } ?: '#'
+                                val ch = gridFilms.getOrNull(gi)?.let { x -> azLetter(x.title) } ?: '#'
                                 val li = AZ_LETTERS.indexOf(ch).coerceAtLeast(0)
                                 scope.launch {
                                     try { azState.scrollToItem((li - 5).coerceAtLeast(0)) } catch (e: Exception) { }
@@ -1827,7 +1923,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                     if (sortMode == 2 && gridFilms.isNotEmpty()) {
                         val firstOf = remember(gridFilms) {
                             val m = HashMap<Char, Int>()
-                            gridFilms.forEachIndexed { i, x -> val c = sWords(x.title).firstOrNull()?.firstOrNull()?.let { if (it.isLetter()) it.uppercaseChar() else '#' } ?: '#'; if (c !in m) m[c] = i }
+                            gridFilms.forEachIndexed { i, x -> val c = azLetter(x.title); if (c !in m) m[c] = i }
                             m
                         }
                         // Une colonne qui défile : la lettre choisie reste vers le milieu (jamais coupée en haut ni en bas),
