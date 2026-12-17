@@ -333,7 +333,8 @@ private object VodData {
         val k = vodKey(v)
         // Fiche gardée : servie telle quelle, sauf après 30 jours (redemandée ; l'ancienne reste affichée en attendant).
         val old = cached(ctx, k)
-        if (old != null && !stale(k)) return@withContext old
+        // Fiche gardée avec une distribution en écriture non latine : redemandée une fois (noms en lettres latines).
+        if (old != null && !stale(k) && VodTitles.isLatin(old.cast)) return@withContext old
         val ser = v.kind == "series"
         var plot = ""; var genre = ""; var year = v.year; var dur = 0L; var rating = v.rating
         var back = ""; var dir = ""; var cast = ""; var tmdb = v.tmdb; var seasons = 0
@@ -383,7 +384,18 @@ private object VodData {
                 tid = m.optInt("id", 0).let { if (it > 0) it.toString() else "" }
                 if (tid.isNotEmpty() && VodTitles.providerTmdb(v) == tid) VodTitles.put(ctx, vodKey(v), VodTitles.pick(m, ser))
                 if (ser) { nEps = m.optInt("number_of_episodes", 0); status = m.optString("status").let { if (it == "Returning Series") "Returning" else it } }
-                if (cast.isBlank()) m.optJSONObject("credits")?.optJSONArray("cast")?.let { a -> cast = (0 until minOf(3, a.length())).mapNotNull { a.optJSONObject(it)?.optString("name") }.joinToString(", ") }
+                // Distribution du fournisseur en écriture non latine (ex. japonais) : celle de TMDB, en lettres latines.
+                if (cast.isNotBlank() && !VodTitles.isLatin(cast)) cast = ""
+                if (cast.isBlank()) m.optJSONObject("credits")?.optJSONArray("cast")?.let { a ->
+                    val names = ArrayList<String>()
+                    for (i in 0 until minOf(8, a.length())) {
+                        val o = a.optJSONObject(i) ?: continue
+                        val nm = LatinNames.of(ctx, o.optInt("id", 0).let { if (it > 0) it.toString() else "" }, o.optString("name"))
+                        if (nm.isNotBlank()) names.add(nm)
+                        if (names.size >= 3) break
+                    }
+                    cast = names.joinToString(", ")
+                }
                 val bp = m.optString("backdrop_path")
                 // Fond sans texte (comme Netflix / Apple TV) : une image TMDB « sans langue » (pas de titre imprimé dessus)
                 // passe avant celle du fournisseur, qui porte souvent le titre ou le logo de la série.
@@ -762,11 +774,16 @@ private object VodTmdb {
             val ser = kind == "series"
             val j = VodData.tmdbGet(key, if (ser) "tv/$id/aggregate_credits?language=en-US" else "movie/$id/credits?language=en-US")
             val a = j?.optJSONArray("cast")
+            var looked = 0
             if (a != null) for (i in 0 until minOf(30, a.length())) {
                 val o = a.optJSONObject(i) ?: continue
                 val role = if (ser) o.optJSONArray("roles")?.optJSONObject(0)?.optString("character").orEmpty() else o.optString("character")
                 val pp = o.optString("profile_path")
-                out.add(CastP(o.optString("name"), role, if (ser) o.optInt("total_episode_count", 0) else 0,
+                // Nom en lettres latines (au plus 12 recherches par titre) ; sinon la personne n'est pas montrée.
+                val raw = o.optString("name")
+                val nm = if (LatinNames.latin(raw)) raw else if (looked++ < 12) LatinNames.of(c, o.optInt("id", 0).let { if (it > 0) it.toString() else "" }, raw) else ""
+                if (nm.isBlank()) continue
+                out.add(CastP(nm, role, if (ser) o.optInt("total_episode_count", 0) else 0,
                     if (pp.isNotBlank() && pp != "null") "https://image.tmdb.org/t/p/w185$pp" else "", o.optInt("id", 0).let { if (it > 0) it.toString() else "" }))
             }
             // Réalisation / création : ajoutés à la fin.
@@ -777,8 +794,11 @@ private object VodTmdb {
                 if (job != "Director" && job != "Creator" && job != "Executive Producer") continue
                 if (ser && job == "Executive Producer") continue
                 val pp = o.optString("profile_path")
-                if (out.none { it.name == o.optString("name") && it.role == job })
-                    out.add(CastP(o.optString("name"), job, 0, if (pp.isNotBlank() && pp != "null") "https://image.tmdb.org/t/p/w185$pp" else "", o.optInt("id", 0).let { if (it > 0) it.toString() else "" }, crew = true))
+                val raw = o.optString("name")
+                val nm = if (LatinNames.latin(raw)) raw else if (looked++ < 12) LatinNames.of(c, o.optInt("id", 0).let { if (it > 0) it.toString() else "" }, raw) else ""
+                if (nm.isBlank()) continue
+                if (out.none { it.name == nm && it.role == job })
+                    out.add(CastP(nm, job, 0, if (pp.isNotBlank() && pp != "null") "https://image.tmdb.org/t/p/w185$pp" else "", o.optInt("id", 0).let { if (it > 0) it.toString() else "" }, crew = true))
                 if (out.size >= 36) break
             }
         } catch (e: Exception) { }
@@ -951,6 +971,31 @@ private object VodKnown {
         synchronized(map) { map[k] = ok; dirty++ }
         if (dirty >= 20) save(c)
         ok
+    }
+}
+
+// ---- Noms d'acteurs en lettres latines (comme Netflix / Apple TV) : un nom japonais, coréen, chinois… est remplacé
+// par sa forme latine prise dans les « aussi connu sous » de TMDB (ex. 大原めぐみ → Megumi Ohara). Sans forme latine :
+// la personne est laissée de côté. Gardé pour toujours (une petite demande par personne, une seule fois).
+private object LatinNames {
+    private var map: HashMap<String, String>? = null
+    private fun sp(c: android.content.Context) = c.getSharedPreferences("castlatin", android.content.Context.MODE_PRIVATE)
+    fun latin(s: String) = s.any { it.isLetter() } && VodTitles.isLatin(s)
+    // Appel réseau possible : hors du fil principal. Renvoie "" quand il n'y a pas de nom lisible.
+    fun of(c: android.content.Context, pid: String, name: String): String {
+        if (latin(name)) return name
+        if (pid.isBlank()) return ""
+        val m = synchronized(this) { map ?: HashMap<String, String>().also { h -> sp(c).all.forEach { (k, v) -> h[k] = v.toString() }; map = h } }
+        synchronized(this) { m[pid] }?.let { return it }
+        val key = Tmdb.key(c)
+        if (key.isBlank()) return ""
+        val j = try { VodData.tmdbGet(key, "person/$pid") } catch (e: Exception) { null } ?: return ""
+        val aka = j.optJSONArray("also_known_as")
+        var out = ""
+        if (aka != null) for (i in 0 until aka.length()) { val a = aka.optString(i).trim(); if (latin(a)) { out = a; break } }
+        synchronized(this) { m[pid] = out }
+        try { sp(c).edit().putString(pid, out).apply() } catch (e: Exception) { }
+        return out
     }
 }
 
