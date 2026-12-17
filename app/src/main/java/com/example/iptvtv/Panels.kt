@@ -2207,10 +2207,11 @@ fun SettingsHub(
             item { PItem("Remote control", "Buttons in full-screen live TV, timeshift jump", { page = "remote" }) }
             item { PItem("About", "", { page = "about" }) }
         }
+        // Règle de la 4e ligne (comme Sparkle / les listes de chaînes) : la sélection s'arrête vers la 4e ligne et la liste glisse dessous.
         "remote" -> {
             KeyMap.rev.value
             val btns = KeyMap.allBtns(ctx)
-            PanelShell("Remote control", { back() }, actions = { PButton("Done", { back() }) }) {
+            CompositionLocalProvider(LocalEdgeScroll provides false) { PanelShell("Remote control", { back() }, actions = { PButton("Done", { back() }) }) {
                 item { PValue("Timeshift jump", KeyMap.tsLabel(KeyMap.tsJump(ctx)), { page = "pick_tsjump" }, autoFocus = true) }
                 item { PInfo("Applies in full-screen live TV, with nothing else open. Back, Home, OK, Up, Down and the number keys keep their role.") }
                 btns.forEach { b ->
@@ -2225,7 +2226,7 @@ fun SettingsHub(
                 }
                 item { PItem("Add a button…", "Press any button on your remote to set it", { learnMsg = ""; page = "rc_learn" }) }
                 item { PItem("Reset", "Back to the app's default buttons", { KeyMap.reset(ctx) }) }
-            }
+            } }
         }
         "rc_pick" -> {
             KeyMap.rev.value
@@ -2461,7 +2462,7 @@ fun SettingsHub(
             item { PInput("XMLTV guide for this source (optional)", fEpg, { fEpg = it }) }
             if (msg.isNotBlank()) item { PInfo(msg, true) }
         }
-        "guides" -> PanelShell("Guides (EPG)", { back() }, actions = { PButton("Done", { back() }) }) {
+        "guides" -> CompositionLocalProvider(LocalEdgeScroll provides false) { PanelShell("Guides (EPG)", { back() }, actions = { PButton("Done", { back() }) }) {
             item { PItem("Add XMLTV guide", "", { epgIn = ""; epgName = ""; page = "guide_add" }, autoFocus = true) }
             items(cfg.epgs.size) { i ->
                 val u = cfg.epgs[i]
@@ -2484,7 +2485,7 @@ fun SettingsHub(
                 )
             }
             if (msg.isNotBlank()) item { PInfo(msg) }
-        }
+        } }
         "pick_gdays" -> PanelShell("Days ahead", { back() }, actions = { PButton("Back", { back() }) }) {
             item { PInfo("How far ahead the guide keeps programmes (up to what your guide provides). Applies at the next guide update.") }
             items(GuideDays.CHOICES.size) { i ->
@@ -2702,7 +2703,7 @@ fun SettingsHub(
             "Recording stop time", REC_STOP_OPTIONS.map { it to recStopLabel(it) }, cfg.recStop,
             { m -> onCfg(cfg.copy(recStop = m)); page = "dvr" }, { page = "dvr" }
         )
-        "player" -> PanelShell("Player", { back() }, actions = { PButton("Done", { back() }) }) {
+        "player" -> CompositionLocalProvider(LocalEdgeScroll provides false) { PanelShell("Player", { back() }, actions = { PButton("Done", { back() }) }) {
             // Une ligne par réglage : valeur à droite (OK ouvre la liste) ou interrupteur.
             item { PHeader("Video") }
             item { PValue("Video decoder", if (PlayerPrefs.str(ctx, "vdec", "hw") == "sw") "Software" else "Hardware", { page = "pick_vdec" }) }
@@ -2728,9 +2729,10 @@ fun SettingsHub(
             item { PrefSwitch("Auto-download subtitles", "VOD · OpenSubtitles, when none in your languages", "osauto", false) }
             // Séries VOD : horaires communautaires (IntroDB).
             item { PValue("Skip intro", SkipIntro.label(SkipIntro.mode(ctx)), { page = "pick_skip" }) }
+            item { PrefSwitch("Show age rating", "VOD · top left for a few seconds when playback starts", "agenote", true) }
             item { PHeader("Advanced") }
             item { PrefSwitch("Allow insecure streams", "", "insecure", false) }
-        }
+        } }
         // Listes de choix du lecteur (la remarque "redémarrer l'app" est ici, sous les choix).
         "pick_vdec", "pick_adec" -> {
             val key = if (page == "pick_vdec") "vdec" else "adec"

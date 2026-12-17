@@ -187,6 +187,12 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             OsQuery("", m != null, m?.groupValues?.get(1)?.toIntOrNull() ?: 0, m?.groupValues?.get(2)?.toIntOrNull() ?: 0, rec.title, "")
         }
     }
+    // --- Âge conseillé au lancement (comme Netflix) : en haut à gauche, ~1 s après le départ, 6 s, une fois par lecture ---
+    val ageQ = remember(rec.id) { RatingHint.get(rec.id) }
+    var ageTxt by remember(rec.id) { mutableStateOf<Pair<String, String>?>(null) }
+    LaunchedEffect(rec.id) { if (isVod && ageQ != null && AgeNote.enabled(ctx)) ageTxt = try { AgeNote.load(ctx, ageQ) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null } }
+    var ageShow by remember(rec.id) { mutableStateOf(false) }
+    val ageDone = remember(rec.id) { booleanArrayOf(false) }
     // --- Skip intro / Skip recap (séries VOD, horaires communautaires IntroDB) ---
     val skipMode = remember(rec.id) { SkipIntro.mode(ctx) }
     var segs by remember(rec.id) { mutableStateOf<List<SkipSeg>>(emptyList()) }
@@ -445,6 +451,11 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
         delay(150)
         try { root.requestFocus() } catch (e: Exception) { }
     }
+    // Âge : attend que l'image joue et que les commandes soient fermées, puis 1 s ; reste 6 s (séparé, pour ne pas rester affiché).
+    LaunchedEffect(ageTxt, playing, show, tracksOpen, buffering) {
+        if (ageTxt != null && !ageDone[0] && playing && !buffering && !show && !tracksOpen) { delay(1000); ageDone[0] = true; ageShow = true }
+    }
+    LaunchedEffect(ageShow) { if (ageShow) { delay(6000); ageShow = false } }
     // La lecture se met en pause pendant le choix des points de rognage
     val resumeTrim = remember { booleanArrayOf(false) }
     LaunchedEffect(trimOpen) {
@@ -819,6 +830,11 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     }
                 }
             }
+        }
+        // Âge conseillé : en haut à gauche, caché dès que les commandes ou un panneau s'ouvrent (pas de chevauchement avec le titre).
+        ageTxt?.let { t ->
+            AgeNoteView(t.first, t.second, ageShow && !show && !tracksOpen && !trimOpen && !confirm && DelayPill.kind.isEmpty(),
+                Modifier.align(Alignment.TopStart).padding(start = 56.dp, top = 52.dp))
         }
         // Skip intro / Skip recap : en bas à droite (comme Netflix) ; commandes affichées : au-dessus de la barre, non choisie
         // (OK reste aux commandes ; Haut depuis la barre la choisit, Bas revient).

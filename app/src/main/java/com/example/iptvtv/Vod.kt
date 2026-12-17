@@ -1333,6 +1333,9 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         val sub = listOfNotNull(i?.year?.ifBlank { null } ?: v.year.ifBlank { null }, firstGenre(i?.genre)).joinToString(" · ")
         // Pour la recherche de sous-titres (OpenSubtitles) dans le lecteur.
         SubHint.put(id, OsQuery(i?.tmdbId?.ifBlank { null } ?: v.tmdb.takeIf { it != "0" }.orEmpty(), false, 0, 0, v.title, i?.year?.ifBlank { null } ?: v.year))
+        // Âge conseillé au lancement (comme Netflix) : même pays que le badge de la page du titre.
+        RatingHint.put(id, RatingQ(i?.tmdbId?.ifBlank { null } ?: v.tmdb.takeIf { it != "0" }.orEmpty(), false,
+            regionOf(langOfCountry(country.ifEmpty { cfg.country })), twoGenres(i?.genre)))
         onPlay(Rec(id, 0, sub.ifBlank { "Movie" }, url, v.title, 0L, i?.durMs ?: 0L, "vod", "done", path = url, thumb = i?.backdrop ?: v.icon, logo = "", note = i?.logo ?: ""))
     }
     // Série : ouvre le panneau saisons / épisodes. Film : lecture (reprise si commencé).
@@ -1413,6 +1416,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         })
         // Pour la recherche de sous-titres (OpenSubtitles) dans le lecteur : la série + saison / épisode.
         SubHint.put(id, OsQuery(i?.tmdbId?.ifBlank { null } ?: v.tmdb.takeIf { it != "0" }.orEmpty(), true, e.season, e.num, v.title, i?.year?.ifBlank { null } ?: v.year))
+        RatingHint.put(id, RatingQ(i?.tmdbId?.ifBlank { null } ?: v.tmdb.takeIf { it != "0" }.orEmpty(), true,
+            regionOf(langOfCountry(country.ifEmpty { cfg.country })), twoGenres(i?.genre)))
         onPlay(Rec(id, 0, sub, url, v.title, 0L, e.durMs, "vod", "done", path = url, thumb = e.img.ifBlank { i?.backdrop ?: v.icon }, logo = "", note = i?.logo ?: ""))
     }
     fun canResume(v: Vod): Pair<Boolean, Long> {
@@ -2975,6 +2980,8 @@ private fun sScore(qw: List<String>, tw: List<String>): Int {
 
 // Premier genre seulement ("Action & Adventure / Sci-Fi" → "Action & Adventure").
 private fun firstGenre(g: String?): String? = g?.split(',', '/')?.firstOrNull()?.trim()?.ifBlank { null }
+// « Thriller · Drama » : les deux premiers genres (2e ligne de l'âge au lancement quand TMDB n'a pas de raisons).
+private fun twoGenres(g: String?): String = g?.split(',', '/')?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.take(2)?.joinToString(" · ").orEmpty()
 
 // "2026-11-18" → "Nov 18, 2026"
 // Diffusé ces 7 derniers jours (date TMDB « 2026-12-03 »), pas dans le futur.
