@@ -668,6 +668,38 @@ private object VodLists {
 class CastP(val name: String, val role: String, val eps: Int, val photo: String, val pid: String = "", val crew: Boolean = false)
 class EpMeta(val still: String, val air: String, val plot: String, val name: String, val runtime: Int)
 
+// Épisodes doubles coupés en deux par le fournisseur (ex. Friends S6 : 25 fichiers, 23 épisodes TMDB) :
+// les numéros ne correspondent plus après la coupure. On repère sur TMDB les épisodes nettement plus longs
+// (≥ 1,5 × la durée habituelle de la saison), autant qu'il y a de fichiers en trop, et chacun reçoit deux fichiers
+// à la suite (« (Part 1) », « (Part 2) ») ; la suite se recale. Sans indice clair : correspondance par numéro (comme avant).
+// Clé du résultat : le numéro d'épisode du fournisseur.
+private fun alignSeason(eps: List<Ep>, m: Map<Int, EpMeta>): Map<Int, EpMeta> {
+    if (eps.isEmpty() || m.isEmpty()) return m
+    val pn = eps.map { it.num }.distinct().sorted()
+    val tn = m.keys.sorted()
+    val extra = pn.size - tn.size
+    if (extra <= 0) return m
+    // Numérotations continues des deux côtés (sinon il manque des épisodes : on ne devine pas).
+    if (pn.last() - pn.first() + 1 != pn.size || tn.last() - tn.first() + 1 != tn.size) return m
+    val rts = tn.map { m[it]?.runtime ?: 0 }.filter { it > 0 }
+    if (rts.size < (tn.size * 0.6).toInt().coerceAtLeast(1)) return m
+    val med = rts.sorted()[rts.size / 2]
+    val longs = tn.filter { (m[it]?.runtime ?: 0) >= med * 1.5 }.sortedByDescending { m[it]?.runtime ?: 0 }
+    if (longs.size < extra) return m
+    val doubles = longs.take(extra).toSet()
+    fun part(em: EpMeta, k: Int) = EpMeta(em.still, em.air, em.plot,
+        if (em.name.isBlank()) "Part $k" else "${em.name} (Part $k)", if (em.runtime > 0) em.runtime / 2 else 0)
+    val out = HashMap<Int, EpMeta>()
+    var i = 0
+    for (t in tn) {
+        if (i >= pn.size) break
+        val em = m[t] ?: continue
+        if (t in doubles && i + 1 < pn.size) { out[pn[i]] = part(em, 1); out[pn[i + 1]] = part(em, 2); i += 2 }
+        else { out[pn[i]] = em; i++ }
+    }
+    return out
+}
+
 // Titres d'épisodes de TMDB, gardés pour le lecteur (« S2 · E1 · Elven Kings ») : ceux du fournisseur sont souvent
 // vides ou du genre « Série - S02E01 ». Sinon, le titre du fournisseur nettoyé.
 object EpNames {
@@ -2320,8 +2352,15 @@ private fun DetailPage(
     LaunchedEffect(season, tid) {
         if (ser && tid.isNotBlank() && !meta.containsKey(season)) {
             val m = VodTmdb.season(ctx, tid, season); meta = meta + (season to m)
-            for ((n, em) in m) EpNames.put(vodKey(v), season, n, em.name, em.still)
         }
+    }
+    // Infos TMDB recalées sur les fichiers du fournisseur (épisodes doubles coupés en deux) : clé = numéro du fournisseur.
+    val metaAl = remember(meta, d) { val dd = d; if (dd == null) meta else meta.mapValues { (sn, m) -> alignSeason(dd.eps[sn].orEmpty(), m) } }
+    // Noms gardés pour les autres écrans (Continue watching, lecteur) : seulement une fois les fichiers connus (bons numéros).
+    LaunchedEffect(metaAl, season) {
+        if (d == null) return@LaunchedEffect
+        val ms = metaAl[season] ?: return@LaunchedEffect
+        for ((n, em) in ms) EpNames.put(vodKey(v), season, n, em.name, em.still)
     }
 
     // Vue du haut : épisodes (séries), distribution, similaires ; "info" = grand logo (films)
@@ -2412,7 +2451,7 @@ private fun DetailPage(
             // 1) titres d'épisodes du fournisseur ; 2) noms TMDB de chaque saison (chargés au besoin).
             found = eps.firstOrNull { vnorm(epTitle(v.title, it)) == want }
             if (found == null && tid.isNotBlank()) for (sn in seasons) {
-                val m = meta[sn] ?: VodTmdb.season(ctx, tid, sn).also { mm -> meta = meta + (sn to mm) }
+                val m = alignSeason(dd.eps[sn].orEmpty(), meta[sn] ?: VodTmdb.season(ctx, tid, sn).also { mm -> meta = meta + (sn to mm) })
                 val n = m.entries.firstOrNull { vnorm(it.value.name) == want }?.key
                     ?: m.entries.firstOrNull { val x = vnorm(it.value.name); x.length >= 4 && (x.contains(want) || want.contains(x)) }?.key
                 if (n != null) { found = eps.firstOrNull { it.season == sn && it.num == n }; if (found != null) break }
@@ -2520,7 +2559,7 @@ private fun DetailPage(
             val eid = epRecId(v.src, em)
             val ex = remember(em.id, sTick, watchTick) { Watch.get(ctx, eid) }
             val watched = done(ex)
-            val mm = meta[em.season]?.get(em.num)
+            val mm = metaAl[em.season]?.get(em.num)
             val nm = mm?.name?.ifBlank { null } ?: epTitle(v.title, em)
             PanelDialog("Options", close, actions = { PButton("Close", close) },
                 side = PSide("Episode") { _ -> VodSideCard("", "S${em.season} · E${em.num}", nm) }) {
@@ -2794,7 +2833,7 @@ private fun DetailPage(
                         // Hauteurs fixes : rien ne saute ; la page tient en un écran avec la rangée d'épisodes.
                         val fe = focEp ?: (if (part(tx)) target else null)
                         val le = fe ?: target
-                        val lm = le?.let { meta[it.season]?.get(it.num) }
+                        val lm = le?.let { metaAl[it.season]?.get(it.num) }
                         val lx = remember(le?.id, watchTick, sTick) { le?.let { w(it) } }
                         Row(Modifier.padding(top = 12.dp).widthIn(max = 680.dp).height(22.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (le != null) {
@@ -2886,7 +2925,7 @@ private fun DetailPage(
                             items(eps.size, key = { eps[it].id }) { ei ->
                                 val e = eps[ei]
                                 val x = remember(e.id, watchTick, sTick) { w(e) }
-                                val m = meta[season]?.get(e.num)
+                                val m = metaAl[season]?.get(e.num)
                                 EpCard(e, m?.name?.ifBlank { null } ?: e.title, m?.still?.ifBlank { null } ?: sharpImg(e.img), x, rq("sep#$ei"),
                                     onFocused = {
                                         focEp = e; epIdx[season] = ei; deep = true
