@@ -1833,6 +1833,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                         // Une colonne qui défile : la lettre choisie reste vers le milieu (jamais coupée en haut ni en bas),
                         // et la fin de la liste remonte au-dessus du fondu du bas.
                         val letters = AZ_LETTERS
+                        val azDens = androidx.compose.ui.platform.LocalDensity.current
                         androidx.compose.foundation.lazy.LazyColumn(
                             state = azState,
                             modifier = Modifier.width(30.dp).fillMaxHeight().padding(end = 6.dp),
@@ -1854,6 +1855,20 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                                                 azJob[0] = scope.launch { delay(200); try { gridState.scrollToItem(at - at % 4) } catch (e: Exception) { } }
                                             }
                                         }.onPreviewKeyEvent { ev ->
+                                            // Haut / Bas : la colonne avance d'une lettre dans la même image que la sélection (comme la liste des chaînes) :
+                                            // la lettre choisie reste au milieu, plus de « saut puis rattrapage » (surtout visible en montant).
+                                            if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionUp || ev.key == Key.DirectionDown)) {
+                                                val dir = if (ev.key == Key.DirectionDown) 1 else -1
+                                                var t = li + dir
+                                                while (t in letters.indices && firstOf[letters[t]] == null) t += dir
+                                                if (t !in letters.indices) return@onPreviewKeyEvent dir == 1   // fin de colonne : Bas ne s'échappe pas
+                                                val px = with(azDens) { 18.dp.toPx() }
+                                                val cur = azState.firstVisibleItemIndex * px + azState.firstVisibleItemScrollOffset
+                                                val want = (t - 5).coerceAtLeast(0) * px
+                                                azState.dispatchRawDelta(want - cur)
+                                                try { azReq(letters[t]).requestFocus() } catch (e: Exception) { }
+                                                return@onPreviewKeyEvent true
+                                            }
                                             // Gauche : le premier titre de cette lettre (celui que la lettre vient d'amener), pas l'affiche à la même hauteur.
                                             if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft) {
                                                 azJob[0]?.cancel()
