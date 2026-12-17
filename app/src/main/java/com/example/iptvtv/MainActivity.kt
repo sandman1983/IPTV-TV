@@ -2349,6 +2349,9 @@ fun PlayerScreen(
     var panelFromMini by remember { mutableStateOf(false) }
     val born = remember { System.currentTimeMillis() }
     var keepMini by remember { mutableStateOf(false) }
+    // Zapping depuis le mini lecteur : le bandeau le remplace d'un coup (sans fondu d'entrée) ; remis à zéro quand le bandeau part.
+    var barFromMini by remember { mutableStateOf(false) }
+    LaunchedEffect(show) { if (!show) barFromMini = false }
     var mini by remember { mutableStateOf(startMini && !quiet) }
     // Sortie du mini lecteur : vers le bas (Retour, liste) ou en fondu (guide).
     var miniSink by remember { mutableStateOf(true) }
@@ -2728,7 +2731,7 @@ fun PlayerScreen(
             }
         }
         // Bandeau -> mini lecteur (OK) : même mise en page, il "grandit" sur place, sans transition (comme Apple TV / Google TV).
-        SlideIn(show && !panel && !mini, false, Modifier.align(Alignment.BottomCenter), instantOut = mini) {
+        SlideIn(show && !panel && !mini, false, Modifier.align(Alignment.BottomCenter), instantOut = mini, instantIn = barFromMini) {
             val dz = pendZap
             BottomInfo(
                 dz ?: c, if (dz != null) nums.indexOfFirst { it.id == dz.id } + 1 else num, if (dz != null) epg.now(dz.epgId) else p,
@@ -2757,6 +2760,7 @@ fun PlayerScreen(
                     val i = channels.indexOf(c)
                     val n = channels.size
                     if (n > 0) {
+                        barFromMini = true
                         mini = false
                         keepMini = false
                         show = true
@@ -2950,12 +2954,14 @@ suspend fun fetchWeather(city: String): String = withContext(Dispatchers.IO) {
 
 // Apparition / disparition animée : glissement + fondu.
 @Composable
-fun SlideIn(visible: Boolean, fromTop: Boolean, modifier: Modifier, instantOut: Boolean = false, content: @Composable () -> Unit) {
+fun SlideIn(visible: Boolean, fromTop: Boolean, modifier: Modifier, instantOut: Boolean = false, instantIn: Boolean = false, content: @Composable () -> Unit) {
     // Comme Netflix / Google TV : court et discret (0,2 s, petite montée de 24 dp + fondu ; sortie 0,15 s).
     // instantOut : disparaît d'un coup (le bandeau devient le mini lecteur, à la même place).
     val p = remember { Animatable(0f) }
     LaunchedEffect(visible) {
         if (!visible && instantOut) p.snapTo(0f)
+        // instantIn : apparaît d'un coup, à sa place (le mini lecteur redevient le bandeau en zappant : pas de clignotement).
+        else if (visible && instantIn) p.snapTo(1f)
         // Sortie : il s'enfonce vers le bas en fondu (0,22 s), comme Sky Glass.
         else p.animateTo(if (visible) 1f else 0f, tween(if (visible) 220 else 220, easing = if (visible) androidx.compose.animation.core.FastOutSlowInEasing else androidx.compose.animation.core.FastOutLinearInEasing))
     }
