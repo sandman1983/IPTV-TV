@@ -1511,7 +1511,16 @@ fun ChannelEditor(
             }
         }
     }
-    val logoRes = remember(lpaths, text, page) { if (page == "logosearch") (lpaths?.let { LogoDb.search(it, text) } ?: emptyList()) else emptyList() }
+    // Recherche de logos : 0,3 s après la dernière lettre et en arrière-plan (comme Google TV) ; le clavier ne rame plus.
+    // Les anciens résultats restent affichés jusqu'aux nouveaux ; null = première recherche en cours.
+    var logoRes by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    LaunchedEffect(lpaths, text, page) {
+        val lp = lpaths
+        if (page != "logosearch" || lp == null) return@LaunchedEffect
+        if (logoRes != null) delay(300)
+        val q = text
+        logoRes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { LogoDb.search(lp, q) }
+    }
     // Seulement les catégories visibles (au moins une chaîne affichée) + les catégories créées + la catégorie actuelle
     val cats = (all.filter { !it.hidden }.map { it.cat } + cfg.cats + e.cat).distinct()
 
@@ -1817,8 +1826,9 @@ fun ChannelEditor(
             "logosearch" -> PanelShell("Search logo", { page = "edit" }, false, actions = { PButton("Back", { page = "edit" }) }) {
                 item { PInput("Channel name", text, { text = it }, autoFocus = true) }
                 if (lpaths == null) item { PInfo(if (lerr.isBlank()) "Loading the logo list..." else "Failed: $lerr") }
-                else if (logoRes.isEmpty()) item { PInfo("No logo found. Try a shorter name.") }
-                else items(logoRes) { r ->
+                else if (logoRes == null) item { PInfo("Searching...") }
+                else if (logoRes!!.isEmpty()) item { PInfo("No logo found. Try a shorter name.") }
+                else items(logoRes!!) { r ->
                     PItem(r.first, "", { upd { o -> o.copy(logo = r.second) }; page = "edit" }, icon = r.second)
                 }
             }
