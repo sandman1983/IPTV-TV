@@ -1465,18 +1465,28 @@ fun rshiftLabel(m: Int): String = if (m == 0) "As in the guide" else if (m < 0) 
 
 fun shiftLabel(m: Int): String = if (m == 0) "Default" else (if (m < 0) "-" else "+") + "%02d:%02d".format(Math.abs(m) / 60, Math.abs(m) % 60)
 
+// Rangée « Recent channels » de l'accueil : ses actions s'ajoutent au menu rapide (posées juste avant de l'ouvrir).
+object ChQuick { var remove: (() -> Unit)? = null; var clear: (() -> Unit)? = null }
+
 @Composable
 fun ChannelEditor(
     id: Int, all: List<Channel>, cfg: Cfg, guide: List<GuideCh>,
-    onCfg: (Cfg) -> Unit, nowTitle: String = "", now: Prog? = null, onVersion: ((Channel) -> Unit)? = null, onClose: () -> Unit
+    onCfg: (Cfg) -> Unit, nowTitle: String = "", now: Prog? = null, onVersion: ((Channel) -> Unit)? = null,
+    quick: Boolean = true,   // false (réglages > Channels) : on ouvre directement « Edit channel »
+    onClose: () -> Unit
 ) {
     val e = all.firstOrNull { it.id == id } ?: return
+    // Menu rapide (comme TiviMate / Google TV) : les actions courantes d'abord, la configuration derrière « Edit channel ».
+    val recRemove = remember { ChQuick.remove }
+    val recClear = remember { ChQuick.clear }
+    DisposableEffect(Unit) { onDispose { ChQuick.remove = null; ChQuick.clear = null } }
+    var quickAt by remember { mutableStateOf("") }
     // Autres versions de cette chaîne (SD / HD / FHD…, masquées comprises).
     val vers = remember(e.id, all, cfg) { if (onVersion == null) emptyList() else Versions.of(e, all, cfg) }
     // Les sections sont dans la colonne de gauche (comme les réglages) ; on s'ouvre sur "Edit channel".
-    var page by remember { mutableStateOf("edit") }
+    var page by remember { mutableStateOf(if (quick) "quick" else "edit") }
     val navFocus = remember { booleanArrayOf(true) }
-    var navAt by remember { mutableStateOf(if (nowTitle.isNotBlank()) "find" else "edit") }
+    var navAt by remember { mutableStateOf("edit") }
     // Mode "placer" : les chaînes cochées vont juste après la chaîne choisie (null = tout en haut).
     var placing by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
@@ -1513,7 +1523,11 @@ fun ChannelEditor(
             page == "newcat" -> page = "cat"
             page == "bulkcat" -> page = "move"
             page == "bulknew" -> page = "bulkcat"
-            else -> onClose()
+            page == "quick" || !quick -> onClose()
+            // Retour du menu rapide : sur la ligne quittée (Other version / Edit channel).
+            page == "ver" -> { quickAt = "ver"; page = "quick" }
+            page == "clearrec" -> { quickAt = "clearrec"; page = "quick" }
+            else -> { quickAt = "edit"; page = "quick" }
         }
     }
     // Section active dans la colonne de gauche, d'après la page.
@@ -1574,9 +1588,7 @@ fun ChannelEditor(
     // Colonne de gauche : en-tête de la chaîne (picon + nom + catégorie) et les sections.
     // Sur Move (sauf "placer"), la colonne montre les outils à la place.
     val pside = PSide("Channel") { compact -> ChanSideCard(e, now, compact) }
-    val navItems = (if (nowTitle.isNotBlank()) listOf("find" to "Find better picture") else emptyList()) +
-        listOf("edit" to "Edit channel") + (if (vers.isNotEmpty()) listOf("ver" to "Other version") else emptyList()) +
-        listOf("cat" to "Category", "move" to "Move", "vis" to "Show / Hide")
+    val navItems = listOf("edit" to "Edit channel", "cat" to "Category", "move" to "Move", "vis" to "Show / Hide")
     val snav = SNav(sec, navFocus, navItems, head = { ChanHead(e) }, focusId = navAt) { id ->
         navAt = id
         when (id) {
@@ -1586,8 +1598,25 @@ fun ChannelEditor(
         }
     }
     PanelDialogHost({ back() }) {
-        CompositionLocalProvider(LocalPSide provides pside, LocalEdgeScroll provides false, LocalSNav provides (if (page == "move" && !placing) null else snav)) {
+        val noNav = (page == "move" && !placing) || page == "quick" || page == "ver" || page == "clearrec"
+        CompositionLocalProvider(LocalPSide provides pside, LocalEdgeScroll provides false, LocalSNav provides (if (noNav) null else snav)) {
         when (page) {
+            "quick" -> PanelShell("Options", { back() }, false, actions = { PButton("Close", { onClose() }) }) {
+                val isFav = e.id in Favs.ids
+                val first = quickAt.isEmpty()
+                item { PItem(if (isFav) "Remove from Favorites" else "Add to Favorites", "", { Favs.toggle(lctx, e.id) },
+                    autoFocus = first, leading = { f -> VMenuIcon(if (isFav) "remove" else "add", f) }) }
+                if (vers.isNotEmpty()) item { PItem("Other version", "", { page = "ver" }, autoFocus = quickAt == "ver", leading = { f -> VMenuIcon("versions", f) }) }
+                if (nowTitle.isNotBlank()) item { PItem("Find better picture", "", { PicFind.title = nowTitle; onClose() }, leading = { f -> VMenuIcon("image", f) }) }
+                val rr = recRemove
+                if (rr != null) item { PItem("Remove from Recent channels", "", { onClose(); rr() }, leading = { f -> VMenuIcon("remove", f) }) }
+                if (recClear != null) item { PItem("Clear Recent channels", "", { page = "clearrec" }, autoFocus = quickAt == "clearrec", leading = { f -> VMenuIcon("clear", f) }) }
+                item { PItem("Edit channel", "", { navAt = "edit"; navFocus[0] = true; page = "edit" }, autoFocus = quickAt == "edit", leading = { f -> VMenuIcon("list", f) }) }
+            }
+            "clearrec" -> PanelShell("Clear Recent channels?", { back() }, false, actions = { PButton("Cancel", { back() }) }) {
+                item { PItem("Yes, clear the row", "", { val c = recClear; onClose(); c?.invoke() }, leading = { f -> VMenuIcon("clear", f) }) }
+                item { PItem("No, keep it", "", { back() }, autoFocus = true, leading = { f -> VMenuIcon("restart", f) }) }
+            }
             // Lignes de hauteurs différentes : toute la liste glisse (comme Player / Sparkle) ; la sélection ne peut plus se perdre en remontant.
             // Autres versions : OK la lance tout de suite, sous cette chaîne (numéro, nom et guide gardés).
             // Le choix reste (zapping, accueil, guide, Multiview, après redémarrage) jusqu'à « Original version ».
@@ -1603,16 +1632,10 @@ fun ChannelEditor(
                 }
             }
             "edit" -> CompositionLocalProvider(LocalGlide provides true) { PanelShell("Edit channel", { back() }, false) {
-                // Favoris (comme TiviMate) : en premier, sélectionné à l'ouverture.
+                // Favoris : dans le menu rapide ; ici seulement depuis les réglages (pas de menu rapide).
                 val isFav = e.id in Favs.ids
-                item { PItem(if (isFav) "Remove from Favorites" else "Add to Favorites", if (isFav) "\u2605 In your favorites" else "Shown in the \u2605 Favorites category", { Favs.toggle(lctx, e.id) }, autoFocus = true) }
-                if (isFav) {
-                    // Ordre des favoris (seulement entre ceux du pays affiché).
-                    val within = if (cfg.country.isEmpty()) all else filterCountry(all, cfg.country, cfg)
-                    item { PItem("Move up in Favorites", "", { Favs.move(lctx, e.id, -1, within) }) }
-                    item { PItem("Move down in Favorites", "", { Favs.move(lctx, e.id, 1, within) }) }
-                }
-                item { PItem("Rename", niceName(e.name), { open("rename", niceName(e.name)) }) }
+                if (!quick) item { PItem(if (isFav) "Remove from Favorites" else "Add to Favorites", if (isFav) "\u2605 In your favorites" else "Shown in the \u2605 Favorites category", { Favs.toggle(lctx, e.id) }, autoFocus = true) }
+                item { PItem("Rename", niceName(e.name), { open("rename", niceName(e.name)) }, autoFocus = quick) }
                 item { PItem("Change logo (URL)", if (e.icon.isBlank()) "None" else e.icon, { open("logo", e.icon) }, icon = e.icon) }
                 item { PItem("Search logo (tv-logos)", "Find a logo by name on GitHub", { open("logosearch", searchName(e.name, all)) }) }
                 item { PItem("Change EPG ID", e.epgId.ifBlank { "None" }, { open("epg", searchName(e.name, all)) }) }
@@ -1620,6 +1643,12 @@ fun ChannelEditor(
                 // Chaîne avec replay : début des replays avancé ou retardé (flux décalé par rapport au guide).
                 if (Catchup.liveOk(e)) item { PItem("Replay start", rshiftLabel(Catchup.shift(e.id)), { page = "rshift" }) }
                 item { PSwitch("Invert logotype colors", "", e.invert, { upd { it.copy(inv = !e.invert) } }) }
+                if (isFav) {
+                    // Ordre des favoris (seulement entre ceux du pays affiché).
+                    val within = if (cfg.country.isEmpty()) all else filterCountry(all, cfg.country, cfg)
+                    item { PItem("Move up in Favorites", "", { Favs.move(lctx, e.id, -1, within) }) }
+                    item { PItem("Move down in Favorites", "", { Favs.move(lctx, e.id, 1, within) }) }
+                }
                 item { PItem("Reset this channel", "", { onCfg(cfg.copy(ov = cfg.ov - e.id)) }) }
             } }
             "move" -> {
@@ -1875,7 +1904,7 @@ fun CategoryEditor(
     PanelDialogHost({ back() }) {
         val snav = SNav(
             sec, navFocus,
-            listOf("edit" to "Edit category", "newcat" to "New category", "move" to "Move", "country" to "Country", "vis" to "Show / Hide", "del" to "Delete"),
+            listOf("newcat" to "New category", "edit" to "Edit category", "move" to "Move", "country" to "Country", "vis" to "Show / Hide", "del" to "Delete"),
             head = { CatSideCard(cur, countryLabel(countryOf(cur, cfg)) + if (cfg.catCountry.containsKey(cur)) "" else " (auto)", inCat.size, inCat.count { it.hidden }) },
             focusId = navAt
         ) { id ->
@@ -2999,7 +3028,7 @@ fun SettingsHub(
     } }
 
     val ec = editCh
-    if (ec != null) ChannelEditor(ec, all, cfg, guide, onCfg) { editCh = null }
+    if (ec != null) ChannelEditor(ec, all, cfg, guide, onCfg, quick = false) { editCh = null }
     val ecat = editCatName
     if (ecat != null) CategoryEditor(ecat, all, cfg, onCfg) { editCatName = null }
 }

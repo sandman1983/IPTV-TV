@@ -4332,6 +4332,11 @@ fun VMenuIcon(kind: String, f: Boolean) {
             "remove" -> { drawCircle(col, w * 0.42f, o(0.5f, 0.5f), style = st); ln(0.3f, 0.5f, 0.7f, 0.5f) }
             "add" -> { drawCircle(col, w * 0.42f, o(0.5f, 0.5f), style = st); ln(0.3f, 0.5f, 0.7f, 0.5f); ln(0.5f, 0.3f, 0.5f, 0.7f) }
             "list" -> { ln(0.12f, 0.25f, 0.88f, 0.25f); ln(0.12f, 0.5f, 0.88f, 0.5f); ln(0.12f, 0.75f, 0.88f, 0.75f) }
+            // Autres versions : deux écrans décalés l'un derrière l'autre.
+            "versions" -> {
+                drawRoundRect(col, o(0.1f, 0.34f), androidx.compose.ui.geometry.Size(w * 0.6f, w * 0.48f), androidx.compose.ui.geometry.CornerRadius(w * 0.08f), style = st)
+                ln(0.3f, 0.18f, 0.82f, 0.18f); ln(0.9f, 0.26f, 0.9f, 0.62f)
+            }
             "image" -> {
                 drawRoundRect(col, o(0.1f, 0.18f), androidx.compose.ui.geometry.Size(w * 0.8f, w * 0.64f), androidx.compose.ui.geometry.CornerRadius(w * 0.08f), style = st)
                 ln(0.18f, 0.72f, 0.42f, 0.46f); ln(0.42f, 0.46f, 0.58f, 0.6f); ln(0.58f, 0.6f, 0.68f, 0.52f); ln(0.68f, 0.52f, 0.84f, 0.72f)

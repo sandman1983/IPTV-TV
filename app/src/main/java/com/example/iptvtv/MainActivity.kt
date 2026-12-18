@@ -1647,14 +1647,26 @@ fun Home(
 ) {
     DarkZone()
     // Continuer à regarder : OK maintenu = options de la rangée (retirer, vider) ; les autres rangées gardent la fiche de la chaîne.
-    var cwMenu by remember { mutableStateOf<Channel?>(null) }
-    var cwIn by remember { mutableStateOf(false) }       // menu ouvert depuis « Continue watching »
-    var cwClear by remember { mutableStateOf(false) }
     val cp = cur?.let { epg.now(it.epgId) }
     val pvc = rememberCardPreview(ch, cur?.id)
     // « Recent channels » : la même liste que l'historique de zapping (Gauche en plein écran) : les 6 dernières chaînes
     // regardées, sans celle en cours (elle est déjà dans la fenêtre vidéo en haut).
     val recent = remember(hist, ch, cur?.id) { hist.filter { it != cur?.id }.distinct().mapNotNull { id -> ch.firstOrNull { it.id == id } }.take(6) }
+    // Appui long sur une carte : le menu rapide de la chaîne (le même partout) ; rangée Recent : ses actions en plus.
+    fun cardMenu(cm: Channel, inRecent: Boolean) {
+        if (inRecent) {
+            ChQuick.remove = {
+                // La sélection va sur la chaîne voisine (ou sur la rangée suivante si celle-ci se vide).
+                val i = recent.indexOfFirst { it.id == cm.id }
+                val nh = hist.filter { it != cm.id }
+                val nb = recent.filter { it.id != cm.id }.getOrNull(i.coerceAtMost(recent.size - 2).coerceAtLeast(0))
+                if (nb != null) { HomeNav.cardRowTitle = "#recent"; HomeNav.cardId = nb.id }
+                onHist(nh)
+            }
+            ChQuick.clear = { onHist(emptyList()) }
+        } else { ChQuick.remove = null; ChQuick.clear = null }
+        onEdit(cm)
+    }
     val baseRows = remember(ch, sources, merge) { buildRows(ch, sources, merge) }
     // Catégorie "Events" : sur l'accueil, seulement les chaînes qui passent un vrai événement (pas le programme de remplissage).
     val evIds = remember(baseRows, epg) {
@@ -1937,7 +1949,7 @@ fun Home(
                                 modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 2.dp)
                             )
                             key(recent.map { it.id }) {
-                                CardRow(recent, epg, onPlay, { cwIn = true; cwMenu = it }, { rowFocus(baseIdx - 1) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = 0, reqs = rowReqs, ready = rowReady, rowTitle = "#recent") { c, fo -> pvc.focus(c.id, fo); if (fo) heroFocus(c) }
+                                CardRow(recent, epg, onPlay, { cardMenu(it, true) }, { rowFocus(baseIdx - 1) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = 0, reqs = rowReqs, ready = rowReady, rowTitle = "#recent") { c, fo -> pvc.focus(c.id, fo); if (fo) heroFocus(c) }
                             }
                         }
                     }
@@ -1955,7 +1967,7 @@ fun Home(
                                 r.title.uppercase(), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 2.dp)
                             )
-                            CardRow(r.chans, epg, onPlay, { cwIn = false; cwMenu = it }, { rowFocus(baseIdx + ri - (if (ri > 0 && rows[ri - 1].header) 1 else 0)) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = rowNums.getOrElse(ri) { -1 }, reqs = rowReqs, ready = rowReady, rowTitle = r.title) { c, fo -> pvc.focus(c.id, fo); if (fo) heroFocus(c) }
+                            CardRow(r.chans, epg, onPlay, { cardMenu(it, false) }, { rowFocus(baseIdx + ri - (if (ri > 0 && rows[ri - 1].header) 1 else 0)) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = rowNums.getOrElse(ri) { -1 }, reqs = rowReqs, ready = rowReady, rowTitle = r.title) { c, fo -> pvc.focus(c.id, fo); if (fo) heroFocus(c) }
                         }
                     }
                 }
@@ -1963,39 +1975,6 @@ fun Home(
             }
         }
         SideRail("home")
-    }
-
-    val cm = cwMenu
-    if (cm != null) {
-        val close = { cwMenu = null; cwClear = false }
-        val side = PSide("Channel") { _ ->
-            Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
-                if (cm.icon.isNotBlank()) Box(Modifier.size(120.dp, 72.dp)) { ShadowLogo(cm.icon, cm.invert, Modifier.fillMaxSize(), halo = false) }
-                Text(niceName(cm.name), color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 3, modifier = Modifier.padding(top = 10.dp))
-                val np = epg.now(cm.epgId)?.title.orEmpty()
-                Text(if (cwIn) "Recent channels" else np, color = Th.sub, fontSize = 13.sp, maxLines = 2, modifier = Modifier.padding(top = 4.dp))
-            }
-        }
-        // Même menu sur toutes les cartes de l'accueil : l'image d'abord (le plus utilisé), modifier la chaîne en bas.
-        val nowT = epg.now(cm.epgId)?.title.orEmpty()
-        if (!cwClear) PanelDialog("Options", close, actions = { PButton("Close", close) }, side = side) {
-            if (nowT.isNotBlank()) item { PItem("Find better picture", "", { cwMenu = null; PicFind.title = nowT }, autoFocus = true, leading = { f -> VMenuIcon("image", f) }) }
-            item { PItem("Watch", "", { cwMenu = null; onPlay(cm) }, autoFocus = nowT.isBlank(), leading = { f -> VMenuIcon("play", f) }) }
-            if (cwIn) item { PItem("Remove from Recent channels", "", {
-                // La sélection va sur la chaîne voisine (ou sur la rangée suivante si celle-ci se vide).
-                val i = recent.indexOfFirst { it.id == cm.id }
-                val nh = hist.filter { it != cm.id }
-                val nb = recent.filter { it.id != cm.id }.getOrNull(i.coerceAtMost(recent.size - 2).coerceAtLeast(0))
-                if (nb != null) { HomeNav.cardRowTitle = "#recent"; HomeNav.cardId = nb.id }
-                cwMenu = null
-                onHist(nh)
-            }, leading = { f -> VMenuIcon("remove", f) }) }
-            if (cwIn) item { PItem("Clear Recent channels", "", { cwClear = true }, leading = { f -> VMenuIcon("clear", f) }) }
-            item { PItem("Edit channel", "", { cwMenu = null; onEdit(cm) }, leading = { f -> VMenuIcon("list", f) }) }
-        } else PanelDialog("Clear Recent channels?", close, actions = { PButton("Cancel", close) }, side = side) {
-            item { PItem("Yes, clear the row", "", { cwMenu = null; cwClear = false; onHist(emptyList()) }, leading = { f -> VMenuIcon("clear", f) }) }
-            item { PItem("No, keep it", "", close, autoFocus = true, leading = { f -> VMenuIcon("restart", f) }) }
-        }
     }
 }
 
