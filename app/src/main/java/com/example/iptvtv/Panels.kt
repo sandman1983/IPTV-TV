@@ -1468,9 +1468,11 @@ fun shiftLabel(m: Int): String = if (m == 0) "Default" else (if (m < 0) "-" else
 @Composable
 fun ChannelEditor(
     id: Int, all: List<Channel>, cfg: Cfg, guide: List<GuideCh>,
-    onCfg: (Cfg) -> Unit, nowTitle: String = "", now: Prog? = null, onClose: () -> Unit
+    onCfg: (Cfg) -> Unit, nowTitle: String = "", now: Prog? = null, onVersion: ((Channel) -> Unit)? = null, onClose: () -> Unit
 ) {
     val e = all.firstOrNull { it.id == id } ?: return
+    // Autres versions de cette chaîne (SD / HD / FHD…, masquées comprises).
+    val vers = remember(e.id, all, cfg) { if (onVersion == null) emptyList() else Versions.of(e, all, cfg) }
     // Les sections sont dans la colonne de gauche (comme les réglages) ; on s'ouvre sur "Edit channel".
     var page by remember { mutableStateOf("edit") }
     val navFocus = remember { booleanArrayOf(true) }
@@ -1573,7 +1575,8 @@ fun ChannelEditor(
     // Sur Move (sauf "placer"), la colonne montre les outils à la place.
     val pside = PSide("Channel") { compact -> ChanSideCard(e, now, compact) }
     val navItems = (if (nowTitle.isNotBlank()) listOf("find" to "Find better picture") else emptyList()) +
-        listOf("edit" to "Edit channel", "cat" to "Category", "move" to "Move", "vis" to "Show / Hide")
+        listOf("edit" to "Edit channel") + (if (vers.isNotEmpty()) listOf("ver" to "Other version") else emptyList()) +
+        listOf("cat" to "Category", "move" to "Move", "vis" to "Show / Hide")
     val snav = SNav(sec, navFocus, navItems, head = { ChanHead(e) }, focusId = navAt) { id ->
         navAt = id
         when (id) {
@@ -1586,6 +1589,18 @@ fun ChannelEditor(
         CompositionLocalProvider(LocalPSide provides pside, LocalEdgeScroll provides false, LocalSNav provides (if (page == "move" && !placing) null else snav)) {
         when (page) {
             // Lignes de hauteurs différentes : toute la liste glisse (comme Player / Sparkle) ; la sélection ne peut plus se perdre en remontant.
+            // Autres versions : OK la lance tout de suite, sous cette chaîne (numéro, nom et guide gardés).
+            "ver" -> PanelShell("Other version", { back() }, false) {
+                val playing = VersionPick.chId == e.id && VersionPick.url.isNotBlank()
+                if (playing) item { PItem("Usual version", niceName(e.name), { onVersion?.invoke(e); onClose() }, icon = e.icon) }
+                items(vers.size) { i ->
+                    val v = vers[i]
+                    val q = Versions.quality(v.name)
+                    val on = playing && VersionPick.url == v.url
+                    PItem(niceName(v.name), listOfNotNull(q.ifBlank { null }, if (v.hidden) "Hidden" else null, if (on) "Playing" else null, v.cat).joinToString(" · "),
+                        { onVersion?.invoke(v); onClose() }, icon = v.icon)
+                }
+            }
             "edit" -> CompositionLocalProvider(LocalGlide provides true) { PanelShell("Edit channel", { back() }, false) {
                 // Favoris (comme TiviMate) : en premier, sélectionné à l'ouverture.
                 val isFav = e.id in Favs.ids

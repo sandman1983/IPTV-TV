@@ -548,3 +548,42 @@ fun orderToCat(all: List<Channel>, ids: Set<Int>, cat: String): List<Int> {
     }
     return out
 }
+
+
+// ---- Autres versions d'une chaîne (SD / HD / FHD…) : appui long → « Other version » ----
+// Même nom une fois les marques de qualité retirées, même pays, et même ID du guide quand les deux en ont un.
+// Les chaînes masquées comptent aussi (une version cachée peut marcher quand l'autre bloque).
+object Versions {
+    private val TAGS = Regex("(?i)\\b(sd|hd|fhd|uhd|qhd|4k|8k|hevc|h\\.?26[45]|x26[45]|\\d{2,3}\\s?fps|fps|backup|bk|raw|hq|lq|1080[pi]?|720p?|2160p?|multi|vip)\\b")
+    private val KEYS = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun key(name: String): String = KEYS.getOrPut(name) {
+        val n = niceName(name).filter { Character.getType(it) != Character.MODIFIER_LETTER.toInt() }   // ᴴᴰ, ᶠᴴᴰ…
+            .lowercase().replace(Regex("[\\[\\]()|{}]"), " ")
+        TAGS.replace(n, " ").replace(Regex("[^\\p{L}\\p{N}+]+"), " ").trim().replace(Regex("\\s+"), " ")
+    }
+    fun of(c: Channel, all: List<Channel>, g: Cfg): List<Channel> {
+        val k = key(c.name)
+        if (k.isBlank()) return emptyList()
+        val co = countryOf(c.cat, g)
+        return all.filter {
+            it.id != c.id && it.url != c.url && key(it.name) == k && countryOf(it.cat, g) == co &&
+                (c.epgId.isBlank() || it.epgId.isBlank() || c.epgId.equals(it.epgId, true))
+        }.distinctBy { it.url }
+    }
+    // Qualité lisible dans le nom (pour la liste) : UHD / 4K / FHD / HD / SD, sinon "".
+    fun quality(name: String): String {
+        val u = name.uppercase()
+        return listOf("UHD", "4K", "FHD", "HEVC", "HD", "SD").firstOrNull { Regex("(^|[^A-Z])$it([^A-Z]|$)").containsMatchIn(u) } ?: ""
+    }
+}
+
+// Version choisie à la main pour la chaîne en cours : jouée sous cette chaîne (même numéro, nom, guide).
+// Oubliée dès qu'on passe sur une autre chaîne (au retour, la version habituelle est d'abord essayée).
+object VersionPick {
+    var chId = -1
+    var url = ""
+    var tick by androidx.compose.runtime.mutableStateOf(0)
+    fun set(id: Int, u: String) { chId = id; url = u }
+    fun clear() { chId = -1; url = "" }
+    fun urlFor(c: Channel): String = if (chId == c.id && url.isNotBlank()) url else c.url
+}
