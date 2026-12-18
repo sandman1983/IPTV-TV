@@ -77,7 +77,8 @@ data class Cfg(
     val catCountry: Map<String, String> = emptyMap(),
     val epgShift: Map<String, Int> = emptyMap(),   // ID EPG -> décalage en minutes
     val guideShift: Map<String, Int> = emptyMap(),  // adresse du guide -> décalage en minutes
-    val pics: Map<String, String> = emptyMap()      // titre de programme -> image choisie (Find better picture)
+    val pics: Map<String, String> = emptyMap(),     // titre de programme -> image choisie (Find better picture)
+    val countries: List<String> = emptyList()       // pays ajoutés à la main ("@Morocco"…)
 )
 
 fun loadSources(c: Context): List<Source> {
@@ -154,6 +155,7 @@ fun cfgToJson(g: Cfg): JSONObject {
     j.put("gs", JSONObject().also { o -> for ((k, v) in g.guideShift) if (v != 0) o.put(k, v) })
     j.put("sh", JSONObject().also { o -> for ((k, v) in g.epgShift) if (v != 0) o.put(k, v) })
     j.put("cc", JSONObject().also { o -> for ((k, v) in g.catCountry) o.put(k, v) })
+    j.put("cty", JSONArray(g.countries))
     j.put("sr", JSONArray().also { a -> for (r in g.series) a.put(JSONObject().put("c", r.chId).put("t", r.title).put("n", r.chName)) })
     return j
 }
@@ -184,6 +186,7 @@ fun cfgFromJson(j: JSONObject): Cfg {
         guideShift = j.optJSONObject("gs")?.let { o -> o.keys().asSequence().associateWith { k -> o.optInt(k) } } ?: emptyMap(),
         epgShift = j.optJSONObject("sh")?.let { o -> o.keys().asSequence().associateWith { k -> o.optInt(k) } } ?: emptyMap(),
         catCountry = j.optJSONObject("cc")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
+        countries = j.optJSONArray("cty")?.let { d -> (0 until d.length()).map { d.getString(it) }.filter { it.startsWith("@") } } ?: emptyList(),
         series = j.optJSONArray("sr")?.let { d -> (0 until d.length()).map { val o = d.getJSONObject(it); SeriesRule(o.optInt("c"), o.optString("t"), o.optString("n")) } } ?: emptyList()
     )
 }
@@ -325,7 +328,13 @@ fun applyCfg(src: List<Channel>, g: Cfg, icons: Map<String, String>): List<Chann
 }
 
 // ---- Pays : regroupe les catégories (UK / Spain / France / Other) ----
-val COUNTRY_CODES = listOf("UK", "ES", "FR", "BE", "PT", "DE", "OTHER")
+val COUNTRY_CODES = listOf("UK", "ES", "FR", "BE", "PT", "DE", "IT", "NL", "TR", "OTHER")
+
+// Pays ajoutés à la main : code "@Nom" (le nom est affiché tel quel). Rangés avant « Other ».
+fun isOwnCountry(c: String) = c.startsWith("@")
+fun allCountryCodes(g: Cfg): List<String> = COUNTRY_CODES.dropLast(1) + g.countries + "OTHER"
+fun countryOrder(has: Set<String>): List<String> =
+    (COUNTRY_CODES.dropLast(1) + has.filter { isOwnCountry(it) }.sortedBy { it.lowercase() } + "OTHER").filter { it in has }
 
 fun countryLabel(c: String): String = when (c) {
     "" -> "All countries"
@@ -335,7 +344,10 @@ fun countryLabel(c: String): String = when (c) {
     "BE" -> "Belgium"
     "PT" -> "Portugal"
     "DE" -> "Germany"
-    else -> "Other"
+    "IT" -> "Italy"
+    "NL" -> "Netherlands"
+    "TR" -> "Turkey"
+    else -> if (isOwnCountry(c)) c.drop(1) else "Other"
 }
 
 // EN / ENG / ENGLISH / US : films et séries en anglais (VOD) rangés avec le Royaume-Uni.
@@ -345,6 +357,9 @@ private val FR_W = setOf("FR", "FRA", "FRANCE", "FRANCAIS", "FRANÇAIS")
 private val BE_W = setOf("BE", "BEL", "BELGIUM", "BELGIQUE", "BELGIE", "BELGIË", "BELGICA", "BELGIEN")
 private val PT_W = setOf("PT", "PRT", "POR", "PORTUGAL", "PORTUGUES", "PORTUGUÊS")
 private val DE_W = setOf("DEU", "GER", "GERMANY", "GERMAN", "DEUTSCHLAND", "DEUTSCH", "ALLEMAGNE", "ALEMANIA")
+private val IT_W = setOf("ITA", "ITALY", "ITALIA", "ITALIAN", "ITALIANO", "ITALIE")
+private val NL_W = setOf("NL", "NLD", "NETHERLANDS", "HOLLAND", "NEDERLAND", "DUTCH", "PAYS-BAS")
+private val TR_W = setOf("TR", "TUR", "TURKEY", "TURKIYE", "TÜRKIYE", "TURKISH", "TURK", "TÜRK", "TURQUIE")
 
 // Détecte le pays d'après le nom de la catégorie ("EU- FR CINEMA", "24/7| FR PLUTO", "UK | Sports"...).
 fun detectCountry(cat: String): String {
@@ -356,9 +371,14 @@ fun detectCountry(cat: String): String {
         if (w in BE_W) return "BE"
         if (w in PT_W) return "PT"
         if (w in DE_W) return "DE"
+        if (w in IT_W) return "IT"
+        if (w in NL_W) return "NL"
+        if (w in TR_W) return "TR"
     }
     // "DE" seul est aussi un mot courant (« cine de ... ») : il ne compte qu'en premier mot de la catégorie.
     if (t.firstOrNull { it.isNotEmpty() } == "DE") return "DE"
+    // "IT" seul aussi (mot anglais) : seulement en premier mot (« IT | RAI », « IT: Sport »).
+    if (t.firstOrNull { it.isNotEmpty() } == "IT") return "IT"
     return "OTHER"
 }
 
@@ -377,7 +397,7 @@ fun filterCountry(chs: List<Channel>, country: String, g: Cfg): List<Channel> {
 fun countriesPresent(chs: List<Channel>, g: Cfg): List<String> {
     val has = HashSet<String>()
     for (cat in chs.map { it.cat }.distinct()) has.add(countryOf(cat, g))
-    return COUNTRY_CODES.filter { it in has }
+    return countryOrder(has)
 }
 
 // Nouvelle catégorie : si le même nom existe déjà dans un AUTRE pays (ex. « Events » en Espagne, créée ici en France),

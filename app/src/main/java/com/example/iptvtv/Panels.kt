@@ -1887,11 +1887,12 @@ fun CategoryEditor(
     fun back() {
         when (page) {
             "rename" -> page = "edit"
+            "addco", "delco" -> page = "country"
             "move" -> if (catPlacing) catPlacing = false else { navAt = "move"; navFocus[0] = true; page = "edit" }
             else -> onClose()
         }
     }
-    val sec = if (page == "rename") "edit" else page
+    val sec = if (page == "rename") "edit" else if (page == "addco" || page == "delco") "country" else page
     fun setHidden(names: Collection<String>, hide: Boolean) {
         val ns = names.toHashSet()
         onCfg(cfg.copy(ov = setOvMany(cfg.ov, all.filter { it.cat in ns }) { it.copy(hidden = hide) }))
@@ -1934,8 +1935,42 @@ fun CategoryEditor(
         when (page) {
             "country" -> PanelShell("Country", { back() }, false) {
                 item { PItem("Automatic", "Detected from the name (FR, UK, ES...)", { setCountry(cur, "auto"); onClose() }, autoFocus = true) }
-                for (code in COUNTRY_CODES) {
-                    item { PItem(countryLabel(code), "", { setCountry(cur, code); onClose() }) }
+                for (code in allCountryCodes(cfg)) {
+                    item { PItem(countryLabel(code), if (isOwnCountry(code)) "Added by you" else "", { setCountry(cur, code); onClose() }) }
+                }
+                // Pays ajoutés à la main (comme les groupes de TiviMate) : créés ici, gardés avec les réglages des chaînes.
+                item { PItem("Add a country\u2026", "Create your own and put this category in it", { text = ""; page = "addco" }) }
+                if (cfg.countries.isNotEmpty()) item { PItem("Remove a country\u2026", "Its categories go back to Automatic", { page = "delco" }) }
+            }
+            "addco" -> PanelShell("Add a country", { back() }, false,
+                actions = {
+                    PButton("Save", {
+                        val v = text.trim().replace(Regex("\\s+"), " ")
+                        if (v.isNotBlank()) {
+                            // Même nom qu'un pays existant (intégré ou ajouté) : on prend celui-là.
+                            val code = allCountryCodes(cfg).firstOrNull { countryLabel(it).equals(v, true) } ?: "@$v"
+                            val m = HashMap(cfg.catCountry); m[cur] = code
+                            onCfg(cfg.copy(countries = if (isOwnCountry(code)) (cfg.countries + code).distinct() else cfg.countries, catCountry = m))
+                            onClose()
+                        }
+                    })
+                    PButton("Cancel", { back() })
+                }
+            ) {
+                item { PInput("Country name", text, { text = it }, autoFocus = true) }
+            }
+            "delco" -> PanelShell("Remove a country", { back() }, false) {
+                items(cfg.countries.size) { i ->
+                    val code = cfg.countries[i]
+                    val n = cfg.catCountry.values.count { it == code }
+                    PItem(countryLabel(code), if (n == 1) "1 category" else "$n categories", {
+                        onCfg(cfg.copy(
+                            countries = cfg.countries.filter { it != code },
+                            catCountry = cfg.catCountry.filterValues { it != code },
+                            country = if (cfg.country == code) "" else cfg.country
+                        ))
+                        page = "country"
+                    }, autoFocus = i == 0)
                 }
             }
             "del" -> PanelShell("Delete this category?", { back() }, false) {

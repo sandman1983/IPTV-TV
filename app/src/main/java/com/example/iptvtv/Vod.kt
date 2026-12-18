@@ -1295,7 +1295,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         if (catalog == null) savedCo
         else {
             val has = catalog?.cats.orEmpty().filter { it.src in srcIds }.map { vodCountry(it, cfg, VodPrefs.cc) }.toHashSet()
-            COUNTRY_CODES.filter { it in has }
+            countryOrder(has)
         }
     }
     LaunchedEffect(countries, catalog != null) {
@@ -2213,7 +2213,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                     // Pays : OK passe au suivant (Auto = d'après le nom). La catégorie quitte la liste si elle change de pays.
                     val manual = ccMap[cm.key]
                     val auto = countryOf(cm.name, cfg)
-                    val order = listOf("") + COUNTRY_CODES
+                    val order = listOf("") + allCountryCodes(cfg)
                     PItem("Country", if (manual == null) "Auto · " + countryLabel(auto) else countryLabel(manual), {
                         val next = order[(order.indexOf(manual ?: "").coerceAtLeast(0) + 1) % order.size]
                         VodPrefs.setCountry(ctx, cm.key, next)
