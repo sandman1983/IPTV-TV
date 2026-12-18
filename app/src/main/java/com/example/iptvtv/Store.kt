@@ -586,6 +586,27 @@ object Versions {
                 (c.epgId.isBlank() || it.epgId.isBlank() || c.epgId.equals(it.epgId, true))
         }.distinctBy { it.url }
     }
+    // « Delete hidden channels » : masquées à supprimer (first) et nombre gardé comme versions (second).
+    // Gardée : même nom de base qu'une chaîne visible, même pays, même ID de guide quand les deux en ont un ;
+    // ou version en cours d'utilisation par une chaîne (« Other version »).
+    fun junkHidden(all: List<Channel>, g: Cfg): Pair<List<Channel>, Int> {
+        val used = g.ov.values.map { it.src }.filter { it != 0 }.toHashSet()
+        val coMemo = HashMap<String, String>()
+        fun co(cat: String) = coMemo.getOrPut(cat) { countryOf(cat, g) }
+        val vis = HashMap<String, MutableList<Channel>>()
+        for (c in all) if (!c.hidden) { val k = key(c.name); if (k.isNotBlank()) vis.getOrPut(k) { ArrayList() }.add(c) }
+        val junk = ArrayList<Channel>()
+        var kept = 0
+        for (h in all) {
+            if (!h.hidden) continue
+            val k = key(h.name)
+            val isVer = h.id in used || (k.isNotBlank() && vis[k]?.any { v ->
+                co(v.cat) == co(h.cat) && (v.epgId.isBlank() || h.epgId.isBlank() || v.epgId.equals(h.epgId, true))
+            } == true)
+            if (isVer) kept++ else junk.add(h)
+        }
+        return junk to kept
+    }
     // Qualité lisible dans le nom (pour la liste) : UHD / 4K / FHD / HD / SD, sinon "".
     fun quality(name: String): String {
         val u = name.uppercase()

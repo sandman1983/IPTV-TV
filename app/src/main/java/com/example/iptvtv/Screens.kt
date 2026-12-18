@@ -319,6 +319,10 @@ fun ChannelPanel(
     var selSrc by remember { mutableStateOf(current.src) }
     var selCat by remember { mutableStateOf(current.cat) }
     var goList by remember { mutableStateOf(0) }
+    // Entrée dans la liste (après le choix d'une catégorie) : tant que la chaîne visée n'a pas la sélection,
+    // le focus posé au passage sur une autre ligne (celle à hauteur de la catégorie) n'est pas pris pour la sélection.
+    val enterLock = remember { booleanArrayOf(false) }
+    fun enterList() { enterLock[0] = true; goList++ }
     var cols by remember { mutableStateOf(false) }
     val catFr = remember { FocusRequester() }
     val catState = rememberLazyListState()
@@ -381,7 +385,7 @@ fun ChannelPanel(
         selSrc = n.first
         selCat = n.second
         upIdx = -1
-        goList++
+        enterList()
     }
     val fr = remember { FocusRequester() }
     val idx = list.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
@@ -482,6 +486,8 @@ fun ChannelPanel(
         if (goList > 0) {
             delay(150)
             focusTarget()
+            delay(250)
+            enterLock[0] = false
         }
     }
     // La barre de sélection reste vers le milieu (5e ligne) et c'est la liste qui défile ;
@@ -528,7 +534,7 @@ fun ChannelPanel(
             if (holdGuard(ev)) {
                 true
             } else if (ev.key == Key.Back || ev.key == Key.Escape) {
-                if (ev.type == KeyEventType.KeyUp) { if (cols) { cols = false; goList++ } else onClose() }
+                if (ev.type == KeyEventType.KeyUp) { if (cols) { cols = false; enterList() } else onClose() }
                 true
             } else if (cols) {
                 if (ev.key == Key.DirectionRight) {
@@ -546,7 +552,7 @@ fun ChannelPanel(
                             // Droite : referme les catégories et affiche le panneau description / Up next.
                             skipUp[0] = true
                             cols = false
-                            goList++
+                            enterList()
                         }
                     }
                     true
@@ -722,7 +728,7 @@ fun ChannelPanel(
                         }
                         item {
                             FocusRow(
-                                { cols = false; goList++ },
+                                { cols = false; enterList() },
                                 (if (selCat.isEmpty()) Modifier.focusRequester(catFr) else Modifier).focusRequester(catReq(1)).height(rowH2),
                                 { inSrc = false; selCat = ""; catFoc = 1 },
                                 tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf, glass = true
@@ -735,7 +741,7 @@ fun ChannelPanel(
                             FocusRow(
                                 {
                                     cols = false
-                                    goList++
+                                    enterList()
                                 },
                                 (if (cat == selCat) Modifier.focusRequester(catFr) else Modifier)
                                     .then(if (k == srcCats.size - 1) Modifier.focusRequester(catLastReq) else Modifier).focusRequester(catReq(k + 2)).height(rowH2),
@@ -774,7 +780,7 @@ fun ChannelPanel(
                         FocusRow(
                             { FavZap.on = listCat == Favs.CAT; onPick(c) },
                             (if (c.id == wrapTo) Modifier.focusRequester(wrapReq) else if (c.id == fid) Modifier.focusRequester(fr) else Modifier).height(rowH),
-                            { focused = c; focKey[0] = listKey; upIdx = -1 },
+                            { if (!enterLock[0] || c.id == fid) { enterLock[0] = false; focused = c; focKey[0] = listKey; upIdx = -1 } },
                             { if (selCo != country) onCountryNow(selCo); onEdit(c) },
                             0.dp, 0.dp, tile = true,
                             // Contraste élevé : ligne choisie blanche, texte sombre et fin cadre verre (comme les cartes et le guide).
@@ -1057,7 +1063,7 @@ fun ChannelPanel(
         if (dv != null) {
             DvrMenu(
                 dv.first, dv.second, recs, remOn, System.currentTimeMillis(), onDvr,
-                onWatch = { dvrFor = null; onPick(dv.first) }, onClose = { dvrFor = null; goList += 1 }
+                onWatch = { dvrFor = null; onPick(dv.first) }, onClose = { dvrFor = null; enterList() }
             )
         }
     }

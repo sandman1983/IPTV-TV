@@ -2731,12 +2731,22 @@ fun SettingsHub(
             if (logoMsg.isNotBlank()) item { PInfo(logoMsg) }
         }
         "delhidden" -> {
-            val hid = all.filter { it.hidden }
+            // Chaînes masquées gardées : versions d'une chaîne visible (SD / HD / FHD…) et versions en cours d'utilisation.
+            // Calcul en arrière-plan (grosse liste) ; null = en cours.
+            var split by remember { mutableStateOf<Pair<List<Channel>, Int>?>(null) }
+            LaunchedEffect(all, cfg.ov, cfg.catCountry) {
+                split = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Versions.junkHidden(all, cfg) }
+            }
+            val sp = split
             PanelShell("Delete hidden channels", { back() }, actions = {
-                PButton("Delete", { onCfg(cfg.copy(deleted = (cfg.deleted + hid.map { it.id }).distinct())); msg = "${hid.size} channels deleted."; page = "channels" })
+                if (sp != null && sp.first.isNotEmpty()) PButton("Delete", { onCfg(cfg.copy(deleted = (cfg.deleted + sp.first.map { it.id }).distinct())); msg = "${sp.first.size} channels deleted."; page = "channels" })
                 PButton("Cancel", { back() })
             }) {
-                item { PInfo("${hid.size} hidden channel(s) will be removed from the app and stay out after a playlist refresh. Your original M3U file is not changed. You can bring them back with Restore deleted channels.") }
+                if (sp == null) item { PInfo("Checking which hidden channels are versions of your channels...") }
+                else if (sp.first.isEmpty()) item { PInfo("Nothing to delete: all ${sp.second} hidden channel(s) are versions of your channels (kept for Other version).") }
+                else item { PInfo("${sp.first.size} hidden channel(s) will be removed from the app and stay out after a playlist refresh." +
+                    (if (sp.second > 0) " ${sp.second} kept as versions of your channels (Other version)." else "") +
+                    " Your original M3U file is not changed. You can bring them back with Restore deleted channels.") }
             }
         }
         "newcat" -> PanelShell(
