@@ -398,9 +398,12 @@ fun ChannelPanel(
     // À l'ouverture du panneau (ou au retour de l'éditeur), la chaîne visée (en cours) passe avant tout :
     // sinon le focus posé par défaut sur une ligne visible serait pris pour la sélection.
     var opening by remember { mutableStateOf(true) }
+    // Catégorie où la sélection a été posée : une autre catégorie ne la reprend pas (comme TiviMate / Sky) :
+    // elle s'ouvre sur la chaîne en cours si elle y est, sinon sur la première.
+    val focKey = remember { arrayOf(listKey) }
     val fid = if (opening && list.any { it.id == focusId }) {
         focusId
-    } else if (list.any { it.id == focused.id }) {
+    } else if (focKey[0] == listKey && list.any { it.id == focused.id }) {
         focused.id
     } else if (sameCat) {
         val old = prevList[0]
@@ -771,7 +774,7 @@ fun ChannelPanel(
                         FocusRow(
                             { FavZap.on = listCat == Favs.CAT; onPick(c) },
                             (if (c.id == wrapTo) Modifier.focusRequester(wrapReq) else if (c.id == fid) Modifier.focusRequester(fr) else Modifier).height(rowH),
-                            { focused = c; upIdx = -1 },
+                            { focused = c; focKey[0] = listKey; upIdx = -1 },
                             { if (selCo != country) onCountryNow(selCo); onEdit(c) },
                             0.dp, 0.dp, tile = true,
                             // Contraste élevé : ligne choisie blanche, texte sombre et fin cadre verre (comme les cartes et le guide).
