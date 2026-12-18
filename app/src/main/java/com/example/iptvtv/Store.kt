@@ -299,6 +299,8 @@ fun applyCfg(src: List<Channel>, g: Cfg, icons: Map<String, String>): List<Chann
         val eid = (o?.epg ?: "").ifBlank { c.epgId }
         val gi = icons[eid] ?: ""
         val auto = if (g.logoPrio == "xmltv") gi.ifBlank { c.icon } else c.icon.ifBlank { gi }
+        // Autre version : le direct joue la version choisie ; le replay vient de celle qui l'a (d'origine en priorité).
+        val v = o?.src?.takeIf { it != 0 && it != c.id }?.let { byId[it] }
         val c2 = c.copy(
             name = (o?.name ?: "").ifBlank { c.name },
             icon = (o?.logo ?: "").ifBlank { auto },
@@ -306,7 +308,9 @@ fun applyCfg(src: List<Channel>, g: Cfg, icons: Map<String, String>): List<Chann
             cat = (o?.cat ?: "").ifBlank { c.cat },
             hidden = o?.hidden ?: false,
             invert = o?.inv ?: false,
-            url = o?.src?.takeIf { it != 0 && it != c.id }?.let { byId[it]?.url } ?: c.url
+            url = v?.url ?: c.url,
+            arch = if (v == null || c.arch > 0) c.arch else v.arch,
+            arcUrl = if (v != null && c.arch > 0) c.url else ""
         )
         Pair(pos[c.id] ?: (g.order.size + i), c2)
     }.sortedBy { it.first }.let { l ->

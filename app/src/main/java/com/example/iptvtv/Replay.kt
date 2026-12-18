@@ -140,7 +140,7 @@ private object ReplayData {
     suspend fun load(ch: Channel): List<Prog> = withContext(Dispatchers.IO) {
         val c = cache[ch.id]
         if (c != null && System.currentTimeMillis() - c.first < 10 * 60000L) return@withContext c.second
-        val m = RX.find(ch.url) ?: return@withContext emptyList()
+        val m = RX.find(Catchup.arcUrl(ch)) ?: return@withContext emptyList()
         val host = m.groupValues[1]; val u = m.groupValues[2]; val pw = m.groupValues[3]; val id = m.groupValues[4]
         val out = ArrayList<Prog>()
         try {

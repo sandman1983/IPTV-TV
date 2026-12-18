@@ -235,12 +235,15 @@ object Catchup {
         try { ctx.getSharedPreferences("catchup", 0).edit().putString(src, z).apply() } catch (e: Exception) { }
     }
 
+    // Flux qui porte le replay (une autre version peut jouer le direct, voir « Other version »).
+    fun arcUrl(ch: Channel): String = ch.arcUrl.ifBlank { ch.url }
+
     // Programme terminé, encore dans la durée gardée par le fournisseur.
     fun can(ch: Channel, p: Prog, now: Long): Boolean =
-        ch.arch > 0 && p.stop <= now && p.start >= now - ch.arch * 86400000L && RX.matches(ch.url)
+        ch.arch > 0 && p.stop <= now && p.start >= now - ch.arch * 86400000L && RX.matches(arcUrl(ch))
 
     // Retour en arrière possible sur cette chaîne pendant le direct.
-    fun liveOk(ch: Channel): Boolean = ch.arch > 0 && RX.matches(ch.url)
+    fun liveOk(ch: Channel): Boolean = ch.arch > 0 && RX.matches(arcUrl(ch))
 
     // Avec le décalage de la chaîne : début avancé ou retardé, durée allongée d'autant si on commence plus tôt.
     fun url(ch: Channel, p: Prog): String? {
@@ -251,7 +254,7 @@ object Catchup {
 
     // Flux d'archive à partir d'une heure donnée (à la minute), pour une durée en minutes.
     fun at(ch: Channel, startMs: Long, durMin: Long): String? {
-        val m = RX.find(ch.url) ?: return null
+        val m = RX.find(arcUrl(ch)) ?: return null
         val host = m.groupValues[1]; val u = m.groupValues[2]; val pw = m.groupValues[3]; val id = m.groupValues[4]
         val f = java.text.SimpleDateFormat("yyyy-MM-dd:HH-mm", java.util.Locale.US)
         val z = tz[ch.src]

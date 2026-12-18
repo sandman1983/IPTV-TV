@@ -95,7 +95,9 @@ data class Channel(
     val hidden: Boolean = false, val url: String = "", val src: String = "",
     val invert: Boolean = false,
     // Replay (catchup) : nombre de jours gardés par le fournisseur, 0 = pas de replay.
-    val arch: Int = 0
+    val arch: Int = 0,
+    // Autre version choisie : flux dont vient le replay (celui d'origine s'il a le replay) ; "" = url.
+    val arcUrl: String = ""
 )
 
 // Inverse les couleurs du logo (RVB), en gardant la transparence.
