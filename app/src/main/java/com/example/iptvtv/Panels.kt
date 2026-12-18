@@ -1466,7 +1466,7 @@ fun rshiftLabel(m: Int): String = if (m == 0) "As in the guide" else if (m < 0) 
 fun shiftLabel(m: Int): String = if (m == 0) "Default" else (if (m < 0) "-" else "+") + "%02d:%02d".format(Math.abs(m) / 60, Math.abs(m) % 60)
 
 // Rangée « Recent channels » de l'accueil : ses actions s'ajoutent au menu rapide (posées juste avant de l'ouvrir).
-object ChQuick { var remove: (() -> Unit)? = null; var clear: (() -> Unit)? = null }
+object ChQuick { var remove: (() -> Unit)? = null; var clear: (() -> Unit)? = null; var home = false }   // home : cartes de l'accueil (pas d'« Other version »)
 
 @Composable
 fun ChannelEditor(
@@ -1479,10 +1479,15 @@ fun ChannelEditor(
     // Menu rapide (comme TiviMate / Google TV) : les actions courantes d'abord, la configuration derrière « Edit channel ».
     val recRemove = remember { ChQuick.remove }
     val recClear = remember { ChQuick.clear }
-    DisposableEffect(Unit) { onDispose { ChQuick.remove = null; ChQuick.clear = null } }
+    val fromHome = remember { ChQuick.home }
+    DisposableEffect(Unit) { onDispose { ChQuick.remove = null; ChQuick.clear = null; ChQuick.home = false } }
     var quickAt by remember { mutableStateOf("") }
     // Autres versions de cette chaîne (SD / HD / FHD…, masquées comprises).
-    val vers = remember(e.id, all, cfg) { if (onVersion == null) emptyList() else Versions.of(e, all, cfg) }
+    // Calculées en arrière-plan : le menu s'ouvre tout de suite (avant : l'appli restait bloquée plusieurs secondes).
+    var vers by remember { mutableStateOf<List<Channel>>(emptyList()) }
+    LaunchedEffect(e.id, all, cfg.catCountry) {
+        if (onVersion != null && !fromHome) vers = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Versions.of(e, all, cfg) }
+    }
     // Les sections sont dans la colonne de gauche (comme les réglages) ; on s'ouvre sur "Edit channel".
     var page by remember { mutableStateOf(if (quick) "quick" else "edit") }
     val navFocus = remember { booleanArrayOf(true) }

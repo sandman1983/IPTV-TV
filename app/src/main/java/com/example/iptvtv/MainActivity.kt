@@ -816,6 +816,8 @@ fun App() {
     // (modifs, ordre, suppression, priorité des logos, playlist, logos du guide) ; pas pour le thème, le tampon, etc.
     remember(channels) { NamePfx.update(detectPrefixes(channels)); 0 }
     val all = remember(channels, cfg.ov, cfg.order, cfg.deleted, cfg.logoPrio, epg.chans) { applyCfg(channels, cfg, epg.icons) }
+    // Prépare en arrière-plan les noms simplifiés des versions (SD / HD / FHD…) : « Other version » est prêt à l'ouverture du menu.
+    LaunchedEffect(all) { withContext(Dispatchers.Default) { for (c in all) Versions.key(c.name) } }
     // Chaînes supprimées, gardées à part pour pouvoir les rétablir depuis "Show / Hide".
     DeletedChans.list = remember(channels, cfg.ov, cfg.deleted, cfg.logoPrio, epg.chans) {
         if (cfg.deleted.isEmpty()) emptyList()
@@ -1665,6 +1667,7 @@ fun Home(
             }
             ChQuick.clear = { onHist(emptyList()) }
         } else { ChQuick.remove = null; ChQuick.clear = null }
+        ChQuick.home = true
         onEdit(cm)
     }
     val baseRows = remember(ch, sources, merge) { buildRows(ch, sources, merge) }

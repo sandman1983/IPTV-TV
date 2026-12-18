@@ -563,17 +563,22 @@ fun orderToCat(all: List<Channel>, ids: Set<Int>, cat: String): List<Int> {
 object Versions {
     private val TAGS = Regex("(?i)\\b(sd|hd|fhd|uhd|qhd|4k|8k|hevc|h\\.?26[45]|x26[45]|\\d{2,3}\\s?fps|fps|backup|bk|raw|hq|lq|1080[pi]?|720p?|2160p?|multi|vip)\\b")
     private val KEYS = java.util.concurrent.ConcurrentHashMap<String, String>()
+    // Expressions préparées une seule fois (avant : recréées pour chaque chaîne, plusieurs secondes sur une grosse liste).
+    private val RX_BR = Regex("[\\[\\]()|{}]")
+    private val RX_SEP = Regex("[^\\p{L}\\p{N}+]+")
+    private val RX_SP = Regex("\\s+")
     fun key(name: String): String = KEYS.getOrPut(name) {
         val n = niceName(name).filter { Character.getType(it) != Character.MODIFIER_LETTER.toInt() }   // ᴴᴰ, ᶠᴴᴰ…
-            .lowercase().replace(Regex("[\\[\\]()|{}]"), " ")
-        TAGS.replace(n, " ").replace(Regex("[^\\p{L}\\p{N}+]+"), " ").trim().replace(Regex("\\s+"), " ")
+            .lowercase().replace(RX_BR, " ")
+        TAGS.replace(n, " ").replace(RX_SEP, " ").trim().replace(RX_SP, " ")
     }
     fun of(c: Channel, all: List<Channel>, g: Cfg): List<Channel> {
         val k = key(c.name)
         if (k.isBlank()) return emptyList()
         val co = countryOf(c.cat, g)
+        val coMemo = HashMap<String, String>()   // pays par catégorie, calculé une fois
         return all.filter {
-            it.id != c.id && key(it.name) == k && countryOf(it.cat, g) == co &&
+            it.id != c.id && key(it.name) == k && coMemo.getOrPut(it.cat) { countryOf(it.cat, g) } == co &&
                 (c.epgId.isBlank() || it.epgId.isBlank() || c.epgId.equals(it.epgId, true))
         }.distinctBy { it.url }
     }
