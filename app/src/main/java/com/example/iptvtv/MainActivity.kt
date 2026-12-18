@@ -998,17 +998,18 @@ fun App() {
     LaunchedEffect(bg?.id) { bg?.let { PicMode.load(ctx, it.id) } }
     // Décalage audio propre à la chaîne en cours (Audio delay).
     LaunchedEffect(bg?.id) { bg?.let { AudioSync.use(ctx, "ch_${it.id}") } }
-    LaunchedEffect(bg?.id, resumeTick, VersionPick.tick) {
+    // Clé : le flux de la chaîne en cours (changer de version relance la lecture, renommer ne la relance pas).
+    val bgUrl = bg?.let { b -> all.firstOrNull { it.id == b.id }?.url ?: b.url }
+    LaunchedEffect(bg?.id, resumeTick, bgUrl) {
         // Pas de chaîne en direct pendant les enregistrements (ex. retour de l'écran d'accueil Android)
         val c = if (liveOff(liveScreen, cfg.bgSound)) null else bg
         if (c != null) {
             resetTracks(exo)
             retries[0] = 0
             playErr = ""
-            // Version choisie à la main : seulement pour cette chaîne (oubliée en passant sur une autre).
-            if (VersionPick.chId != c.id) VersionPick.clear()
             try {
-                val su = StreamHdr.split(VersionPick.urlFor(c))
+                // Flux à jour (une autre version a pu être choisie depuis : voir « Other version »).
+                val su = StreamHdr.split(all.firstOrNull { it.id == c.id }?.url ?: c.url)
                 mainHdr.cur = su.second
                 exo.setMediaItem(MediaItem.fromUri(su.first))
                 exo.prepare()
@@ -1425,13 +1426,12 @@ fun App() {
             if (ec != null) {
                 ChannelEditor(ec, all, cfg, epg.chans, { cfg = it; saveCfg(ctx, it) }, nowTitle = remember(ec) { PicFind.forMenu.also { PicFind.forMenu = null } ?: all.firstOrNull { it.id == ec }?.let { epg.now(it.epgId)?.title }.orEmpty() }, now = remember(ec) { all.firstOrNull { it.id == ec }?.let { epg.now(it.epgId) } },
                     onVersion = { v ->
-                        // Autre version : lancée en plein écran sous la chaîne choisie.
+                        // Autre version : devient le flux de cette chaîne (gardé), puis lancée en plein écran.
                         val ch = all.firstOrNull { it.id == ec }
                         if (ch != null) {
-                            if (v.id == ch.id) VersionPick.clear() else VersionPick.set(ch.id, v.url)
+                            cfg = cfg.copy(ov = setOvMany(cfg.ov, listOf(ch)) { it.copy(src = if (v.id == ch.id) 0 else v.id) }); saveCfg(ctx, cfg)
                             play(ch); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false
-                            VersionPick.tick++
-                            Toast.makeText(ctx, if (v.id == ch.id) "Usual version" else "Playing: " + niceName(v.name), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, if (v.id == ch.id) "Original version" else "Now using: " + niceName(v.name), Toast.LENGTH_SHORT).show()
                         }
                     }) { editCh = null }
             }
@@ -2410,7 +2410,7 @@ fun PlayerScreen(
         val was = tsT0 != 0L
         tsPend = null; tsT0 = 0L; tsPaused = false; tsShow = false; livePauseAt = 0L
         if (was) try {
-            exo.setMediaItem(MediaItem.fromUri(StreamHdr.split(VersionPick.urlFor(cNow)).first))
+            exo.setMediaItem(MediaItem.fromUri(StreamHdr.split(cNow.url).first))
             exo.prepare()
             exo.playWhenReady = true
         } catch (e: Exception) { }
@@ -2472,7 +2472,7 @@ fun PlayerScreen(
             if (canTs && long) tsJump(at)
             else if (long) {
                 // Chaîne sans replay : après une longue pause, on repart au direct (comme Sky) au lieu d'un vieux tampon.
-                try { exo.setMediaItem(MediaItem.fromUri(StreamHdr.split(VersionPick.urlFor(cNow)).first)); exo.prepare(); exo.playWhenReady = true } catch (e: Exception) { }
+                try { exo.setMediaItem(MediaItem.fromUri(StreamHdr.split(cNow.url).first)); exo.prepare(); exo.playWhenReady = true } catch (e: Exception) { }
             } else exo.playWhenReady = true
         }
     }
@@ -2491,7 +2491,7 @@ fun PlayerScreen(
             else if (livePauseAt != 0L) {
                 // Sortie pendant une pause du direct : la chaîne repart au direct.
                 livePauseAt = 0L; tsPaused = false
-                try { exo.setMediaItem(MediaItem.fromUri(StreamHdr.split(VersionPick.urlFor(cNow)).first)); exo.prepare(); exo.playWhenReady = true } catch (e: Exception) { }
+                try { exo.setMediaItem(MediaItem.fromUri(StreamHdr.split(cNow.url).first)); exo.prepare(); exo.playWhenReady = true } catch (e: Exception) { }
             }
         }
     }
@@ -2924,12 +2924,12 @@ fun PlayerScreen(
             val vctx = LocalContext.current
             ChannelEditor(ed, all, cfg, epg.chans, onCfg, now = remember(ed) { all.firstOrNull { it.id == ed }?.let { epg.now(it.epgId) } },
                 onVersion = { v ->
-                    // Autre version : jouée sous la chaîne choisie (même numéro, nom, guide).
+                    // Autre version : devient le flux de cette chaîne (gardé) ; chaîne en cours = relancée tout de suite.
                     val ch = all.firstOrNull { it.id == ed }
                     if (ch != null) {
-                        if (v.id == ch.id) VersionPick.clear() else VersionPick.set(ch.id, v.url)
-                        if (ch.id == c.id) VersionPick.tick++ else onZap(ch)
-                        Toast.makeText(vctx, if (v.id == ch.id) "Usual version" else "Playing: " + niceName(v.name), Toast.LENGTH_SHORT).show()
+                        onCfg(cfg.copy(ov = setOvMany(cfg.ov, listOf(ch)) { it.copy(src = if (v.id == ch.id) 0 else v.id) }))
+                        if (ch.id != c.id) onZap(ch)
+                        Toast.makeText(vctx, if (v.id == ch.id) "Original version" else "Now using: " + niceName(v.name), Toast.LENGTH_SHORT).show()
                     }
                 }) {
                 editId = null

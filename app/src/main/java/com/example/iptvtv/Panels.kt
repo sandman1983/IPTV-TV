@@ -1590,15 +1590,16 @@ fun ChannelEditor(
         when (page) {
             // Lignes de hauteurs différentes : toute la liste glisse (comme Player / Sparkle) ; la sélection ne peut plus se perdre en remontant.
             // Autres versions : OK la lance tout de suite, sous cette chaîne (numéro, nom et guide gardés).
+            // Le choix reste (zapping, accueil, guide, Multiview, après redémarrage) jusqu'à « Original version ».
             "ver" -> PanelShell("Other version", { back() }, false) {
-                val playing = VersionPick.chId == e.id && VersionPick.url.isNotBlank()
-                if (playing) item { PItem("Usual version", niceName(e.name), { onVersion?.invoke(e); onClose() }, icon = e.icon) }
+                val inUse = cfg.ov[e.id]?.src ?: 0
+                if (inUse != 0) item { PItem("Original version", "Your provider's usual stream", { onVersion?.invoke(e); onClose() }, icon = e.icon) }
                 items(vers.size) { i ->
                     val v = vers[i]
                     val q = Versions.quality(v.name)
-                    val on = playing && VersionPick.url == v.url
-                    PItem(niceName(v.name), listOfNotNull(q.ifBlank { null }, if (v.hidden) "Hidden" else null, if (on) "Playing" else null, v.cat).joinToString(" · "),
-                        { onVersion?.invoke(v); onClose() }, icon = v.icon)
+                    val on = inUse == v.id
+                    PItem(niceName(v.name), listOfNotNull(if (on) "In use" else null, q.ifBlank { null }, if (v.hidden) "Hidden" else null, v.cat).joinToString(" · "),
+                        { onVersion?.invoke(v); onClose() }, icon = v.icon, autoFocus = on)
                 }
             }
             "edit" -> CompositionLocalProvider(LocalGlide provides true) { PanelShell("Edit channel", { back() }, false) {

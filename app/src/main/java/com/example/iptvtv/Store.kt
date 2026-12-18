@@ -32,7 +32,9 @@ private fun srcFromJson(x: JSONObject): Source = Source(
 // Personnalisation d'une chaîne (vide = valeur d'origine)
 data class Ov(
     val name: String = "", val logo: String = "", val epg: String = "",
-    val hidden: Boolean = false, val cat: String = "", val inv: Boolean = false
+    val hidden: Boolean = false, val cat: String = "", val inv: Boolean = false,
+    // Autre version choisie (« Other version ») : n° de la chaîne dont on prend le flux ; 0 = flux d'origine.
+    val src: Int = 0
 )
 
 // Règle d'enregistrement de série : tous les futurs épisodes (même titre) d'une chaîne.
@@ -125,6 +127,7 @@ fun cfgToJson(g: Cfg): JSONObject {
         if (v.hidden) x.put("h", true)
         if (v.cat.isNotEmpty()) x.put("c", v.cat)
         if (v.inv) x.put("iv", true)
+        if (v.src != 0) x.put("sv", v.src)
         if (x.length() > 0) o.put(id.toString(), x)
     }
     j.put("ov", o)
@@ -160,7 +163,7 @@ fun cfgFromJson(j: JSONObject): Cfg {
     val m = HashMap<Int, Ov>()
     for (key in o.keys()) {
         val x = o.getJSONObject(key)
-        m[key.toInt()] = Ov(x.optString("n"), x.optString("l"), x.optString("e"), x.optBoolean("h"), x.optString("c"), x.optBoolean("iv"))
+        m[key.toInt()] = Ov(x.optString("n"), x.optString("l"), x.optString("e"), x.optBoolean("h"), x.optString("c"), x.optBoolean("iv"), x.optInt("sv", 0))
     }
     val od = j.getJSONArray("order")
     val ord = (0 until od.length()).map { od.getInt(it) }
@@ -288,6 +291,9 @@ fun applyCfg(src: List<Channel>, g: Cfg, icons: Map<String, String>): List<Chann
     val pos = HashMap<Int, Int>()
     g.order.forEachIndexed { i, id -> pos[id] = i }
     val del = g.deleted.toHashSet()
+    // Flux d'une autre version, choisie à la main : la chaîne garde numéro, nom, logo, guide et place.
+    // Version disparue de la liste du fournisseur : retour automatique au flux d'origine.
+    val byId: Map<Int, Channel> = if (g.ov.values.any { it.src != 0 }) src.associateBy { it.id } else emptyMap()
     return src.filter { it.id !in del }.mapIndexed { i, c ->
         val o = g.ov[c.id]
         val eid = (o?.epg ?: "").ifBlank { c.epgId }
@@ -299,7 +305,8 @@ fun applyCfg(src: List<Channel>, g: Cfg, icons: Map<String, String>): List<Chann
             epgId = eid,
             cat = (o?.cat ?: "").ifBlank { c.cat },
             hidden = o?.hidden ?: false,
-            invert = o?.inv ?: false
+            invert = o?.inv ?: false,
+            url = o?.src?.takeIf { it != 0 && it != c.id }?.let { byId[it]?.url } ?: c.url
         )
         Pair(pos[c.id] ?: (g.order.size + i), c2)
     }.sortedBy { it.first }.let { l ->
@@ -566,7 +573,7 @@ object Versions {
         if (k.isBlank()) return emptyList()
         val co = countryOf(c.cat, g)
         return all.filter {
-            it.id != c.id && it.url != c.url && key(it.name) == k && countryOf(it.cat, g) == co &&
+            it.id != c.id && key(it.name) == k && countryOf(it.cat, g) == co &&
                 (c.epgId.isBlank() || it.epgId.isBlank() || c.epgId.equals(it.epgId, true))
         }.distinctBy { it.url }
     }
@@ -575,15 +582,4 @@ object Versions {
         val u = name.uppercase()
         return listOf("UHD", "4K", "FHD", "HEVC", "HD", "SD").firstOrNull { Regex("(^|[^A-Z])$it([^A-Z]|$)").containsMatchIn(u) } ?: ""
     }
-}
-
-// Version choisie à la main pour la chaîne en cours : jouée sous cette chaîne (même numéro, nom, guide).
-// Oubliée dès qu'on passe sur une autre chaîne (au retour, la version habituelle est d'abord essayée).
-object VersionPick {
-    var chId = -1
-    var url = ""
-    var tick by androidx.compose.runtime.mutableStateOf(0)
-    fun set(id: Int, u: String) { chId = id; url = u }
-    fun clear() { chId = -1; url = "" }
-    fun urlFor(c: Channel): String = if (chId == c.id && url.isNotBlank()) url else c.url
 }
