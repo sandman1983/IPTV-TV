@@ -1,0 +1,590 @@
+package com.example.iptvtv
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+
+// Une source de chaînes : type "xtream" ou "m3u" (lien ou fichier local)
+data class Source(
+    val id: String, val name: String, val type: String,
+    val host: String = "", val user: String = "", val pass: String = "",
+    val url: String = "", val epg: String = "",
+    val enabled: Boolean = true, val insecure: Boolean = false, val userAgent: String = "",
+    val output: String = "m3u8", val useAuth: Boolean = false
+)
+
+private fun srcToJson(s: Source): JSONObject =
+    JSONObject().put("i", s.id).put("n", s.name).put("t", s.type).put("h", s.host)
+        .put("u", s.user).put("p", s.pass).put("l", s.url).put("e", s.epg)
+        .put("en", s.enabled).put("in", s.insecure).put("ua", s.userAgent)
+        .put("o", s.output).put("au", s.useAuth)
+
+private fun srcFromJson(x: JSONObject): Source = Source(
+    x.optString("i"), x.optString("n"), x.optString("t"), x.optString("h"),
+    x.optString("u"), x.optString("p"), x.optString("l"), x.optString("e"),
+    x.optBoolean("en", true), x.optBoolean("in", false), x.optString("ua", ""),
+    x.optString("o", "m3u8").ifBlank { "m3u8" }, x.optBoolean("au", false)
+)
+
+// Personnalisation d'une chaîne (vide = valeur d'origine)
+data class Ov(
+    val name: String = "", val logo: String = "", val epg: String = "",
+    val hidden: Boolean = false, val cat: String = "", val inv: Boolean = false,
+    // Autre version choisie (« Other version ») : n° de la chaîne dont on prend le flux ; 0 = flux d'origine.
+    val src: Int = 0
+)
+
+// Règle d'enregistrement de série : tous les futurs épisodes (même titre) d'une chaîne.
+data class SeriesRule(val chId: Int, val title: String, val chName: String)
+
+object SeriesState {
+    var keys by mutableStateOf(setOf<String>())
+}
+
+fun seriesKey(chId: Int, title: String): String = "$chId|${mkey(title)}"
+
+fun toggleSeries(g: Cfg, ch: Channel, title: String, on: Boolean): Cfg {
+    val k = seriesKey(ch.id, title)
+    val rest = g.series.filter { seriesKey(it.chId, it.title) != k }
+    return g.copy(series = if (on) rest + SeriesRule(ch.id, title, ch.name) else rest)
+}
+
+data class Cfg(
+    val ov: Map<Int, Ov> = emptyMap(),
+    val order: List<Int> = emptyList(),
+    val cats: List<String> = emptyList(),
+    val epgs: List<String> = emptyList(),
+    val logoPrio: String = "playlist",
+    val bgSound: Boolean = true,
+    val city: String = "",
+    val syncHours: Int = 24,
+    val showNums: Boolean = true,
+    val dvrUri: String = "",
+    val recStart: Int = 0,
+    val recStop: Int = 0,
+    val remOn: Boolean = true,
+    val merge: Boolean = false,
+    val updateOnStart: Boolean = false,
+    val epgMine: Boolean = false,
+    val epgNames: Map<String, String> = emptyMap(),
+    val deleted: List<Int> = emptyList(),
+    val series: List<SeriesRule> = emptyList(),
+    val ownEpgOnly: Boolean = false,
+    val country: String = "",
+    val catCountry: Map<String, String> = emptyMap(),
+    val epgShift: Map<String, Int> = emptyMap(),   // ID EPG -> décalage en minutes
+    val guideShift: Map<String, Int> = emptyMap(),  // adresse du guide -> décalage en minutes
+    val pics: Map<String, String> = emptyMap()      // titre de programme -> image choisie (Find better picture)
+)
+
+fun loadSources(c: Context): List<Source> {
+    val s = c.getSharedPreferences("src", 0).getString("j", null)
+    if (s != null) {
+        return try {
+            val a = JSONArray(s)
+            (0 until a.length()).map {
+                srcFromJson(a.getJSONObject(it))
+            }
+        } catch (ex: Exception) {
+            emptyList()
+        }
+    }
+    // Reprise de l'ancienne version (une seule source)
+    val old = c.getSharedPreferences("p", 0)
+    val h = old.getString("h", null) ?: return emptyList()
+    val m = old.getString("m", "") ?: ""
+    val e = old.getString("e", "") ?: ""
+    val src = if (m.isNotBlank()) {
+        Source("s1", "Liste M3U", "m3u", url = m, epg = e)
+    } else {
+        Source("s1", "Xtream", "xtream", h, old.getString("u", "") ?: "", old.getString("w", "") ?: "", epg = e)
+    }
+    val list = listOf(src)
+    saveSources(c, list)
+    return list
+}
+
+fun saveSources(c: Context, l: List<Source>) {
+    val a = JSONArray()
+    for (s in l) {
+        a.put(srcToJson(s))
+    }
+    c.getSharedPreferences("src", 0).edit().putString("j", a.toString()).apply()
+}
+
+fun cfgToJson(g: Cfg): JSONObject {
+    val j = JSONObject()
+    val o = JSONObject()
+    for ((id, v) in g.ov) {
+        // Seuls les champs remplis sont écrits (config bien plus petite avec des milliers de chaînes).
+        val x = JSONObject()
+        if (v.name.isNotEmpty()) x.put("n", v.name)
+        if (v.logo.isNotEmpty()) x.put("l", v.logo)
+        if (v.epg.isNotEmpty()) x.put("e", v.epg)
+        if (v.hidden) x.put("h", true)
+        if (v.cat.isNotEmpty()) x.put("c", v.cat)
+        if (v.inv) x.put("iv", true)
+        if (v.src != 0) x.put("sv", v.src)
+        if (x.length() > 0) o.put(id.toString(), x)
+    }
+    j.put("ov", o)
+    j.put("order", JSONArray(g.order))
+    j.put("cats", JSONArray(g.cats))
+    j.put("epgs", JSONArray(g.epgs))
+    j.put("en", JSONObject().also { o -> for ((k, v) in g.epgNames) o.put(k, v) })
+    j.put("lp", g.logoPrio)
+    j.put("bs", g.bgSound)
+    j.put("ct", g.city)
+    j.put("sy", g.syncHours)
+    j.put("sn", g.showNums)
+    j.put("du", g.dvrUri)
+    j.put("rb", g.recStart)
+    j.put("ra", g.recStop)
+    j.put("rm", g.remOn)
+    j.put("mg", g.merge)
+    j.put("us", g.updateOnStart)
+    j.put("em", g.epgMine)
+    j.put("del", JSONArray(g.deleted))
+    j.put("oe", g.ownEpgOnly)
+    j.put("co", g.country)
+    j.put("px", JSONObject().also { o -> for ((k, v) in g.pics) o.put(k, v) })
+    j.put("gs", JSONObject().also { o -> for ((k, v) in g.guideShift) if (v != 0) o.put(k, v) })
+    j.put("sh", JSONObject().also { o -> for ((k, v) in g.epgShift) if (v != 0) o.put(k, v) })
+    j.put("cc", JSONObject().also { o -> for ((k, v) in g.catCountry) o.put(k, v) })
+    j.put("sr", JSONArray().also { a -> for (r in g.series) a.put(JSONObject().put("c", r.chId).put("t", r.title).put("n", r.chName)) })
+    return j
+}
+
+fun cfgFromJson(j: JSONObject): Cfg {
+    val o = j.getJSONObject("ov")
+    val m = HashMap<Int, Ov>()
+    for (key in o.keys()) {
+        val x = o.getJSONObject(key)
+        m[key.toInt()] = Ov(x.optString("n"), x.optString("l"), x.optString("e"), x.optBoolean("h"), x.optString("c"), x.optBoolean("iv"), x.optInt("sv", 0))
+    }
+    val od = j.getJSONArray("order")
+    val ord = (0 until od.length()).map { od.getInt(it) }
+    val ca = j.getJSONArray("cats")
+    val cs = (0 until ca.length()).map { ca.getString(it) }
+    val ea = j.optJSONArray("epgs")
+    val es = if (ea == null) emptyList() else (0 until ea.length()).map { ea.getString(it) }
+    return Cfg(
+        m, ord, cs, es, j.optString("lp", "playlist").ifBlank { "playlist" },
+        true /* son de l'arrière-plan toujours actif (réglage retiré) */, j.optString("ct", ""), j.optInt("sy", 24), j.optBoolean("sn", true),
+        j.optString("du", ""), j.optInt("rb", 0), j.optInt("ra", 0), true /* rappels toujours actifs (réglage retiré) */, j.optBoolean("mg", false),
+        j.optBoolean("us", false), j.optBoolean("em", false),
+        j.optJSONObject("en")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
+        deleted = j.optJSONArray("del")?.let { d -> (0 until d.length()).map { d.getInt(it) } } ?: emptyList(),
+        ownEpgOnly = j.optBoolean("oe", false),
+        country = j.optString("co", ""),
+        pics = j.optJSONObject("px")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
+        guideShift = j.optJSONObject("gs")?.let { o -> o.keys().asSequence().associateWith { k -> o.optInt(k) } } ?: emptyMap(),
+        epgShift = j.optJSONObject("sh")?.let { o -> o.keys().asSequence().associateWith { k -> o.optInt(k) } } ?: emptyMap(),
+        catCountry = j.optJSONObject("cc")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
+        series = j.optJSONArray("sr")?.let { d -> (0 until d.length()).map { val o = d.getJSONObject(it); SeriesRule(o.optInt("c"), o.optString("t"), o.optString("n")) } } ?: emptyList()
+    )
+}
+
+fun loadCfg(c: Context): Cfg {
+    val s = c.getSharedPreferences("cfg", 0).getString("j", null) ?: return Cfg()
+    return try {
+        cfgFromJson(JSONObject(s))
+    } catch (ex: Exception) {
+        Cfg()
+    }
+}
+
+// Sauvegarde en arrière-plan ; si plusieurs sauvegardes s'enchaînent (ex. "Move up" répété), seule la dernière est écrite.
+private val cfgPending = java.util.concurrent.atomic.AtomicReference<Cfg?>(null)
+private val cfgSaver = java.util.concurrent.Executors.newSingleThreadExecutor()
+fun saveCfg(c: Context, g: Cfg) {
+    val app = c.applicationContext
+    cfgPending.set(g)
+    cfgSaver.execute {
+        val x = cfgPending.getAndSet(null) ?: return@execute
+        try {
+            app.getSharedPreferences("cfg", 0).edit().putString("j", cfgToJson(x).toString()).apply()
+        } catch (e: Throwable) { }  // manque de mémoire compris : on n'arrête pas l'app, la prochaine sauvegarde réessaiera
+    }
+}
+
+// Export / restauration de la configuration (sources + réglages) au format JSON.
+fun exportConfig(sources: List<Source>, cfg: Cfg, prefs: JSONObject? = null): String {
+    val a = JSONArray()
+    for (s in sources) {
+        a.put(srcToJson(s))
+    }
+    val o = JSONObject().put("app", "iptv-tv").put("sources", a).put("cfg", cfgToJson(cfg))
+    if (prefs != null) o.put("prefs", prefs)
+    return o.toString(2)
+}
+
+// Sauvegarde complète : tout ce que l'app garde sur l'appareil (historique, progression des films et séries,
+// titres cachés, enregistrements, menu, réglages du lecteur…), en plus des sources et des réglages.
+// Les sources et la configuration ("src", "cfg") ont leur propre partie du fichier.
+private val PREFS_SKIP = setOf("cfg", "src")
+fun exportPrefs(c: Context): JSONObject {
+    val out = JSONObject()
+    val dir = java.io.File(c.applicationInfo.dataDir, "shared_prefs")
+    for (f in dir.listFiles().orEmpty()) {
+        if (!f.name.endsWith(".xml")) continue
+        val name = f.name.removeSuffix(".xml")
+        if (name in PREFS_SKIP || name.startsWith("WebView") || name.startsWith("androidx") || name.startsWith("com.google")) continue
+        val o = JSONObject()
+        for ((k, v) in c.getSharedPreferences(name, 0).all) {
+            val e = when (v) {
+                is String -> JSONArray().put("s").put(v)
+                is Int -> JSONArray().put("i").put(v)
+                is Long -> JSONArray().put("l").put(v)
+                is Boolean -> JSONArray().put("b").put(v)
+                is Float -> JSONArray().put("f").put(v.toDouble())
+                is Set<*> -> JSONArray().put("set").put(JSONArray(v.map { it.toString() }))
+                else -> null
+            }
+            if (e != null) o.put(k, e)
+        }
+        out.put(name, o)
+    }
+    return out
+}
+
+fun importPrefs(c: Context, all: JSONObject) {
+    for (name in all.keys()) {
+        if (name in PREFS_SKIP) continue
+        val o = all.optJSONObject(name) ?: continue
+        val ed = c.getSharedPreferences(name, 0).edit().clear()
+        for (k in o.keys()) {
+            val a = o.optJSONArray(k) ?: continue
+            when (a.optString(0)) {
+                "s" -> ed.putString(k, a.optString(1))
+                "i" -> ed.putInt(k, a.optInt(1))
+                "l" -> ed.putLong(k, a.optLong(1))
+                "b" -> ed.putBoolean(k, a.optBoolean(1))
+                "f" -> ed.putFloat(k, a.optDouble(1).toFloat())
+                "set" -> ed.putStringSet(k, a.optJSONArray(1)?.let { s -> (0 until s.length()).map { s.optString(it) }.toSet() } ?: emptySet())
+            }
+        }
+        ed.commit()
+    }
+}
+
+fun importConfig(text: String): Pair<List<Source>, Cfg>? {
+    return try {
+        val j = JSONObject(text)
+        if (j.optString("app") != "iptv-tv") return null
+        val a = j.getJSONArray("sources")
+        val list = (0 until a.length()).map {
+            srcFromJson(a.getJSONObject(it))
+        }
+        Pair(list, cfgFromJson(j.getJSONObject("cfg")))
+    } catch (ex: Exception) {
+        null
+    }
+}
+
+// Applique noms, ID EPG, catégories, masquage, ordre, et résout le logo :
+// logo manuel > (selon la priorité choisie) logo de la liste ou logo du guide XMLTV.
+fun applyCfg(src: List<Channel>, g: Cfg, icons: Map<String, String>): List<Channel> {
+    val pos = HashMap<Int, Int>()
+    g.order.forEachIndexed { i, id -> pos[id] = i }
+    val del = g.deleted.toHashSet()
+    // Flux d'une autre version, choisie à la main : la chaîne garde numéro, nom, logo, guide et place.
+    // Version disparue de la liste du fournisseur : retour automatique au flux d'origine.
+    val byId: Map<Int, Channel> = if (g.ov.values.any { it.src != 0 }) src.associateBy { it.id } else emptyMap()
+    return src.filter { it.id !in del }.mapIndexed { i, c ->
+        val o = g.ov[c.id]
+        val eid = (o?.epg ?: "").ifBlank { c.epgId }
+        val gi = icons[eid] ?: ""
+        val auto = if (g.logoPrio == "xmltv") gi.ifBlank { c.icon } else c.icon.ifBlank { gi }
+        val c2 = c.copy(
+            name = (o?.name ?: "").ifBlank { c.name },
+            icon = (o?.logo ?: "").ifBlank { auto },
+            epgId = eid,
+            cat = (o?.cat ?: "").ifBlank { c.cat },
+            hidden = o?.hidden ?: false,
+            invert = o?.inv ?: false,
+            url = o?.src?.takeIf { it != 0 && it != c.id }?.let { byId[it]?.url } ?: c.url
+        )
+        Pair(pos[c.id] ?: (g.order.size + i), c2)
+    }.sortedBy { it.first }.let { l ->
+        // « All » = les catégories dans leur ordre, chacune avec ses chaînes (comme Sky / TiviMate) : une chaîne nouvelle
+        // ou renumérotée par le fournisseur (absente de l'ordre gardé) va au bout de SA catégorie, pas tout en bas de la liste.
+        val n = g.order.size
+        val cats = LinkedHashMap<String, ArrayList<Channel>>()
+        for ((p, c) in l) if (p < n) cats.getOrPut(c.cat) { ArrayList() }.add(c)
+        for ((p, c) in l) if (p >= n) cats.getOrPut(c.cat) { ArrayList() }.add(c)
+        cats.values.flatten()
+    }
+}
+
+// ---- Pays : regroupe les catégories (UK / Spain / France / Other) ----
+val COUNTRY_CODES = listOf("UK", "ES", "FR", "BE", "PT", "DE", "OTHER")
+
+fun countryLabel(c: String): String = when (c) {
+    "" -> "All countries"
+    "UK" -> "UK"
+    "ES" -> "Spain"
+    "FR" -> "France"
+    "BE" -> "Belgium"
+    "PT" -> "Portugal"
+    "DE" -> "Germany"
+    else -> "Other"
+}
+
+// EN / ENG / ENGLISH / US : films et séries en anglais (VOD) rangés avec le Royaume-Uni.
+private val UK_W = setOf("UK", "GB", "GBR", "BRITAIN", "ENGLAND", "SCOTLAND", "WALES", "EN", "ENG", "ENGLISH", "US", "USA")
+private val ES_W = setOf("ES", "ESP", "SPAIN", "ESPANA", "ESPAÑA", "ESPANOL", "ESPAÑOL")
+private val FR_W = setOf("FR", "FRA", "FRANCE", "FRANCAIS", "FRANÇAIS")
+private val BE_W = setOf("BE", "BEL", "BELGIUM", "BELGIQUE", "BELGIE", "BELGIË", "BELGICA", "BELGIEN")
+private val PT_W = setOf("PT", "PRT", "POR", "PORTUGAL", "PORTUGUES", "PORTUGUÊS")
+private val DE_W = setOf("DEU", "GER", "GERMANY", "GERMAN", "DEUTSCHLAND", "DEUTSCH", "ALLEMAGNE", "ALEMANIA")
+
+// Détecte le pays d'après le nom de la catégorie ("EU- FR CINEMA", "24/7| FR PLUTO", "UK | Sports"...).
+fun detectCountry(cat: String): String {
+    val t = cat.uppercase().split(Regex("[^\\p{L}]+"))
+    for (w in t) {
+        if (w in FR_W) return "FR"
+        if (w in UK_W) return "UK"
+        if (w in ES_W) return "ES"
+        if (w in BE_W) return "BE"
+        if (w in PT_W) return "PT"
+        if (w in DE_W) return "DE"
+    }
+    // "DE" seul est aussi un mot courant (« cine de ... ») : il ne compte qu'en premier mot de la catégorie.
+    if (t.firstOrNull { it.isNotEmpty() } == "DE") return "DE"
+    return "OTHER"
+}
+
+fun countryOf(cat: String, g: Cfg): String {
+    val m = g.catCountry[cat]
+    return if (!m.isNullOrBlank()) m else detectCountry(cat)
+}
+
+// country = "" : toutes les chaînes.
+fun filterCountry(chs: List<Channel>, country: String, g: Cfg): List<Channel> {
+    if (country.isEmpty()) return chs
+    val memo = HashMap<String, Boolean>()
+    return chs.filter { c -> memo.getOrPut(c.cat) { countryOf(c.cat, g) == country } }
+}
+
+fun countriesPresent(chs: List<Channel>, g: Cfg): List<String> {
+    val has = HashSet<String>()
+    for (cat in chs.map { it.cat }.distinct()) has.add(countryOf(cat, g))
+    return COUNTRY_CODES.filter { it in has }
+}
+
+// Nouvelle catégorie : si le même nom existe déjà dans un AUTRE pays (ex. « Events » en Espagne, créée ici en France),
+// on crée une catégorie distincte au nom identique à l'écran (un caractère invisible la différencie).
+// Sans ça, les deux pays partageaient la même catégorie et elle passait d'un pays à l'autre.
+fun newCatName(g: Cfg, name: String, existing: Collection<String>): String {
+    if (g.country.isEmpty()) return name
+    val have = existing.toHashSet().apply { addAll(g.cats) }
+    var n = name
+    while (n in have && countryOf(n, g) != g.country) n += "\u200B"
+    return n
+}
+
+// Une catégorie créée pendant qu'un pays est choisi rejoint ce pays.
+fun withCountry(g: Cfg, name: String): Cfg =
+    if (g.country.isNotEmpty() && countryOf(name, g) != g.country) g.copy(catCountry = g.catCountry + (name to g.country)) else g
+
+// Passe au pays suivant : All -> UK -> Spain -> France -> Belgium -> Portugal -> Germany -> Other -> All (seuls les pays présents).
+fun cycleCountry(g: Cfg, chs: List<Channel>): Cfg {
+    val l = listOf("") + countriesPresent(chs, g)
+    val i = l.indexOf(g.country).coerceAtLeast(0)
+    return g.copy(country = l[(i + 1) % l.size])
+}
+
+private val TAGS = Regex("\\b(hd|fhd|uhd|4k|sd|hevc|h265|raw|vip|backup)\\b")
+private val NONALNUM = Regex("[^\\p{L}\\p{N}]")
+
+fun mkey(s: String): String = NONALNUM.replace(TAGS.replace(s.lowercase(), " "), "")
+
+// Préfixes du fournisseur ("UK 4K- ", "FR | ", "|FR| "...) : un début de nom suivi d'un séparateur, répété sur beaucoup de chaînes.
+private val PFX = Regex("^\\s*([^-:|»>]{1,14}?)\\s*[-:|»>]+\\s+(?=\\S)")
+
+fun detectPrefixes(all: List<Channel>): Set<String> {
+    val cnt = HashMap<String, Int>()
+    for (c in all) {
+        val m = PFX.find(c.name) ?: continue
+        val p = m.groupValues[1].trim().lowercase()
+        if (p.isNotEmpty()) cnt[p] = (cnt[p] ?: 0) + 1
+    }
+    val min = maxOf(5, all.size / 200)
+    return cnt.filter { it.value >= min }.keys
+}
+
+fun stripPrefixes(name: String, prefixes: Set<String>): String {
+    var s = name
+    repeat(2) {
+        val m = PFX.find(s)
+        if (m != null && m.groupValues[1].trim().lowercase() in prefixes) s = s.substring(m.range.last + 1)
+    }
+    return s
+}
+
+// Nom nettoyé pour la recherche dans le guide : sans préfixe du fournisseur ni étiquettes (HD, 4K...).
+fun searchName(name: String, all: List<Channel>): String {
+    val s = stripPrefixes(name, detectPrefixes(all))
+    return Regex("\\b(hd|fhd|uhd|4k|sd|hevc|h265|raw|vip|backup)\\b", RegexOption.IGNORE_CASE).replace(s, " ")
+        .replace(Regex("\\s+"), " ").trim(' ', '-', ':', '|', '.')
+}
+
+// "BBC One" et "BBC 1" donnent la même clé.
+private val NUMW = Regex("\\b(one|two|three|four|five|six|seven|eight|nine)\\b")
+fun numWords(s: String): String = NUMW.replace(s.lowercase()) {
+    when (it.value) { "one" -> "1"; "two" -> "2"; "three" -> "3"; "four" -> "4"; "five" -> "5"; "six" -> "6"; "seven" -> "7"; "eight" -> "8"; else -> "9" }
+}
+
+// Associe automatiquement les chaînes sans ID EPG valide au guide, par comparaison des noms.
+fun autoMatch(all: List<Channel>, g: Cfg, guide: List<GuideCh>): Pair<Cfg, Int> {
+    val ids = guide.map { it.id }.toHashSet()
+    val idx = HashMap<String, String>()
+    for (x in guide) {
+        for (k in listOf(mkey(x.name), mkey(x.id), mkey(numWords(x.name)))) {
+            if (k.isNotEmpty() && !idx.containsKey(k)) idx[k] = x.id
+        }
+    }
+    val prefixes = detectPrefixes(all)
+    var n = 0
+    val ov = HashMap(g.ov)
+    for (c in all) {
+        if (c.epgId.isNotBlank() && c.epgId in ids) continue
+        // Un ID choisi à la main n'est jamais remplacé par le rapprochement automatique.
+        if (!(ov[c.id]?.epg).isNullOrBlank()) continue
+        val tail = c.name.substringAfterLast('|').substringAfterLast(':')
+        val bare = stripPrefixes(c.name, prefixes)
+        val key = listOf(mkey(c.name), mkey(bare), mkey(tail), mkey(numWords(bare)), mkey(numWords(c.name)))
+            .firstOrNull { it.isNotEmpty() && idx.containsKey(it) }
+        val hit = if (key == null) null else idx[key]
+        if (hit != null) {
+            ov[c.id] = (ov[c.id] ?: Ov()).copy(epg = hit)
+            n++
+        }
+    }
+    return Pair(g.copy(ov = ov), n)
+}
+
+// Historique : les 10 dernières chaînes regardées (la plus récente en premier).
+fun loadHist(c: Context): List<Int> {
+    val s = c.getSharedPreferences("hist", 0).getString("j", null) ?: return emptyList()
+    return try {
+        val a = JSONArray(s)
+        (0 until a.length()).map { a.getInt(it) }
+    } catch (ex: Exception) {
+        emptyList()
+    }
+}
+
+fun saveHist(c: Context, l: List<Int>) {
+    c.getSharedPreferences("hist", 0).edit().putString("j", JSONArray(l).toString()).apply()
+}
+
+fun pushHist(h: List<Int>, id: Int): List<Int> = (listOf(id) + h.filter { it != id }).take(10)
+
+
+// Déplace des catégories entières (blocs de chaînes). Seules les catégories visibles comptent :
+// les catégories masquées gardent leur place.
+private fun rebuildOrder(g: Cfg, all: List<Channel>, names: List<String>, newVis: List<String>): Cfg {
+    val vis = newVis.iterator()
+    val by = all.groupBy { it.cat }
+    val final = names.map { n -> if (by[n]?.any { !it.hidden } == true) vis.next() else n }
+    return g.copy(order = final.flatMap { n -> by[n]?.map { it.id } ?: emptyList() })
+}
+
+fun moveCats(g: Cfg, all: List<Channel>, cats: Set<String>, dir: Int): Cfg {
+    val names = all.map { it.cat }.distinct()
+    val by = all.groupBy { it.cat }
+    val v = names.filter { n -> by[n]?.any { !it.hidden } == true }.toMutableList()
+    val seq = if (dir < 0) v.indices else v.indices.reversed()
+    for (i in seq) {
+        if (v[i] !in cats) continue
+        val j = i + dir
+        if (j !in v.indices || v[j] in cats) continue
+        val t = v[i]; v[i] = v[j]; v[j] = t
+    }
+    return rebuildOrder(g, all, names, v)
+}
+
+// Place les catégories cochées juste sous une autre (after = null : tout en haut), dans l'ordre où elles étaient.
+fun placeCatsAfter(g: Cfg, all: List<Channel>, cats: Set<String>, after: String?): Cfg {
+    val names = all.map { it.cat }.distinct()
+    val by = all.groupBy { it.cat }
+    val v = names.filter { n -> by[n]?.any { !it.hidden } == true }
+    val moved = v.filter { it in cats }
+    val rest = v.filter { it !in cats }
+    val at = if (after == null) -1 else rest.indexOf(after)
+    return rebuildOrder(g, all, names, rest.take(at + 1) + moved + rest.drop(at + 1))
+}
+
+fun moveCatsEdge(g: Cfg, all: List<Channel>, cats: Set<String>, top: Boolean): Cfg {
+    val names = all.map { it.cat }.distinct()
+    val by = all.groupBy { it.cat }
+    val v = names.filter { n -> by[n]?.any { !it.hidden } == true }
+    val moved = v.filter { it in cats }
+    val rest = v.filter { it !in cats }
+    return rebuildOrder(g, all, names, if (top) moved + rest else rest + moved)
+}
+
+// Applique une modification à plusieurs chaînes en une seule copie de la table (rapide même avec des milliers de chaînes).
+fun setOvMany(ov: Map<Int, Ov>, chs: Iterable<Channel>, f: (Ov) -> Ov): Map<Int, Ov> {
+    val m = HashMap(ov)
+    for (c in chs) m[c.id] = f(m[c.id] ?: Ov())
+    return m
+}
+
+
+// Chaînes changées de catégorie : elles passent à la fin de leur nouvelle catégorie,
+// pour que les numéros restent à la suite (pas de trou dans l'ancienne catégorie, pas de numéro isolé dans la nouvelle).
+fun orderToCat(all: List<Channel>, ids: Set<Int>, cat: String): List<Int> {
+    val rest = all.filter { it.id !in ids }
+    val moved = all.filter { it.id in ids }
+    val last = rest.indexOfLast { it.cat == cat }
+    val out = ArrayList<Int>(all.size)
+    if (last < 0) {
+        rest.forEach { out.add(it.id) }
+        moved.forEach { out.add(it.id) }
+    } else {
+        rest.forEachIndexed { i, c ->
+            out.add(c.id)
+            if (i == last) moved.forEach { out.add(it.id) }
+        }
+    }
+    return out
+}
+
+
+// ---- Autres versions d'une chaîne (SD / HD / FHD…) : appui long → « Other version » ----
+// Même nom une fois les marques de qualité retirées, même pays, et même ID du guide quand les deux en ont un.
+// Les chaînes masquées comptent aussi (une version cachée peut marcher quand l'autre bloque).
+object Versions {
+    private val TAGS = Regex("(?i)\\b(sd|hd|fhd|uhd|qhd|4k|8k|hevc|h\\.?26[45]|x26[45]|\\d{2,3}\\s?fps|fps|backup|bk|raw|hq|lq|1080[pi]?|720p?|2160p?|multi|vip)\\b")
+    private val KEYS = java.util.concurrent.ConcurrentHashMap<String, String>()
+    // Expressions préparées une seule fois (avant : recréées pour chaque chaîne, plusieurs secondes sur une grosse liste).
+    private val RX_BR = Regex("[\\[\\]()|{}]")
+    private val RX_SEP = Regex("[^\\p{L}\\p{N}+]+")
+    private val RX_SP = Regex("\\s+")
+    fun key(name: String): String = KEYS.getOrPut(name) {
+        val n = niceName(name).filter { Character.getType(it) != Character.MODIFIER_LETTER.toInt() }   // ᴴᴰ, ᶠᴴᴰ…
+            .lowercase().replace(RX_BR, " ")
+        TAGS.replace(n, " ").replace(RX_SEP, " ").trim().replace(RX_SP, " ")
+    }
+    fun of(c: Channel, all: List<Channel>, g: Cfg): List<Channel> {
+        val k = key(c.name)
+        if (k.isBlank()) return emptyList()
+        val co = countryOf(c.cat, g)
+        val coMemo = HashMap<String, String>()   // pays par catégorie, calculé une fois
+        return all.filter {
+            it.id != c.id && key(it.name) == k && coMemo.getOrPut(it.cat) { countryOf(it.cat, g) } == co &&
+                (c.epgId.isBlank() || it.epgId.isBlank() || c.epgId.equals(it.epgId, true))
+        }.distinctBy { it.url }
+    }
+    // Qualité lisible dans le nom (pour la liste) : UHD / 4K / FHD / HD / SD, sinon "".
+    fun quality(name: String): String {
+        val u = name.uppercase()
+        return listOf("UHD", "4K", "FHD", "HEVC", "HD", "SD").firstOrNull { Regex("(^|[^A-Z])$it([^A-Z]|$)").containsMatchIn(u) } ?: ""
+    }
+}
