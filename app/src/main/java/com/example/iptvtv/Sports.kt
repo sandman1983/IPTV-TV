@@ -810,7 +810,8 @@ private fun whenLabel(t: Long, now: Long): String {
 @Composable
 private fun TeamLine(t: Team, col: Color, size: androidx.compose.ui.unit.TextUnit, crest: androidx.compose.ui.unit.Dp, score: Int? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(crest).clip(RoundedCornerShape(crest)).background(CREST_DISC), contentAlignment = Alignment.Center) {
+        // Fin cercle sombre autour du disque : il reste net même sur une carte sélectionnée (fond clair).
+        Box(Modifier.size(crest).clip(RoundedCornerShape(crest)).background(CREST_DISC).border(1.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(crest)), contentAlignment = Alignment.Center) {
             if (t.crest.isNotBlank()) AsyncImage(model = t.crest, contentDescription = null, modifier = Modifier.fillMaxSize().padding(crest * 0.12f), contentScale = ContentScale.Fit)
         }
         Spacer(Modifier.width(10.dp))
@@ -835,9 +836,9 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
         .joinToString(" \u00b7 ") { (p, gs) -> p + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " (og)" else "") } }
     BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.03f))) {
         val wm = (maxHeight * 0.85f).coerceAtMost(180.dp)
-        if (fx.home.crest.isNotBlank()) AsyncImage(model = fx.home.crest, contentDescription = null, alpha = 0.14f, colorFilter = LIFTED_GREY,
+        if (fx.home.crest.isNotBlank()) AsyncImage(model = fx.home.crest, contentDescription = null, alpha = 0.22f, colorFilter = LIFTED_GREY,
             contentScale = ContentScale.Fit, modifier = Modifier.size(wm).align(Alignment.CenterStart).offset(x = -wm / 2))
-        if (fx.away.crest.isNotBlank()) AsyncImage(model = fx.away.crest, contentDescription = null, alpha = 0.14f, colorFilter = LIFTED_GREY,
+        if (fx.away.crest.isNotBlank()) AsyncImage(model = fx.away.crest, contentDescription = null, alpha = 0.22f, colorFilter = LIFTED_GREY,
             contentScale = ContentScale.Fit, modifier = Modifier.size(wm).align(Alignment.CenterEnd).offset(x = wm / 2))
         Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             // Pastille : compétition + minute (ou heure du coup d'envoi).
