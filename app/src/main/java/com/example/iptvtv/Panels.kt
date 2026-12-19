@@ -274,7 +274,7 @@ fun RecItemCard(r: Rec) {
     Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) {
             ArtBg()
-            if (r.thumb.isNotBlank()) AsyncImage(model = r.thumb, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (r.thumb.isNotBlank()) ProgPic(r.thumb, Modifier.fillMaxSize())
         }
         Text(r.title, color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -389,7 +389,7 @@ fun RecSideCard(ch: Channel, p: Prog, rec: Boolean, rem: Boolean) {
     Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) {
             ArtBg()
-            if (p.icon.isNotBlank()) AsyncImage(model = p.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (p.icon.isNotBlank()) ProgPic(p.icon, Modifier.fillMaxSize())
         }
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (ch.icon.isNotBlank()) {

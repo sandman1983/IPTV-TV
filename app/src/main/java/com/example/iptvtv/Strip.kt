@@ -477,7 +477,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
                     coil.request.ImageRequest.Builder(ctx).data(pic).size(320, 180)
                         .precision(coil.size.Precision.INEXACT).build()
                 }
-                AsyncImage(model = req, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                ProgPic(req, Modifier.fillMaxSize())
                 if (ch.icon.isNotBlank()) {
                     CornerShade()
                     AsyncImage(

@@ -544,7 +544,7 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
         Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
             if (pr == null || pr.icon.isBlank()) ArtBg()
             if (pr != null && pr.icon.isNotBlank()) {
-                AsyncImage(model = pr.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                ProgPic(pr.icon, Modifier.fillMaxSize())
             }
         }
         Spacer(Modifier.width(18.dp))
@@ -1692,7 +1692,7 @@ private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp, inVod: Boolean = false)
         ) {
             Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(7.dp))) {
                 if (pr == null || pr.icon.isBlank()) ArtBg()
-                else AsyncImage(model = pr.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                else ProgPic(pr.icon, Modifier.fillMaxSize())
             }
             // Marge à droite : la description s'arrête avant le fondu du bord droit.
             Column(Modifier.weight(1f).padding(start = 14.dp, end = 44.dp)) {
@@ -1850,7 +1850,7 @@ fun PlayBar(
                 val picKey = if (sp != null && sp.icon.isNotBlank()) sp.icon else "art|${c.id}|${sp?.title.orEmpty()}"
                 androidx.compose.animation.Crossfade(targetState = picKey, animationSpec = androidx.compose.animation.core.tween(200), label = "pbpic") { k ->
                     if (k.startsWith("art|")) ArtBg(logo = c.icon, cat = sp?.cat.orEmpty(), title = sp?.title.orEmpty())
-                    else AsyncImage(model = k, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else ProgPic(k, Modifier.fillMaxSize())
                 }
             }
             // Contenu de la tuile
@@ -1961,7 +1961,7 @@ fun NextCard(n: Prog?) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp)).background(Th.cardBg)) {
-            if (n.icon.isNotBlank()) AsyncImage(model = n.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (n.icon.isNotBlank()) ProgPic(n.icon, Modifier.fillMaxSize())
             else ArtBg(title = n.title, cat = n.cat)
         }
         Column(Modifier.weight(1f).padding(start = 8.dp)) {

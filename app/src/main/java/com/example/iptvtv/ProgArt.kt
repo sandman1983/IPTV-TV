@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -196,5 +197,48 @@ object LogoColor {
         if (bins[best] < px.size * 0.02f) return 0
         val k = bins[best]
         return android.graphics.Color.rgb((rs[best] / k).toInt().coerceIn(0, 255), (gs[best] / k).toInt().coerceIn(0, 255), (bs[best] / k).toInt().coerceIn(0, 255))
+    }
+}
+
+
+// ---- Vignette d'un programme (direct, replay, enregistrements) ----
+// Image large : remplit le cadre (comme avant). Affiche carrée ou verticale (certains fournisseurs) : entière au centre,
+// sur un fond flou de la même image, comme Apple TV / Plex. Le flou d'Android 12 n'existe pas sur Android 11 :
+// on agrandit une toute petite version de l'image (24 px), ce qui donne le même effet doux.
+object PicShape {
+    // Rapport largeur / hauteur déjà vu pour chaque image (pas de saut au deuxième affichage).
+    val ratio = java.util.concurrent.ConcurrentHashMap<String, Float>()
+}
+
+@Composable
+fun ProgPic(model: Any?, modifier: Modifier = Modifier) {
+    val key = (if (model is coil.request.ImageRequest) model.data else model)?.toString().orEmpty()
+    var r by androidx.compose.runtime.remember(key) { androidx.compose.runtime.mutableStateOf(PicShape.ratio[key] ?: 0f) }
+    // 0 = pas encore connu : on remplit, comme avant.
+    val wide = r == 0f || r >= 1.45f
+    val ctx = LocalContext.current
+    Box(modifier) {
+        if (!wide) {
+            val small = androidx.compose.runtime.remember(key) {
+                coil.request.ImageRequest.Builder(ctx).data(key).size(24, 24).precision(coil.size.Precision.EXACT).build()
+            }
+            coil.compose.AsyncImage(
+                model = small, contentDescription = null, modifier = Modifier.matchParentSize(),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop, filterQuality = androidx.compose.ui.graphics.FilterQuality.Low
+            )
+            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.35f)))
+        }
+        coil.compose.AsyncImage(
+            model = model, contentDescription = null, modifier = Modifier.matchParentSize(),
+            contentScale = if (wide) androidx.compose.ui.layout.ContentScale.Crop else androidx.compose.ui.layout.ContentScale.Fit,
+            onSuccess = { st ->
+                val sz = st.painter.intrinsicSize
+                if (sz.width > 0f && sz.height > 0f && sz.width.isFinite() && sz.height.isFinite()) {
+                    val v = sz.width / sz.height
+                    PicShape.ratio[key] = v
+                    if (v != r) r = v
+                }
+            }
+        )
     }
 }

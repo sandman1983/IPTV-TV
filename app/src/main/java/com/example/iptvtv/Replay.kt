@@ -618,7 +618,7 @@ private fun RCard(c: Channel, p: Prog, live: Boolean, dayLabel: String, w: Tripl
                 )
         ) {
             if (p.icon.isNotBlank()) {
-                AsyncImage(model = p.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                ProgPic(p.icon, Modifier.fillMaxSize())
             } else {
                 ArtBg(logo = c.icon, cat = p.cat, title = p.title)
                 if (c.icon.isNotBlank()) {

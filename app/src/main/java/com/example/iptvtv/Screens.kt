@@ -929,12 +929,7 @@ fun ChannelPanel(
                                 }
                             }
                             if (shownP.icon.isNotBlank()) {
-                                AsyncImage(
-                                    model = shownP.icon, contentDescription = null,
-                                    modifier = Modifier.padding(start = 16.dp).width(180.dp).height(101.dp)
-                                        .clip(RoundedCornerShape(6.dp)),
-                                    contentScale = ContentScale.Crop
-                                )
+                                ProgPic(shownP.icon, Modifier.padding(start = 16.dp).width(180.dp).height(101.dp).clip(RoundedCornerShape(6.dp)))
                             }
                         }
                         AutoScrollText(
@@ -1031,10 +1026,7 @@ fun ChannelPanel(
                                 ) {
                                     if (u.icon.isBlank()) ArtBg()
                                     if (u.icon.isNotBlank()) {
-                                        AsyncImage(
-                                            model = u.icon, contentDescription = null,
-                                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
-                                        )
+                                        ProgPic(u.icon, Modifier.fillMaxSize())
                                     }
                                 }
                                 Text(

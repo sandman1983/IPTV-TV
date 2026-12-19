@@ -109,7 +109,7 @@ private fun LogoBadge(ch: Channel?, name: String, modifier: Modifier = Modifier,
 private fun Thumb(ch: Channel?, thumb: String, name: String, modifier: Modifier = Modifier) {
     Box(modifier.background(Th.cardBg), contentAlignment = Alignment.Center) {
         if (thumb.isNotBlank()) {
-            AsyncImage(model = thumb, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            ProgPic(thumb, Modifier.fillMaxSize())
         } else {
             Text(name, color = Th.sub, fontSize = 11.sp, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.padding(10.dp))
         }

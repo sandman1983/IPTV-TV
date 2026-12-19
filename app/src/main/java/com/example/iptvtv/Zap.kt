@@ -560,7 +560,7 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                         val picKey = if (p == null || p.icon.isBlank()) "art|${ch.id}|${p?.title}" else p.icon
                         androidx.compose.animation.Crossfade(targetState = picKey, animationSpec = tween(200), label = "zpic") { k ->
                             if (k.startsWith("art|")) ArtBg(logo = ch.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty())
-                            else AsyncImage(k, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            else ProgPic(k, Modifier.fillMaxSize())
                         }
                     }
                 }

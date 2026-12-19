@@ -2251,10 +2251,7 @@ fun ChannelCard(
                         coil.request.ImageRequest.Builder(cardCtx).data(p.icon).size(480, 270)
                             .precision(coil.size.Precision.INEXACT).build()
                     }
-                    AsyncImage(
-                        model = req, contentDescription = null,
-                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
-                    )
+                    ProgPic(req, Modifier.fillMaxSize())
                 } else {
                     // Pas de vignette : fond aux couleurs du logo + symbole du genre (le logo reste en bas à gauche).
                     ArtBg(logo = c.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty())
@@ -2863,7 +2860,7 @@ fun PlayerScreen(
                                 // Petite vignette du programme (sinon le logo sur fond sombre), logo de la chaîne dans le coin.
                                 Box(Modifier.size(68.dp, 38.dp).clip(RoundedCornerShape(6.dp)).background(Th.cell)) {
                                     if (pr != null && pr.icon.isNotBlank()) {
-                                        AsyncImage(model = pr.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                        ProgPic(pr.icon, Modifier.fillMaxSize())
                                         if (ch.icon.isNotBlank()) AsyncImage(
                                             model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
                                             modifier = Modifier.align(Alignment.BottomStart).padding(3.dp).size(26.dp, 14.dp), contentScale = ContentScale.Fit
