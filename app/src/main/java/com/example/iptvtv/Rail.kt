@@ -72,7 +72,7 @@ private class RailItem(val key: String, val label: String, val glyph: Int)
 // Menus visibles et leur ordre (Réglages > Affichage > Menu). Accueil, Réglages et Quitter sont toujours là.
 object RailPrefs {
     val ALL = listOf("guide", "sports", "replay", "movies", "series", "recs", "multi", "search")
-    val LABELS = mapOf("guide" to "Guide", "sports" to "Sports", "replay" to "Replay", "movies" to "Movies", "series" to "Series", "recs" to "Recordings", "multi" to "Multiview", "search" to "Search")
+    val LABELS = mapOf("guide" to "Guide", "sports" to "Football", "replay" to "Replay", "movies" to "Movies", "series" to "Series", "recs" to "Recordings", "multi" to "Multiview", "search" to "Search")
     val GLYPHS = mapOf("guide" to 1, "sports" to 16, "replay" to 4, "movies" to 14, "series" to 15, "recs" to 2, "multi" to 3, "search" to 10)
     var order by mutableStateOf(ALL)
     var hidden by mutableStateOf(setOf<String>())
@@ -175,7 +175,10 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Hauteur des lignes : réduite quand il y a beaucoup de menus, pour que Réglages et Quitter restent visibles.
+        val rows = top.size + bottom.size
+        val rowH = ((maxHeight - 12.dp - 16.dp - 50.dp - 9.dp) / rows - 2.dp).coerceIn(28.dp, 38.dp)
         // Menu ouvert : l'écran s'assombrit derrière
         if (dim > 0.01f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f * dim)))
         Column(
@@ -213,18 +216,18 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
                 EliteLogo(Modifier.size(40.dp))
                 if (open) Text("Elite TV", color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp))
             }
-            for (ri in top) RailRow(ri, ri.key == active, open, req(ri.key)) { pick(ri.key) }
+            for (ri in top) RailRow(ri, ri.key == active, open, req(ri.key), rowH) { pick(ri.key) }
             Spacer(Modifier.weight(1f))
             // En bas : le pays, puis sous un séparateur les réglages et Quitter.
-            for (ri in bottom.filter { it.key == "country" }) RailRow(ri, false, open, req(ri.key)) { pick(ri.key) }
+            for (ri in bottom.filter { it.key == "country" }) RailRow(ri, false, open, req(ri.key), rowH) { pick(ri.key) }
             Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp).fillMaxWidth().height(1.dp).background(Th.text.copy(alpha = 0.16f)))
-            for (ri in bottom.filter { it.key != "country" }) RailRow(ri, false, open, req(ri.key)) { pick(ri.key) }
+            for (ri in bottom.filter { it.key != "country" }) RailRow(ri, false, open, req(ri.key), rowH) { pick(ri.key) }
         }
     }
 }
 
 @Composable
-private fun RailRow(item: RailItem, active: Boolean, open: Boolean, req: FocusRequester, onClick: () -> Unit) {
+private fun RailRow(item: RailItem, active: Boolean, open: Boolean, req: FocusRequester, rowH: androidx.compose.ui.unit.Dp = 38.dp, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val solid = f && Th.solidFocus
     val col = when {
@@ -237,7 +240,7 @@ private fun RailRow(item: RailItem, active: Boolean, open: Boolean, req: FocusRe
         // Page en cours : seulement ce petit trait (pas de fond).
         if (active && !f) Box(Modifier.align(Alignment.CenterStart).offset(x = (-14).dp).width(4.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(Th.sel))
         Row(
-            Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(11.dp))
+            Modifier.fillMaxWidth().height(rowH).clip(RoundedCornerShape(11.dp))
                 .background(if (solid) Th.focusBg else if (f) Th.selTint else Color.Transparent)
                 // Même sélecteur que le reste de l'app : fin cadre verre.
                 .then(if (f) Modifier.glassFrame(RoundedCornerShape(11.dp), width = 2.dp) else Modifier)

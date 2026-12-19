@@ -23,6 +23,11 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -127,6 +132,9 @@ object FootballData {
     }
 }
 
+// Derniers matchs affichés : l'écran se rouvre tout de suite dessus, puis se met à jour.
+object SportsMem { var matches: List<Match>? = null; var key: Any? = null }
+
 object SportsFind {
     private val SPORT_CH = Regex("(?i)sport|deport|foot|dazn|bein|eurosport|laliga|movistar|rmc|tnt|premier|viaplay|arena|setanta|eleven|ssc|ad sport|alkass|espn|fox|canal\\+|sky")
     // Mots trop courants pour reconnaître une équipe seuls.
@@ -222,29 +230,34 @@ fun SportsScreen(
     val ctx = LocalContext.current
     var clock by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30000); clock = System.currentTimeMillis() } }
-    var fixtures by remember { mutableStateOf<List<Fixture>?>(null) }
+    var fixtures by remember { mutableStateOf<List<Fixture>?>(FootballData.list.takeIf { it.isNotEmpty() }) }
     var err by remember { mutableStateOf("") }
     // Résultats : au début, puis toutes les 3 min pendant un match, sinon toutes les 15 min.
     LaunchedEffect(Unit) {
+        // À l'entrée : la dernière liste s'affiche tout de suite, et elle est rechargée si elle a plus d'une minute.
+        var first = true
         while (true) {
-            val l = FootballData.load(ctx)
+            val l = FootballData.load(ctx, if (first) 60_000L else 180_000L)
+            first = false
             fixtures = l; err = FootballData.err
             val now = System.currentTimeMillis()
             delay(if (l.any { isLive(it, now) }) 180_000L else 900_000L)
             FootballData.load(ctx, 0L)
         }
     }
-    var matches by remember { mutableStateOf<List<Match>?>(null) }
+    var matches by remember { mutableStateOf(SportsMem.matches) }
     LaunchedEffect(fixtures, chans, epg.progs) {
         val f = fixtures ?: return@LaunchedEffect
-        matches = withContext(Dispatchers.Default) { SportsFind.attach(f, chans, epg) }
+        val r = withContext(Dispatchers.Default) { SportsFind.attach(f, chans, epg) }
+        matches = r; SportsMem.matches = r
     }
     var filter by remember { mutableStateOf("") }
     var pick by remember { mutableStateOf<Match?>(null) }
     val all = matches.orEmpty().filter { !isGone(it.fx) && (it.fx.kick > clock - 3 * 3600000L) }
     val comps = remember(all) { all.groupingBy { it.fx.comp }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
     val shownM = if (filter.isEmpty()) all else all.filter { it.fx.comp == filter }
-    val live = shownM.filter { isLive(it.fx, clock) }
+    // En direct : matchs diffusés sur vos chaînes d'abord.
+    val live = shownM.filter { isLive(it.fx, clock) }.sortedBy { if (it.chans.isEmpty()) 1 else 0 }
     val dayEnd = remember(clock / 3600000L) { Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
     val today = shownM.filter { !isLive(it.fx, clock) && it.fx.kick > clock && it.fx.kick < dayEnd }
     val tomorrow = shownM.filter { !isLive(it.fx, clock) && it.fx.kick >= dayEnd && it.fx.kick < dayEnd + 86400000L }
@@ -258,7 +271,10 @@ fun SportsScreen(
     val last = remember { arrayOf("") }
     val pillReqs = remember { HashMap<String, FocusRequester>() }
     fun pillReq(k: String) = pillReqs.getOrPut(k) { FocusRequester() }
-    fun focusLast(): Boolean = try { val r = reqs[last[0]]; if (r != null) { r.requestFocus(); true } else false } catch (e: Exception) { false }
+    // Carte quittée seulement si elle est encore affichée (le filtre a pu changer).
+    val shownKeys = (live.map { "live" + it.key } + today.map { "today" + it.key } + tomorrow.map { "tomorrow" + it.key })
+    fun focusLast(): Boolean = try { val r = reqs[last[0]]; if (r != null && last[0] in shownKeys) { r.requestFocus(); true } else false } catch (e: Exception) { false }
+    fun focusFirst(): Boolean = try { val k = shownKeys.firstOrNull(); val r = k?.let { reqs[it] }; if (r != null) { r.requestFocus(); true } else false } catch (e: Exception) { false }
     DisposableEffect(Unit) {
         val f = { focusLast() || try { pillReq(filter).requestFocus(); true } catch (e: Exception) { false } }
         RailNav.returnFocus = f
@@ -272,23 +288,28 @@ fun SportsScreen(
     Box(Modifier.fillMaxSize().background(if (Th.light) Color(0xFFF2F2F2) else Color.Black).background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Th.header, 0.25f to Th.bgMid, 1f to Th.bgMid))) {
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Sports", color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                Text("Football", color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                 Spacer(Modifier.width(18.dp))
                 // Filtres : Tout + les compétitions qui ont des matchs (le filtre s'applique en s'y posant, comme les onglets).
                 val pills = listOf("") + comps
-                LazyRow(Modifier.focusProperties { enter = { pillReq(filter) } }.focusGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(pills) { k ->
-                        var pf by remember { mutableStateOf(false) }
-                        Box(
-                            Modifier.focusRequester(pillReq(k))
-                                .onFocusChanged { pf = it.isFocused; if (it.isFocused && filter != k) filter = k }
-                                .clickable(remember { MutableInteractionSource() }, null) { filter = k }
-                        ) { PillTab(if (k.isEmpty()) "All" else k, filter == k, pf, hPad = 12.dp) }
+                PillBar(Modifier.weight(1f, fill = false)) {
+                    LazyRow(Modifier.focusProperties { enter = { pillReq(filter) } }.focusGroup()
+                        .onPreviewKeyEvent { ev ->
+                            ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && (focusLast() || focusFirst())
+                        }) {
+                        items(pills) { k ->
+                            var pf by remember { mutableStateOf(false) }
+                            Box(
+                                Modifier.focusRequester(pillReq(k))
+                                    .onFocusChanged { pf = it.isFocused; if (it.isFocused && filter != k) filter = k }
+                                    .clickable(remember { MutableInteractionSource() }, null) { filter = k }
+                            ) { PillTab(if (k.isEmpty()) "All" else k, filter == k, pf, hPad = 12.dp) }
+                        }
                     }
                 }
             }
             val msg = when {
-                err == "nokey" -> "Add your free football-data.org key: Settings \u2192 Display \u2192 Online info \u2192 Football data key."
+                err == "nokey" && all.isEmpty() -> "Add your free football-data.org key: Settings \u2192 Display \u2192 Online info \u2192 Football data key."
                 matches == null -> "Loading matches\u2026"
                 err == "badkey" && all.isEmpty() -> "The football data key was refused. Check it in Settings \u2192 Display \u2192 Online info."
                 err == "net" && all.isEmpty() -> "Can't reach football-data.org right now. Try again in a moment."
@@ -324,7 +345,7 @@ fun SportsScreen(
                         }
                     }
                     // Matchs diffusés sur vos chaînes d'abord.
-                    section("live", "Live now", live.sortedBy { if (it.chans.isEmpty()) 1 else 0 }, true)
+                    section("live", "Live now", live, true)
                     section("today", "Coming up today", today, false)
                     section("tomorrow", "Tomorrow", tomorrow, false)
                 }
@@ -377,15 +398,16 @@ private fun whenLabel(t: Long, now: Long): String {
 
 @Composable
 private fun TeamLine(t: Team, col: Color, size: androidx.compose.ui.unit.TextUnit, crest: androidx.compose.ui.unit.Dp, score: Int? = null) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(crest), contentAlignment = Alignment.Center) {
             if (t.crest.isNotBlank()) AsyncImage(model = t.crest, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         }
         Spacer(Modifier.width(10.dp))
-        Text(t.short, color = col, fontSize = size, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(t.short, color = col, fontSize = size, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (score != null) {
-            Spacer(Modifier.weight(1f))
-            Text(score.toString(), color = col, fontSize = size, fontWeight = FontWeight.ExtraBold)
+            Box(Modifier.width(30.dp), contentAlignment = Alignment.CenterEnd) {
+                Text(score.toString(), color = col, fontSize = size, fontWeight = FontWeight.ExtraBold)
+            }
         }
     }
 }
