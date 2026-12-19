@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,6 +19,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -54,6 +57,11 @@ import java.util.TimeZone
 // ---- Sports (football) ----
 // Les matchs viennent d'un service de résultats (football-data.org, clé gratuite saisie par l'utilisateur),
 // puis on cherche dans le guide les chaînes qui les diffusent (programme à l'heure du coup d'envoi qui nomme les équipes).
+
+// Mini téléviseur de l'écran Football (même place dans MainActivity, où la vidéo est dessinée).
+const val SPORT_W = 0.40f
+val SPORT_TOP = 60.dp
+val SPORT_END = 24.dp
 
 class Team(val name: String, val short: String, val crest: String, val id: String = "")
 
@@ -284,7 +292,12 @@ object FootballSrc {
 }
 
 // Derniers matchs affichés : l'écran se rouvre tout de suite dessus, puis se met à jour.
-object SportsMem { var matches: List<Match>? = null; var key: Any? = null }
+object SportsMem {
+    var matches: List<Match>? = null; var key: Any? = null
+    // Chaîne choisie avec « Watch on » pour chaque match (pour la durée de l'app).
+    val pref = HashMap<String, Int>()
+    var lastTune = 0L
+}
 
 object SportsFind {
     private val SPORT_CH = Regex("(?i)sport|deport|foot|dazn|bein|eurosport|laliga|movistar|rmc|tnt|premier|viaplay|arena|setanta|eleven|ssc|ad sport|alkass|espn|fox|canal\\+|sky")
@@ -375,8 +388,8 @@ private fun isGone(f: Fixture): Boolean = f.status in setOf("FINISHED", "AWARDED
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun SportsScreen(
-    chans: List<Channel>, epg: Epg, recs: List<Rec>, cfg: Cfg,
-    onPlay: (Channel) -> Unit, onDvr: (Channel, Prog, String) -> Unit, onBack: () -> Unit
+    chans: List<Channel>, epg: Epg, recs: List<Rec>, cfg: Cfg, playing: Channel?,
+    onPlay: (Channel) -> Unit, onPreview: (Channel) -> Unit, onDvr: (Channel, Prog, String) -> Unit, onBack: () -> Unit
 ) {
     val ctx = LocalContext.current
     var clock by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -421,6 +434,27 @@ fun SportsScreen(
     val mine = if (filter.isEmpty()) allM.filter { fav(it) && (isLive(it.fx, clock) || it.fx.kick > clock) }
         .sortedWith(compareBy({ if (isLive(it.fx, clock)) 0 else 1 }, { it.fx.kick })) else emptyList()
     val remIds = remember(recs) { recs.filter { it.kind == "rem" }.map { it.id }.toHashSet() }
+    // Chaîne d'un match : celle choisie avec « Watch on », sinon une de votre pays, la meilleure qualité d'abord.
+    fun qRank(c: Channel): Int = when (Versions.quality(c.name)) { "UHD", "4K" -> 0; "FHD" -> 1; "HD" -> 2; "" -> 3; else -> 4 }
+    fun chosen(m: Match): Channel? {
+        SportsMem.pref[m.key]?.let { id -> m.chans.firstOrNull { it.first.id == id }?.let { return it.first } }
+        return m.chans.map { it.first }.sortedWith(compareBy({ if (cfg.country.isNotEmpty() && countryOf(it.cat, cfg) == cfg.country) 0 else 1 }, { qRank(it) })).firstOrNull()
+    }
+    var focused by remember { mutableStateOf<Match?>(null) }
+    var watchOn by remember { mutableStateOf(false) }   // vrai : la boîte du match sert à choisir la chaîne (appui long)
+    // Mini téléviseur : la carte en direct sur laquelle on s'arrête (1 s) passe à l'écran ;
+    // au moins 2 s entre deux changements, l'ancien flux s'arrête avant le nouveau (un seul lecteur).
+    LaunchedEffect(focused?.key) {
+        val m = focused ?: return@LaunchedEffect
+        if (!isLive(m.fx, System.currentTimeMillis())) return@LaunchedEffect
+        val ch = chosen(m) ?: return@LaunchedEffect
+        delay(1000)
+        if (playing?.id == ch.id) return@LaunchedEffect
+        val since = System.currentTimeMillis() - SportsMem.lastTune
+        if (since < 2000) delay(2000 - since)
+        SportsMem.lastTune = System.currentTimeMillis()
+        onPreview(ch)
+    }
     fun hasRem(m: Match) = m.chans.any { (c, p) -> "${c.id}_${p.start}_rem" in remIds }
 
     // Sélection : chaque rangée garde sa carte ; en revenant du menu, retour sur la carte quittée.
@@ -456,9 +490,34 @@ fun SportsScreen(
         }
         if (cust.isEmpty()) try { pillReq("#custom").requestFocus() } catch (e: Exception) { }
     }
-    BackHandler { if (pick != null) pick = null else if (cust.isNotEmpty()) custBack() else RailNav.focusMenu?.invoke() ?: onBack() }
+    BackHandler { if (pick != null) { pick = null; watchOn = false } else if (cust.isNotEmpty()) custBack() else RailNav.focusMenu?.invoke() ?: onBack() }
 
-    Box(Modifier.fillMaxSize().background(if (Th.light) Color(0xFFF2F2F2) else Color.Black).background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Th.header, 0.25f to Th.bgMid, 1f to Th.bgMid))) {
+    val bgTop = Th.header; val bgMid = Th.bgMid
+    BoxWithConstraints(Modifier.fillMaxSize()
+        .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
+        .drawWithContent {
+            // Fond de l'écran, avec un trou là où la vidéo (dessinée dessous) apparaît.
+            drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to bgTop, 0.25f to bgMid, 1f to bgMid))
+            val mw = size.width * SPORT_W
+            drawRoundRect(Color.Transparent, androidx.compose.ui.geometry.Offset(size.width - SPORT_END.toPx() - mw, SPORT_TOP.toPx()),
+                androidx.compose.ui.geometry.Size(mw, mw * 9f / 16f), androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
+                blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
+            drawContent()
+        }) {
+        val miniW = maxWidth * SPORT_W
+        val miniH = miniW * 9f / 16f
+        // Cadre et nom de la chaîne sur le mini téléviseur.
+        Box(Modifier.align(Alignment.TopEnd).padding(top = SPORT_TOP, end = SPORT_END).size(miniW, miniH)
+            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(10.dp))) {
+            if (playing == null) Text("Select a live match", color = Th.sub, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center))
+            else Text(niceName(playing.name), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(5.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 2.dp))
+        }
+        // À gauche du mini téléviseur : le match sélectionné en grand.
+        val fm = focused ?: live.firstOrNull() ?: mine.firstOrNull()
+        Box(Modifier.padding(start = RAIL_W + 28.dp, top = SPORT_TOP, end = miniW + SPORT_END + 24.dp).height(miniH).fillMaxWidth()) {
+            if (fm != null) MatchInfo(fm, isLive(fm.fx, clock), clock, chosen(fm), cfg)
+        }
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Football", color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
@@ -488,16 +547,18 @@ fun SportsScreen(
                 else -> ""
             }
             if (msg.isNotEmpty()) {
-                Text(msg, color = Th.sub, fontSize = 15.sp, modifier = Modifier.padding(start = 28.dp, top = 24.dp, end = 40.dp))
+                Text(msg, color = Th.sub, fontSize = 15.sp, modifier = Modifier.padding(start = 28.dp, top = 24.dp, end = miniW + SPORT_END + 24.dp))
             } else {
                 val lc = rememberLazyListState()
+                // Les rangées commencent sous le mini téléviseur.
+                Spacer(Modifier.height((SPORT_TOP + miniH - 58.dp).coerceAtLeast(0.dp)))
                 LazyColumn(state = lc, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
                     fun section(rk: String, title: String, l: List<Match>, liveRow: Boolean, mixed: Boolean = false) {
                         if (l.isEmpty()) return
                         item(key = "t$rk") {
-                            Row(Modifier.padding(start = 28.dp, top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.padding(start = 28.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (liveRow) { Box(Modifier.size(9.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFFFF4D4D))); Spacer(Modifier.width(8.dp)) }
-                                Text(title, color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                Text(title, color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                 Text("  \u00b7  ${l.size}", color = Th.sub, fontSize = 14.sp)
                             }
                         }
@@ -509,8 +570,12 @@ fun SportsScreen(
                                 items(l, key = { it.key }) { m ->
                                     val ck = rk + m.key
                                     val lv = if (mixed) isLive(m.fx, clock) else liveRow
-                                    MatchCard(m, lv, clock, hasRem(m), fav(m), req(ck), { rowLast[rk] = ck; last[0] = ck }) {
-                                        if (lv && m.chans.size == 1) onPlay(m.chans[0].first) else pick = m
+                                    MatchCard(m, lv, clock, hasRem(m), fav(m), req(ck), { rowLast[rk] = ck; last[0] = ck; focused = m },
+                                        // Appui long : choisir la chaîne (« Watch on ») ou les rappels.
+                                        onLong = { watchOn = lv; pick = m }) {
+                                        // OK : en direct = plein écran sur la chaîne choisie ; à venir = rappels.
+                                        val ch = if (lv) chosen(m) else null
+                                        if (ch != null) onPlay(ch) else { watchOn = false; pick = m }
                                     }
                                 }
                             }
@@ -567,8 +632,8 @@ fun SportsScreen(
         if (pm != null) {
             val started = isLive(pm.fx, clock)
             PanelDialog(
-                pm.fx.home.short + " \u2013 " + pm.fx.away.short, { pick = null },
-                actions = { PButton("Close", { pick = null }) },
+                if (started) "Watch on" else pm.fx.home.short + " \u2013 " + pm.fx.away.short, { pick = null; watchOn = false },
+                actions = { PButton("Close", { pick = null; watchOn = false }) },
                 side = PSide("Match") { _ ->
                     Column {
                         Text(pm.fx.comp, color = Th.sub, fontSize = 14.sp)
@@ -587,11 +652,14 @@ fun SportsScreen(
                     val (c, p) = pm.chans[i]
                     val q = Versions.quality(c.name)
                     val rem = "${c.id}_${p.start}_rem" in remIds
-                    val sub = listOfNotNull(countryLabel(countryOf(c.cat, cfg)), q.ifBlank { null },
+                    val on = started && playing?.id == c.id
+                    val sub = listOfNotNull(countryLabel(countryOf(c.cat, cfg)), q.ifBlank { null }, if (on) "Playing" else null,
                         if (!started) (if (rem) "Reminder set" else "Remind me") else null).joinToString(" \u00b7 ")
                     PItem(niceName(c.name), sub, {
-                        if (started) { pick = null; onPlay(c) } else onDvr(c, p, if (rem) "unrem" else "rem")
-                    }, icon = c.icon, autoFocus = i == 0)
+                        // En direct : la chaîne passe au mini téléviseur et devient celle du match.
+                        if (started) { SportsMem.pref[pm.key] = c.id; SportsMem.lastTune = System.currentTimeMillis(); onPreview(c); pick = null; watchOn = false }
+                        else onDvr(c, p, if (rem) "unrem" else "rem")
+                    }, icon = c.icon, autoFocus = if (started) (chosen(pm)?.id == c.id) else i == 0)
                 }
             }
         }
@@ -625,24 +693,57 @@ private fun TeamLine(t: Team, col: Color, size: androidx.compose.ui.unit.TextUni
     }
 }
 
+// Match sélectionné, en grand à gauche du mini téléviseur.
+@Composable
+private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg) {
+    val fx = m.fx
+    Column(Modifier.fillMaxSize().padding(top = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(fx.comp, color = Th.sub, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            if (live) {
+                Spacer(Modifier.width(8.dp))
+                Text("LIVE", color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.border(1.dp, Th.text, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (fx.status == "PAUSED") "Half-time" else fx.minute.ifBlank { "${((now - fx.kick) / 60000L).coerceAtLeast(0L)} min" }, color = Th.sub, fontSize = 14.sp)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        TeamLine(fx.home, Th.text, 24.sp, 36.dp, if (live) fx.sh else null)
+        Spacer(Modifier.height(6.dp))
+        TeamLine(fx.away, Th.text, 24.sp, 36.dp, if (live) fx.sa else null)
+        Spacer(Modifier.weight(1f))
+        val on = m.chans.joinToString("   ") { (c, _) -> niceName(c.name) + " \u00b7 " + countryLabel(countryOf(c.cat, cfg)) }
+        Text(if (m.chans.isEmpty()) "Not on your channels" else "On: $on", color = Th.sub, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(4.dp))
+        Text(when {
+            m.chans.isEmpty() -> whenLabel(fx.kick, now)
+            live -> "OK full screen \u00b7 Hold OK: watch on\u2026"
+            else -> whenLabel(fx.kick, now) + " \u00b7 OK: reminder"
+        }, color = Th.text, fontSize = 13.sp, maxLines = 1)
+    }
+}
+
 // Carte d'un match : écussons, équipes, score en direct. Sélectionnée = fond clair et texte foncé (luminosité).
 @Composable
-private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: Boolean, req: FocusRequester, onFocus: () -> Unit, onClick: () -> Unit) {
+private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: Boolean, req: FocusRequester, onFocus: () -> Unit, onLong: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
+    val fired = remember { booleanArrayOf(false) }
     val none = m.chans.isEmpty()
     val bg = if (f) Color(0xFFF2F2F2) else Th.cell
     val fg = if (f) Color(0xFF14213D) else if (none) Th.sub else Th.text
     val sub = if (f) Color(0xFF3A4560) else Th.sub
     val fx = m.fx
     Column(
-        Modifier.width(300.dp).height(160.dp)
+        Modifier.width(262.dp).height(132.dp)
             .focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
+            .onPreviewKeyEvent { ev -> okLong(ev, fired, onClick, onLong) }
+            .focusable()
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
             .border(2.dp, if (f) Color.White else Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
-            .clickable(remember { MutableInteractionSource() }, null) { onClick() }
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text((if (fav) "\u2605 " else "") + fx.comp, color = sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -651,10 +752,10 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
                     .border(1.dp, fg, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
             else if (rem) Text("\u23F0", color = fg, fontSize = 13.sp)
         }
-        Spacer(Modifier.height(8.dp))
-        TeamLine(fx.home, fg, 18.sp, 26.dp, if (liveRow) fx.sh else null)
-        Spacer(Modifier.height(4.dp))
-        TeamLine(fx.away, fg, 18.sp, 26.dp, if (liveRow) fx.sa else null)
+        Spacer(Modifier.height(6.dp))
+        TeamLine(fx.home, fg, 16.sp, 22.dp, if (liveRow) fx.sh else null)
+        Spacer(Modifier.height(3.dp))
+        TeamLine(fx.away, fg, 16.sp, 22.dp, if (liveRow) fx.sa else null)
         Spacer(Modifier.weight(1f))
         Row {
             val mins = ((now - fx.kick) / 60000L).coerceAtLeast(0L)

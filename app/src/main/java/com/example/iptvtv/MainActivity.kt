@@ -661,6 +661,8 @@ fun App() {
     // Guide ouvert depuis le lecteur, puis une chaîne choisie dedans : le Retour final du guide ramène au direct en plein écran.
     var guideFromPlayer by remember { mutableStateOf(false) }
     var fromGuide by remember { mutableStateOf(false) }
+    // Chaîne lancée depuis Football : Retour du plein écran revient à Football, même après un zapping.
+    var fromSports by remember { mutableStateOf(false) }
     // Direct lancé depuis l'écran Replay : Retour y ramène.
     var fromReplay by remember { mutableStateOf(false) }
     var quietStart by remember { mutableStateOf(false) }
@@ -1211,11 +1213,13 @@ fun App() {
             val veilA = if (veilNow) 1f else veil.value
             val heroF = if (heroShown) 1f else 0f
             BoxWithConstraints(Modifier.fillMaxSize()) {
-            val vW = maxWidth * (1f - (1f - HERO_W) * heroF)
-            val vH = maxHeight + (maxWidth * HERO_W * (9f / 16f) - maxHeight) * heroF
-            val sX = PicMode.scaleX(PicMode.main) * (1f - heroF) + heroF
-            val sY = PicMode.scaleY(PicMode.main) * (1f - heroF) + heroF
-            Box(Modifier.align(Alignment.TopEnd).size(vW, vH), contentAlignment = Alignment.Center) {
+            // Football : la vidéo dans le mini téléviseur (en haut à droite, même place que dans l'écran Football).
+            val sportsMini = screen == "sports" && !full
+            val vW = if (sportsMini) maxWidth * SPORT_W else maxWidth * (1f - (1f - HERO_W) * heroF)
+            val vH = if (sportsMini) maxWidth * SPORT_W * (9f / 16f) else maxHeight + (maxWidth * HERO_W * (9f / 16f) - maxHeight) * heroF
+            val sX = if (sportsMini) 1f else PicMode.scaleX(PicMode.main) * (1f - heroF) + heroF
+            val sY = if (sportsMini) 1f else PicMode.scaleY(PicMode.main) * (1f - heroF) + heroF
+            Box(Modifier.align(Alignment.TopEnd).then(if (sportsMini) Modifier.padding(top = SPORT_TOP, end = SPORT_END).clip(RoundedCornerShape(10.dp)) else Modifier).size(vW, vH), contentAlignment = Alignment.Center) {
             AndroidView(
                 factory = {
                     PlayerView(it).apply {
@@ -1257,6 +1261,7 @@ fun App() {
                 // Navigation par le menu : ce n'est pas un retour du lecteur. La carte « lancée » ne doit plus être restaurée
                 // (sinon, au retour de Recherche / Réglages, l'accueil revenait sur « Continue watching »).
                 if (d != "home") HomeNav.cardId = HomeNav.NONE
+                fromSports = false
                 guideFromMini = false
                 guideFromPlayer = false
                 when (d) {
@@ -1321,7 +1326,9 @@ fun App() {
                 screen == "multi" -> MultiviewScreen(exo, shown, epg, cur) { screen = menuFrom; menuFrom = "" }
                 // Sports (football) : matchs du guide, en direct et à venir.
                 screen == "sports" -> CompositionLocalProvider(LocalThemed provides true) {
-                    SportsScreen(shown, epg, recs, cfg, { FavZap.on = false; play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; screen = "" },
+                    SportsScreen(shown, epg, recs, cfg, cur, { FavZap.on = false; play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; fromSports = true; screen = "" },
+                        // Mini téléviseur : la chaîne joue sans changer le pays ni l'historique.
+                        { ch -> bg = ch },
                         { ch, p, act ->
                             when (act) {
                                 "rem" -> Dvr.schedule(ctx, ch, p, "rem")
@@ -1398,11 +1405,12 @@ fun App() {
                     onVod = { v -> LiveVod.open(v); LiveVod.backTo = ""; screen = if (v.kind == "series") "series" else "movies" }
                 ) {
                     if (fromReplay) { fromReplay = false; full = false; screen = "replay" }
+                    else if (fromSports) { fromSports = false; full = false; RailNav.back = ""; screen = "sports" }
                     else if (fromGuide) screen = "guide" else onRootBack { full = false }
                 }
                 else -> CompositionLocalProvider(LocalThemed provides true) { Home(
                     shownC, sources, epg, status, hist, cur,
-                    { play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false },
+                    { play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; fromSports = false },
                     { screen = "search" }, { settingsPage = ""; screen = "settings" }, { settingsPage = "sources"; screen = "settings" },
                     { editCh = it.id },
                     { screen = "guide" },
