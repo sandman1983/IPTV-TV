@@ -607,7 +607,12 @@ fun SportsScreen(
         // Grand match : celui qui passe dans le mini téléviseur (comme YouTube TV / Apple TV), pas la carte sélectionnée.
         val fm = playing?.let { p -> allM.firstOrNull { m -> isLive(m.fx, clock) && m.chans.any { it.first.id == p.id } } }
         // Aide pour la carte sélectionnée.
-        val hint = focused?.let { f -> when { isLive(f.fx, clock) && f.chans.isNotEmpty() -> "OK full screen \u00b7 Hold OK: watch on\u2026"; f.chans.isEmpty() -> ""; else -> "OK: reminder" } }.orEmpty()
+        // Aide : sur le match du mini téléviseur, ce que fait OK ; sur une autre carte, on nomme ce match (sinon l'aide semblait parler du grand match).
+        val hint = focused?.let { f ->
+            val act = when { isLive(f.fx, clock) && f.chans.isNotEmpty() -> "OK full screen \u00b7 Hold OK: watch on\u2026"; f.chans.isEmpty() -> "Not on your channels"; else -> "OK: reminder" }
+            if (fm != null && f.key == fm.key) act
+            else "${f.fx.home.short} \u2013 ${f.fx.away.short} \u00b7 " + (if (isLive(f.fx, clock)) minuteLabel(f.fx, clock) else whenLabel(f.fx.kick, clock)) + " \u00b7 " + act
+        }.orEmpty()
         // Buteurs absents du tableau des scores : fiche du match (seulement le match du haut, en direct, s'il y a des buts).
         var extraGoals by remember { mutableStateOf<Pair<Long, List<Goal>>?>(null) }
         val needGoals = fm != null && isLive(fm.fx, clock) && fm.fx.goals.isEmpty() && ((fm.fx.sh ?: 0) + (fm.fx.sa ?: 0)) > 0
@@ -805,7 +810,7 @@ private fun whenLabel(t: Long, now: Long): String {
 @Composable
 private fun TeamLine(t: Team, col: Color, size: androidx.compose.ui.unit.TextUnit, crest: androidx.compose.ui.unit.Dp, score: Int? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(crest).clip(RoundedCornerShape(crest)).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(crest).clip(RoundedCornerShape(crest)).background(CREST_DISC), contentAlignment = Alignment.Center) {
             if (t.crest.isNotBlank()) AsyncImage(model = t.crest, contentDescription = null, modifier = Modifier.fillMaxSize().padding(crest * 0.12f), contentScale = ContentScale.Fit)
         }
         Spacer(Modifier.width(10.dp))
@@ -822,36 +827,69 @@ private fun TeamLine(t: Team, col: Color, size: androidx.compose.ui.unit.TextUni
 @Composable
 private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg, extra: List<Goal>? = null, hint: String = "") {
     val fx = m.fx
-    // Décor (comme Apple TV / DAZN) : lueur aux couleurs des deux clubs, grands écussons estompés. Purement décoratif.
-    // Couleurs assombries (moitié vers le noir) et légères : le fond reste sombre, les écussons et le texte restent lisibles.
-    // Fond neutre en fondu (plus de couleurs de club) : les écussons se voient bien.
-    // Lumière douce derrière les écussons (en haut à gauche), qui s'efface sans bord : les écussons ressortent bien.
-    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp))
-        .drawBehind {
-            val c = androidx.compose.ui.geometry.Offset(60.dp.toPx(), size.height * 0.42f)
-            val r = size.width * 0.55f
-            drawRect(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.04f), Color.Transparent), center = c, radius = r))
-        }) {
-    Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (fx.emblem.isNotBlank()) { AsyncImage(model = fx.emblem, contentDescription = null, modifier = Modifier.size(18.dp), contentScale = ContentScale.Fit); Spacer(Modifier.width(6.dp)) }
-            Text(fx.comp, color = Th.sub, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            if (live) {
-                Spacer(Modifier.width(10.dp))
-                LiveDot(8.dp)
-                Spacer(Modifier.width(6.dp))
-                Text(minuteLabel(fx, now), color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    // Carte « verre » (comme les concepts DAZN / Apple TV) : pastille compétition + minute en haut,
+    // un panneau de verre par équipe (écusson sur disque clair, nom, buteurs, score),
+    // deux grands écussons en filigrane aux bords, en gris relevé : même un écusson noir se voit sur le fond sombre.
+    val goals = extra ?: fx.goals
+    fun scorers(t: Team): String = goals.filter { it.teamId == t.id && it.player.isNotBlank() }.groupBy { it.player }.entries
+        .joinToString(" \u00b7 ") { (p, gs) -> p + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " (og)" else "") } }
+    BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.03f))) {
+        val wm = (maxHeight * 0.85f).coerceAtMost(180.dp)
+        if (fx.home.crest.isNotBlank()) AsyncImage(model = fx.home.crest, contentDescription = null, alpha = 0.14f, colorFilter = LIFTED_GREY,
+            contentScale = ContentScale.Fit, modifier = Modifier.size(wm).align(Alignment.CenterStart).offset(x = -wm / 2))
+        if (fx.away.crest.isNotBlank()) AsyncImage(model = fx.away.crest, contentDescription = null, alpha = 0.14f, colorFilter = LIFTED_GREY,
+            contentScale = ContentScale.Fit, modifier = Modifier.size(wm).align(Alignment.CenterEnd).offset(x = wm / 2))
+        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // Pastille : compétition + minute (ou heure du coup d'envoi).
+            Row(
+                Modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.08f))
+                    .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (fx.emblem.isNotBlank()) { AsyncImage(model = fx.emblem, contentDescription = null, modifier = Modifier.size(15.dp), contentScale = ContentScale.Fit); Spacer(Modifier.width(6.dp)) }
+                Text(fx.comp, color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Spacer(Modifier.width(8.dp))
+                if (live) { LiveDot(7.dp); Spacer(Modifier.width(5.dp)); Text(minuteLabel(fx, now), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                else Text(whenLabel(fx.kick, now), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
+            Spacer(Modifier.height(8.dp))
+            GlassTeam(fx.home, if (live) fx.sh else null, if (live) scorers(fx.home) else "")
+            Spacer(Modifier.height(6.dp))
+            GlassTeam(fx.away, if (live) fx.sa else null, if (live) scorers(fx.away) else "")
+            Spacer(Modifier.weight(1f))
+            if (hint.isNotEmpty()) Text(hint, color = Th.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
         }
-        Spacer(Modifier.height(10.dp))
-        TeamLine(fx.home, Th.text, 24.sp, 36.dp, if (live) fx.sh else null)
-        if (live) Scorers(fx, fx.home, extra)
-        Spacer(Modifier.height(6.dp))
-        TeamLine(fx.away, Th.text, 24.sp, 36.dp, if (live) fx.sa else null)
-        if (live) Scorers(fx, fx.away, extra)
-        Spacer(Modifier.weight(1f))
-        if (hint.isNotEmpty()) Text(hint, color = Th.text, fontSize = 13.sp, maxLines = 1)
     }
+}
+
+// Filigrane : écusson en gris, les parties sombres relevées à un gris moyen (le noir devient gris, le blanc reste blanc).
+private val LIFTED_GREY = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
+    0.6f * 0.299f, 0.6f * 0.587f, 0.6f * 0.114f, 0f, 102f,
+    0.6f * 0.299f, 0.6f * 0.587f, 0.6f * 0.114f, 0f, 102f,
+    0.6f * 0.299f, 0.6f * 0.587f, 0.6f * 0.114f, 0f, 102f,
+    0f, 0f, 0f, 1f, 0f
+)))
+
+// Disque clair derrière les petits écussons (comme Sky / DAZN) : les écussons sombres restent visibles.
+val CREST_DISC = Color(0xFFE4E6EA)
+
+// Panneau de verre d'une équipe : écusson, nom, buteurs dessous, score à droite.
+@Composable
+private fun GlassTeam(t: Team, score: Int?, scorers: String) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.07f))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(34.dp)).background(CREST_DISC), contentAlignment = Alignment.Center) {
+            if (t.crest.isNotBlank()) AsyncImage(model = t.crest, contentDescription = null, modifier = Modifier.fillMaxSize().padding(5.dp), contentScale = ContentScale.Fit)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(t.short, color = Th.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (scorers.isNotEmpty()) Text("\u26BD  $scorers", color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (score != null) Text(score.toString(), color = Th.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 10.dp))
     }
 }
 
@@ -1302,7 +1340,7 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
     fun scorers(t: Team): String = goals.filter { it.teamId == t.id && it.player.isNotBlank() }.groupBy { it.player }.entries
         .joinToString(" \u00b7 ") { (p, gs) -> p + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " (og)" else "") } }
     @Composable fun crest(t: Team) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(44.dp)).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(44.dp)).background(CREST_DISC), contentAlignment = Alignment.Center) {
             if (t.crest.isNotBlank()) AsyncImage(model = t.crest, contentDescription = null, modifier = Modifier.fillMaxSize().padding(5.dp), contentScale = ContentScale.Fit)
         }
     }
