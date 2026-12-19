@@ -1486,7 +1486,8 @@ fun ChannelEditor(
     // Calculées en arrière-plan : le menu s'ouvre tout de suite (avant : l'appli restait bloquée plusieurs secondes).
     var vers by remember { mutableStateOf<List<Channel>>(emptyList()) }
     LaunchedEffect(e.id, all, cfg.catCountry) {
-        if (onVersion != null && !fromHome) vers = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Versions.of(e, all, cfg) }
+        // Chaînes « Only in Football » : jamais proposées comme version d'une chaîne normale.
+        if (onVersion != null && !fromHome) vers = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Versions.of(e, all, cfg).filter { e.cat in cfg.footOnly || it.cat !in cfg.footOnly } }
     }
     // Les sections sont dans la colonne de gauche (comme les réglages) ; on s'ouvre sur "Edit channel".
     var page by remember { mutableStateOf(if (quick) "quick" else "edit") }
@@ -1901,7 +1902,8 @@ fun CategoryEditor(
         val ov = setOvMany(cfg.ov, all.filter { it.cat == from }) { it.copy(cat = to) }
         val cc = HashMap(cfg.catCountry)
         cc.remove(from)?.let { cc[to] = it }
-        onCfg(cfg.copy(ov = ov, cats = cfg.cats.map { if (it == from) to else it }.distinct(), catCountry = cc))
+        onCfg(cfg.copy(ov = ov, cats = cfg.cats.map { if (it == from) to else it }.distinct(), catCountry = cc,
+            footOnly = cfg.footOnly.map { if (it == from) to else it }.distinct()))
     }
     fun setCountry(name: String, code: String) {
         val m = HashMap(cfg.catCountry)
@@ -1987,6 +1989,9 @@ fun CategoryEditor(
                 item { PItem("Rename", cur, { text = cur; page = "rename" }, autoFocus = true) }
                 item { PItem("Restore original name", "Undo renaming", { restore(cur); onClose() }) }
                 item { PItem("Show all channels", "Make every channel of this category visible", { setHidden(listOf(cur), false) }) }
+                // Visible seulement dans Football : ses chaînes servent aux matchs (Watch on…), nulle part ailleurs.
+                item { PSwitch("Only in Football", if (cur in cfg.footOnly) "Hidden from Home, Guide, lists and search" else "Show these channels only in the Football hub",
+                    cur in cfg.footOnly, { onCfg(cfg.copy(footOnly = if (cur in cfg.footOnly) cfg.footOnly - cur else cfg.footOnly + cur)) }) }
             }
             "rename" -> PanelShell(
                 "Rename category", { page = "edit" }, false,

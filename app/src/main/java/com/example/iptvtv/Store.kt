@@ -78,7 +78,8 @@ data class Cfg(
     val epgShift: Map<String, Int> = emptyMap(),   // ID EPG -> décalage en minutes
     val guideShift: Map<String, Int> = emptyMap(),  // adresse du guide -> décalage en minutes
     val pics: Map<String, String> = emptyMap(),     // titre de programme -> image choisie (Find better picture)
-    val countries: List<String> = emptyList()       // pays ajoutés à la main ("@Morocco"…)
+    val countries: List<String> = emptyList(),      // pays ajoutés à la main ("@Morocco"…)
+    val footOnly: List<String> = emptyList()        // catégories « Only in Football » : vues seulement par l'écran Football
 )
 
 fun loadSources(c: Context): List<Source> {
@@ -156,6 +157,7 @@ fun cfgToJson(g: Cfg): JSONObject {
     j.put("sh", JSONObject().also { o -> for ((k, v) in g.epgShift) if (v != 0) o.put(k, v) })
     j.put("cc", JSONObject().also { o -> for ((k, v) in g.catCountry) o.put(k, v) })
     j.put("cty", JSONArray(g.countries))
+    j.put("fo", JSONArray(g.footOnly))
     j.put("sr", JSONArray().also { a -> for (r in g.series) a.put(JSONObject().put("c", r.chId).put("t", r.title).put("n", r.chName)) })
     return j
 }
@@ -187,6 +189,7 @@ fun cfgFromJson(j: JSONObject): Cfg {
         epgShift = j.optJSONObject("sh")?.let { o -> o.keys().asSequence().associateWith { k -> o.optInt(k) } } ?: emptyMap(),
         catCountry = j.optJSONObject("cc")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
         countries = j.optJSONArray("cty")?.let { d -> (0 until d.length()).map { d.getString(it) }.filter { it.startsWith("@") } } ?: emptyList(),
+        footOnly = j.optJSONArray("fo")?.let { d -> (0 until d.length()).map { d.getString(it) } } ?: emptyList(),
         series = j.optJSONArray("sr")?.let { d -> (0 until d.length()).map { val o = d.getJSONObject(it); SeriesRule(o.optInt("c"), o.optString("t"), o.optString("n")) } } ?: emptyList()
     )
 }

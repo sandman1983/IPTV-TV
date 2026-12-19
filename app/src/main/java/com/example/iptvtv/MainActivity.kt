@@ -834,7 +834,18 @@ fun App() {
             if (r.second > 0) { cfg = r.first; saveCfg(ctx, r.first) }
         }
     }
-    val shown = remember(all) { all.filter { !it.hidden } }
+    // Catégories « Only in Football » : absentes de l'accueil, du guide, des listes, de la recherche, du replay…
+    // seul l'écran Football les voit (footChans).
+    val shown = remember(all, cfg.footOnly) { val fo = cfg.footOnly.toHashSet(); all.filter { !it.hidden && it.cat !in fo } }
+    val footChans = remember(all) { all.filter { !it.hidden } }
+    // Historique : jamais de chaîne « Only in Football » (Recent, Continue watching, dernière chaîne).
+    LaunchedEffect(cfg.footOnly, all) {
+        if (cfg.footOnly.isNotEmpty()) {
+            val fo = cfg.footOnly.toHashSet()
+            val bad = all.filter { it.cat in fo }.map { it.id }.toHashSet()
+            if (hist.any { it in bad }) { hist = hist.filter { it !in bad }; saveHist(ctx, hist) }
+        }
+    }
     val shownC = remember(shown, cfg.country, cfg.catCountry) { filterCountry(shown, cfg.country, cfg).ifEmpty { shown } }
     // Replay : à chaque mise à jour du guide, les programmes des chaînes avec archive sont mémorisés
     // (le guide XML ne garde pas les jours passés ; l'écran Replay les retrouve ainsi avec leurs vignettes).
@@ -895,6 +906,8 @@ fun App() {
     var catchRec by remember { mutableStateOf<Rec?>(null) }
     var catchBack by remember { mutableStateOf("guide") }
     fun play(c: Channel) {
+        // Chaîne « Only in Football » : ni changement de pays, ni historique (elle reste dans l'écran Football).
+        if (c.cat in cfg.footOnly) { bg = c; return }
         // Chaîne d'un autre pays (ex. ouverte depuis le Replay ou la recherche) : l'app passe sur ce pays,
         // comme l'onglet pays du guide. Le numéro est juste et le zapping reste dans ce pays.
         val co = countryOf(c.cat, cfg)
@@ -905,6 +918,14 @@ fun App() {
         bg = c
         hist = pushHist(hist, c.id)
         saveHist(ctx, hist)
+    }
+    // Chaîne « Only in Football » en cours et on quitte Football (menu, guide…) : retour à la dernière chaîne normale,
+    // pour que l'accueil, la barre d'info et le zapping continuent comme d'habitude.
+    LaunchedEffect(screen, full, fromSports, cur?.id, cfg.footOnly) {
+        val c = cur ?: return@LaunchedEffect
+        if (c.cat !in cfg.footOnly) return@LaunchedEffect
+        if (screen == "sports" || (screen == "" && full && fromSports)) return@LaunchedEffect
+        bg = hist.firstNotNullOfOrNull { id -> shown.firstOrNull { it.id == id } }
     }
 
     fun recAct(act: String, id: String) {
@@ -1326,7 +1347,7 @@ fun App() {
                 screen == "multi" -> MultiviewScreen(exo, shown, epg, cur) { screen = menuFrom; menuFrom = "" }
                 // Sports (football) : matchs du guide, en direct et à venir.
                 screen == "sports" -> CompositionLocalProvider(LocalThemed provides true) {
-                    SportsScreen(shown, epg, recs, cfg, cur, { FavZap.on = false; play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; fromSports = true; screen = "" },
+                    SportsScreen(footChans, epg, recs, cfg, cur, { FavZap.on = false; play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; fromSports = true; screen = "" },
                         // Mini téléviseur : la chaîne joue sans changer le pays ni l'historique.
                         { ch -> bg = ch },
                         { ch, p, act ->
