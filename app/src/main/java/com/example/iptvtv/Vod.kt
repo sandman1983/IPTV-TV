@@ -598,9 +598,7 @@ private object VodCatalog {
 private object VodSnap {
     private const val VER = 1
     private fun file(c: android.content.Context, kind: String, country: String) = java.io.File(c.filesDir, "snap_${if (kind == "series") "ser" else "vod"}_${country.ifEmpty { "all" }}.gz")
-    fun save(c: android.content.Context, kind: String, country: String, rows0: List<VRow>) {
-        // La rangée « Collections » n'est pas gardée : ses cartes sont refaites à chaque fois (elles ne sont pas des films).
-        val rows = rows0.filter { it.key != "coll" }
+    fun save(c: android.content.Context, kind: String, country: String, rows: List<VRow>) {
         try {
             val tmp = java.io.File(c.filesDir, "snap_${kind}.tmp")
             java.io.DataOutputStream(java.util.zip.GZIPOutputStream(tmp.outputStream().buffered(65536))).use { o ->
@@ -966,7 +964,6 @@ private object VodKnown {
                 val m = VodData.tmdbGet(key, "$tp/$id?language=en-US&append_to_response=images&include_image_language=en,null,fr,es")
                     ?: return@withContext true
                 if (VodTitles.providerTmdb(v) == id) VodTitles.put(c, k, VodTitles.pick(m, ser))
-                if (!ser) VodColl.put(c, id, m)
                 val ls = m.optJSONObject("images")?.optJSONArray("logos") ?: return@withContext true
                 (0 until ls.length()).any { ls.optJSONObject(it)?.optString("file_path")?.endsWith(".png", true) == true }
             } catch (e: Exception) { return@withContext true }
@@ -1049,113 +1046,9 @@ private object VodTitles {
         val tp = if (v.kind == "series") "tv" else "movie"
         val m = try { VodData.tmdbGet(key, "$tp/$id?language=en-US") } catch (e: Exception) { null } ?: return false
         put(c, k, pick(m, v.kind == "series"))
-        if (v.kind != "series") VodColl.put(c, id, m)
         return true
     }
 }
-
-// ---- Collections (sagas) : comme Plex / Kodi / Infuse. TMDB dit à quelle saga appartient chaque film
-// (« belongs_to_collection » dans sa fiche). Demandé une fois par film en arrière-plan, gardé sur l'appareil.
-// Une collection n'apparaît que si le fournisseur a au moins 2 de ses films.
-private object VodColl {
-    class C(val id: String, val name: String, val poster: String, val backdrop: String)
-    private val of = HashMap<String, String>()      // numéro TMDB du film -> numéro de la collection ("" = aucune)
-    private val colls = HashMap<String, C>()
-    private var loaded = false
-    private var dirty = 0
-    var tick by mutableStateOf(0)
-    // Cartes « collection » de la page (clé de la carte -> films, dans l'ordre de sortie) et film -> sa carte.
-    val films = java.util.concurrent.ConcurrentHashMap<String, List<Vod>>()
-    val byFilm = java.util.concurrent.ConcurrentHashMap<String, Vod>()
-    val info = java.util.concurrent.ConcurrentHashMap<String, C>()
-    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_coll.json")
-    private fun load(c: android.content.Context) {
-        if (loaded) return
-        loaded = true
-        try {
-            val f = file(c)
-            if (!f.exists()) return
-            val o = JSONObject(f.readText())
-            o.optJSONObject("m")?.let { m -> for (k in m.keys()) of[k] = m.optString(k) }
-            o.optJSONObject("c")?.let { m -> for (k in m.keys()) { val x = m.optJSONObject(k) ?: continue; colls[k] = C(k, x.optString("n"), x.optString("p"), x.optString("b")) } }
-        } catch (e: Exception) { }
-    }
-    fun known(c: android.content.Context, tmdb: String): Boolean = synchronized(of) { load(c); of.containsKey(tmdb) }
-    // Fiche TMDB d'un film (déjà demandée ailleurs, ou par fetch) : on note sa collection.
-    fun put(c: android.content.Context, tmdb: String, m: JSONObject) {
-        if (tmdb.isBlank()) return
-        val bc = m.optJSONObject("belongs_to_collection")
-        synchronized(of) {
-            load(c)
-            if (bc == null) of[tmdb] = ""
-            else {
-                val cid = bc.optInt("id", 0).toString()
-                if (cid == "0") { of[tmdb] = ""; dirty++; return }
-                fun img(k: String, sz: String) = bc.optString(k).let { if (it.isBlank() || it == "null") "" else "https://image.tmdb.org/t/p/$sz$it" }
-                of[tmdb] = cid
-                colls[cid] = C(cid, bc.optString("name"), img("poster_path", "w342"), img("backdrop_path", "w1280"))
-            }
-            dirty++
-        }
-    }
-    // false = erreur réseau (on réessaiera plus tard).
-    fun fetch(c: android.content.Context, tmdb: String): Boolean {
-        val key = Tmdb.key(c)
-        if (key.isBlank()) return false
-        val m = try { VodData.tmdbGet(key, "movie/$tmdb?language=en-US") } catch (e: Exception) { return false }
-        if (m == null) { synchronized(of) { load(c); of[tmdb] = ""; dirty++ }; return true }
-        put(c, tmdb, m)
-        return true
-    }
-    fun save(c: android.content.Context) {
-        val o = JSONObject(); val m = JSONObject(); val cc = JSONObject()
-        synchronized(of) {
-            if (dirty == 0 && file(c).exists()) return
-            for ((k, v) in of) m.put(k, v)
-            for ((k, v) in colls) cc.put(k, JSONObject().put("n", v.name).put("p", v.poster).put("b", v.backdrop))
-            dirty = 0
-        }
-        o.put("m", m); o.put("c", cc)
-        try { file(c).writeText(o.toString()) } catch (e: Exception) { }
-    }
-    fun tmdbOf(c: android.content.Context, v: Vod): String =
-        VodTitles.providerTmdb(v).ifEmpty { VodData.cached(c, vodKey(v))?.tmdbId.orEmpty() }
-    // Cartes « collection » pour les films visibles (au moins 2 films différents), la plus récemment enrichie d'abord.
-    fun cards(c: android.content.Context, l: List<Vod>): List<Vod> {
-        val groups = HashMap<String, MutableMap<String, Vod>>()   // collection -> (film TMDB -> une version)
-        synchronized(of) {
-            load(c)
-            for (v in l) {
-                if (v.kind != "movie") continue
-                val t = tmdbOf(c, v)
-                if (t.isEmpty()) continue
-                val cid = of[t] ?: continue
-                if (cid.isEmpty() || colls[cid] == null) continue
-                val g = groups.getOrPut(cid) { LinkedHashMap() }
-                // Une seule version par film : celle qui n'est pas en 4K de préférence.
-                val old = g[t]
-                if (old == null || (RX_4K.containsMatchIn(old.name) && !RX_4K.containsMatchIn(v.name))) g[t] = v
-            }
-        }
-        val out = ArrayList<Vod>()
-        for ((cid, g) in groups) {
-            if (g.size < 2) continue
-            val cc = synchronized(of) { colls[cid] } ?: continue
-            val fl = g.values.sortedBy { it.year.toIntOrNull() ?: 9999 }
-            val ys = fl.mapNotNull { it.year.toIntOrNull() }
-            val y0 = ys.minOrNull(); val y1 = ys.maxOrNull()
-            val yr = if (y0 == null || y1 == null) "" else if (y0 == y1) y0.toString() else "$y0 \u2013 $y1"
-            val card = Vod("#coll", cid.toIntOrNull() ?: cid.hashCode(), cc.name, cc.name, yr, cc.poster, fl.size.toString(), "", fl.maxOf { it.added }, "", "", "coll")
-            val ck = vodKey(card)
-            films[ck] = fl; info[ck] = cc
-            for (f in fl) byFilm[vodKey(f)] = card
-            out.add(card)
-        }
-        return out.sortedByDescending { it.added }
-    }
-}
-// Dernière affiche choisie dans chaque collection (retour d'un film au même endroit).
-private object CollBack { val idx = HashMap<String, Int>() }
 
 // Clé de tri A–Z : accents enlevés, article de tête ignoré (The / A / An, Le / La / Les / L', El / Los / Las, Un / Une, Il).
 private val AZ_ARTICLES = setOf("the", "a", "an", "le", "la", "les", "l", "el", "los", "las", "un", "une", "il")
@@ -1302,11 +1195,6 @@ private fun buildVodRows(
         val r = films.sortedByDescending { it.added }.asSequence().filter { seen.add(vnorm(it.title)) }.take(ROW_MAX).toList()
         if (r.isNotEmpty()) rows.add(VRow("new", "Recently added", r, r.size, null))
     }
-    // Collections (sagas) : plus bas sur la page, avant les catégories épinglées.
-    if (kind == "movie") {
-        val cs = VodColl.cards(ctx, films)
-        if (cs.isNotEmpty()) rows.add(VRow("coll", "Collections", cs.take(ROW_MAX), cs.size, null))
-    }
     // Catégories épinglées par l'utilisateur : en rangées sous les rangées fixes.
     for (c in okCats) {
         if (c.key !in pins) continue
@@ -1437,9 +1325,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     val ccMap = VodPrefs.cc
     val knownTick = VodKnown.tick
     val titleTick = VodTitles.tick
-    val collTick = VodColl.tick
     val myList = VodPrefs.myList
-    LaunchedEffect(catalog, lists, country, hidCats, hidVods, names, pins, ccMap, watchTick, knownTick, myList, titleTick, collTick) {
+    LaunchedEffect(catalog, lists, country, hidCats, hidVods, names, pins, ccMap, watchTick, knownTick, myList, titleTick) {
         val k = catalog ?: return@LaunchedEffect
         val l = lists ?: run { delay(4000); lists ?: emptyMap() }
         val b = withContext(Dispatchers.Default) { buildVodRows(ctx, k, srcIds, country, cfg, hidCats, hidVods, names, l, pins, ccMap, kind, VodKnown.unknown(ctx), myList) }
@@ -1514,32 +1401,11 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         withContext(Dispatchers.IO) { VodTitles.save(ctx) }
         VodTitles.tick++
     }
-    // Collections : la saga de chaque film (une petite demande par film, une seule fois, 4 à la fois, après les titres).
-    // Les rangées se refont toutes les 100 réponses. Rien n'est demandé pendant la lecture (l'écran n'est plus affiché).
-    LaunchedEffect(catalog) {
-        val k = catalog ?: return@LaunchedEffect
-        if (kind != "movie") return@LaunchedEffect
-        delay(12000)
-        val todo = withContext(Dispatchers.Default) {
-            k.films.filter { it.kind == "movie" }.map { VodColl.tmdbOf(ctx, it) }.filter { it.isNotEmpty() }.distinct().filter { !VodColl.known(ctx, it) }
-        }
-        if (todo.isEmpty()) return@LaunchedEffect
-        var done = 0
-        for (chunk in todo.chunked(4)) {
-            val r = withContext(Dispatchers.IO) { chunk.map { t -> async { VodColl.fetch(ctx, t) } }.awaitAll() }
-            if (r.none { it }) { delay(30000); continue }
-            done += chunk.size
-            if (done % 100 < 4) { withContext(Dispatchers.IO) { VodColl.save(ctx) }; VodColl.tick++ }
-            delay(60)
-        }
-        withContext(Dispatchers.IO) { VodColl.save(ctx) }
-        VodColl.tick++
-    }
     // Vérification en arrière-plan : les films des rangées (et de la catégorie ouverte) encore jamais vérifiés.
     // Les inconnus de TMDB disparaissent dès qu'ils sont trouvés ; chaque film n'est vérifié qu'une fois.
     LaunchedEffect(built?.rows, gridFilms) {
-        val todo = (built?.rows.orEmpty().filter { it.key != "continue" && it.key != "coll" }.flatMap { it.films } + gridFilms.take(150))
-            .distinctBy { vodKey(it) }.filter { it.kind != "coll" && !VodKnown.checked(ctx, vodKey(it)) }
+        val todo = (built?.rows.orEmpty().filter { it.key != "continue" }.flatMap { it.films } + gridFilms.take(150))
+            .distinctBy { vodKey(it) }.filter { !VodKnown.checked(ctx, vodKey(it)) }
         if (todo.isEmpty()) return@LaunchedEffect
         delay(1500)
         // Les rangées ne sont refaites que toutes les 15 vérifications (pas à chaque titre).
@@ -1590,14 +1456,6 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     LaunchedEffect(heroFoc?.src, heroFoc?.id) {
         val v = heroFoc ?: return@LaunchedEffect
         val k = vodKey(v)
-        // Carte collection : grande image de la saga, années, et ses films (pas de fiche TMDB à demander).
-        if (v.kind == "coll") {
-            val fl = VodColl.films[k].orEmpty()
-            info = VodInfo(fl.size.toString() + " films in your list: " + fl.joinToString(" \u00b7 ") { it.title + (if (it.year.isNotBlank()) " (${it.year})" else "") },
-                "", v.year, 0L, "", VodColl.info[k]?.backdrop.orEmpty(), "", "")
-            infoFor = k
-            return@LaunchedEffect
-        }
         val known = VodData.cached(ctx, k)
         if (known != null) { info = known; infoFor = k }
         else {
@@ -1710,7 +1568,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         val k = VodState.detailKey
         if (k.isNotEmpty() && detailStack.isEmpty() && c != null) {
             val byKey = c.films.associateBy { vodKey(it) }
-            val chain = VodState.detailKeys.mapNotNull { byKey[it] ?: VodColl.byFilm.values.firstOrNull { cv -> vodKey(cv) == it } }
+            val chain = VodState.detailKeys.mapNotNull { byKey[it] }
             if (chain.isNotEmpty() && vodKey(chain.last()) == k) detailStack = chain
             else byKey[k]?.let { detailStack = listOf(it) }
         }
@@ -2028,7 +1886,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             val w = remember(v, watchTick) { Watch.get(ctx, vodRecId(v)) }
                             val sk = "res#$ri"
                             Box(contentAlignment = Alignment.Center) {
-                                VCard(v, w, reqFor(sk), { lastFocus[0] = sk; menuRowCat = null; if (v.kind != "coll") vodMenu = v }, {
+                                VCard(v, w, reqFor(sk), { lastFocus[0] = sk; menuRowCat = null; vodMenu = v }, {
                                     foc = v; focList = results; lastFocus[0] = sk
                                 }) { openItem(v) }
                             }
@@ -2144,7 +2002,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             val w = remember(v, watchTick) { Watch.get(ctx, vodRecId(v)) }
                             val gk = "grid#$gi"
                             Box(contentAlignment = Alignment.Center) {
-                                VCard(v, w, reqFor(gk), { lastFocus[0] = gk; menuRowCat = null; if (v.kind != "coll") vodMenu = v }, {
+                                VCard(v, w, reqFor(gk), { lastFocus[0] = gk; menuRowCat = null; vodMenu = v }, {
                                     foc = v; focList = gridFilms; lastFocus[0] = gk
                                     val pad = with(dens) { 14.dp.roundToPx() }
                                     scope.launch { delay(80); try { if (gridState.firstVisibleItemIndex != gi - gi % 4) gridState.animateScrollToItem(gi - gi % 4) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
@@ -2263,7 +2121,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                                 itemsIndexed(row.films, key = { _, v -> vodKey(v) }) { i, v ->
                                     val w = remember(v, watchTick) { Watch.get(ctx, vodRecId(v)) }
                                     val rk = "${row.key}#$i"
-                                    VCard(v, w, reqFor(rk), { lastFocus[0] = rk; menuRowCat = row.cat; if (v.kind != "coll") vodMenu = v }, {
+                                    VCard(v, w, reqFor(rk), { lastFocus[0] = rk; menuRowCat = row.cat; vodMenu = v }, {
                                         foc = v; focList = row.films; focRowKey = row.key; lastFocus[0] = rk; rowIdx[row.key] = i
                                         scope.launch {
                                             try { colState.animateScrollToItem(ri) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
@@ -2392,13 +2250,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             BackHandler { liveWait = false; VodState.detailKey = ""; LiveVod.pending = null; LiveVod.fromLive = false; onBack() }
         }
         val dv = detailStack.lastOrNull()
-        if (dv != null && dv.kind == "coll") key(vodKey(dv)) {
-            CollectionPage(dv, watchTick, onOpen = { x -> openItem(x) }) {
-                detailStack = detailStack.dropLast(1)
-                VodState.detailKey = detailStack.lastOrNull()?.let { vodKey(it) } ?: ""
-                if (detailStack.isEmpty()) afterMenu = true
-            }
-        } else if (dv != null) key(vodKey(dv)) {
+        if (dv != null) key(vodKey(dv)) {
             DetailPage(
                 dv, srcOf(dv.src), catalog?.films.orEmpty(), hidVods, idxHolder, watchTick,
                 onPlayMovie = { m, fs -> play(m, fs) }, onPlayEp = { sv, e, fs -> playEp(sv, e, fs) },
@@ -2860,9 +2712,6 @@ private fun DetailPage(
                             if (movieResumable) IconBtn("From start", "restart", null, onFocused = { toTop() }) { onPlayMovie(v, true) }
                             if (trailerKey != null) IconBtn("Trailer", "trailer", trailerReq, onFocused = { toTop() }) { trailerOpen = true }
                             if (versions.size > 1) IconBtn("Versions", "list", null, badge = "${versions.size}", onFocused = { toTop() }) { verOpen = true }
-                            // Fait partie d'une saga : « … Collection » ouvre la page de la collection.
-                            val collCard = VodColl.byFilm[vodKey(v)]
-                            if (collCard != null) IconBtn(collCard.title, "list", null, badge = collCard.rating, onFocused = { toTop() }) { onOpen(collCard) }
                             IconBtn(if (marked) "Watched" else "Mark watched", "eye", null, onFocused = { toTop() }) {
                                 val on = !marked
                                 VodPrefs.setWatched(ctx, vodKey(v), on)
@@ -4340,9 +4189,6 @@ private fun VCard(v: Vod, w: Triple<Long, Long, Long>?, req: FocusRequester, onL
                 )
             }
             if (!f) Box(Modifier.fillMaxSize().background(Color(0x33000000)))
-            // Collection : nombre de films en bas de l'affiche.
-            if (v.kind == "coll") Text("${v.rating} films", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xB0000000)).padding(horizontal = 7.dp, vertical = 2.dp))
             // Barre de progression : au ras du bas ; affiche choisie : posée sur le bord intérieur du cadre (comme les cartes de l'accueil).
             if (w != null && w.second > 0L && w.first > 0L && vodKey(v) !in VodPrefs.watched) {
                 Box(Modifier.align(Alignment.BottomStart).then(if (f) Modifier.padding(start = 2.5.dp, end = 2.5.dp, bottom = 2.5.dp) else Modifier)
@@ -4774,75 +4620,6 @@ private fun PersonPage(p: CastP, kind: String, films: List<Vod>, hidden: Map<Str
     }
 }
 
-
-// Page d'une collection (saga) : grande image, nom, années, puis ses films dans l'ordre de sortie.
-// OK ouvre la fiche du film ; Retour revient ici, sur ce film.
-@Composable
-private fun CollectionPage(card: Vod, watchTick: Int, onOpen: (Vod) -> Unit, onBack: () -> Unit) {
-    val rDens = androidx.compose.ui.platform.LocalDensity.current
-    val ctx = LocalContext.current
-    BackHandler { onBack() }
-    val k = vodKey(card)
-    val fl = VodColl.films[k].orEmpty()
-    val cc = VodColl.info[k]
-    val base = Th.bgBottom
-    val scope = rememberCoroutineScope()
-    val reqs = remember(k) { HashMap<Int, FocusRequester>() }
-    fun rq(i: Int) = reqs.getOrPut(i) { FocusRequester() }
-    val rs = rememberLazyListState()
-    LaunchedEffect(k, fl.size) {
-        if (fl.isEmpty()) return@LaunchedEffect
-        val i = (CollBack.idx[k] ?: 0).coerceIn(0, fl.size - 1)
-        if (i > 0) try { rowTo(rs, i, rDens, false) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
-        delay(120)
-        for (n in 0 until 5) { try { rq(i).requestFocus(); break } catch (e: Exception) { }; delay(16) }
-    }
-    Box(Modifier.fillMaxSize().background(base)) {
-        val bd = cc?.backdrop.orEmpty()
-        if (bd.isNotBlank()) {
-            AsyncImage(model = bd, contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.45f,
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.72f).align(Alignment.TopEnd))
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to base.copy(alpha = 0.6f), 0.72f to base)))
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base, 0.55f to Color.Transparent)))
-        }
-        Column(Modifier.fillMaxSize().padding(top = 40.dp)) {
-            Row(Modifier.padding(start = 48.dp, end = 90.dp)) {
-                val sh = RoundedCornerShape(12.dp)
-                Box(Modifier.width(130.dp).aspectRatio(2f / 3f).clip(sh).glassEdge(sh)) {
-                    ArtBg()
-                    if (card.icon.isNotBlank()) AsyncImage(model = card.icon, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                }
-                Spacer(Modifier.width(26.dp))
-                Column(Modifier.weight(1f).padding(top = 8.dp)) {
-                    Text(card.title, color = Th.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(listOf(card.year, "${fl.size} films in your list").filter { it.isNotBlank() }.joinToString("  \u00b7  "),
-                        color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
-                }
-            }
-            Spacer(Modifier.height(28.dp))
-            if (fl.isEmpty()) Box(Modifier.padding(start = 48.dp)) { VLoading("") }
-            else Box(Modifier.fillMaxWidth()) {
-                LazyRow(state = rs, contentPadding = PaddingValues(start = 8.dp, end = 200.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->
-                        ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionUp || ev.key == Key.DirectionDown)
-                    }) {
-                    items(fl.size, key = { vodKey(fl[it]) }) { i ->
-                        val x = fl[i]
-                        val w = remember(x, watchTick) { Watch.get(ctx, vodRecId(x)) }
-                        Column {
-                            VCard(x, w, rq(i), {}, {
-                                CollBack.idx[k] = i
-                                scope.launch { try { rowTo(rs, i, rDens) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
-                            }) { CollBack.idx[k] = i; onOpen(x) }
-                            Text(x.year, color = Th.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, start = 2.dp))
-                        }
-                    }
-                }
-                EdgeFade(Modifier.matchParentSize(), base)
-            }
-        }
-    }
-}
 
 // Fondu au bord droit d'une rangée : les affiches suivantes s'y fondent (pas de coupure nette).
 @Composable
