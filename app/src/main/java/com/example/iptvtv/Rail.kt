@@ -304,18 +304,30 @@ private fun RailGlyph(kind: Int, col: Color) {
                 drawLine(col, Offset(w * 0.60f, w * 0.17f), Offset(w * 0.68f, w * 0.40f), sw, StrokeCap.Round)
             }
             16 -> {
-                // Sports : ballon de football (cercle, pentagone au centre, coutures vers le bord)
+                // Football : ballon classique. Pentagone plein au centre, coutures vers les pièces du bord, cercle autour.
                 val c0 = Offset(w / 2f, w / 2f)
-                drawCircle(col, w * 0.45f, c0, style = Stroke(sw))
-                val pts = (0 until 5).map { k ->
+                fun pent(cx: Float, cy: Float, r: Float, rot: Double) = androidx.compose.ui.graphics.Path().apply {
+                    for (k in 0 until 5) {
+                        val a = rot + k * 2 * Math.PI / 5
+                        val x = cx + Math.cos(a).toFloat() * r; val y = cy + Math.sin(a).toFloat() * r
+                        if (k == 0) moveTo(x, y) else lineTo(x, y)
+                    }
+                    close()
+                }
+                val edge = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c0, w * 0.46f)) }
+                androidx.compose.ui.graphics.drawscope.clipPath(edge) {
+                    for (k in 0 until 5) {
+                        val a = -Math.PI / 2 + k * 2 * Math.PI / 5
+                        drawPath(pent(c0.x + Math.cos(a).toFloat() * w * 0.49f, c0.y + Math.sin(a).toFloat() * w * 0.49f, w * 0.17f, a + Math.PI), col)
+                    }
+                }
+                drawPath(pent(c0.x, c0.y, w * 0.17f, -Math.PI / 2), col)
+                for (k in 0 until 5) {
                     val a = -Math.PI / 2 + k * 2 * Math.PI / 5
-                    Offset(c0.x + Math.cos(a).toFloat() * w * 0.17f, c0.y + Math.sin(a).toFloat() * w * 0.17f)
+                    val ca = Math.cos(a).toFloat(); val sa = Math.sin(a).toFloat()
+                    drawLine(col, Offset(c0.x + ca * w * 0.17f, c0.y + sa * w * 0.17f), Offset(c0.x + ca * w * 0.33f, c0.y + sa * w * 0.33f), sw * 0.75f, StrokeCap.Round)
                 }
-                drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(pts[0].x, pts[0].y); for (q in pts.drop(1)) lineTo(q.x, q.y); close() }, col)
-                for (q in pts) {
-                    val dx = q.x - c0.x; val dy = q.y - c0.y
-                    drawLine(col, q, Offset(c0.x + dx * 2.55f, c0.y + dy * 2.55f), sw * 0.8f, StrokeCap.Round)
-                }
+                drawCircle(col, w * 0.46f, c0, style = Stroke(sw))
             }
             13 -> {
                 // Quitter : symbole marche / arrêt

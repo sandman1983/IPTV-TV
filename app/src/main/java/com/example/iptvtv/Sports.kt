@@ -66,9 +66,12 @@ val SPORT_END = 24.dp
 
 class Team(val name: String, val short: String, val crest: String, val id: String = "")
 
+class Goal(val teamId: String, val player: String, val minute: String, val og: Boolean, val pen: Boolean)
+
 class Fixture(
     val id: Long, val kick: Long, val status: String, val comp: String, val emblem: String,
-    val home: Team, val away: Team, val sh: Int?, val sa: Int?, val minute: String = "", val slug: String = ""
+    val home: Team, val away: Team, val sh: Int?, val sa: Int?, val minute: String = "", val slug: String = "",
+    val goals: List<Goal> = emptyList()
 )
 
 class Match(val fx: Fixture, val chans: List<Pair<Channel, Prog>>) {
@@ -112,7 +115,12 @@ object FootballData {
             fun num(k: String): Int? = if (ft == null || ft.isNull(k)) null else ft.optInt(k)
             val h = team(m.optJSONObject("homeTeam")); val aw = team(m.optJSONObject("awayTeam"))
             if (h.name.isBlank() || aw.name.isBlank()) continue
-            out.add(Fixture(m.optLong("id"), kick, m.optString("status"), compName(comp?.optString("name").orEmpty()), comp?.optString("emblem").orEmpty(), h, aw, num("home"), num("away")))
+            val slug = when (comp?.optString("code")) {
+                "PL" -> "eng.1"; "PD" -> "esp.1"; "SA" -> "ita.1"; "BL1" -> "ger.1"; "FL1" -> "fra.1"; "CL" -> "uefa.champions"
+                "DED" -> "ned.1"; "PPL" -> "por.1"; "ELC" -> "eng.2"; "BSA" -> "bra.1"; "WC" -> "fifa.world"; "EC" -> "uefa.euro"
+                else -> "fd." + comp?.optString("code").orEmpty()
+            }
+            out.add(Fixture(m.optLong("id"), kick, m.optString("status"), FootPrefs.NAMES[slug] ?: compName(comp?.optString("name").orEmpty()), comp?.optString("emblem").orEmpty(), h, aw, num("home"), num("away"), slug = slug))
         }
         return out.sortedBy { it.kick }
     }
@@ -254,7 +262,26 @@ object Espn {
                 if (c.optString("homeAway") == "away") { a = team; sa = sc } else { h = team; sh = sc }
             }
             if (h == null || a == null) continue
-            out.add(Fixture(e.optString("id").toLongOrNull() ?: kick, kick, status, name, logo, h, a, sh, sa, st?.optString("displayClock").orEmpty(), slug))
+            // Minute du match : « 67' », « 45'+2' », « HT »… (selon les compétitions, dans l'un ou l'autre de ces champs).
+            val cst = e.optJSONArray("competitions")?.optJSONObject(0)?.optJSONObject("status")
+            fun okMin(v: String?): String? = v?.trim()?.takeIf { it.isNotEmpty() && it != "0'" && it != "0:00" && (it.contains('\'') || it.equals("HT", true)) }
+            val minute = if (state != "in") "" else okMin(st?.optString("displayClock")) ?: okMin(ty?.optString("shortDetail"))
+                ?: okMin(cst?.optString("displayClock")) ?: okMin(cst?.optJSONObject("type")?.optString("shortDetail"))
+                ?: (st?.optDouble("clock", 0.0) ?: 0.0).let { c -> if (c > 0) "${(c / 60).toInt() + 1}'" else "" }
+            // Buteurs (actions décisives du match) : joueur, minute, but contre son camp, penalty.
+            val goals = ArrayList<Goal>()
+            e.optJSONArray("competitions")?.optJSONObject(0)?.optJSONArray("details")?.let { ds ->
+                for (gi in 0 until ds.length()) {
+                    val d = ds.optJSONObject(gi) ?: continue
+                    if (!d.optBoolean("scoringPlay")) continue
+                    val who = d.optJSONArray("athletesInvolved")?.optJSONObject(0)
+                    val pl = who?.optString("shortName").orEmpty().ifBlank { who?.optString("displayName").orEmpty() }
+                    val txt = d.optJSONObject("type")?.optString("text").orEmpty()
+                    goals.add(Goal(d.optJSONObject("team")?.optString("id").orEmpty(), pl, d.optJSONObject("clock")?.optString("displayValue").orEmpty(),
+                        d.optBoolean("ownGoal") || txt.contains("Own", true), d.optBoolean("penaltyKick") || txt.contains("Penalty", true)))
+                }
+            }
+            out.add(Fixture(e.optString("id").toLongOrNull() ?: kick, kick, status, name, logo, h, a, sh, sa, minute, slug, goals))
         }
         return out
     }
@@ -384,6 +411,18 @@ private fun isLive(f: Fixture, now: Long): Boolean =
     f.status == "IN_PLAY" || f.status == "PAUSED" || f.status == "LIVE" ||
         ((f.status == "SCHEDULED" || f.status == "TIMED") && now >= f.kick && now < f.kick + 115 * 60000L)
 
+// Minute réelle donnée par le service ; à défaut, estimation sans la mi-temps (≈).
+private fun minuteLabel(f: Fixture, now: Long): String {
+    if (f.status == "PAUSED") return "Half-time"
+    if (f.minute.isNotBlank()) return if (f.minute.equals("HT", true)) "Half-time" else f.minute
+    val e = ((now - f.kick) / 60000L).toInt().coerceAtLeast(0)
+    return when {
+        e <= 45 -> "\u2248 ${e.coerceAtLeast(1)}'"
+        e <= 60 -> "Half-time"
+        else -> "\u2248 ${(e - 15).coerceAtMost(120)}'"
+    }
+}
+
 private fun isGone(f: Fixture): Boolean = f.status in setOf("FINISHED", "AWARDED", "POSTPONED", "CANCELLED", "SUSPENDED")
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -405,8 +444,10 @@ fun SportsScreen(
         while (true) {
             val l = FootballSrc.load(ctx, age)
             fixtures = l; err = FootballSrc.err
+            // Pendant un match (ou s'il commence dans les 15 min) : toutes les minutes ; sinon toutes les 10 min.
             val now = System.currentTimeMillis()
-            delay(if (l.any { isLive(it, now) }) 120_000L else 900_000L)
+            val busy = l.any { isLive(it, now) || (it.kick > now && it.kick < now + 15 * 60000L) }
+            delay(if (busy) 60_000L else 600_000L)
             age = 0L
         }
     }
@@ -422,7 +463,7 @@ fun SportsScreen(
     val allM = matches.orEmpty().filter { !isGone(it.fx) && (it.fx.kick > clock - 3 * 3600000L) }
     fun fav(m: Match) = FootPrefs.isClub(m.fx.home.id) || FootPrefs.isClub(m.fx.away.id)
     // Compétitions choisies seulement (celles chargées pour les clubs suivis servent à « My clubs »).
-    val all = allM.filter { it.fx.slug.isEmpty() || it.fx.slug in FootPrefs.comps }
+    val all = allM.filter { it.fx.slug in FootPrefs.comps }
     val comps = remember(all) { all.groupingBy { it.fx.comp }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
     val shownM = if (filter.isEmpty()) all else all.filter { it.fx.comp == filter }
     // Ordre dans chaque rangée : vos clubs, puis les matchs sur vos chaînes, puis l'heure.
@@ -714,23 +755,34 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
                 Text("LIVE", color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.border(1.dp, Th.text, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(if (fx.status == "PAUSED") "Half-time" else fx.minute.ifBlank { "${((now - fx.kick) / 60000L).coerceAtLeast(0L)} min" }, color = Th.sub, fontSize = 14.sp)
+                Text(minuteLabel(fx, now), color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         }
         Spacer(Modifier.height(10.dp))
         TeamLine(fx.home, Th.text, 24.sp, 36.dp, if (live) fx.sh else null)
+        if (live) Scorers(fx, fx.home)
         Spacer(Modifier.height(6.dp))
         TeamLine(fx.away, Th.text, 24.sp, 36.dp, if (live) fx.sa else null)
+        if (live) Scorers(fx, fx.away)
         Spacer(Modifier.weight(1f))
-        val on = m.chans.joinToString("   ") { (c, _) -> niceName(c.name) + " \u00b7 " + countryLabel(countryOf(c.cat, cfg)) }
-        Text(if (m.chans.isEmpty()) "Not on your channels" else "On: $on", color = Th.sub, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(4.dp))
+        if (m.chans.isEmpty()) { Text("Not on your channels", color = Th.sub, fontSize = 13.sp, maxLines = 1); Spacer(Modifier.height(4.dp)) }
         Text(when {
             m.chans.isEmpty() -> whenLabel(fx.kick, now)
             live -> "OK full screen \u00b7 Hold OK: watch on\u2026"
             else -> whenLabel(fx.kick, now) + " \u00b7 OK: reminder"
         }, color = Th.text, fontSize = 13.sp, maxLines = 1)
     }
+}
+
+// Buteurs d'une équipe, sous son nom : « Haaland 23', 67' · Foden 51' (pen) ». Un but contre son camp compte pour l'autre équipe.
+@Composable
+private fun Scorers(fx: Fixture, t: Team) {
+    val l = fx.goals.filter { it.teamId == t.id && it.player.isNotBlank() }
+    if (l.isEmpty()) return
+    val txt = l.groupBy { it.player }.entries.joinToString(" \u00b7 ") { (p, gs) ->
+        p + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " (og)" else "") }
+    }
+    Text("\u26BD  $txt", color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 46.dp, top = 1.dp))
 }
 
 // Carte d'un match : écussons, équipes, score en direct. Sélectionnée = fond clair et texte foncé (luminosité).
@@ -767,8 +819,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
         TeamLine(fx.away, fg, 16.sp, 22.dp, if (liveRow) fx.sa else null)
         Spacer(Modifier.weight(1f))
         Row {
-            val mins = ((now - fx.kick) / 60000L).coerceAtLeast(0L)
-            Text(if (liveRow) (if (fx.status == "PAUSED") "Half-time" else if (fx.minute.isNotBlank() && fx.minute != "0'") "Live \u00b7 ${fx.minute}" else "Started ${hm(fx.kick)} \u00b7 $mins min") else whenLabel(fx.kick, now),
+            Text(if (liveRow) minuteLabel(fx, now) else whenLabel(fx.kick, now),
                 color = sub, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
             Text(if (none) "Not on your channels" else if (m.chans.size == 1) niceName(m.chans[0].first.name) else "${m.chans.size} channels",
                 color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
