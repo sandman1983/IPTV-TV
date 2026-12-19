@@ -978,23 +978,33 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
         return mm.chans.map { it.first }.sortedWith(compareBy({ if (inCountry(it)) 0 else 1 }, { qRank(it) })).firstOrNull()
     }
 
-    // « Watch on » : chaînes qui diffusent le match + leurs autres versions (autres fournisseurs / qualités).
-    var opts by remember { mutableStateOf<List<Channel>>(emptyList()) }
-    var baseIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
-    LaunchedEffect(panel, m?.key) {
+    // « Watch on » : page 1 = chaînes de votre liste qui diffusent le match (+ « Other versions » en dernière ligne) ;
+    // page 2 = autres versions de ces chaînes (autres fournisseurs / qualités / doublons masqués), groupées par chaîne.
+    var opts by remember { mutableStateOf<List<Channel>>(emptyList()) }          // page 1
+    var vers by remember { mutableStateOf<List<Pair<Channel, List<Channel>>>>(emptyList()) }  // page 2 (chaîne -> versions)
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(panel == "watch" || panel == "vers", m?.key) {
         if (panel != "watch") return@LaunchedEffect
-        val base = m?.chans?.map { it.first }.orEmpty()
+        val base = m?.chans?.map { it.first }.orEmpty().distinctBy { it.id }
         val curId = cur.id
-        val l = withContext(Dispatchers.Default) {
-            val out = LinkedHashMap<Int, Channel>()
-            for (c in base) { out[c.id] = c; for (v in Versions.of(c, all, cfg)) out.putIfAbsent(v.id, v) }
-            if (curId !in out) out[curId] = cur
-            out.values.distinctBy { it.url }.let { l0 -> if (l0.none { it.id == curId }) listOf(cur) + l0 else l0 }
-                .sortedWith(compareBy({ if (it.id == curId) 0 else 1 }, { if (inCountry(it)) 0 else 1 }, { qRank(it) }))
+        val (o, v) = withContext(Dispatchers.Default) {
+            val seen = HashSet<String>()
+            base.forEach { seen.add(it.url) }
+            val groups = base.map { c -> c to Versions.of(c, all, cfg).filter { it.id != c.id && seen.add(it.url) }.sortedBy { qRank(it) } }
+            // Chaîne regardée qui n'est ni dans la liste ni une version connue : ajoutée en tête.
+            val known = curId in base.map { it.id } || groups.any { g -> g.second.any { it.id == curId } }
+            val playIn = { c: Channel -> c.id == curId || groups.firstOrNull { it.first.id == c.id }?.second?.any { it.id == curId } == true }
+            val o0 = (if (known) base else listOf(cur) + base)
+                .sortedWith(compareBy({ if (playIn(it)) 0 else 1 }, { if (inCountry(it)) 0 else 1 }, { qRank(it) }))
+            o0 to groups.filter { it.second.isNotEmpty() }.sortedBy { g -> o0.indexOfFirst { it.id == g.first.id } }
         }
-        baseIds = base.map { it.id }.toSet()
-        opts = l; sel = 0
+        opts = o; vers = v; ready = true
+        sel = 0
     }
+    val verFlat = vers.flatMap { it.second }
+    val verCount = verFlat.size
+    val watchRows = opts.size + (if (verCount > 0) 1 else 0)   // dernière ligne = « Other versions »
+    fun parentOfCur(): Int? = vers.firstOrNull { g -> g.second.any { it.id == cur.id } }?.first?.id
     // Autres matchs en direct : ceux qui passent sur vos chaînes (compétitions affichées ou vos clubs), + celui regardé.
     fun fav(x: Match) = FootPrefs.isClub(x.fx.home.id) || FootPrefs.isClub(x.fx.away.id)
     val liveL = ms.filter { x ->
@@ -1002,13 +1012,28 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
     }.sortedWith(compareBy({ if (fav(it)) 0 else 1 }, { it.fx.kick }))
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(sel, panel) { if (panel.isNotEmpty()) try { listState.animateScrollToItem((sel - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+    LaunchedEffect(sel, panel) { if (panel.isNotEmpty()) try {
+        // Page des versions : les titres de chaîne comptent aussi comme lignes de la liste.
+        var row = sel
+        if (panel == "vers") { var n = 0; for ((gi, g) in vers.withIndex()) { if (sel < n + g.second.size) { row = sel + gi + 1; break }; n += g.second.size } }
+        listState.animateScrollToItem((row - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
 
     fun choose() {
         when (panel) {
             "watch" -> {
+                if (sel == opts.size && verCount > 0) {
+                    // Page « Other versions » : sélection sur la version regardée, sinon la première.
+                    sel = verFlat.indexOfFirst { it.id == cur.id }.coerceAtLeast(0); panel = "vers"; return
+                }
                 val c = opts.getOrNull(sel) ?: return
+                // Version regardée de cette chaîne : rien ne change (c'est déjà elle qui joue).
+                if (c.id != cur.id && parentOfCur() == c.id) { panel = ""; showBar(); return }
                 m?.let { SportsMem.pref[it.key] = c.id }
+                if (c.id != cur.id) onSwitch(c)
+                panel = ""; showBar()
+            }
+            "vers" -> {
+                val c = verFlat.getOrNull(sel) ?: return
                 if (c.id != cur.id) onSwitch(c)
                 panel = ""; showBar()
             }
@@ -1022,7 +1047,8 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
         }
     }
     BackHandler {
-        if (panel.isNotEmpty()) { panel = ""; showBar() }
+        if (panel == "vers") { panel = "watch"; sel = opts.size }
+        else if (panel.isNotEmpty()) { panel = ""; showBar() }
         else { SportsMem.backTo = m?.key ?: SportsMem.watching; onBack() }
     }
     val fr = remember { FocusRequester() }
@@ -1037,7 +1063,7 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                 when (ev.key) {
                     Key.DirectionUp, Key.DirectionDown -> {
                         if (down) {
-                            val n = if (panel == "watch") opts.size else if (panel == "live") liveL.size else 0
+                            val n = when (panel) { "watch" -> watchRows; "vers" -> verCount; "live" -> liveL.size; else -> 0 }
                             if (panel.isEmpty()) showBar()
                             else if (n > 0) sel = (sel + if (ev.key == Key.DirectionDown) 1 else -1).coerceIn(0, n - 1)
                         }
@@ -1045,7 +1071,7 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                     }
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                         if (down && ev.nativeKeyEvent.repeatCount == 0) {
-                            if (panel.isEmpty()) { if (m != null) { opts = emptyList(); panel = "watch" } else showBar() } else choose()
+                            if (panel.isEmpty()) { if (m != null) { opts = emptyList(); vers = emptyList(); ready = false; panel = "watch" } else showBar() } else choose()
                         }
                         true
                     }
@@ -1053,6 +1079,7 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                         if (down && ev.nativeKeyEvent.repeatCount == 0) when (panel) {
                             "" -> { sel = liveL.indexOfFirst { it.key == m?.key }.coerceAtLeast(0); panel = "live" }
                             "watch" -> { panel = ""; showBar() }
+                            "vers" -> { panel = "watch"; sel = opts.size }
                         }
                         true
                     }
@@ -1091,23 +1118,65 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                 Text("Back returns to Football", color = Th.sub, fontSize = 13.sp)
             }
         }
-        // « Watch on » (à droite).
+        // « Watch on » (à droite) : vos chaînes, puis « Other versions » en dernière ligne.
         if (panel == "watch" && m != null) {
             Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(460.dp).background(Th.panel).padding(horizontal = 24.dp, vertical = 28.dp)) {
                 Text("Watch on", color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                Text("${m.fx.home.short} \u2013 ${m.fx.away.short}" + (if (opts.isNotEmpty()) " \u00b7 ${opts.size} channels" else ""), color = Th.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${m.fx.home.short} \u2013 ${m.fx.away.short}" + (if (opts.isNotEmpty()) " \u00b7 ${opts.size} " + (if (opts.size == 1) "channel" else "channels") else ""), color = Th.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(16.dp))
-                if (opts.isEmpty()) Text("Searching\u2026", color = Th.sub, fontSize = 15.sp)
+                if (!ready) Text("Searching\u2026", color = Th.sub, fontSize = 15.sp)
+                val pc = parentOfCur()
                 androidx.compose.foundation.lazy.LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(opts, key = { _, c -> c.id }) { i, c ->
+                        val playing = c.id == cur.id || pc == c.id
                         val bits = listOfNotNull(
                             countryOf(c.cat, cfg).takeIf { it.isNotEmpty() }?.let { countryLabel(it) },
                             Versions.quality(c.name).takeIf { it.isNotEmpty() },
-                            if (c.id == cur.id) "Playing" else if (c.id !in baseIds) "Other version" else null
+                            if (c.id == cur.id) "Playing" else if (pc == c.id) "Playing (other version)" else null
                         )
                         PlayerRow(i == sel) {
                             Text(niceName(c.name), color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (bits.isNotEmpty()) Text((if (c.id == cur.id) "\u25B6  " else "") + bits.joinToString(" \u00b7 "), color = Th.sub, fontSize = 14.sp, maxLines = 1)
+                            if (bits.isNotEmpty()) Text((if (playing) "\u25B6  " else "") + bits.joinToString(" \u00b7 "), color = Th.sub, fontSize = 14.sp, maxLines = 1)
+                        }
+                    }
+                    if (verCount > 0) item(key = "#vers") {
+                        PlayerRow(sel == opts.size) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Other versions ($verCount)", color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
+                                Text("\u203A", color = Th.sub, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Text("Other providers and qualities", color = Th.sub, fontSize = 14.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+        // « Other versions » : groupées sous leur chaîne.
+        if (panel == "vers" && m != null) {
+            Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(460.dp).background(Th.panel).padding(horizontal = 24.dp, vertical = 28.dp)) {
+                Text("Other versions", color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                Text("${m.fx.home.short} \u2013 ${m.fx.away.short} \u00b7 $verCount", color = Th.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(10.dp))
+                androidx.compose.foundation.lazy.LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    var k = 0
+                    for ((parent, vl) in vers) {
+                        item(key = "h${parent.id}") {
+                            Text(niceName(parent.name), color = Th.sub, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
+                        }
+                        for (v in vl) {
+                            val idx = k++
+                            item(key = "v${parent.id}_${v.id}") {
+                                val bits = listOfNotNull(
+                                    Versions.quality(v.name).takeIf { it.isNotEmpty() },
+                                    v.cat.takeIf { it.isNotBlank() },
+                                    if (v.id == cur.id) "Playing" else null
+                                )
+                                PlayerRow(idx == sel) {
+                                    Text(niceName(v.name), color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (bits.isNotEmpty()) Text((if (v.id == cur.id) "\u25B6  " else "") + bits.joinToString(" \u00b7 "), color = Th.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
                         }
                     }
                 }
