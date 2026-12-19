@@ -2260,7 +2260,7 @@ fun SettingsHub(
             // Liste des chaînes d'un guide : retour sur « Channels » (guide ajouté) ou sur le guide du fournisseur.
             "guide_chs" -> if (selEpg in cfg.epgs) { gMenuRet = "chs"; page = "guide_menu" } else page = "guides"
             "guide_shift" -> page = "guide_menu"
-            "tmdb_key", "omdb_key", "os_acct" -> page = "online"
+            "tmdb_key", "omdb_key", "os_acct", "fd_key" -> page = "online"
             "online" -> page = "display"
             "guide_url" -> page = "guide_menu"
             "guide_ren" -> page = "guide_menu"
@@ -2672,6 +2672,18 @@ fun SettingsHub(
                 PItem("OpenSubtitles", (if (!OpenSubs.ready(ctx)) "Not set (free account on opensubtitles.com) · " else "Set, OK to change · ") + "Subtitles for films and series",
                     { onlineFoc = 2; osApi = OpenSubs.apiKey(ctx); osUser = OpenSubs.user(ctx); osPass = OpenSubs.pass(ctx); page = "os_acct" }, autoFocus = onlineFoc == 2)
             }
+            item {
+                PItem("Football data key", (if (FootballData.key(ctx).isBlank()) "Not set (free key from football-data.org) · " else "Set, OK to change · ") + "Matches and crests in Sports",
+                    { onlineFoc = 3; epgIn = FootballData.key(ctx); page = "fd_key" }, autoFocus = onlineFoc == 3)
+            }
+        }
+        "fd_key" -> PanelShell("Football data key", { page = "online" }, actions = {
+            PButton("Save", { FootballData.setKey(ctx, epgIn); page = "online" })
+            PButton("Clear", { FootballData.setKey(ctx, ""); page = "online" })
+            PButton("Cancel", { page = "online" })
+        }) {
+            item { PInfo("On football-data.org: register for free, the key arrives by email. Used by Sports for today's and tomorrow's matches, scores and club crests (Premier League, LaLiga, Serie A, Bundesliga, Ligue 1, Champions League and more).") }
+            item { PInput("Football data key", epgIn, { epgIn = it }, autoFocus = true) }
         }
         "os_acct" -> PanelShell("OpenSubtitles", { page = "online" }, actions = {
             PButton("Save", { OpenSubs.setAccount(ctx, osApi, osUser, osPass); page = "online" })

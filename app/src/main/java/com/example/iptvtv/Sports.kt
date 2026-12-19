@@ -1,5 +1,6 @@
 package com.example.iptvtv
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,149 +23,195 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.Normalizer
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
 
-// ---- Sports (football) : matchs trouvés dans le guide ----
-// Un match = deux équipes autour de « v / vs / - / – » dans le titre, sinon le sous-titre, sinon le début de la description.
-// Le même match sur plusieurs chaînes (pays, langues) ne fait qu'une carte.
+// ---- Sports (football) ----
+// Les matchs viennent d'un service de résultats (football-data.org, clé gratuite saisie par l'utilisateur),
+// puis on cherche dans le guide les chaînes qui les diffusent (programme à l'heure du coup d'envoi qui nomme les équipes).
 
-class Match(
-    val key: String, val home: String, val away: String, val comp: String,
-    val start: Long, val stop: Long,
-    val chans: List<Pair<Channel, Prog>>
+class Team(val name: String, val short: String, val crest: String)
+
+class Fixture(
+    val id: Long, val kick: Long, val status: String, val comp: String, val emblem: String,
+    val home: Team, val away: Team, val sh: Int?, val sa: Int?
 )
 
-object SportsFind {
-    // Autres sports : le programme est ignoré (la section est faite pour le football).
-    private val OTHER = Regex("(?i)\\b(basket|baloncesto|nba|euroleague|tennis|tenis|rugby|f1|formula ?1|fórmula ?1|motogp|moto ?gp|golf|nfl|nhl|hockey|handball|balonmano|boxe|boxing|boxeo|ufc|mma|cricket|críquet|cyclisme|ciclismo|cycling|volley|voleibol|darts|snooker|padel|pádel|athlétisme|atletismo|natation|swimming|ski|esquí)\\b")
-    // Rediffusions, résumés, émissions : pas un match en direct.
-    private val NOT_LIVE = Regex("(?i)\\b(highlights|résumé|resume|resumen|rediff\\w*|repetici[oó]n|reposici[oó]n|diferido|replay|best of|magazine|preview|previa|post ?match|postpartido|análisis|analisis|goals|buts|goles|classic|leyendas|legends|docu\\w*)\\b|\\(R\\)")
-    private val FOOT = Regex("(?i)foot|fútbol|futbol|soccer|calcio|liga|league|ligue|copa|coupe|coppa|cup|pokal|champions|serie a|bundesliga|eredivisie|s[üu]per lig|uefa|fifa|jornada|journée|matchday|giornata|botola|mundial|world cup")
-    private val SPORT_CH = Regex("(?i)sport|deport|foot|dazn|bein|eurosport|laliga|movistar|rmc|tnt|premier|viaplay|arena|setanta|eleven|ssc|ad sport|alkass|espn|fox")
-    private val SEP = Regex("\\s+(?:v|vs\\.?|VS|-|–|—|x|contre|contra)\\s+")
-    private val CUT = Regex("\\s*[(\\[|].*$")
+class Match(val fx: Fixture, val chans: List<Pair<Channel, Prog>>) {
+    val key: String get() = fx.id.toString()
+}
 
-    private val COMPS = listOf(
-        "Champions League" to Regex("(?i)champions league|ligue des champions|liga de campeones|champions"),
-        "Europa League" to Regex("(?i)europa league|ligue europa|liga europa"),
-        "Conference League" to Regex("(?i)conference league"),
-        "Premier League" to Regex("(?i)premier league"),
-        "LaLiga" to Regex("(?i)la ?liga|liga ea|primera divisi[oó]n"),
-        "Ligue 1" to Regex("(?i)ligue 1"),
-        "Ligue 2" to Regex("(?i)ligue 2"),
-        "Serie A" to Regex("(?i)serie a\\b"),
-        "Bundesliga" to Regex("(?i)bundesliga"),
-        "Eredivisie" to Regex("(?i)eredivisie"),
-        "Süper Lig" to Regex("(?i)s[üu]per lig"),
-        "Liga Portugal" to Regex("(?i)liga portugal|primeira liga|liga betclic"),
-        "Copa del Rey" to Regex("(?i)copa del rey"),
-        "FA Cup" to Regex("(?i)fa cup"),
-        "EFL Cup" to Regex("(?i)carabao|efl cup|league cup"),
-        "Coupe de France" to Regex("(?i)coupe de france"),
-        "Coppa Italia" to Regex("(?i)coppa italia"),
-        "DFB-Pokal" to Regex("(?i)dfb.?pokal"),
-        "Championship" to Regex("(?i)\\bchampionship\\b"),
-        "Saudi Pro League" to Regex("(?i)saudi|roshn"),
-        "Botola" to Regex("(?i)botola"),
-        "World Cup" to Regex("(?i)world cup|mundial|coupe du monde|coppa del mondo"),
-        "Nations League" to Regex("(?i)nations league|ligue des nations|liga de naciones"),
-        "Euro" to Regex("(?i)\\beuro 20\\d\\d|eurocopa"),
-        "Libertadores" to Regex("(?i)libertadores"),
-        "MLS" to Regex("(?i)\\bmls\\b"),
-        "Supercup" to Regex("(?i)supercopa|supercoupe|supercoppa|super cup|supercup")
-    )
+object FootballData {
+    private fun sp(c: Context) = c.getSharedPreferences("sports", 0)
+    fun key(c: Context): String = sp(c).getString("fdkey", "").orEmpty()
+    fun setKey(c: Context, k: String) { sp(c).edit().putString("fdkey", k.trim()).apply(); ts = 0L }
 
-    // Grands clubs : même équipe quelle que soit la langue du guide (pour regrouper les chaînes d'un même match).
-    private val ALIAS = listOf(
-        "bayern" to Regex("bayern"), "psg" to Regex("^psg$|paris saint|paris sg|^paris$"),
-        "om" to Regex("^om$|marseille"), "ol" to Regex("^ol$|lyon"), "inter" to Regex("^inter\\b|internazionale"),
-        "milan" to Regex("^ac milan$|^milan$"), "juventus" to Regex("juventus|^juve$"), "napoli" to Regex("napoli|naples|napoles"),
-        "roma" to Regex("^as roma$|^roma$"), "man utd" to Regex("manchester united|man utd|man united"),
-        "man city" to Regex("manchester city|man city"), "tottenham" to Regex("tottenham|^spurs$"),
-        "atletico" to Regex("atletico|atleti"), "barcelona" to Regex("barcelona|barca"), "real madrid" to Regex("real madrid"),
-        "dortmund" to Regex("dortmund"), "leverkusen" to Regex("leverkusen"), "sporting" to Regex("sporting"),
-        "benfica" to Regex("benfica"), "porto" to Regex("^porto$|fc porto"), "ajax" to Regex("ajax"),
-        "galatasaray" to Regex("galatasaray"), "fenerbahce" to Regex("fenerbahce"), "besiktas" to Regex("besiktas")
-    )
+    var list: List<Fixture> = emptyList(); private set
+    var ts = 0L; private set
+    var err = ""; private set
+    private var loaded = false
+    private fun file(c: Context) = File(c.filesDir, "fd_matches.json")
 
-    private fun plain(s: String): String =
-        Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
-            .replace(Regex("\\b(fc|cf|sc|ac|afc|cd|ud|sd|rc|club|calcio|ssc|as|olympique|1\\.)\\b"), " ")
-            .replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
+    private val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+    private val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
 
-    fun teamKey(t: String): String {
-        val p = plain(t)
-        for ((k, rx) in ALIAS) if (rx.containsMatchIn(p)) return k
-        return p
+    // Noms courts des compétitions (comme à la télé).
+    private fun compName(n: String): String = when {
+        n.contains("Primera", true) -> "LaLiga"
+        n.contains("Champions", true) -> "Champions League"
+        n.contains("Brasileiro", true) -> "Brasileirão"
+        n.contains("European Championship", true) -> "Euro"
+        n.contains("World Cup", true) -> "World Cup"
+        else -> n
     }
 
-    fun comp(vararg parts: String): String {
-        for (s in parts) for ((n, rx) in COMPS) if (rx.containsMatchIn(s)) return n
-        return "Football"
-    }
-
-    private fun okTeam(t: String): Boolean {
-        if (t.length < 2 || t.length > 32) return false
-        if (!t.first().isLetter()) return false
-        if (t.split(' ').size > 4) return false
-        return t.count { it.isDigit() } <= 2
-    }
-
-    // « Real Madrid - Barcelona » dans un texte (enlève « LaLiga: », « (directo) »…).
-    fun teams(s: String): Pair<String, String>? {
-        if (s.isBlank()) return null
-        val line = s.lineSequence().first().trim()
-        for (seg in listOf(line, line.substringAfterLast(':').trim(), line.substringAfter(':').trim())) {
-            val t = seg.replace(CUT, "").trim()
-            val m = SEP.find(t) ?: continue
-            val a = t.substring(0, m.range.first).trim().substringAfterLast(" | ").substringAfterLast(". ")
-            val b = t.substring(m.range.last + 1).trim().substringBefore(" | ").substringBefore(". ")
-            if (okTeam(a) && okTeam(b)) return a to b
+    private fun parse(txt: String): List<Fixture> {
+        val a = JSONObject(txt).optJSONArray("matches") ?: return emptyList()
+        val out = ArrayList<Fixture>()
+        for (i in 0 until a.length()) {
+            val m = a.getJSONObject(i)
+            val kick = try { iso.parse(m.optString("utcDate"))?.time ?: continue } catch (e: Exception) { continue }
+            fun team(o: JSONObject?): Team = Team(o?.optString("name").orEmpty(), o?.optString("shortName").orEmpty().ifBlank { o?.optString("name").orEmpty() }, o?.optString("crest").orEmpty())
+            val comp = m.optJSONObject("competition")
+            val ft = m.optJSONObject("score")?.optJSONObject("fullTime")
+            fun num(k: String): Int? = if (ft == null || ft.isNull(k)) null else ft.optInt(k)
+            val h = team(m.optJSONObject("homeTeam")); val aw = team(m.optJSONObject("awayTeam"))
+            if (h.name.isBlank() || aw.name.isBlank()) continue
+            out.add(Fixture(m.optLong("id"), kick, m.optString("status"), compName(comp?.optString("name").orEmpty()), comp?.optString("emblem").orEmpty(), h, aw, num("home"), num("away")))
         }
-        return null
+        return out.sortedBy { it.kick }
     }
 
-    // Matchs en cours et à venir (jusqu'à la fin de demain), regroupés.
-    fun find(chans: List<Channel>, epg: Epg, now: Long): List<Match> {
-        val cal = Calendar.getInstance().apply { timeInMillis = now; add(Calendar.DAY_OF_YEAR, 2); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0) }
-        val until = cal.timeInMillis
-        val raw = ArrayList<Triple<String, Channel, Prog>>()
-        val info = HashMap<String, Triple<String, String, String>>()   // clé -> équipes affichées + compétition
-        for (c in chans) {
-            val l = epg.progs[c.epgId] ?: continue
-            val chSport = SPORT_CH.containsMatchIn(c.cat) || SPORT_CH.containsMatchIn(c.name)
-            for (p in l) {
-                if (p.stop <= now || p.start >= until) continue
-                val all = p.title + " " + p.sub + " " + p.cat
-                if (OTHER.containsMatchIn(all) || NOT_LIVE.containsMatchIn(p.title + " " + p.sub)) continue
-                val desc = p.desc.take(160)
-                if (!chSport && !FOOT.containsMatchIn(all + " " + desc)) continue
-                val tm = teams(p.title) ?: teams(p.sub) ?: teams(desc) ?: continue
-                val k1 = teamKey(tm.first); val k2 = teamKey(tm.second)
-                if (k1.isEmpty() || k2.isEmpty() || k1 == k2) continue
-                // Même match : mêmes équipes (dans un ordre ou l'autre), début à moins de 30 min.
-                val pair = listOf(k1, k2).sorted().joinToString("|")
-                val key = pair + "@" + (p.start / 1800000L)
-                raw.add(Triple(key, c, p))
-                if (!info.containsKey(key)) info[key] = Triple(tm.first, tm.second, comp(p.title, p.sub, p.cat, desc))
-                else if (info[key]!!.third == "Football") { val c2 = comp(p.title, p.sub, p.cat, desc); if (c2 != "Football") info[key] = info[key]!!.copy(third = c2) }
-            }
+    // Matchs d'hier soir à après-demain (les dates du service sont en UTC). Rechargés au plus toutes les 3 minutes.
+    suspend fun load(c: Context, maxAge: Long = 180_000L): List<Fixture> = withContext(Dispatchers.IO) {
+        if (!loaded) {
+            loaded = true
+            try { val f = file(c); if (f.exists()) { list = parse(f.readText()); ts = f.lastModified() } } catch (e: Exception) { }
         }
-        return raw.groupBy { it.first }.map { (k, l) ->
-            val inf = info[k]!!
-            val ch = l.distinctBy { it.second.id }.map { it.second to it.third }
-            Match(k, inf.first, inf.second, inf.third, l.minOf { it.third.start }, l.maxOf { it.third.stop }, ch)
-        }.sortedBy { it.start }
+        val k = key(c)
+        if (k.isBlank()) { err = "nokey"; return@withContext list }
+        if (System.currentTimeMillis() - ts < maxAge && list.isNotEmpty()) return@withContext list
+        val now = System.currentTimeMillis()
+        val u = "https://api.football-data.org/v4/matches?dateFrom=${day.format(now - 12 * 3600000L)}&dateTo=${day.format(now + 48 * 3600000L)}"
+        try {
+            val con = URL(u).openConnection() as HttpURLConnection
+            con.connectTimeout = 10000; con.readTimeout = 15000
+            con.setRequestProperty("X-Auth-Token", k)
+            try {
+                val code = con.responseCode
+                if (code in 200..299) {
+                    val txt = con.inputStream.bufferedReader().use { it.readText() }
+                    list = parse(txt); ts = System.currentTimeMillis(); err = ""
+                    try { file(c).writeText(txt) } catch (e: Exception) { }
+                } else err = when (code) { 400, 401, 403 -> "badkey"; 429 -> "busy"; else -> "net" }
+            } finally { con.disconnect() }
+        } catch (e: Exception) { err = "net" }
+        list
     }
 }
+
+object SportsFind {
+    private val SPORT_CH = Regex("(?i)sport|deport|foot|dazn|bein|eurosport|laliga|movistar|rmc|tnt|premier|viaplay|arena|setanta|eleven|ssc|ad sport|alkass|espn|fox|canal\\+|sky")
+    // Mots trop courants pour reconnaître une équipe seuls.
+    private val GENERIC = setOf("city", "united", "real", "athletic", "racing", "deportivo", "club", "union", "dynamo", "rovers", "town", "county", "wanderers", "albion", "hotspur", "sport", "sports")
+    private val STOP = Regex("\\b(de|del|la|el|the|of|sv|vfl|tsg|vfb|fk|sk|1|de la)\\b")
+    // Grands clubs : leurs noms dans les guides français, espagnols, anglais…
+    private val EXTRA = mapOf(
+        "bayern" to listOf("bayern", "bayern munich", "bayern munchen", "bayern de munich", "bayern munique"),
+        "psg" to listOf("psg", "paris saint germain", "paris sg"),
+        "om" to listOf("om", "marseille"), "ol" to listOf("lyon"),
+        "inter" to listOf("inter", "inter milan", "internazionale", "inter de milan"),
+        "milan" to listOf("ac milan", "milan ac"),
+        "juventus" to listOf("juventus", "juve"), "napoli" to listOf("napoli", "naples", "napoles"),
+        "man utd" to listOf("manchester united", "man utd", "man united"),
+        "man city" to listOf("manchester city", "man city"),
+        "tottenham" to listOf("tottenham", "spurs"),
+        "atletico" to listOf("atletico", "atletico madrid", "atletico de madrid", "atleti"),
+        "barcelona" to listOf("barcelona", "barca"), "real madrid" to listOf("real madrid"),
+        "dortmund" to listOf("dortmund", "borussia dortmund"), "leverkusen" to listOf("leverkusen", "bayer leverkusen"),
+        "sporting" to listOf("sporting cp", "sporting lisbon", "sporting lisbonne", "sporting portugal"),
+        "benfica" to listOf("benfica"), "porto" to listOf("porto", "fc porto")
+    )
+    private val ALIAS = listOf(
+        "bayern" to Regex("bayern"), "psg" to Regex("paris saint|paris sg|^psg$"), "om" to Regex("marseille"), "ol" to Regex("lyon"),
+        "inter" to Regex("^inter\\b|internazionale"), "milan" to Regex("^ac milan$|^milan$"), "juventus" to Regex("juventus"),
+        "napoli" to Regex("napoli"), "man utd" to Regex("manchester united|man united|man utd"), "man city" to Regex("manchester city|man city"),
+        "tottenham" to Regex("tottenham"), "atletico" to Regex("atletico|atleti"), "barcelona" to Regex("barcelona|barca"),
+        "real madrid" to Regex("real madrid"), "dortmund" to Regex("dortmund"), "leverkusen" to Regex("leverkusen"),
+        "sporting" to Regex("sporting"), "benfica" to Regex("benfica"), "porto" to Regex("porto")
+    )
+
+    fun plain(s: String): String =
+        Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("\\b(fc|cf|sc|afc|cd|ud|sd|rc|ssc|calcio|club|as|ac)\\b"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+
+    private fun variants(t: Team): Set<String> {
+        val v = HashSet<String>()
+        for (n in listOf(t.name, t.short)) {
+            val p = plain(n)
+            if (p.isNotEmpty()) v.add(p)
+            val q = STOP.replace(p, " ").replace(Regex("\\s+"), " ").trim()
+            if (q.isNotEmpty()) v.add(q)
+            for ((k, rx) in ALIAS) if (rx.containsMatchIn(p)) EXTRA[k]?.let { v.addAll(it) }
+        }
+        return v.filter { (it.length >= 4 || it in setOf("om", "psg", "ol")) && it !in GENERIC }.toSet()
+    }
+
+    // Pour chaque match, les chaînes du guide qui le diffusent : programme commencé jusqu'à 45 min avant le coup d'envoi
+    // (avant-match) ou jusqu'à 20 min après, encore à l'antenne 40 min après, qui nomme les deux équipes
+    // (ou une seule sur une chaîne de sport).
+    fun attach(fx: List<Fixture>, chans: List<Channel>, epg: Epg): List<Match> {
+        if (fx.isEmpty()) return emptyList()
+        val lo = fx.minOf { it.kick } - 45 * 60000L
+        val hi = fx.maxOf { it.kick } + 20 * 60000L
+        class Cand(val c: Channel, val p: Prog, val txt: String, val sport: Boolean)
+        val cands = ArrayList<Cand>()
+        for (c in chans) {
+            val l = epg.progs[c.epgId] ?: continue
+            val sport = SPORT_CH.containsMatchIn(c.cat) || SPORT_CH.containsMatchIn(c.name)
+            for (p in l) {
+                if (p.start < lo || p.start > hi) continue
+                cands.add(Cand(c, p, " " + plain(p.title + " " + p.sub + " " + p.desc.take(220)) + " ", sport))
+            }
+        }
+        return fx.map { f ->
+            val vh = variants(f.home); val va = variants(f.away)
+            val hits = cands.filter { k ->
+                k.p.start >= f.kick - 45 * 60000L && k.p.start <= f.kick + 20 * 60000L && k.p.stop >= f.kick + 40 * 60000L && run {
+                    val h = vh.any { k.txt.contains(" $it ") }
+                    val a = va.any { k.txt.contains(" $it ") }
+                    (h && a) || ((h || a) && k.sport)
+                }
+            }.distinctBy { it.c.id }.map { it.c to it.p }
+            Match(f, hits)
+        }
+    }
+}
+
+private fun isLive(f: Fixture, now: Long): Boolean =
+    f.status == "IN_PLAY" || f.status == "PAUSED" || f.status == "LIVE" ||
+        ((f.status == "SCHEDULED" || f.status == "TIMED") && now >= f.kick && now < f.kick + 115 * 60000L)
+
+private fun isGone(f: Fixture): Boolean = f.status in setOf("FINISHED", "AWARDED", "POSTPONED", "CANCELLED", "SUSPENDED")
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
@@ -172,23 +219,35 @@ fun SportsScreen(
     chans: List<Channel>, epg: Epg, recs: List<Rec>, cfg: Cfg,
     onPlay: (Channel) -> Unit, onDvr: (Channel, Prog, String) -> Unit, onBack: () -> Unit
 ) {
+    val ctx = LocalContext.current
     var clock by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30000); clock = System.currentTimeMillis() } }
-    // Recherche des matchs en arrière-plan (guide complet) ; refaite toutes les 30 s pour les « en direct ».
+    var fixtures by remember { mutableStateOf<List<Fixture>?>(null) }
+    var err by remember { mutableStateOf("") }
+    // Résultats : au début, puis toutes les 3 min pendant un match, sinon toutes les 15 min.
+    LaunchedEffect(Unit) {
+        while (true) {
+            val l = FootballData.load(ctx)
+            fixtures = l; err = FootballData.err
+            val now = System.currentTimeMillis()
+            delay(if (l.any { isLive(it, now) }) 180_000L else 900_000L)
+            FootballData.load(ctx, 0L)
+        }
+    }
     var matches by remember { mutableStateOf<List<Match>?>(null) }
-    LaunchedEffect(chans, epg.progs, clock / 60000L) {
-        val n = clock
-        matches = withContext(Dispatchers.Default) { SportsFind.find(chans, epg, n) }
+    LaunchedEffect(fixtures, chans, epg.progs) {
+        val f = fixtures ?: return@LaunchedEffect
+        matches = withContext(Dispatchers.Default) { SportsFind.attach(f, chans, epg) }
     }
     var filter by remember { mutableStateOf("") }
     var pick by remember { mutableStateOf<Match?>(null) }
-    val all = matches.orEmpty()
-    val comps = remember(all) { all.groupingBy { it.comp }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
-    val shownM = if (filter.isEmpty()) all else all.filter { it.comp == filter }
-    val live = shownM.filter { it.start <= clock && it.stop > clock }
-    val dayEnd = remember(clock / 3600000L) { Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0) }.timeInMillis }
-    val today = shownM.filter { it.start > clock && it.start < dayEnd }
-    val tomorrow = shownM.filter { it.start >= dayEnd }
+    val all = matches.orEmpty().filter { !isGone(it.fx) && (it.fx.kick > clock - 3 * 3600000L) }
+    val comps = remember(all) { all.groupingBy { it.fx.comp }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
+    val shownM = if (filter.isEmpty()) all else all.filter { it.fx.comp == filter }
+    val live = shownM.filter { isLive(it.fx, clock) }
+    val dayEnd = remember(clock / 3600000L) { Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
+    val today = shownM.filter { !isLive(it.fx, clock) && it.fx.kick > clock && it.fx.kick < dayEnd }
+    val tomorrow = shownM.filter { !isLive(it.fx, clock) && it.fx.kick >= dayEnd && it.fx.kick < dayEnd + 86400000L }
     val remIds = remember(recs) { recs.filter { it.kind == "rem" }.map { it.id }.toHashSet() }
     fun hasRem(m: Match) = m.chans.any { (c, p) -> "${c.id}_${p.start}_rem" in remIds }
 
@@ -228,18 +287,24 @@ fun SportsScreen(
                     }
                 }
             }
-            if (matches == null) {
-                Text("Looking for matches in your guide\u2026", color = Th.sub, fontSize = 15.sp, modifier = Modifier.padding(start = 28.dp, top = 24.dp))
-            } else if (shownM.isEmpty()) {
-                Text("No football match found in your guide for today or tomorrow.", color = Th.sub, fontSize = 15.sp, modifier = Modifier.padding(start = 28.dp, top = 24.dp))
+            val msg = when {
+                err == "nokey" -> "Add your free football-data.org key: Settings \u2192 Display \u2192 Online info \u2192 Football data key."
+                matches == null -> "Loading matches\u2026"
+                err == "badkey" && all.isEmpty() -> "The football data key was refused. Check it in Settings \u2192 Display \u2192 Online info."
+                err == "net" && all.isEmpty() -> "Can't reach football-data.org right now. Try again in a moment."
+                shownM.isEmpty() -> "No match today or tomorrow in the covered competitions."
+                else -> ""
+            }
+            if (msg.isNotEmpty()) {
+                Text(msg, color = Th.sub, fontSize = 15.sp, modifier = Modifier.padding(start = 28.dp, top = 24.dp, end = 40.dp))
             } else {
                 val lc = rememberLazyListState()
                 LazyColumn(state = lc, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
-                    fun section(rk: String, title: String, l: List<Match>, isLive: Boolean) {
+                    fun section(rk: String, title: String, l: List<Match>, liveRow: Boolean) {
                         if (l.isEmpty()) return
                         item(key = "t$rk") {
                             Row(Modifier.padding(start = 28.dp, top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (isLive) { Box(Modifier.size(9.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFFFF4D4D))); Spacer(Modifier.width(8.dp)) }
+                                if (liveRow) { Box(Modifier.size(9.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFFFF4D4D))); Spacer(Modifier.width(8.dp)) }
                                 Text(title, color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                                 Text("  \u00b7  ${l.size}", color = Th.sub, fontSize = 14.sp)
                             }
@@ -251,16 +316,15 @@ fun SportsScreen(
                             ) {
                                 items(l, key = { it.key }) { m ->
                                     val ck = rk + m.key
-                                    MatchCard(m, isLive, clock, hasRem(m), req(ck), {
-                                        rowLast[rk] = ck; last[0] = ck
-                                    }) {
-                                        if (isLive && m.chans.size == 1) onPlay(m.chans[0].first) else pick = m
+                                    MatchCard(m, liveRow, clock, hasRem(m), req(ck), { rowLast[rk] = ck; last[0] = ck }) {
+                                        if (liveRow && m.chans.size == 1) onPlay(m.chans[0].first) else pick = m
                                     }
                                 }
                             }
                         }
                     }
-                    section("live", "Live now", live, true)
+                    // Matchs diffusés sur vos chaînes d'abord.
+                    section("live", "Live now", live.sortedBy { if (it.chans.isEmpty()) 1 else 0 }, true)
                     section("today", "Coming up today", today, false)
                     section("tomorrow", "Tomorrow", tomorrow, false)
                 }
@@ -268,25 +332,27 @@ fun SportsScreen(
         }
         SideRail("sports")
 
-        // Choix de la chaîne (match sur plusieurs chaînes) ou rappel (match à venir).
+        // Choix de la chaîne (match en direct) ou rappel (match à venir).
         val pm = pick
         if (pm != null) {
-            val started = pm.start <= clock
+            val started = isLive(pm.fx, clock)
             PanelDialog(
-                pm.home + " \u2013 " + pm.away, { pick = null },
+                pm.fx.home.short + " \u2013 " + pm.fx.away.short, { pick = null },
                 actions = { PButton("Close", { pick = null }) },
                 side = PSide("Match") { _ ->
                     Column {
-                        Text(pm.comp, color = Th.sub, fontSize = 14.sp)
-                        Spacer(Modifier.height(6.dp))
-                        Text(pm.home, color = Th.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text(pm.away, color = Th.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(6.dp))
-                        Text(if (started) "Started ${hm(pm.start)}" else whenLabel(pm.start, clock), color = Th.sub, fontSize = 14.sp)
+                        Text(pm.fx.comp, color = Th.sub, fontSize = 14.sp)
+                        Spacer(Modifier.height(8.dp))
+                        TeamLine(pm.fx.home, Th.text, 22.sp, 34.dp)
+                        Spacer(Modifier.height(4.dp))
+                        TeamLine(pm.fx.away, Th.text, 22.sp, 34.dp)
+                        Spacer(Modifier.height(8.dp))
+                        Text(if (started) "Started ${hm(pm.fx.kick)}" else whenLabel(pm.fx.kick, clock), color = Th.sub, fontSize = 14.sp)
                     }
                 }
             ) {
-                if (!started) item { PInfo("OK on a channel sets or removes a reminder.") }
+                if (pm.chans.isEmpty()) item { PInfo("None of your channels shows this match in its guide.") }
+                else if (!started) item { PInfo("OK on a channel sets or removes a reminder.") }
                 items(pm.chans.size) { i ->
                     val (c, p) = pm.chans[i]
                     val q = Versions.quality(c.name)
@@ -309,15 +375,32 @@ private fun whenLabel(t: Long, now: Long): String {
     return (if (same) "Today " else "Tomorrow ") + hm(t)
 }
 
-// Carte d'un match : sélectionnée = fond clair et texte foncé (la sélection se voit par la luminosité).
 @Composable
-private fun MatchCard(m: Match, isLive: Boolean, now: Long, rem: Boolean, req: FocusRequester, onFocus: () -> Unit, onClick: () -> Unit) {
+private fun TeamLine(t: Team, col: Color, size: androidx.compose.ui.unit.TextUnit, crest: androidx.compose.ui.unit.Dp, score: Int? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(crest), contentAlignment = Alignment.Center) {
+            if (t.crest.isNotBlank()) AsyncImage(model = t.crest, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(t.short, color = col, fontSize = size, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (score != null) {
+            Spacer(Modifier.weight(1f))
+            Text(score.toString(), color = col, fontSize = size, fontWeight = FontWeight.ExtraBold)
+        }
+    }
+}
+
+// Carte d'un match : écussons, équipes, score en direct. Sélectionnée = fond clair et texte foncé (luminosité).
+@Composable
+private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, req: FocusRequester, onFocus: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
+    val none = m.chans.isEmpty()
     val bg = if (f) Color(0xFFF2F2F2) else Th.cell
-    val fg = if (f) Color(0xFF14213D) else Th.text
+    val fg = if (f) Color(0xFF14213D) else if (none) Th.sub else Th.text
     val sub = if (f) Color(0xFF3A4560) else Th.sub
+    val fx = m.fx
     Column(
-        Modifier.width(280.dp).height(150.dp)
+        Modifier.width(300.dp).height(160.dp)
             .focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
             .clip(RoundedCornerShape(12.dp))
@@ -327,27 +410,23 @@ private fun MatchCard(m: Match, isLive: Boolean, now: Long, rem: Boolean, req: F
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(m.comp, color = sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (isLive) Text("LIVE", color = if (f) Color.White else fg, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            Text(fx.comp, color = sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (liveRow) Text("LIVE", color = if (f) Color.White else fg, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (f) Color(0xFF14213D) else Color.Transparent)
                     .border(1.dp, fg, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
             else if (rem) Text("\u23F0", color = fg, fontSize = 13.sp)
         }
-        Spacer(Modifier.height(6.dp))
-        Text(m.home, color = fg, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(m.away, color = fg, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(8.dp))
+        TeamLine(fx.home, fg, 18.sp, 26.dp, if (liveRow) fx.sh else null)
+        Spacer(Modifier.height(4.dp))
+        TeamLine(fx.away, fg, 18.sp, 26.dp, if (liveRow) fx.sa else null)
         Spacer(Modifier.weight(1f))
-        if (isLive) {
-            val pr = ((now - m.start).toFloat() / (m.stop - m.start).coerceAtLeast(1L)).coerceIn(0f, 1f)
-            Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(sub.copy(alpha = 0.3f))) {
-                Box(Modifier.fillMaxWidth(pr).height(3.dp).background(fg))
-            }
-            Spacer(Modifier.height(5.dp))
-        }
         Row {
-            val mins = ((now - m.start) / 60000L).coerceAtLeast(0L)
-            Text(if (isLive) "Started ${hm(m.start)} \u00b7 $mins min" else whenLabel(m.start, now), color = sub, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
-            Text(if (m.chans.size == 1) niceName(m.chans[0].first.name) else "${m.chans.size} channels", color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val mins = ((now - fx.kick) / 60000L).coerceAtLeast(0L)
+            Text(if (liveRow) (if (fx.status == "PAUSED") "Half-time" else "Started ${hm(fx.kick)} \u00b7 $mins min") else whenLabel(fx.kick, now),
+                color = sub, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
+            Text(if (none) "Not on your channels" else if (m.chans.size == 1) niceName(m.chans[0].first.name) else "${m.chans.size} channels",
+                color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
