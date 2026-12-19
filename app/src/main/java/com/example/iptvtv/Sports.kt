@@ -238,9 +238,12 @@ object Espn {
         val d1 = synchronized(ymd) { ymd.format(now - 86400000L) }; val d2 = synchronized(ymd) { ymd.format(now + 7 * 86400000L) }
         val all = parseBoard(slug, get("https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard?dates=$d1-$d2&limit=300") ?: return null)
         if (all.none { it.kick <= now && it.kick > now - 4 * 3600000L }) return all
-        val today = get("https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard")?.let { parseBoard(slug, it) }.orEmpty().associateBy { it.id }
+        val today = today(slug).orEmpty().associateBy { it.id }
         return all.map { today[it.id] ?: it }
     }
+
+    // Tableau du jour seul (le plus à jour) : pour rafraîchir les scores en direct.
+    fun today(slug: String): List<Fixture>? = get("https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard?_=" + System.currentTimeMillis() / 15000L)?.let { parseBoard(slug, it) }
 
     private fun parseBoard(slug: String, j: JSONObject): List<Fixture> {
         val name = FootPrefs.NAMES[slug] ?: j.optJSONArray("leagues")?.optJSONObject(0)?.optString("name").orEmpty()
@@ -316,6 +319,7 @@ object FootballSrc {
     var ts = 0L; private set
     var err = ""; private set
     private var key = ""
+    fun replace(l: List<Fixture>) { list = l }
 
     suspend fun load(c: Context, maxAge: Long): List<Fixture> = withContext(Dispatchers.IO) {
         val want = FootPrefs.toFetch()
@@ -330,6 +334,16 @@ object FootballSrc {
         } else err = "net"
         list
     }
+}
+
+// Scores en direct : seulement les compétitions qui ont un match en cours (une petite requête chacune).
+suspend fun FootballSrc.liveUpdate(): List<Fixture> = withContext(Dispatchers.IO) {
+    val now = System.currentTimeMillis()
+    val slugs = list.filter { isLive(it, now) && it.slug.isNotEmpty() && !it.slug.startsWith("fd.") }.map { it.slug }.distinct()
+    if (slugs.isEmpty()) return@withContext list
+    val fresh = coroutineScope { slugs.map { s -> async { Espn.today(s) } }.awaitAll() }.filterNotNull().flatten().associateBy { it.id }
+    if (fresh.isNotEmpty()) replace(list.map { fresh[it.id] ?: it })
+    list
 }
 
 // Derniers matchs affichés : l'écran se rouvre tout de suite dessus, puis se met à jour.
@@ -455,14 +469,21 @@ fun SportsScreen(
     // Résultats (ESPN) : à l'entrée (la dernière liste s'affiche tout de suite, rechargée si elle a plus d'une minute),
     // puis toutes les 2 min pendant un match, sinon toutes les 15 min. Rechargés aussi quand on change compétitions ou clubs.
     LaunchedEffect(FootPrefs.comps, FootPrefs.clubs) {
+        // Pendant les matchs : scores en direct toutes les 30 s (tableau du jour des compétitions concernées),
+        // calendrier complet toutes les 5 min ; sans match : toutes les 10 min.
         var age = 60_000L
+        var lastFull = 0L
         while (true) {
-            val l = FootballSrc.load(ctx, age)
-            fixtures = l; err = FootballSrc.err
-            // Pendant un match (ou s'il commence dans les 15 min) : toutes les minutes ; sinon toutes les 10 min.
             val now = System.currentTimeMillis()
-            val busy = l.any { isLive(it, now) || (it.kick > now && it.kick < now + 15 * 60000L) }
-            delay(if (busy) 60_000L else 600_000L)
+            val cur = fixtures.orEmpty()
+            val busy = cur.any { isLive(it, now) || (it.kick > now && it.kick < now + 15 * 60000L) }
+            val l = if (lastFull == 0L || now - lastFull >= (if (busy) 300_000L else 600_000L)) {
+                FootballSrc.load(ctx, age).also { lastFull = System.currentTimeMillis() }
+            } else FootballSrc.liveUpdate()
+            fixtures = l; err = FootballSrc.err
+            val n2 = System.currentTimeMillis()
+            val busy2 = l.any { isLive(it, n2) || (it.kick > n2 && it.kick < n2 + 15 * 60000L) }
+            delay(if (busy2) 30_000L else 600_000L)
             age = 0L
         }
     }
