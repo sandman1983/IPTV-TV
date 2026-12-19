@@ -166,6 +166,7 @@ object SportsFind {
     }
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun SportsScreen(
     chans: List<Channel>, epg: Epg, recs: List<Rec>, cfg: Cfg,
