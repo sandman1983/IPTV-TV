@@ -889,16 +889,13 @@ fun ChannelPanel(
                             Column(Modifier.weight(1f)) {
                                 Row(
                                     Modifier.clip(RoundedCornerShape(4.dp))
-                                        .background(if (upIdx < 0) Color(0xFFE5484D) else Th.selTint)
+                                        // Programme en cours : « NOW » (comme Sky), pastille claire ; « UP NEXT » garde sa couleur.
+                                        .background(if (upIdx < 0) Th.text.copy(alpha = 0.18f) else Th.selTint)
                                         .padding(horizontal = 8.dp, vertical = 3.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    if (upIdx < 0) {
-                                        Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color.White))
-                                        Spacer(Modifier.width(6.dp))
-                                    }
                                     Text(
-                                        if (upIdx < 0) "LIVE" else "UP NEXT", color = if (upIdx < 0) Color.White else GOLD,
+                                        if (upIdx < 0) "NOW" else "UP NEXT", color = if (upIdx < 0) Th.text else GOLD,
                                         fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1
                                     )
                                 }

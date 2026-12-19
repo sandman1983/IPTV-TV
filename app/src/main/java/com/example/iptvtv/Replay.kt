@@ -449,8 +449,9 @@ fun ReplayScreen(
                     val live = p.start <= nowMs && nowMs < p.stop
                     val ago = ((nowMs - p.stop) / 60000L).coerceAtLeast(0L)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val badge = if (live) "LIVE" else if (ago < 60) "AIRED ${ago} MIN AGO" else "AIRED ${ago / 60} H AGO"
-                        val bc = if (live) Color(0xFFE5484D) else Th.sel
+                        // Programme en cours : « NOW » (comme la liste des chaînes), plus de rouge « LIVE ».
+                        val badge = if (live) "NOW" else if (ago < 60) "AIRED ${ago} MIN AGO" else "AIRED ${ago / 60} H AGO"
+                        val bc = if (live) Th.text else Th.sel
                         Text(
                             badge, color = bc, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
                             modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(bc.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 3.dp)

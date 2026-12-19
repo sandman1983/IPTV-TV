@@ -1657,10 +1657,10 @@ fun ProgTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsPos: Lo
         Text(hm(stop), color = M_GRAY, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopEnd).below(7.dp))
         if (canTs) {
             val bm = ((nowMs - tsPos) / 60000L).coerceAtLeast(0L)
-            val lab = if (behind) "−$bm min" else "● LIVE"
+            val lab = if (behind) "−$bm min" else "NOW"
             val f = if (behind) fPos else fLive
             Text(
-                lab, color = if (behind) Th.text else Color(0xFFE5484D), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                lab, color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                 modifier = Modifier.align(Alignment.TopStart).below(7.dp, x = (w * f - 22.dp).coerceIn(40.dp, (w - 90.dp).coerceAtLeast(40.dp)))
             )
         } else if (noTsMsg) {
