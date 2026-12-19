@@ -1103,7 +1103,9 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
     if (live) wasLive[0] = true
     val ended = fx != null && !live && wasLive[0] && clock > fx.kick && isGone(fx, clock)
     // Rediffusion d'un match terminé : score caché si « Hide scores of re-airings ».
-    val hideSc = fx != null && !live && !wasLive[0] && FootPrefs.hideRe && isGone(fx, clock)
+    // Rediffusion d'un match terminé (pas un match fini pendant qu'on le regardait).
+    val isRe = fx != null && !live && !wasLive[0] && isGone(fx, clock)
+    val hideSc = isRe && FootPrefs.hideRe
     // Buteurs : ceux du tableau, sinon la feuille de match.
     var extra by remember { mutableStateOf<Pair<Long, List<Goal>>?>(null) }
     val total = (fx?.sh ?: 0) + (fx?.sa ?: 0)
@@ -1145,9 +1147,11 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
         if (panel != "watch") return@LaunchedEffect
         // Rediffusion : les chaînes qui la passent maintenant.
         val nowT = System.currentTimeMillis()
-        val base = m?.chans?.map { it.first }.orEmpty().ifEmpty {
-            SportsMem.reairs.firstOrNull { it.key == m?.key }?.chans.orEmpty().filter { it.second.start <= nowT && nowT < it.second.stop }.map { it.first }
-        }.distinctBy { it.id }
+        // Rediffusion : seulement les chaînes qui la passent maintenant (pas celles qui la repassent plus tard,
+        // ni celles du match en direct d'origine).
+        val base = (if (isRe) SportsMem.reairs.firstOrNull { it.key == m?.key }?.chans.orEmpty()
+            .filter { it.second.start <= nowT && nowT < it.second.stop }.map { it.first }
+            else m?.chans?.map { it.first }.orEmpty()).distinctBy { it.id }
         val curId = cur.id
         val (o, v) = withContext(Dispatchers.Default) {
             val seen = HashSet<String>()
@@ -1172,6 +1176,12 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
     val liveL = ms.filter { x ->
         x.key == m?.key || (isLive(x.fx, clock) && x.chans.isNotEmpty() && (x.fx.slug in FootPrefs.comps || fav(x)))
     }.sortedWith(compareBy({ if (fav(it)) 0 else 1 }, { it.fx.kick }))
+    // Pendant une rediffusion, Gauche = « Re-airing now » : les autres matchs terminés à l'antenne en ce moment (+ celui regardé).
+    fun airNow(x: Match) = x.chans.filter { it.second.start <= clock && clock < it.second.stop }
+    val reNow = SportsMem.reairs.filter { x ->
+        airNow(x).isNotEmpty() && (x.key == m?.key || x.fx.slug in FootPrefs.comps || fav(x))
+    }.sortedWith(compareBy({ if (it.key == m?.key) 0 else 1 }, { if (fav(it)) 0 else 1 }, { it.fx.kick }))
+    val leftL = if (isRe) reNow else liveL
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(sel, panel) { if (panel.isNotEmpty()) try {
@@ -1200,9 +1210,9 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                 panel = ""; showBar()
             }
             "live" -> {
-                val mm = liveL.getOrNull(sel) ?: return
+                val mm = leftL.getOrNull(sel) ?: return
                 SportsMem.watching = mm.key
-                val c = pickFor(mm)
+                val c = if (isRe) airNow(mm).map { it.first }.sortedWith(compareBy({ if (inCountry(it)) 0 else 1 }, { qRank(it) })).firstOrNull() else pickFor(mm)
                 if (c != null && c.id != cur.id) onSwitch(c)
                 panel = ""; showBar()
             }
@@ -1225,7 +1235,7 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                 when (ev.key) {
                     Key.DirectionUp, Key.DirectionDown -> {
                         if (down) {
-                            val n = when (panel) { "watch" -> watchRows; "vers" -> verCount; "live" -> liveL.size; else -> 0 }
+                            val n = when (panel) { "watch" -> watchRows; "vers" -> verCount; "live" -> leftL.size; else -> 0 }
                             if (panel.isEmpty()) showBar()
                             else if (n > 0) sel = (sel + if (ev.key == Key.DirectionDown) 1 else -1).coerceIn(0, n - 1)
                         }
@@ -1239,7 +1249,8 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                     }
                     Key.DirectionLeft -> {
                         if (down && ev.nativeKeyEvent.repeatCount == 0) when (panel) {
-                            "" -> { sel = liveL.indexOfFirst { it.key == m?.key }.coerceAtLeast(0); panel = "live" }
+                            // Rediffusion : pas de « Live now » (ça n'a pas de sens pendant un match déjà joué).
+                            "" -> { sel = leftL.indexOfFirst { it.key == m?.key }.coerceAtLeast(0); panel = "live" }
                             "watch" -> { panel = ""; showBar() }
                             "vers" -> { panel = "watch"; sel = opts.size }
                         }
@@ -1359,22 +1370,29 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
         }
         // Autres matchs en direct (à gauche).
         if (leftP.value > 0.01f) SidePanel(leftP.value, false) {
-            PanelHead("Live now", "")
-            if (liveL.isEmpty()) Text("No other live match on your channels", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp, bottom = 6.dp))
+            PanelHead(if (isRe) "Re-airing now" else "Live now", "")
+            if (leftL.isEmpty()) Text(if (isRe) "No other re-airing on now" else "No other live match on your channels", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp, bottom = 6.dp))
             androidx.compose.foundation.lazy.LazyColumn(state = listState) {
-                itemsIndexed(liveL, key = { _, x -> x.key }) { i, x ->
+                itemsIndexed(leftL, key = { _, x -> x.key }) { i, x ->
                     val xl = isLive(x.fx, clock)
+                    // Rediffusion : « FT », score final (caché si « Hide scores of re-airings ») et la chaîne qui la passe.
+                    val showSc = xl || (isRe && !FootPrefs.hideRe)
                     PlayerRow(i == sel) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (x.fx.emblem.isNotBlank()) { AsyncImage(model = x.fx.emblem, contentDescription = null, modifier = Modifier.size(13.dp), contentScale = ContentScale.Fit); Spacer(Modifier.width(5.dp)) }
                             Text((if (fav(x)) "\u2605 " else "") + x.fx.comp, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             if (x.key == m?.key) Text("\u25B6 ", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
                             if (xl) { LiveDot(6.dp); Spacer(Modifier.width(4.dp)); Text(minuteLabel(x.fx, clock), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                            else if (isRe) Text("FT", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.height(3.dp))
-                        TeamLine(x.fx.home, Color.White, 13.sp, 18.dp, if (xl) x.fx.sh else null)
+                        TeamLine(x.fx.home, Color.White, 13.sp, 18.dp, if (showSc) x.fx.sh else null)
                         Spacer(Modifier.height(2.dp))
-                        TeamLine(x.fx.away, Color.White, 13.sp, 18.dp, if (xl) x.fx.sa else null)
+                        TeamLine(x.fx.away, Color.White, 13.sp, 18.dp, if (showSc) x.fx.sa else null)
+                        if (isRe) airNow(x).firstOrNull()?.let { (c, _) ->
+                            Text("Now on " + niceName(c.name) + (if (airNow(x).size > 1) "  +${airNow(x).size - 1}" else ""), color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                        }
                     }
                 }
             }
