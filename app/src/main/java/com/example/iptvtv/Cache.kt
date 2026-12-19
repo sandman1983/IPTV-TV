@@ -125,3 +125,39 @@ object CrashLog {
         return s.ifBlank { null }
     }
 }
+
+// Quel guide fournit les programmes de quelle chaîne (noté à chaque mise à jour du guide).
+// Ordre = priorité : à ID égal, le premier guide de la liste gagne (comme le guide fusionné).
+object GuideMap {
+    var order: List<String> = emptyList(); private set
+    var ids: Map<String, Set<String>> = emptyMap(); private set
+    private var loaded = false
+    private fun f(ctx: Context) = File(ctx.filesDir, "guidemap.json")
+
+    fun load(ctx: Context) {
+        if (loaded) return
+        loaded = true
+        try {
+            val j = org.json.JSONObject(f(ctx).readText())
+            val o = j.getJSONArray("o")
+            order = (0 until o.length()).map { o.getString(it) }
+            val m = j.getJSONObject("i")
+            ids = order.associateWith { u -> m.optJSONArray(u)?.let { a -> (0 until a.length()).map { a.getString(it) }.toHashSet() } ?: emptySet() }
+        } catch (e: Exception) { }
+    }
+
+    fun save(ctx: Context, ord: List<String>, map: Map<String, Set<String>>) {
+        order = ord; ids = map; loaded = true
+        try {
+            val m = org.json.JSONObject()
+            for ((u, s) in map) m.put(u, org.json.JSONArray(s.toList()))
+            f(ctx).writeText(org.json.JSONObject().put("o", org.json.JSONArray(ord)).put("i", m).toString())
+        } catch (e: Exception) { }
+    }
+
+    // Guide qui fournit cette chaîne (ID EPG), ou null.
+    fun owner(epgId: String): String? {
+        if (epgId.isBlank()) return null
+        return order.firstOrNull { ids[it]?.contains(epgId) == true }
+    }
+}

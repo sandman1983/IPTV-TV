@@ -2155,6 +2155,16 @@ fun SettingsHub(
     var catIn by remember { mutableStateOf("") }
     var cityIn by remember { mutableStateOf("") }
     var editCh by remember { mutableStateOf<Int?>(null) }
+    // Réglages > Guides : quel guide fournit chaque chaîne (noté à chaque mise à jour du guide).
+    var gSel by remember { mutableStateOf("") }        // ligne à reprendre en revenant sur la page Guides
+    var gMenuRet by remember { mutableStateOf("") }    // "chs" : retour sur « Channels » dans le menu du guide
+    remember { GuideMap.load(ctx); 0 }
+    val byGuide = remember(all, GuideMap.order) { all.groupBy { GuideMap.owner(it.epgId) ?: "" } }
+    val noGuide = remember(byGuide) { byGuide[""].orEmpty().filter { !it.hidden } }
+    fun guideLabel(u: String): String {
+        val s = sources.firstOrNull { (it.epg.isNotBlank() && it.epg == u) || (it.host.isNotBlank() && u.startsWith(norm(it.host)) && u.contains("xmltv.php")) }
+        return if (s != null) "Provider guide · " + s.name else "Provider guide"
+    }
     var selRec by remember { mutableStateOf<Rec?>(null) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -2246,7 +2256,9 @@ fun SettingsHub(
             "src_cats", "src_acc" -> page = "src_menu"
             "src_type" -> if (canExit) page = "setup"
             "src_form" -> page = if (editingId != null) "src_menu" else "src_type"
-            "guide_menu", "guide_add", "pick_gdays" -> page = "guides"
+            "guide_menu", "guide_add", "pick_gdays", "guide_none" -> page = "guides"
+            // Liste des chaînes d'un guide : retour sur « Channels » (guide ajouté) ou sur le guide du fournisseur.
+            "guide_chs" -> if (selEpg in cfg.epgs) { gMenuRet = "chs"; page = "guide_menu" } else page = "guides"
             "guide_shift" -> page = "guide_menu"
             "tmdb_key", "omdb_key", "os_acct" -> page = "online"
             "online" -> page = "display"
@@ -2598,12 +2610,23 @@ fun SettingsHub(
             if (msg.isNotBlank()) item { PInfo(msg, true) }
         }
         "guides" -> CompositionLocalProvider(LocalEdgeScroll provides false, LocalGlide provides true) { PanelShell("Guides (EPG)", { back() }, actions = { PButton("Done", { back() }) }) {
-            item { PItem("Add XMLTV guide", "", { epgIn = ""; epgName = ""; page = "guide_add" }, autoFocus = true) }
+            val noMap = GuideMap.order.isEmpty()
+            fun chCount(u: String): String = if (noMap) "" else (byGuide[u]?.size ?: 0).let { if (it == 1) "1 channel" else "$it channels" }
+            item { PItem("Add XMLTV guide", "", { epgIn = ""; epgName = ""; page = "guide_add" }, autoFocus = gSel.isEmpty()) }
             items(cfg.epgs.size) { i ->
                 val u = cfg.epgs[i]
                 val nm = cfg.epgNames[u].orEmpty()
-                PItem(nm.ifBlank { "Source ${i + 1}" }, "", { selEpg = u; epgName = nm; page = "guide_menu" })
+                PItem(nm.ifBlank { "Source ${i + 1}" }, chCount(u), { selEpg = u; epgName = nm; gSel = u; gMenuRet = ""; page = "guide_menu" }, autoFocus = gSel == u)
             }
+            // Guides du fournisseur (Xtream) : ce qu'ils fournissent, en lecture seule.
+            val prov = GuideMap.order.filter { it !in cfg.epgs }
+            items(prov.size) { i ->
+                val u = prov[i]
+                PItem(guideLabel(u), chCount(u), { selEpg = u; gSel = u; page = "guide_chs" }, autoFocus = gSel == u)
+            }
+            if (noMap) item { PInfo("Channel lists per guide appear after the next guide update.") }
+            else item { PItem("Channels without a guide", if (noGuide.isEmpty()) "Every visible channel has programmes" else "${noGuide.size} visible channel(s) with no programmes",
+                { gSel = "#none"; page = "guide_none" }, autoFocus = gSel == "#none") }
             item {
                 PSwitch(
                     "Own guides", "Ignore the guide your Xtream provider offers and load only the guides added above. Applies at the next guide update",
@@ -2669,7 +2692,11 @@ fun SettingsHub(
             item { PInput("OMDb API key", epgIn, { epgIn = it }, autoFocus = true) }
         }
         "guide_menu" -> PanelShell("Guide", { back() }, actions = { PButton("Back", { back() }) }) {
-            item { PItem("Rename", cfg.epgNames[selEpg].orEmpty().ifBlank { "No name" }, { epgName = cfg.epgNames[selEpg].orEmpty(); page = "guide_ren" }, autoFocus = true) }
+            item { PItem("Rename", cfg.epgNames[selEpg].orEmpty().ifBlank { "No name" }, { epgName = cfg.epgNames[selEpg].orEmpty(); page = "guide_ren" }, autoFocus = gMenuRet != "chs") }
+            if (GuideMap.order.isNotEmpty()) item {
+                val n = byGuide[selEpg]?.size ?: 0
+                PItem("Channels", if (n == 0) "No channel of yours uses this guide" else "$n channel(s) get their programmes from it", { page = "guide_chs" }, autoFocus = gMenuRet == "chs")
+            }
             item { PItem("Address", selEpg, { epgIn = selEpg; page = "guide_url" }) }
             item {
                 PItem("Move to top (priority)", "", { onCfg(cfg.copy(epgs = listOf(selEpg) + cfg.epgs.filter { it != selEpg })); page = "guides" })
@@ -2677,6 +2704,29 @@ fun SettingsHub(
             item { PItem("Shift time", shiftLabel(cfg.guideShift[selEpg] ?: 0) + " · all channels of this guide", { page = "guide_shift" }) }
             item {
                 PItem("Delete this guide", "", { onCfg(cfg.copy(epgs = cfg.epgs.filter { it != selEpg }, epgNames = cfg.epgNames - selEpg, guideShift = cfg.guideShift - selEpg)); page = "guides" })
+            }
+        }
+        // Chaînes de l'utilisateur qui prennent leurs programmes dans ce guide (dans l'ordre de ses listes).
+        "guide_chs" -> {
+            val l = byGuide[selEpg].orEmpty()
+            val ttl = cfg.epgNames[selEpg].orEmpty().ifBlank { if (selEpg in cfg.epgs) "Source ${cfg.epgs.indexOf(selEpg) + 1}" else guideLabel(selEpg) }
+            PanelShell(ttl, { back() }, actions = { PButton("Back", { back() }) }) {
+                if (l.isEmpty()) item { PInfo("None of your channels gets its programmes from this guide. Another guide higher in the list may already cover them.") }
+                items(l.size) { i ->
+                    val c = l[i]
+                    PItem(niceName(c.name), listOfNotNull(if (c.hidden) "Hidden" else null, c.cat.ifBlank { null }, c.epgId).joinToString(" · "),
+                        { editCh = c.id }, icon = c.icon, autoFocus = i == 0)
+                }
+            }
+        }
+        // Chaînes visibles sans programmes : à corriger avec « Change EPG ID » (OK ouvre l'éditeur de la chaîne).
+        "guide_none" -> PanelShell("Channels without a guide", { back() }, actions = { PButton("Back", { back() }) }) {
+            if (noGuide.isEmpty()) item { PInfo("Every visible channel gets programmes from a guide.") }
+            else item { PInfo("OK on a channel opens its editor: use Change EPG ID to link it to a guide.") }
+            items(noGuide.size) { i ->
+                val c = noGuide[i]
+                PItem(niceName(c.name), listOfNotNull(c.cat.ifBlank { null }, if (c.epgId.isBlank()) "No EPG ID" else "EPG ID not found: " + c.epgId).joinToString(" · "),
+                    { editCh = c.id }, icon = c.icon, autoFocus = i == 0)
             }
         }
         "guide_shift" -> PickList(

@@ -1103,17 +1103,20 @@ fun App() {
             Catchup.pastKeys = arc.map { mkey(it.name) }.filter { it.isNotEmpty() }.toHashSet()
             var g = Epg(emptyMap())
             var n = 0
+            val gmap = LinkedHashMap<String, Set<String>>()   // guide -> chaînes avec programmes (Réglages > Guides)
             for (u in urls) {
                 n++
                 if (show) status = "Loading guide $n/${urls.size}…"
                 try {
                     val e = loadEpg(u, only).let { x -> val m = cfg.guideShift[u] ?: 0; if (m == 0) x else shiftEpg(x, x.progs.keys.associateWith { m }) }
                     g = mergeEpg(g, e)
+                    gmap[u] = e.progs.keys.toHashSet()
                     into.add("OK - Guide $n : ${e.chans.size} channels, ${e.progs.size} with programmes")
                 } catch (ex: Exception) {
                     into.add("ERROR - Guide $n : ${ex.message}")
                 }
             }
+            if (gmap.isNotEmpty()) withContext(Dispatchers.IO) { GuideMap.save(ctx, gmap.keys.toList(), gmap) }
             return g
         }
 
