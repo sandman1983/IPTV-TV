@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -44,6 +45,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -230,10 +232,17 @@ object Espn {
     private fun date(s: String): Long? = try { synchronized(isoM) { (if (s.length > 17) isoS.parse(s) else isoM.parse(s))?.time } } catch (e: Exception) { null }
 
     // null = la compétition n'a pas répondu.
+    // Calendrier (hier à +7 jours) ; pendant les matchs, le tableau du jour (le plus à jour) remplace leurs scores et statuts.
     fun scoreboard(slug: String): List<Fixture>? {
         val now = System.currentTimeMillis()
         val d1 = synchronized(ymd) { ymd.format(now - 86400000L) }; val d2 = synchronized(ymd) { ymd.format(now + 7 * 86400000L) }
-        val j = get("https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard?dates=$d1-$d2&limit=300") ?: return null
+        val all = parseBoard(slug, get("https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard?dates=$d1-$d2&limit=300") ?: return null)
+        if (all.none { it.kick <= now && it.kick > now - 4 * 3600000L }) return all
+        val today = get("https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard")?.let { parseBoard(slug, it) }.orEmpty().associateBy { it.id }
+        return all.map { today[it.id] ?: it }
+    }
+
+    private fun parseBoard(slug: String, j: JSONObject): List<Fixture> {
         val name = FootPrefs.NAMES[slug] ?: j.optJSONArray("leagues")?.optJSONObject(0)?.optString("name").orEmpty()
         val logo = j.optJSONArray("leagues")?.optJSONObject(0)?.optJSONArray("logos")?.optJSONObject(0)?.optString("href").orEmpty()
         val ev = j.optJSONArray("events") ?: return emptyList()
@@ -245,8 +254,12 @@ object Espn {
             val ty = st?.optJSONObject("type")
             val state = ty?.optString("state").orEmpty()
             val tn = ty?.optString("name").orEmpty()
+            val sd = ty?.optString("shortDetail").orEmpty().trim()
             val status = when {
                 tn.contains("POSTPONED") || tn.contains("CANCELED") || tn.contains("ABANDONED") || tn.contains("SUSPENDED") -> "POSTPONED"
+                // Match terminé (quel que soit l'état annoncé) : « FT », « AET », tirs au but…
+                tn.contains("FULL_TIME") || tn.contains("FINAL") || tn.contains("END_OF") || ty?.optBoolean("completed") == true ||
+                    sd.equals("FT", true) || sd.equals("AET", true) || sd.startsWith("FT-", true) || sd.equals("Final", true) -> "FINISHED"
                 tn.contains("HALFTIME") -> "PAUSED"
                 state == "in" -> "IN_PLAY"
                 state == "post" -> "FINISHED"
@@ -407,9 +420,9 @@ object SportsFind {
     }
 }
 
-private fun isLive(f: Fixture, now: Long): Boolean =
+private fun isLive(f: Fixture, now: Long): Boolean = !isGone(f, now) && (
     f.status == "IN_PLAY" || f.status == "PAUSED" || f.status == "LIVE" ||
-        ((f.status == "SCHEDULED" || f.status == "TIMED") && now >= f.kick && now < f.kick + 115 * 60000L)
+        ((f.status == "SCHEDULED" || f.status == "TIMED") && now >= f.kick && now < f.kick + 115 * 60000L))
 
 // Minute réelle donnée par le service ; à défaut, estimation sans la mi-temps (≈).
 private fun minuteLabel(f: Fixture, now: Long): String {
@@ -423,7 +436,9 @@ private fun minuteLabel(f: Fixture, now: Long): String {
     }
 }
 
-private fun isGone(f: Fixture): Boolean = f.status in setOf("FINISHED", "AWARDED", "POSTPONED", "CANCELLED", "SUSPENDED")
+private fun isGone(f: Fixture, now: Long = System.currentTimeMillis()): Boolean =
+    f.status in setOf("FINISHED", "AWARDED", "POSTPONED", "CANCELLED", "SUSPENDED") ||
+        (now > f.kick + 130 * 60000L && !(f.status == "IN_PLAY" && f.minute.isNotBlank()) && f.status != "PAUSED")
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
@@ -460,7 +475,7 @@ fun SportsScreen(
     var filter by remember { mutableStateOf("") }
     var pick by remember { mutableStateOf<Match?>(null) }
     var cust by remember { mutableStateOf("") }          // page des réglages Football ("" = fermé)
-    val allM = matches.orEmpty().filter { !isGone(it.fx) && (it.fx.kick > clock - 3 * 3600000L) }
+    val allM = matches.orEmpty().filter { !isGone(it.fx, clock) && (it.fx.kick > clock - 3 * 3600000L) }
     fun fav(m: Match) = FootPrefs.isClub(m.fx.home.id) || FootPrefs.isClub(m.fx.away.id)
     // Compétitions choisies seulement (celles chargées pour les clubs suivis servent à « My clubs »).
     val all = allM.filter { it.fx.slug in FootPrefs.comps }
@@ -482,7 +497,8 @@ fun SportsScreen(
         SportsMem.pref[m.key]?.let { id -> m.chans.firstOrNull { it.first.id == id }?.let { return it.first } }
         return m.chans.map { it.first }.sortedWith(compareBy({ if (cfg.country.isNotEmpty() && countryOf(it.cat, cfg) == cfg.country) 0 else 1 }, { qRank(it) })).firstOrNull()
     }
-    var focused by remember { mutableStateOf<Match?>(null) }
+    var focusedKey by remember { mutableStateOf("") }
+    val focused: Match? = allM.firstOrNull { it.key == focusedKey }
     var watchOn by remember { mutableStateOf(false) }   // vrai : la boîte du match sert à choisir la chaîne (appui long)
     // Mini téléviseur : la carte en direct sur laquelle on s'arrête (1 s) passe à l'écran ;
     // au moins 2 s entre deux changements, l'ancien flux s'arrête avant le nouveau (un seul lecteur).
@@ -604,9 +620,23 @@ fun SportsScreen(
         // Les rangées commencent sous le mini téléviseur et défilent dans leur zone (jamais dessous).
         if (msgNow.isEmpty()) {
             val lc = rememberLazyListState()
+            val rowStates = remember { HashMap<String, androidx.compose.foundation.lazy.LazyListState>() }
+            val titleIdx = remember { HashMap<String, Int>() }
+            val scope = rememberCoroutineScope()
+            fun scrollTo(rk: String, ix: Int) {
+                val t = titleIdx[rk] ?: return
+                scope.launch {
+                    try { lc.animateScrollToItem(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                }
+                scope.launch {
+                    try { rowStates[rk]?.animateScrollToItem(ix) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                }
+            }
             LazyColumn(state = lc, modifier = Modifier.fillMaxSize().padding(start = RAIL_W, top = SPORT_TOP + miniH + 4.dp).clipToBounds(), contentPadding = PaddingValues(bottom = 40.dp)) {
+                    var n = 0
                     fun section(rk: String, title: String, l: List<Match>, liveRow: Boolean, mixed: Boolean = false) {
                         if (l.isEmpty()) return
+                        titleIdx[rk] = n; n += 2
                         item(key = "t$rk") {
                             Row(Modifier.padding(start = 28.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (liveRow) { Box(Modifier.size(9.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFFFF4D4D))); Spacer(Modifier.width(8.dp)) }
@@ -616,13 +646,14 @@ fun SportsScreen(
                         }
                         item(key = "r$rk") {
                             LazyRow(
-                                Modifier.focusProperties { enter = { rowLast[rk]?.takeIf { it in keysRef[0] }?.let { k -> reqs[k] } ?: FocusRequester.Default } }.focusGroup(),
+                                state = rowStates.getOrPut(rk) { androidx.compose.foundation.lazy.LazyListState() },
+                                modifier = Modifier.focusProperties { enter = { rowLast[rk]?.takeIf { it in keysRef[0] }?.let { k -> reqs[k] } ?: FocusRequester.Default } }.focusGroup(),
                                 contentPadding = PaddingValues(start = 24.dp, end = 60.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                items(l, key = { it.key }) { m ->
+                                itemsIndexed(l, key = { _, it -> it.key }) { ix, m ->
                                     val ck = rk + m.key
                                     val lv = if (mixed) isLive(m.fx, clock) else liveRow
-                                    MatchCard(m, lv, clock, hasRem(m), fav(m), req(ck), { rowLast[rk] = ck; last[0] = ck; focused = m },
+                                    MatchCard(m, lv, clock, hasRem(m), fav(m), req(ck), { rowLast[rk] = ck; last[0] = ck; focusedKey = m.key; scrollTo(rk, ix) },
                                         // Appui long : choisir la chaîne (« Watch on ») ou les rappels.
                                         onLong = { watchOn = lv; pick = m }) {
                                         // OK : en direct = plein écran sur la chaîne choisie ; à venir = rappels.
@@ -791,9 +822,11 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(false) }
     val none = m.chans.isEmpty()
-    val bg = if (f) Color(0xFFF2F2F2) else Th.cell
-    val fg = if (f) Color(0xFF14213D) else if (none) Th.sub else Th.text
-    val sub = if (f) Color(0xFF3A4560) else Th.sub
+    // Sélection habituelle de l'app : cadre de verre lumineux (fond plein seulement en thème Contraste élevé).
+    val solid = f && Th.solidFocus
+    val bg = if (solid) Th.focusBg else Th.cell
+    val fg = if (solid) Th.focusText else if (none && !f) Th.sub else Th.text
+    val sub = if (solid) Th.focusText.copy(alpha = 0.75f) else Th.sub
     val fx = m.fx
     Column(
         Modifier.width(262.dp).height(132.dp)
@@ -803,13 +836,13 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
             .focusable()
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
-            .border(2.dp, if (f) Color.White else Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+            .then(if (f) Modifier.glassFrame(RoundedCornerShape(12.dp), width = 2.dp) else Modifier.border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp)))
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text((if (fav) "\u2605 " else "") + fx.comp, color = sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (liveRow) Text("LIVE", color = if (f) Color.White else fg, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (f) Color(0xFF14213D) else Color.Transparent)
+            if (liveRow) Text("LIVE", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(4.dp))
                     .border(1.dp, fg, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
             else if (rem) Text("\u23F0", color = fg, fontSize = 13.sp)
         }
