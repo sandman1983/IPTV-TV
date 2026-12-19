@@ -58,7 +58,7 @@ import java.util.Locale
 import java.util.TimeZone
 
 // ---- Sports (football) ----
-// Les matchs viennent d'un service de résultats (football-data.org, clé gratuite saisie par l'utilisateur),
+// Les matchs viennent d'ESPN (sans clé),
 // puis on cherche dans le guide les chaînes qui les diffusent (programme à l'heure du coup d'envoi qui nomme les équipes).
 
 // Mini téléviseur de l'écran Football (même place dans MainActivity, où la vidéo est dessinée).
@@ -80,80 +80,6 @@ class Match(val fx: Fixture, val chans: List<Pair<Channel, Prog>>) {
     val key: String get() = fx.id.toString()
 }
 
-object FootballData {
-    private fun sp(c: Context) = c.getSharedPreferences("sports", 0)
-    fun key(c: Context): String = sp(c).getString("fdkey", "").orEmpty()
-    fun setKey(c: Context, k: String) { sp(c).edit().putString("fdkey", k.trim()).apply(); ts = 0L }
-
-    var list: List<Fixture> = emptyList(); private set
-    var ts = 0L; private set
-    var err = ""; private set
-    private var loaded = false
-    private fun file(c: Context) = File(c.filesDir, "fd_matches.json")
-
-    private val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-    private val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-
-    // Noms courts des compétitions (comme à la télé).
-    private fun compName(n: String): String = when {
-        n.contains("Primera", true) -> "LaLiga"
-        n.contains("Champions", true) -> "Champions League"
-        n.contains("Brasileiro", true) -> "Brasileirão"
-        n.contains("European Championship", true) -> "Euro"
-        n.contains("World Cup", true) -> "World Cup"
-        n.contains("Primeira", true) -> "Liga Portugal"
-        else -> n
-    }
-
-    private fun parse(txt: String): List<Fixture> {
-        val a = JSONObject(txt).optJSONArray("matches") ?: return emptyList()
-        val out = ArrayList<Fixture>()
-        for (i in 0 until a.length()) {
-            val m = a.getJSONObject(i)
-            val kick = try { iso.parse(m.optString("utcDate"))?.time ?: continue } catch (e: Exception) { continue }
-            fun team(o: JSONObject?): Team = Team(o?.optString("name").orEmpty(), o?.optString("shortName").orEmpty().ifBlank { o?.optString("name").orEmpty() }, o?.optString("crest").orEmpty())
-            val comp = m.optJSONObject("competition")
-            val ft = m.optJSONObject("score")?.optJSONObject("fullTime")
-            fun num(k: String): Int? = if (ft == null || ft.isNull(k)) null else ft.optInt(k)
-            val h = team(m.optJSONObject("homeTeam")); val aw = team(m.optJSONObject("awayTeam"))
-            if (h.name.isBlank() || aw.name.isBlank()) continue
-            val slug = when (comp?.optString("code")) {
-                "PL" -> "eng.1"; "PD" -> "esp.1"; "SA" -> "ita.1"; "BL1" -> "ger.1"; "FL1" -> "fra.1"; "CL" -> "uefa.champions"
-                "DED" -> "ned.1"; "PPL" -> "por.1"; "ELC" -> "eng.2"; "BSA" -> "bra.1"; "WC" -> "fifa.world"; "EC" -> "uefa.euro"
-                else -> "fd." + comp?.optString("code").orEmpty()
-            }
-            out.add(Fixture(m.optLong("id"), kick, m.optString("status"), FootPrefs.NAMES[slug] ?: compName(comp?.optString("name").orEmpty()), comp?.optString("emblem").orEmpty(), h, aw, num("home"), num("away"), slug = slug))
-        }
-        return out.sortedBy { it.kick }
-    }
-
-    // Matchs d'hier soir à après-demain (les dates du service sont en UTC). Rechargés au plus toutes les 3 minutes.
-    suspend fun load(c: Context, maxAge: Long = 180_000L): List<Fixture> = withContext(Dispatchers.IO) {
-        if (!loaded) {
-            loaded = true
-            try { val f = file(c); if (f.exists()) { list = parse(f.readText()); ts = f.lastModified() } } catch (e: Exception) { }
-        }
-        val k = key(c)
-        if (k.isBlank()) { err = "nokey"; return@withContext list }
-        if (System.currentTimeMillis() - ts < maxAge && list.isNotEmpty()) return@withContext list
-        val now = System.currentTimeMillis()
-        val u = "https://api.football-data.org/v4/matches?dateFrom=${day.format(now - 12 * 3600000L)}&dateTo=${day.format(now + 48 * 3600000L)}"
-        try {
-            val con = URL(u).openConnection() as HttpURLConnection
-            con.connectTimeout = 10000; con.readTimeout = 15000
-            con.setRequestProperty("X-Auth-Token", k)
-            try {
-                val code = con.responseCode
-                if (code in 200..299) {
-                    val txt = con.inputStream.bufferedReader().use { it.readText() }
-                    list = parse(txt); ts = System.currentTimeMillis(); err = ""
-                    try { file(c).writeText(txt) } catch (e: Exception) { }
-                } else err = when (code) { 400, 401, 403 -> "badkey"; 429 -> "busy"; else -> "net" }
-            } finally { con.disconnect() }
-        } catch (e: Exception) { err = "net" }
-        list
-    }
-}
 
 // ---- Compétitions (codes ESPN) et clubs suivis ----
 object FootPrefs {
@@ -222,12 +148,19 @@ object Espn {
     private val isoS = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
     private val ymd = SimpleDateFormat("yyyyMMdd", Locale.US)
 
+    var lastErr = ""   // dernière erreur (affichée dans Customize, pour savoir si ESPN répond)
     fun get(u: String): JSONObject? = try {
         val con = URL(u).openConnection() as HttpURLConnection
         con.connectTimeout = 10000; con.readTimeout = 15000
-        con.setRequestProperty("User-Agent", "Mozilla/5.0")
-        try { if (con.responseCode in 200..299) JSONObject(con.inputStream.bufferedReader().use { it.readText() }) else null } finally { con.disconnect() }
-    } catch (e: Exception) { null }
+        con.useCaches = false
+        con.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 11; SHIELD Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36")
+        con.setRequestProperty("Accept", "application/json")
+        try {
+            val code = con.responseCode
+            if (code in 200..299) JSONObject(con.inputStream.bufferedReader().use { it.readText() }).also { lastErr = "" }
+            else { lastErr = "HTTP $code"; null }
+        } finally { con.disconnect() }
+    } catch (e: Exception) { lastErr = e.javaClass.simpleName; null }
 
     private fun date(s: String): Long? = try { synchronized(isoM) { (if (s.length > 17) isoS.parse(s) else isoM.parse(s))?.time } } catch (e: Exception) { null }
 
@@ -236,7 +169,10 @@ object Espn {
     fun scoreboard(slug: String): List<Fixture>? {
         val now = System.currentTimeMillis()
         val d1 = synchronized(ymd) { ymd.format(now - 86400000L) }; val d2 = synchronized(ymd) { ymd.format(now + 7 * 86400000L) }
-        val all = parseBoard(slug, get("https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard?dates=$d1-$d2&limit=300") ?: return null)
+        // Période entière ; si ESPN la refuse, jour par jour (aujourd'hui, demain, après-demain).
+        val all = get("https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard?dates=$d1-$d2&limit=300")?.let { parseBoard(slug, it) }
+            ?: (0..2).map { d -> get("https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard?dates=" + synchronized(ymd) { ymd.format(now + d * 86400000L) })?.let { parseBoard(slug, it) } }
+                .let { l -> if (l.all { it == null }) return null else l.filterNotNull().flatten().distinctBy { it.id } }
         if (all.none { it.kick <= now && it.kick > now - 4 * 3600000L }) return all
         val today = today(slug).orEmpty().associateBy { it.id }
         return all.map { today[it.id] ?: it }
@@ -244,6 +180,30 @@ object Espn {
 
     // Tableau du jour seul (le plus à jour) : pour rafraîchir les scores en direct.
     fun today(slug: String): List<Fixture>? = get("https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard?_=" + System.currentTimeMillis() / 15000L)?.let { parseBoard(slug, it) }
+
+    // Buteurs d'une liste d'actions (tableau des scores : « details » ; fiche du match : « keyEvents »).
+    fun goalsOf(ds: org.json.JSONArray): List<Goal> {
+        val out = ArrayList<Goal>()
+        for (gi in 0 until ds.length()) {
+            val d = ds.optJSONObject(gi) ?: continue
+            val txt = d.optJSONObject("type")?.optString("text").orEmpty()
+            val scored = d.optBoolean("scoringPlay") || (txt.contains("Goal", true) && !txt.contains("Kick", true) && !txt.contains("Disallowed", true)) ||
+                txt.contains("Penalty - Scored", true)
+            if (!scored || d.optBoolean("shootout")) continue
+            val who = d.optJSONArray("athletesInvolved")?.optJSONObject(0)
+                ?: d.optJSONArray("participants")?.optJSONObject(0)?.optJSONObject("athlete")
+            val pl = who?.optString("shortName").orEmpty().ifBlank { who?.optString("displayName").orEmpty() }
+            out.add(Goal(d.optJSONObject("team")?.optString("id").orEmpty(), pl, d.optJSONObject("clock")?.optString("displayValue").orEmpty(),
+                d.optBoolean("ownGoal") || txt.contains("Own", true), d.optBoolean("penaltyKick") || txt.contains("Penalty", true)))
+        }
+        return out
+    }
+
+    // Fiche d'un match (secours quand le tableau des scores ne donne pas les buteurs).
+    fun scorers(slug: String, id: Long): List<Goal>? {
+        val j = get("https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/summary?event=$id&_=" + System.currentTimeMillis() / 15000L) ?: return null
+        return j.optJSONArray("keyEvents")?.let { goalsOf(it) } ?: j.optJSONArray("scoringPlays")?.let { goalsOf(it) } ?: emptyList()
+    }
 
     private fun parseBoard(slug: String, j: JSONObject): List<Fixture> {
         val name = FootPrefs.NAMES[slug] ?: j.optJSONArray("leagues")?.optJSONObject(0)?.optString("name").orEmpty()
@@ -286,17 +246,7 @@ object Espn {
                 ?: (st?.optDouble("clock", 0.0) ?: 0.0).let { c -> if (c > 0) "${(c / 60).toInt() + 1}'" else "" }
             // Buteurs (actions décisives du match) : joueur, minute, but contre son camp, penalty.
             val goals = ArrayList<Goal>()
-            e.optJSONArray("competitions")?.optJSONObject(0)?.optJSONArray("details")?.let { ds ->
-                for (gi in 0 until ds.length()) {
-                    val d = ds.optJSONObject(gi) ?: continue
-                    if (!d.optBoolean("scoringPlay")) continue
-                    val who = d.optJSONArray("athletesInvolved")?.optJSONObject(0)
-                    val pl = who?.optString("shortName").orEmpty().ifBlank { who?.optString("displayName").orEmpty() }
-                    val txt = d.optJSONObject("type")?.optString("text").orEmpty()
-                    goals.add(Goal(d.optJSONObject("team")?.optString("id").orEmpty(), pl, d.optJSONObject("clock")?.optString("displayValue").orEmpty(),
-                        d.optBoolean("ownGoal") || txt.contains("Own", true), d.optBoolean("penaltyKick") || txt.contains("Penalty", true)))
-                }
-            }
+            e.optJSONArray("competitions")?.optJSONObject(0)?.optJSONArray("details")?.let { goals.addAll(goalsOf(it)) }
             out.add(Fixture(e.optString("id").toLongOrNull() ?: kick, kick, status, name, logo, h, a, sh, sa, minute, slug, goals))
         }
         return out
@@ -313,13 +263,14 @@ object Espn {
     }
 }
 
-// Source des matchs : ESPN, sinon (ESPN injoignable) football-data.org avec la clé de l'utilisateur.
+// Source des matchs : ESPN.
 object FootballSrc {
     var list: List<Fixture> = emptyList(); private set
     var ts = 0L; private set
     var err = ""; private set
     private var key = ""
     fun replace(l: List<Fixture>) { list = l }
+    var source = ""; private set     // « ESPN », ou l'erreur quand ESPN ne répond pas
 
     suspend fun load(c: Context, maxAge: Long): List<Fixture> = withContext(Dispatchers.IO) {
         val want = FootPrefs.toFetch()
@@ -328,10 +279,8 @@ object FootballSrc {
         val res = coroutineScope { want.map { s -> async { Espn.scoreboard(s) } }.awaitAll() }
         if (res.any { it != null }) {
             list = res.filterNotNull().flatten().distinctBy { it.id }.sortedBy { it.kick }
-            ts = System.currentTimeMillis(); key = k; err = ""
-        } else if (FootballData.key(c).isNotBlank()) {
-            list = FootballData.load(c, 0L); err = FootballData.err.takeIf { list.isEmpty() }.orEmpty(); ts = System.currentTimeMillis(); key = k
-        } else err = "net"
+            ts = System.currentTimeMillis(); key = k; err = ""; source = "ESPN"
+        } else { err = "net"; source = "ESPN \u00b7 no answer (" + Espn.lastErr.ifBlank { "network" } + ")" }
         list
     }
 }
@@ -339,7 +288,7 @@ object FootballSrc {
 // Scores en direct : seulement les compétitions qui ont un match en cours (une petite requête chacune).
 suspend fun FootballSrc.liveUpdate(): List<Fixture> = withContext(Dispatchers.IO) {
     val now = System.currentTimeMillis()
-    val slugs = list.filter { isLive(it, now) && it.slug.isNotEmpty() && !it.slug.startsWith("fd.") }.map { it.slug }.distinct()
+    val slugs = list.filter { isLive(it, now) && it.slug.isNotEmpty() }.map { it.slug }.distinct()
     if (slugs.isEmpty()) return@withContext list
     val fresh = coroutineScope { slugs.map { s -> async { Espn.today(s) } }.awaitAll() }.filterNotNull().flatten().associateBy { it.id }
     if (fresh.isNotEmpty()) replace(list.map { fresh[it.id] ?: it })
@@ -609,8 +558,20 @@ fun SportsScreen(
         }
         // À gauche du mini téléviseur : le match sélectionné en grand.
         val fm = focused ?: live.firstOrNull() ?: mine.firstOrNull()
+        // Buteurs absents du tableau des scores : fiche du match (seulement le match du haut, en direct, s'il y a des buts).
+        var extraGoals by remember { mutableStateOf<Pair<Long, List<Goal>>?>(null) }
+        val needGoals = fm != null && isLive(fm.fx, clock) && fm.fx.goals.isEmpty() && ((fm.fx.sh ?: 0) + (fm.fx.sa ?: 0)) > 0
+        LaunchedEffect(fm?.fx?.id, needGoals, (fm?.fx?.sh ?: 0) + (fm?.fx?.sa ?: 0)) {
+            val f = fm?.fx ?: return@LaunchedEffect
+            if (!needGoals || f.slug.isEmpty()) return@LaunchedEffect
+            val g = withContext(Dispatchers.IO) { Espn.scorers(f.slug, f.id) }
+            if (g != null) extraGoals = f.id to g
+        }
         Box(Modifier.padding(start = RAIL_W + 28.dp, top = SPORT_TOP, end = miniW + SPORT_END + 24.dp).height(miniH).fillMaxWidth()) {
-            if (fm != null) MatchInfo(fm, isLive(fm.fx, clock), clock, chosen(fm), cfg)
+            if (fm != null) {
+                val eg = extraGoals?.takeIf { it.first == fm.fx.id && fm.fx.goals.isEmpty() }?.second
+                MatchInfo(fm, isLive(fm.fx, clock), clock, chosen(fm), cfg, eg)
+            }
         }
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -647,10 +608,10 @@ fun SportsScreen(
             fun scrollTo(rk: String, ix: Int) {
                 val t = titleIdx[rk] ?: return
                 scope.launch {
-                    try { lc.animateScrollToItem(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                    try { delay(90); lc.animateScrollToItem(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                 }
                 scope.launch {
-                    try { rowStates[rk]?.animateScrollToItem(ix) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                    try { delay(90); rowStates[rk]?.animateScrollToItem(ix) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                 }
             }
             LazyColumn(state = lc, modifier = Modifier.fillMaxSize().padding(start = RAIL_W, top = SPORT_TOP + miniH + 4.dp).clipToBounds(), contentPadding = PaddingValues(bottom = 40.dp)) {
@@ -701,6 +662,8 @@ fun SportsScreen(
                     "main" -> {
                         item { PItem("Competitions", "${FootPrefs.comps.size} shown \u00b7 choose which ones appear", { cust = "comps" }, autoFocus = custRet != "clubs") }
                         item { PItem("My clubs", FootPrefs.clubs.joinToString(", ") { it.name }.ifBlank { "None yet \u00b7 follow your clubs" }, { cust = "clubs" }, autoFocus = custRet == "clubs") }
+                        // D'où viennent les matchs (pour vérifier que les scores sont en direct).
+                        if (FootballSrc.source.isNotEmpty()) item { PInfo("Scores from " + FootballSrc.source + (if (FootballSrc.ts > 0) " \u00b7 updated " + hm(FootballSrc.ts) else "")) }
                     }
                     "comps" -> items(FootPrefs.ALL.size) { i ->
                         val (slug, n) = FootPrefs.ALL[i]
@@ -797,7 +760,7 @@ private fun TeamLine(t: Team, col: Color, size: androidx.compose.ui.unit.TextUni
 
 // Match sélectionné, en grand à gauche du mini téléviseur.
 @Composable
-private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg) {
+private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg, extra: List<Goal>? = null) {
     val fx = m.fx
     Column(Modifier.fillMaxSize().padding(top = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -812,10 +775,10 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
         }
         Spacer(Modifier.height(10.dp))
         TeamLine(fx.home, Th.text, 24.sp, 36.dp, if (live) fx.sh else null)
-        if (live) Scorers(fx, fx.home)
+        if (live) Scorers(fx, fx.home, extra)
         Spacer(Modifier.height(6.dp))
         TeamLine(fx.away, Th.text, 24.sp, 36.dp, if (live) fx.sa else null)
-        if (live) Scorers(fx, fx.away)
+        if (live) Scorers(fx, fx.away, extra)
         Spacer(Modifier.weight(1f))
         if (m.chans.isEmpty()) { Text("Not on your channels", color = Th.sub, fontSize = 13.sp, maxLines = 1); Spacer(Modifier.height(4.dp)) }
         Text(when {
@@ -828,8 +791,8 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
 
 // Buteurs d'une équipe, sous son nom : « Haaland 23', 67' · Foden 51' (pen) ». Un but contre son camp compte pour l'autre équipe.
 @Composable
-private fun Scorers(fx: Fixture, t: Team) {
-    val l = fx.goals.filter { it.teamId == t.id && it.player.isNotBlank() }
+private fun Scorers(fx: Fixture, t: Team, extra: List<Goal>? = null) {
+    val l = (extra ?: fx.goals).filter { it.teamId == t.id && it.player.isNotBlank() }
     if (l.isEmpty()) return
     val txt = l.groupBy { it.player }.entries.joinToString(" \u00b7 ") { (p, gs) ->
         p + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " (og)" else "") }
@@ -844,10 +807,9 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
     val fired = remember { booleanArrayOf(false) }
     val none = m.chans.isEmpty()
     // Sélection habituelle de l'app : cadre de verre lumineux (fond plein seulement en thème Contraste élevé).
-    val solid = f && Th.solidFocus
-    val bg = if (solid) Th.focusBg else Th.cell
-    val fg = if (solid) Th.focusText else if (none && !f) Th.sub else Th.text
-    val sub = if (solid) Th.focusText.copy(alpha = 0.75f) else Th.sub
+    val bg = Th.cell
+    val fg = if (none && !f) Th.sub else Th.text
+    val sub = Th.sub
     val fx = m.fx
     Column(
         Modifier.width(262.dp).height(132.dp)
@@ -857,6 +819,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
             .focusable()
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
+            .background(if (f) (if (Th.solidFocus) Color.White else Th.sel).copy(alpha = 0.14f) else Color.Transparent)
             .then(if (f) Modifier.glassFrame(RoundedCornerShape(12.dp), width = 2.dp) else Modifier.border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp)))
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
