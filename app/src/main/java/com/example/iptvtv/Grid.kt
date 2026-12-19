@@ -1831,8 +1831,8 @@ fun PlayBar(
     Column(
         Modifier.fillMaxWidth()
             // Dégradé plus haut et plus sombre vers le bas de l'écran.
-            .background(Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color(0x80000000), 0.55f to Color(0xD9000000), 1f to Color(0xFA000000)))
-            .padding(top = 96.dp)
+            .background(Fade.bottom())
+            .padding(top = 140.dp)
     ) {
         Box(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp).height(PB_TILE_H + PB_RISE)) {
             // La tuile

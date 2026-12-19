@@ -564,3 +564,20 @@ fun androidx.compose.ui.Modifier.glassEdge(shape: androidx.compose.ui.graphics.S
         ),
         shape
     )
+
+
+// Fondus derrière la barre d'info, le mini lecteur et les listes latérales (Recent, Zapping, lecteur d'un match) :
+// longue pente douce, moins sombre, sans bord visible sur la vidéo.
+object Fade {
+    private val V = arrayOf(
+        0f to Color.Transparent, 0.18f to Color(0x12000000), 0.38f to Color(0x40000000),
+        0.6f to Color(0x85000000), 0.8f to Color(0xBD000000), 1f to Color(0xE0000000)
+    )
+    private val S = arrayOf(
+        0f to Color.Black.copy(alpha = 0.82f), 0.3f to Color.Black.copy(alpha = 0.72f), 0.5f to Color.Black.copy(alpha = 0.52f),
+        0.68f to Color.Black.copy(alpha = 0.30f), 0.84f to Color.Black.copy(alpha = 0.12f), 1f to Color.Transparent
+    )
+    fun bottom(): androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(*V)
+    fun left(): androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.horizontalGradient(*S)
+    fun right(): androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.horizontalGradient(*S.map { (1f - it.first) to it.second }.reversed().toTypedArray())
+}

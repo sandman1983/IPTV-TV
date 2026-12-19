@@ -825,12 +825,13 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
     // Décor (comme Apple TV / DAZN) : lueur aux couleurs des deux clubs, grands écussons estompés. Purement décoratif.
     // Couleurs assombries (moitié vers le noir) et légères : le fond reste sombre, les écussons et le texte restent lisibles.
     // Fond neutre en fondu (plus de couleurs de club) : les écussons se voient bien.
+    // Lumière douce derrière les écussons (en haut à gauche), qui s'efface sans bord : les écussons ressortent bien.
     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp))
-        .background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.White.copy(alpha = 0.08f), 0.55f to Color.White.copy(alpha = 0.03f), 1f to Color.Transparent))) {
-        if (fx.home.crest.isNotBlank()) AsyncImage(model = fx.home.crest, contentDescription = null, alpha = 0.10f, contentScale = ContentScale.Fit,
-            modifier = Modifier.size(150.dp).align(Alignment.TopStart).offset(x = (-30).dp, y = (-24).dp))
-        if (fx.away.crest.isNotBlank()) AsyncImage(model = fx.away.crest, contentDescription = null, alpha = 0.10f, contentScale = ContentScale.Fit,
-            modifier = Modifier.size(150.dp).align(Alignment.BottomEnd).offset(x = 24.dp, y = 30.dp))
+        .drawBehind {
+            val c = androidx.compose.ui.geometry.Offset(60.dp.toPx(), size.height * 0.42f)
+            val r = size.width * 0.55f
+            drawRect(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.04f), Color.Transparent), center = c, radius = r))
+        }) {
     Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (fx.emblem.isNotBlank()) { AsyncImage(model = fx.emblem, contentDescription = null, modifier = Modifier.size(18.dp), contentScale = ContentScale.Fit); Spacer(Modifier.width(6.dp)) }
@@ -1225,12 +1226,10 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
 private fun SidePanel(p: Float, right: Boolean, content: @Composable ColumnScope.() -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val sgn = if (right) 1f else -1f
-        val g = listOf(0f to Color.Black.copy(alpha = 0.92f), 0.44f to Color.Black.copy(alpha = 0.85f), 0.72f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent)
-        val stops = if (right) g.map { (1f - it.first) to it.second }.reversed() else g
         Box(
-            Modifier.align(if (right) Alignment.CenterEnd else Alignment.CenterStart).width(480.dp).fillMaxHeight()
+            Modifier.align(if (right) Alignment.CenterEnd else Alignment.CenterStart).width(560.dp).fillMaxHeight()
                 .graphicsLayer { translationX = sgn * (1f - p) * size.width; alpha = p.coerceIn(0f, 1f) }
-                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(*stops.toTypedArray()))
+                .background(if (right) Fade.right() else Fade.left())
         )
         Column(
             Modifier.align(if (right) Alignment.CenterEnd else Alignment.CenterStart)
@@ -1293,8 +1292,8 @@ private fun PlayerRow(on: Boolean, content: @Composable ColumnScope.() -> Unit) 
 private fun MatchBar(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, ch: Channel) {
     Column(
         Modifier.fillMaxWidth()
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color(0x80000000), 0.55f to Color(0xD9000000), 1f to Color(0xFA000000)))
-            .padding(top = 96.dp)
+            .background(Fade.bottom())
+            .padding(top = 140.dp)
     ) { MatchTile(fx, live, now, goals, ch) }
 }
 

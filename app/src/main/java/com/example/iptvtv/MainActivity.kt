@@ -2814,9 +2814,9 @@ fun PlayerScreen(
             Box(Modifier.fillMaxSize()) {
                 // Fond en fondu comme la barre d'info : noir presque plein derrière la liste, qui s'efface vers la droite (pas de bord net).
                 Box(
-                    Modifier.width(480.dp).fillMaxHeight()
+                    Modifier.width(560.dp).fillMaxHeight()
                         .graphicsLayer { translationX = -(1f - recP.value) * size.width; alpha = recP.value.coerceIn(0f, 1f) }
-                        .background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.92f), 0.44f to Color.Black.copy(alpha = 0.85f), 0.72f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent))
+                        .background(Fade.left())
                 )
                 // La liste dans une carte arrondie (« pilule »), posée sur le fondu.
                 Column(

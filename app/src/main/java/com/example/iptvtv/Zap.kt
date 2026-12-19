@@ -318,8 +318,8 @@ fun ChannelZap(
     ) {
         // Même fond que la liste « Recent » : noir en fondu depuis le bord gauche, sans bord net sur la vidéo.
         Box(
-            Modifier.width(480.dp).fillMaxHeight()
-                .background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.92f), 0.44f to Color.Black.copy(alpha = 0.85f), 0.72f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent))
+            Modifier.width(560.dp).fillMaxHeight()
+                .background(Fade.left())
         )
         val base = Th.bgBottom
         // Seule présentation "Zapping" : la liste dans une grande tuile flottante (l'ancien fondu courbe est supprimé).
