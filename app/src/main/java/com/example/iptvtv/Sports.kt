@@ -36,6 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -52,11 +55,11 @@ import java.util.TimeZone
 // Les matchs viennent d'un service de résultats (football-data.org, clé gratuite saisie par l'utilisateur),
 // puis on cherche dans le guide les chaînes qui les diffusent (programme à l'heure du coup d'envoi qui nomme les équipes).
 
-class Team(val name: String, val short: String, val crest: String)
+class Team(val name: String, val short: String, val crest: String, val id: String = "")
 
 class Fixture(
     val id: Long, val kick: Long, val status: String, val comp: String, val emblem: String,
-    val home: Team, val away: Team, val sh: Int?, val sa: Int?
+    val home: Team, val away: Team, val sh: Int?, val sa: Int?, val minute: String = "", val slug: String = ""
 )
 
 class Match(val fx: Fixture, val chans: List<Pair<Channel, Prog>>) {
@@ -84,6 +87,7 @@ object FootballData {
         n.contains("Brasileiro", true) -> "Brasileirão"
         n.contains("European Championship", true) -> "Euro"
         n.contains("World Cup", true) -> "World Cup"
+        n.contains("Primeira", true) -> "Liga Portugal"
         else -> n
     }
 
@@ -128,6 +132,153 @@ object FootballData {
                 } else err = when (code) { 400, 401, 403 -> "badkey"; 429 -> "busy"; else -> "net" }
             } finally { con.disconnect() }
         } catch (e: Exception) { err = "net" }
+        list
+    }
+}
+
+// ---- Compétitions (codes ESPN) et clubs suivis ----
+object FootPrefs {
+    // Code ESPN -> nom affiché. Les codes inconnus d'ESPN ne renvoient simplement rien.
+    val ALL = listOf(
+        "eng.1" to "Premier League", "esp.1" to "LaLiga", "ita.1" to "Serie A", "ger.1" to "Bundesliga", "fra.1" to "Ligue 1",
+        "uefa.champions" to "Champions League", "uefa.europa" to "Europa League", "uefa.europa.conf" to "Conference League",
+        "ned.1" to "Eredivisie", "por.1" to "Liga Portugal", "bel.1" to "Belgian Pro League", "sco.1" to "Scottish Premiership",
+        "tur.1" to "Süper Lig", "ksa.1" to "Saudi Pro League", "mar.1" to "Botola Pro",
+        "eng.2" to "Championship", "esp.2" to "LaLiga 2", "fra.2" to "Ligue 2", "ger.2" to "2. Bundesliga", "ita.2" to "Serie B",
+        "esp.copa_del_rey" to "Copa del Rey", "eng.fa" to "FA Cup", "eng.league_cup" to "EFL Cup", "fra.coupe_de_france" to "Coupe de France",
+        "ita.coppa_italia" to "Coppa Italia", "ger.dfb_pokal" to "DFB-Pokal", "esp.super_cup" to "Supercopa de España",
+        "usa.1" to "MLS", "bra.1" to "Brasileirão", "arg.1" to "Liga Argentina", "mex.1" to "Liga MX",
+        "conmebol.libertadores" to "Copa Libertadores", "fifa.world" to "World Cup", "uefa.euro" to "Euro",
+        "uefa.nations" to "Nations League", "caf.nations" to "Africa Cup of Nations", "fifa.cwc" to "Club World Cup"
+    )
+    val NAMES = ALL.toMap()
+    private val DEF = setOf("eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "uefa.champions", "uefa.europa", "uefa.europa.conf")
+    // Coupes jouées par les clubs d'un championnat (pour la rangée « My clubs »).
+    private val CUPS = mapOf(
+        "eng" to listOf("eng.fa", "eng.league_cup"), "esp" to listOf("esp.copa_del_rey", "esp.super_cup"),
+        "ita" to listOf("ita.coppa_italia"), "ger" to listOf("ger.dfb_pokal"), "fra" to listOf("fra.coupe_de_france")
+    )
+
+    class Club(val id: String, val name: String, val crest: String, val slug: String)
+
+    var comps by mutableStateOf(DEF)
+    var clubs by mutableStateOf(listOf<Club>())
+    private var loaded = false
+    private fun sp(c: Context) = c.getSharedPreferences("sports", 0)
+
+    fun load(c: Context) {
+        if (loaded) return
+        loaded = true
+        val p = sp(c)
+        p.getString("comps", null)?.let { v -> comps = v.split(",").filter { it.isNotBlank() }.toSet() }
+        try {
+            val a = org.json.JSONArray(p.getString("clubs", "[]"))
+            clubs = (0 until a.length()).map { val o = a.getJSONObject(it); Club(o.optString("i"), o.optString("n"), o.optString("c"), o.optString("s")) }
+        } catch (e: Exception) { }
+    }
+    private fun save(c: Context) {
+        val a = org.json.JSONArray()
+        for (k in clubs) a.put(JSONObject().put("i", k.id).put("n", k.name).put("c", k.crest).put("s", k.slug))
+        sp(c).edit().putString("comps", comps.joinToString(",")).putString("clubs", a.toString()).apply()
+    }
+    fun toggleComp(c: Context, slug: String) { comps = if (slug in comps) comps - slug else comps + slug; save(c) }
+    fun isClub(id: String) = clubs.any { it.id == id }
+    fun toggleClub(c: Context, k: Club) { clubs = if (isClub(k.id)) clubs.filter { it.id != k.id } else clubs + k; save(c) }
+
+    // Compétitions à charger : celles choisies + celles des clubs suivis (championnat, coupes d'Europe, coupes nationales).
+    fun toFetch(): Set<String> {
+        val s = HashSet(comps)
+        for (k in clubs) {
+            if (k.slug.isNotBlank()) s.add(k.slug)
+            s.addAll(listOf("uefa.champions", "uefa.europa", "uefa.europa.conf"))
+            CUPS[k.slug.substringBefore('.')]?.let { s.addAll(it) }
+        }
+        return s
+    }
+}
+
+// ESPN (source principale, sans clé) : tableau des scores de chaque compétition, d'hier à dans 7 jours.
+object Espn {
+    private val isoM = SimpleDateFormat("yyyy-MM-dd'T'HH:mm'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+    private val isoS = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+    private val ymd = SimpleDateFormat("yyyyMMdd", Locale.US)
+
+    fun get(u: String): JSONObject? = try {
+        val con = URL(u).openConnection() as HttpURLConnection
+        con.connectTimeout = 10000; con.readTimeout = 15000
+        con.setRequestProperty("User-Agent", "Mozilla/5.0")
+        try { if (con.responseCode in 200..299) JSONObject(con.inputStream.bufferedReader().use { it.readText() }) else null } finally { con.disconnect() }
+    } catch (e: Exception) { null }
+
+    private fun date(s: String): Long? = try { synchronized(isoM) { (if (s.length > 17) isoS.parse(s) else isoM.parse(s))?.time } } catch (e: Exception) { null }
+
+    // null = la compétition n'a pas répondu.
+    fun scoreboard(slug: String): List<Fixture>? {
+        val now = System.currentTimeMillis()
+        val d1 = synchronized(ymd) { ymd.format(now - 86400000L) }; val d2 = synchronized(ymd) { ymd.format(now + 7 * 86400000L) }
+        val j = get("https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard?dates=$d1-$d2&limit=300") ?: return null
+        val name = FootPrefs.NAMES[slug] ?: j.optJSONArray("leagues")?.optJSONObject(0)?.optString("name").orEmpty()
+        val logo = j.optJSONArray("leagues")?.optJSONObject(0)?.optJSONArray("logos")?.optJSONObject(0)?.optString("href").orEmpty()
+        val ev = j.optJSONArray("events") ?: return emptyList()
+        val out = ArrayList<Fixture>()
+        for (i in 0 until ev.length()) {
+            val e = ev.getJSONObject(i)
+            val kick = date(e.optString("date")) ?: continue
+            val st = e.optJSONObject("status")
+            val ty = st?.optJSONObject("type")
+            val state = ty?.optString("state").orEmpty()
+            val tn = ty?.optString("name").orEmpty()
+            val status = when {
+                tn.contains("POSTPONED") || tn.contains("CANCELED") || tn.contains("ABANDONED") || tn.contains("SUSPENDED") -> "POSTPONED"
+                tn.contains("HALFTIME") -> "PAUSED"
+                state == "in" -> "IN_PLAY"
+                state == "post" -> "FINISHED"
+                else -> "SCHEDULED"
+            }
+            val cs = e.optJSONArray("competitions")?.optJSONObject(0)?.optJSONArray("competitors") ?: continue
+            var h: Team? = null; var a: Team? = null; var sh: Int? = null; var sa: Int? = null
+            for (k in 0 until cs.length()) {
+                val c = cs.getJSONObject(k)
+                val t = c.optJSONObject("team") ?: continue
+                val team = Team(t.optString("displayName"), t.optString("shortDisplayName").ifBlank { t.optString("displayName") }, t.optString("logo"), t.optString("id"))
+                val sc = if (state == "pre") null else c.optString("score").toIntOrNull()
+                if (c.optString("homeAway") == "away") { a = team; sa = sc } else { h = team; sh = sc }
+            }
+            if (h == null || a == null) continue
+            out.add(Fixture(e.optString("id").toLongOrNull() ?: kick, kick, status, name, logo, h, a, sh, sa, st?.optString("displayClock").orEmpty(), slug))
+        }
+        return out
+    }
+
+    // Clubs d'une compétition (pour « Add a club »).
+    fun teams(slug: String): List<FootPrefs.Club> {
+        val j = get("https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/teams") ?: return emptyList()
+        val a = j.optJSONArray("sports")?.optJSONObject(0)?.optJSONArray("leagues")?.optJSONObject(0)?.optJSONArray("teams") ?: return emptyList()
+        return (0 until a.length()).mapNotNull { i ->
+            val t = a.getJSONObject(i).optJSONObject("team") ?: return@mapNotNull null
+            FootPrefs.Club(t.optString("id"), t.optString("displayName"), t.optJSONArray("logos")?.optJSONObject(0)?.optString("href").orEmpty(), slug)
+        }.sortedBy { it.name }
+    }
+}
+
+// Source des matchs : ESPN, sinon (ESPN injoignable) football-data.org avec la clé de l'utilisateur.
+object FootballSrc {
+    var list: List<Fixture> = emptyList(); private set
+    var ts = 0L; private set
+    var err = ""; private set
+    private var key = ""
+
+    suspend fun load(c: Context, maxAge: Long): List<Fixture> = withContext(Dispatchers.IO) {
+        val want = FootPrefs.toFetch()
+        val k = want.sorted().joinToString(",")
+        if (k == key && list.isNotEmpty() && System.currentTimeMillis() - ts < maxAge) return@withContext list
+        val res = coroutineScope { want.map { s -> async { Espn.scoreboard(s) } }.awaitAll() }
+        if (res.any { it != null }) {
+            list = res.filterNotNull().flatten().distinctBy { it.id }.sortedBy { it.kick }
+            ts = System.currentTimeMillis(); key = k; err = ""
+        } else if (FootballData.key(c).isNotBlank()) {
+            list = FootballData.load(c, 0L); err = FootballData.err.takeIf { list.isEmpty() }.orEmpty(); ts = System.currentTimeMillis(); key = k
+        } else err = "net"
         list
     }
 }
@@ -230,19 +381,19 @@ fun SportsScreen(
     val ctx = LocalContext.current
     var clock by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30000); clock = System.currentTimeMillis() } }
-    var fixtures by remember { mutableStateOf<List<Fixture>?>(FootballData.list.takeIf { it.isNotEmpty() }) }
+    remember { FootPrefs.load(ctx); 0 }
+    var fixtures by remember { mutableStateOf<List<Fixture>?>(FootballSrc.list.takeIf { it.isNotEmpty() }) }
     var err by remember { mutableStateOf("") }
-    // Résultats : au début, puis toutes les 3 min pendant un match, sinon toutes les 15 min.
-    LaunchedEffect(Unit) {
-        // À l'entrée : la dernière liste s'affiche tout de suite, et elle est rechargée si elle a plus d'une minute.
-        var first = true
+    // Résultats (ESPN) : à l'entrée (la dernière liste s'affiche tout de suite, rechargée si elle a plus d'une minute),
+    // puis toutes les 2 min pendant un match, sinon toutes les 15 min. Rechargés aussi quand on change compétitions ou clubs.
+    LaunchedEffect(FootPrefs.comps, FootPrefs.clubs) {
+        var age = 60_000L
         while (true) {
-            val l = FootballData.load(ctx, if (first) 60_000L else 180_000L)
-            first = false
-            fixtures = l; err = FootballData.err
+            val l = FootballSrc.load(ctx, age)
+            fixtures = l; err = FootballSrc.err
             val now = System.currentTimeMillis()
-            delay(if (l.any { isLive(it, now) }) 180_000L else 900_000L)
-            FootballData.load(ctx, 0L)
+            delay(if (l.any { isLive(it, now) }) 120_000L else 900_000L)
+            age = 0L
         }
     }
     var matches by remember { mutableStateOf(SportsMem.matches) }
@@ -253,14 +404,22 @@ fun SportsScreen(
     }
     var filter by remember { mutableStateOf("") }
     var pick by remember { mutableStateOf<Match?>(null) }
-    val all = matches.orEmpty().filter { !isGone(it.fx) && (it.fx.kick > clock - 3 * 3600000L) }
+    var cust by remember { mutableStateOf("") }          // page des réglages Football ("" = fermé)
+    val allM = matches.orEmpty().filter { !isGone(it.fx) && (it.fx.kick > clock - 3 * 3600000L) }
+    fun fav(m: Match) = FootPrefs.isClub(m.fx.home.id) || FootPrefs.isClub(m.fx.away.id)
+    // Compétitions choisies seulement (celles chargées pour les clubs suivis servent à « My clubs »).
+    val all = allM.filter { it.fx.slug.isEmpty() || it.fx.slug in FootPrefs.comps }
     val comps = remember(all) { all.groupingBy { it.fx.comp }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
     val shownM = if (filter.isEmpty()) all else all.filter { it.fx.comp == filter }
-    // En direct : matchs diffusés sur vos chaînes d'abord.
-    val live = shownM.filter { isLive(it.fx, clock) }.sortedBy { if (it.chans.isEmpty()) 1 else 0 }
+    // Ordre dans chaque rangée : vos clubs, puis les matchs sur vos chaînes, puis l'heure.
+    val order = compareBy<Match>({ if (fav(it)) 0 else 1 }, { if (it.chans.isEmpty()) 1 else 0 }, { it.fx.kick })
+    val live = shownM.filter { isLive(it.fx, clock) }.sortedWith(order)
     val dayEnd = remember(clock / 3600000L) { Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
-    val today = shownM.filter { !isLive(it.fx, clock) && it.fx.kick > clock && it.fx.kick < dayEnd }
-    val tomorrow = shownM.filter { !isLive(it.fx, clock) && it.fx.kick >= dayEnd && it.fx.kick < dayEnd + 86400000L }
+    val today = shownM.filter { !isLive(it.fx, clock) && it.fx.kick > clock && it.fx.kick < dayEnd }.sortedWith(order)
+    val tomorrow = shownM.filter { !isLive(it.fx, clock) && it.fx.kick >= dayEnd && it.fx.kick < dayEnd + 86400000L }.sortedWith(order)
+    // Vos clubs : en direct puis prochains matchs (7 jours), même si leur compétition est masquée.
+    val mine = if (filter.isEmpty()) allM.filter { fav(it) && (isLive(it.fx, clock) || it.fx.kick > clock) }
+        .sortedWith(compareBy({ if (isLive(it.fx, clock)) 0 else 1 }, { it.fx.kick })) else emptyList()
     val remIds = remember(recs) { recs.filter { it.kind == "rem" }.map { it.id }.toHashSet() }
     fun hasRem(m: Match) = m.chans.any { (c, p) -> "${c.id}_${p.start}_rem" in remIds }
 
@@ -272,7 +431,7 @@ fun SportsScreen(
     val pillReqs = remember { HashMap<String, FocusRequester>() }
     fun pillReq(k: String) = pillReqs.getOrPut(k) { FocusRequester() }
     // Carte quittée seulement si elle est encore affichée (le filtre a pu changer).
-    val shownKeys = (live.map { "live" + it.key } + today.map { "today" + it.key } + tomorrow.map { "tomorrow" + it.key })
+    val shownKeys = (mine.map { "mine" + it.key } + live.map { "live" + it.key } + today.map { "today" + it.key } + tomorrow.map { "tomorrow" + it.key })
     fun focusLast(): Boolean = try { val r = reqs[last[0]]; if (r != null && last[0] in shownKeys) { r.requestFocus(); true } else false } catch (e: Exception) { false }
     fun focusFirst(): Boolean = try { val k = shownKeys.firstOrNull(); val r = k?.let { reqs[it] }; if (r != null) { r.requestFocus(); true } else false } catch (e: Exception) { false }
     DisposableEffect(Unit) {
@@ -283,7 +442,21 @@ fun SportsScreen(
     LaunchedEffect(matches != null) {
         if (matches != null) { delay(150); if (!focusLast()) try { pillReq(filter).requestFocus() } catch (e: Exception) { } }
     }
-    BackHandler { if (pick != null) pick = null else RailNav.focusMenu?.invoke() ?: onBack() }
+    var custRet by remember { mutableStateOf("") }
+    var league by remember { mutableStateOf("") }
+    // Clubs de la compétition choisie dans « Add a club ».
+    var teamsL by remember { mutableStateOf<List<FootPrefs.Club>?>(null) }
+    LaunchedEffect(league) { teamsL = null; if (league.isNotEmpty()) teamsL = withContext(Dispatchers.IO) { Espn.teams(league) } }
+    fun custBack() {
+        cust = when (cust) {
+            "comps", "clubs" -> { custRet = cust; "main" }
+            "league" -> "clubs"
+            "teams" -> "league"
+            else -> ""
+        }
+        if (cust.isEmpty()) try { pillReq("#custom").requestFocus() } catch (e: Exception) { }
+    }
+    BackHandler { if (pick != null) pick = null else if (cust.isNotEmpty()) custBack() else RailNav.focusMenu?.invoke() ?: onBack() }
 
     Box(Modifier.fillMaxSize().background(if (Th.light) Color(0xFFF2F2F2) else Color.Black).background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Th.header, 0.25f to Th.bgMid, 1f to Th.bgMid))) {
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
@@ -291,7 +464,7 @@ fun SportsScreen(
                 Text("Football", color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                 Spacer(Modifier.width(18.dp))
                 // Filtres : Tout + les compétitions qui ont des matchs (le filtre s'applique en s'y posant, comme les onglets).
-                val pills = listOf("") + comps
+                val pills = listOf("") + comps + "#custom"
                 PillBar(Modifier.weight(1f, fill = false)) {
                     LazyRow(Modifier.focusProperties { enter = { pillReq(filter) } }.focusGroup()
                         .onPreviewKeyEvent { ev ->
@@ -301,19 +474,17 @@ fun SportsScreen(
                             var pf by remember { mutableStateOf(false) }
                             Box(
                                 Modifier.focusRequester(pillReq(k))
-                                    .onFocusChanged { pf = it.isFocused; if (it.isFocused && filter != k) filter = k }
-                                    .clickable(remember { MutableInteractionSource() }, null) { filter = k }
-                            ) { PillTab(if (k.isEmpty()) "All" else k, filter == k, pf, hPad = 12.dp) }
+                                    .onFocusChanged { pf = it.isFocused; if (it.isFocused && filter != k && k != "#custom") filter = k }
+                                    .clickable(remember { MutableInteractionSource() }, null) { if (k == "#custom") { custRet = ""; cust = "main" } else filter = k }
+                            ) { PillTab(if (k.isEmpty()) "All" else if (k == "#custom") "\u2699 Customize" else k, filter == k, pf, hPad = 12.dp) }
                         }
                     }
                 }
             }
             val msg = when {
-                err == "nokey" && all.isEmpty() -> "Add your free football-data.org key: Settings \u2192 Display \u2192 Online info \u2192 Football data key."
-                matches == null -> "Loading matches\u2026"
-                err == "badkey" && all.isEmpty() -> "The football data key was refused. Check it in Settings \u2192 Display \u2192 Online info."
-                err == "net" && all.isEmpty() -> "Can't reach football-data.org right now. Try again in a moment."
-                shownM.isEmpty() -> "No match today or tomorrow in the covered competitions."
+                matches == null && err.isEmpty() -> "Loading matches\u2026"
+                err.isNotEmpty() && allM.isEmpty() -> "Can't load matches right now. Try again in a moment."
+                shownM.isEmpty() && mine.isEmpty() -> "No match today or tomorrow in your competitions. Use Customize to choose them."
                 else -> ""
             }
             if (msg.isNotEmpty()) {
@@ -321,7 +492,7 @@ fun SportsScreen(
             } else {
                 val lc = rememberLazyListState()
                 LazyColumn(state = lc, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
-                    fun section(rk: String, title: String, l: List<Match>, liveRow: Boolean) {
+                    fun section(rk: String, title: String, l: List<Match>, liveRow: Boolean, mixed: Boolean = false) {
                         if (l.isEmpty()) return
                         item(key = "t$rk") {
                             Row(Modifier.padding(start = 28.dp, top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -337,14 +508,15 @@ fun SportsScreen(
                             ) {
                                 items(l, key = { it.key }) { m ->
                                     val ck = rk + m.key
-                                    MatchCard(m, liveRow, clock, hasRem(m), req(ck), { rowLast[rk] = ck; last[0] = ck }) {
-                                        if (liveRow && m.chans.size == 1) onPlay(m.chans[0].first) else pick = m
+                                    val lv = if (mixed) isLive(m.fx, clock) else liveRow
+                                    MatchCard(m, lv, clock, hasRem(m), fav(m), req(ck), { rowLast[rk] = ck; last[0] = ck }) {
+                                        if (lv && m.chans.size == 1) onPlay(m.chans[0].first) else pick = m
                                     }
                                 }
                             }
                         }
                     }
-                    // Matchs diffusés sur vos chaînes d'abord.
+                    section("mine", "My clubs", mine, false, mixed = true)
                     section("live", "Live now", live, true)
                     section("today", "Coming up today", today, false)
                     section("tomorrow", "Tomorrow", tomorrow, false)
@@ -352,6 +524,43 @@ fun SportsScreen(
             }
         }
         SideRail("sports")
+
+        // Réglages Football : compétitions affichées et clubs suivis.
+        if (cust.isNotEmpty()) {
+            val title = when (cust) { "comps" -> "Competitions"; "clubs" -> "My clubs"; "league" -> "Add a club"; "teams" -> FootPrefs.NAMES[league] ?: "Clubs"; else -> "Football settings" }
+            PanelDialog(title, { custBack() }, actions = { PButton(if (cust == "main") "Close" else "Back", { custBack() }) }) {
+                when (cust) {
+                    "main" -> {
+                        item { PItem("Competitions", "${FootPrefs.comps.size} shown \u00b7 choose which ones appear", { cust = "comps" }, autoFocus = custRet != "clubs") }
+                        item { PItem("My clubs", FootPrefs.clubs.joinToString(", ") { it.name }.ifBlank { "None yet \u00b7 follow your clubs" }, { cust = "clubs" }, autoFocus = custRet == "clubs") }
+                    }
+                    "comps" -> items(FootPrefs.ALL.size) { i ->
+                        val (slug, n) = FootPrefs.ALL[i]
+                        PSwitch(n, "", slug in FootPrefs.comps, { FootPrefs.toggleComp(ctx, slug) }, autoFocus = i == 0)
+                    }
+                    "clubs" -> {
+                        item { PItem("Add a club", "Choose a competition, then your clubs", { cust = "league" }, autoFocus = true) }
+                        items(FootPrefs.clubs.size) { i ->
+                            val k = FootPrefs.clubs[i]
+                            PItem(k.name, "OK to stop following", { FootPrefs.toggleClub(ctx, k) }, icon = k.crest)
+                        }
+                    }
+                    "league" -> items(FootPrefs.ALL.size) { i ->
+                        val (slug, n) = FootPrefs.ALL[i]
+                        PItem(n, "", { league = slug; cust = "teams" }, autoFocus = if (league.isEmpty()) i == 0 else slug == league)
+                    }
+                    "teams" -> {
+                        val l = teamsL
+                        if (l == null) item { PInfo("Loading clubs\u2026") }
+                        else if (l.isEmpty()) item { PInfo("No club found for this competition right now.") }
+                        else items(l.size) { i ->
+                            val k = l[i]
+                            PItem(k.name, if (FootPrefs.isClub(k.id)) "\u2605 Following" else "", { FootPrefs.toggleClub(ctx, k) }, icon = k.crest, autoFocus = i == 0)
+                        }
+                    }
+                }
+            }
+        }
 
         // Choix de la chaîne (match en direct) ou rappel (match à venir).
         val pm = pick
@@ -393,8 +602,12 @@ private fun whenLabel(t: Long, now: Long): String {
     val c = Calendar.getInstance().apply { timeInMillis = now }
     val d = Calendar.getInstance().apply { timeInMillis = t }
     val same = c.get(Calendar.DAY_OF_YEAR) == d.get(Calendar.DAY_OF_YEAR) && c.get(Calendar.YEAR) == d.get(Calendar.YEAR)
-    return (if (same) "Today " else "Tomorrow ") + hm(t)
+    if (same) return "Today " + hm(t)
+    val n = Calendar.getInstance().apply { timeInMillis = now; add(Calendar.DAY_OF_YEAR, 1) }
+    if (n.get(Calendar.DAY_OF_YEAR) == d.get(Calendar.DAY_OF_YEAR) && n.get(Calendar.YEAR) == d.get(Calendar.YEAR)) return "Tomorrow " + hm(t)
+    return SimpleDateFormat("EEE d", Locale.ENGLISH).format(java.util.Date(t)) + " \u00b7 " + hm(t)
 }
+
 
 @Composable
 private fun TeamLine(t: Team, col: Color, size: androidx.compose.ui.unit.TextUnit, crest: androidx.compose.ui.unit.Dp, score: Int? = null) {
@@ -414,7 +627,7 @@ private fun TeamLine(t: Team, col: Color, size: androidx.compose.ui.unit.TextUni
 
 // Carte d'un match : écussons, équipes, score en direct. Sélectionnée = fond clair et texte foncé (luminosité).
 @Composable
-private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, req: FocusRequester, onFocus: () -> Unit, onClick: () -> Unit) {
+private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: Boolean, req: FocusRequester, onFocus: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val none = m.chans.isEmpty()
     val bg = if (f) Color(0xFFF2F2F2) else Th.cell
@@ -432,7 +645,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, req: 
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(fx.comp, color = sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text((if (fav) "\u2605 " else "") + fx.comp, color = sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (liveRow) Text("LIVE", color = if (f) Color.White else fg, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (f) Color(0xFF14213D) else Color.Transparent)
                     .border(1.dp, fg, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
@@ -445,7 +658,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, req: 
         Spacer(Modifier.weight(1f))
         Row {
             val mins = ((now - fx.kick) / 60000L).coerceAtLeast(0L)
-            Text(if (liveRow) (if (fx.status == "PAUSED") "Half-time" else "Started ${hm(fx.kick)} \u00b7 $mins min") else whenLabel(fx.kick, now),
+            Text(if (liveRow) (if (fx.status == "PAUSED") "Half-time" else if (fx.minute.isNotBlank() && fx.minute != "0'") "Live \u00b7 ${fx.minute}" else "Started ${hm(fx.kick)} \u00b7 $mins min") else whenLabel(fx.kick, now),
                 color = sub, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
             Text(if (none) "Not on your channels" else if (m.chans.size == 1) niceName(m.chans[0].first.name) else "${m.chans.size} channels",
                 color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
