@@ -66,7 +66,14 @@ const val SPORT_W = 0.40f
 val SPORT_TOP = 60.dp
 val SPORT_END = 24.dp
 
-class Team(val name: String, val short: String, val crest: String, val id: String = "")
+class Team(val name: String, val short: String, val crest: String, val id: String = "", val color: String = "")
+
+// Couleur d'un club (« c8102e ») ; null si absente ou trop sombre pour se voir sur le fond noir.
+private fun teamColor(t: Team): Color? {
+    val v = t.color.trim().removePrefix("#").toLongOrNull(16) ?: return null
+    val c = Color(0xFF000000 or v)
+    return if (c.red * 0.3f + c.green * 0.59f + c.blue * 0.11f < 0.12f) null else c
+}
 
 class Goal(val teamId: String, val player: String, val minute: String, val og: Boolean, val pen: Boolean)
 
@@ -233,7 +240,8 @@ object Espn {
             for (k in 0 until cs.length()) {
                 val c = cs.getJSONObject(k)
                 val t = c.optJSONObject("team") ?: continue
-                val team = Team(t.optString("displayName"), t.optString("shortDisplayName").ifBlank { t.optString("displayName") }, t.optString("logo"), t.optString("id"))
+                val team = Team(t.optString("displayName"), t.optString("shortDisplayName").ifBlank { t.optString("displayName") }, t.optString("logo"), t.optString("id"),
+                    t.optString("color").takeIf { it.isNotBlank() && it != "000000" } ?: t.optString("alternateColor"))
                 val sc = if (state == "pre") null else c.optString("score").toIntOrNull()
                 if (c.optString("homeAway") == "away") { a = team; sa = sc } else { h = team; sh = sc }
             }
@@ -542,6 +550,12 @@ fun SportsScreen(
             for (i in 1..3) drawCircle(gold.copy(alpha = 0.07f - i * 0.015f), radius = size.height * (0.30f + i * 0.17f), center = rc,
                 style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
             val mw = size.width * SPORT_W
+            // Halo doux autour du mini téléviseur : il se détache du fond noir.
+            for (k in 1..3) {
+                val g = (5 - k).dp.toPx() * 1.6f
+                drawRoundRect(gold.copy(alpha = 0.05f * k), androidx.compose.ui.geometry.Offset(size.width - SPORT_END.toPx() - mw - g, SPORT_TOP.toPx() - g),
+                    androidx.compose.ui.geometry.Size(mw + 2 * g, mw * 9f / 16f + 2 * g), androidx.compose.ui.geometry.CornerRadius(10.dp.toPx() + g))
+            }
             drawRoundRect(Color.Transparent, androidx.compose.ui.geometry.Offset(size.width - SPORT_END.toPx() - mw, SPORT_TOP.toPx()),
                 androidx.compose.ui.geometry.Size(mw, mw * 9f / 16f), androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
                 blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
@@ -557,7 +571,10 @@ fun SportsScreen(
                 modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(5.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 2.dp))
         }
         // À gauche du mini téléviseur : le match sélectionné en grand.
-        val fm = focused ?: live.firstOrNull() ?: mine.firstOrNull()
+        // Grand match : celui qui passe dans le mini téléviseur (comme YouTube TV / Apple TV), pas la carte sélectionnée.
+        val fm = playing?.let { p -> allM.firstOrNull { m -> isLive(m.fx, clock) && m.chans.any { it.first.id == p.id } } }
+        // Aide pour la carte sélectionnée.
+        val hint = focused?.let { f -> when { isLive(f.fx, clock) && f.chans.isNotEmpty() -> "OK full screen \u00b7 Hold OK: watch on\u2026"; f.chans.isEmpty() -> ""; else -> "OK: reminder" } }.orEmpty()
         // Buteurs absents du tableau des scores : fiche du match (seulement le match du haut, en direct, s'il y a des buts).
         var extraGoals by remember { mutableStateOf<Pair<Long, List<Goal>>?>(null) }
         val needGoals = fm != null && isLive(fm.fx, clock) && fm.fx.goals.isEmpty() && ((fm.fx.sh ?: 0) + (fm.fx.sa ?: 0)) > 0
@@ -570,7 +587,14 @@ fun SportsScreen(
         Box(Modifier.padding(start = RAIL_W + 28.dp, top = SPORT_TOP, end = miniW + SPORT_END + 24.dp).height(miniH).fillMaxWidth()) {
             if (fm != null) {
                 val eg = extraGoals?.takeIf { it.first == fm.fx.id && fm.fx.goals.isEmpty() }?.second
-                MatchInfo(fm, isLive(fm.fx, clock), clock, chosen(fm), cfg, eg)
+                MatchInfo(fm, isLive(fm.fx, clock), clock, chosen(fm), cfg, eg, hint)
+            } else Column(Modifier.fillMaxSize().padding(top = 4.dp)) {
+                // Rien ou une chaîne ordinaire dans le mini téléviseur.
+                if (playing != null) Text(niceName(playing.name), color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(6.dp))
+                Text("Select a live match to watch it here", color = Th.sub, fontSize = 15.sp)
+                Spacer(Modifier.weight(1f))
+                if (hint.isNotEmpty()) Text(hint, color = Th.text, fontSize = 13.sp, maxLines = 1)
             }
         }
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
@@ -614,16 +638,21 @@ fun SportsScreen(
                     try { delay(90); rowStates[rk]?.animateScrollToItem(ix) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                 }
             }
-            LazyColumn(state = lc, modifier = Modifier.fillMaxSize().padding(start = RAIL_W, top = SPORT_TOP + miniH + 4.dp).clipToBounds(), contentPadding = PaddingValues(bottom = 40.dp)) {
+            // Marge du bas : même la dernière rangée peut remonter tout en haut (sinon la liste s'arrête avant).
+            val listH = maxHeight - SPORT_TOP - miniH - 4.dp
+            LazyColumn(state = lc, modifier = Modifier.fillMaxSize().padding(start = RAIL_W, top = SPORT_TOP + miniH + 4.dp).clipToBounds(),
+                contentPadding = PaddingValues(bottom = (listH - 180.dp).coerceAtLeast(40.dp))) {
                     var n = 0
                     fun section(rk: String, title: String, l: List<Match>, liveRow: Boolean, mixed: Boolean = false) {
                         if (l.isEmpty()) return
                         titleIdx[rk] = n; n += 2
                         item(key = "t$rk") {
                             Row(Modifier.padding(start = 28.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (liveRow) { Box(Modifier.size(9.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFFFF4D4D))); Spacer(Modifier.width(8.dp)) }
+                                if (liveRow) { LiveDot(9.dp); Spacer(Modifier.width(8.dp)) }
                                 Text(title, color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                 Text("  \u00b7  ${l.size}", color = Th.sub, fontSize = 14.sp)
+                                Spacer(Modifier.width(12.dp))
+                                Box(Modifier.width(220.dp).height(1.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Th.text.copy(alpha = 0.28f), Color.Transparent))))
                             }
                         }
                         item(key = "r$rk") {
@@ -760,16 +789,25 @@ private fun TeamLine(t: Team, col: Color, size: androidx.compose.ui.unit.TextUni
 
 // Match sélectionné, en grand à gauche du mini téléviseur.
 @Composable
-private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg, extra: List<Goal>? = null) {
+private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg, extra: List<Goal>? = null, hint: String = "") {
     val fx = m.fx
-    Column(Modifier.fillMaxSize().padding(top = 4.dp)) {
+    // Décor (comme Apple TV / DAZN) : lueur aux couleurs des deux clubs, grands écussons estompés. Purement décoratif.
+    val hc = teamColor(fx.home) ?: Th.sel
+    val ac = teamColor(fx.away) ?: Th.sel
+    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp))
+        .background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to hc.copy(alpha = 0.30f), 0.45f to Color.Transparent, 0.62f to Color.Transparent, 1f to ac.copy(alpha = 0.26f)))) {
+        if (fx.home.crest.isNotBlank()) AsyncImage(model = fx.home.crest, contentDescription = null, alpha = 0.10f, contentScale = ContentScale.Fit,
+            modifier = Modifier.size(150.dp).align(Alignment.TopStart).offset(x = (-30).dp, y = (-24).dp))
+        if (fx.away.crest.isNotBlank()) AsyncImage(model = fx.away.crest, contentDescription = null, alpha = 0.10f, contentScale = ContentScale.Fit,
+            modifier = Modifier.size(150.dp).align(Alignment.BottomEnd).offset(x = 24.dp, y = 30.dp))
+    Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (fx.emblem.isNotBlank()) { AsyncImage(model = fx.emblem, contentDescription = null, modifier = Modifier.size(18.dp), contentScale = ContentScale.Fit); Spacer(Modifier.width(6.dp)) }
             Text(fx.comp, color = Th.sub, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             if (live) {
-                Spacer(Modifier.width(8.dp))
-                Text("LIVE", color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.border(1.dp, Th.text, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(10.dp))
+                LiveDot(8.dp)
+                Spacer(Modifier.width(6.dp))
                 Text(minuteLabel(fx, now), color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         }
@@ -780,13 +818,18 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
         TeamLine(fx.away, Th.text, 24.sp, 36.dp, if (live) fx.sa else null)
         if (live) Scorers(fx, fx.away, extra)
         Spacer(Modifier.weight(1f))
-        if (m.chans.isEmpty()) { Text("Not on your channels", color = Th.sub, fontSize = 13.sp, maxLines = 1); Spacer(Modifier.height(4.dp)) }
-        Text(when {
-            m.chans.isEmpty() -> whenLabel(fx.kick, now)
-            live -> "OK full screen \u00b7 Hold OK: watch on\u2026"
-            else -> whenLabel(fx.kick, now) + " \u00b7 OK: reminder"
-        }, color = Th.text, fontSize = 13.sp, maxLines = 1)
+        if (hint.isNotEmpty()) Text(hint, color = Th.text, fontSize = 13.sp, maxLines = 1)
     }
+    }
+}
+
+// Point rouge qui pulse doucement (en direct) ; le mot LIVE reste à côté sur les cartes.
+@Composable
+private fun LiveDot(size: androidx.compose.ui.unit.Dp) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "live")
+    val a by t.animateFloat(1f, 0.3f, androidx.compose.animation.core.infiniteRepeatable(
+        androidx.compose.animation.core.tween(700), androidx.compose.animation.core.RepeatMode.Reverse), label = "liveA")
+    Box(Modifier.size(size).graphicsLayer { alpha = a }.clip(RoundedCornerShape(size)).background(Color(0xFFFF4D4D)))
 }
 
 // Buteurs d'une équipe, sous son nom : « Haaland 23', 67' · Foden 51' (pen) ». Un but contre son camp compte pour l'autre équipe.
@@ -824,10 +867,13 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (fx.emblem.isNotBlank()) { AsyncImage(model = fx.emblem, contentDescription = null, modifier = Modifier.size(15.dp), contentScale = ContentScale.Fit); Spacer(Modifier.width(5.dp)) }
             Text((if (fav) "\u2605 " else "") + fx.comp, color = sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (liveRow) Text("LIVE", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(4.dp))
-                    .border(1.dp, fg, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+            if (liveRow) {
+                LiveDot(7.dp)
+                Spacer(Modifier.width(5.dp))
+                Text("LIVE", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
             else if (rem) Text("\u23F0", color = fg, fontSize = 13.sp)
         }
         Spacer(Modifier.height(6.dp))
