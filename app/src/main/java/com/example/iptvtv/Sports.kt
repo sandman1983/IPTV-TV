@@ -1221,6 +1221,8 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
     BackHandler {
         if (panel == "vers") { panel = "watch"; sel = opts.size }
         else if (panel.isNotEmpty()) { panel = ""; showBar() }
+        // Bandeau du match affiché : Retour le cache d'abord (comme Netflix / Apple TV) ; le suivant revient à Football.
+        else if (bar && fx != null) bar = false
         else { SportsMem.backTo = m?.key ?: SportsMem.watching; onBack() }
     }
     val fr = remember { FocusRequester() }
