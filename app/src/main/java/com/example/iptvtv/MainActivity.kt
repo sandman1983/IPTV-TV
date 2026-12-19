@@ -1263,6 +1263,7 @@ fun App() {
                     "home" -> { full = false; fromGuide = false; fromReplay = false; screen = "" }
                     "guide" -> screen = "guide"
                     "replay" -> { replayCountry = null; screen = "replay" }
+                    "sports" -> screen = "sports"
                     "movies", "vod" -> screen = "movies"
                     "series" -> screen = "series"
                     "recs" -> screen = "recs"
@@ -1318,6 +1319,16 @@ fun App() {
                 }
                 screen == "recplay" -> key(recPlayId) { RecPlayerScreen(exo, recs.firstOrNull { it.id == recPlayId }, recs, { recPlayId = it }) { screen = "recs" } }
                 screen == "multi" -> MultiviewScreen(exo, shown, epg, cur) { screen = menuFrom; menuFrom = "" }
+                // Sports (football) : matchs du guide, en direct et à venir.
+                screen == "sports" -> CompositionLocalProvider(LocalThemed provides true) {
+                    SportsScreen(shown, epg, recs, cfg, { FavZap.on = false; play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; screen = "" },
+                        { ch, p, act ->
+                            when (act) {
+                                "rem" -> Dvr.schedule(ctx, ch, p, "rem")
+                                "unrem" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rem")
+                            }
+                        }) { screen = "" }
+                }
                 screen == "search" -> run {
                     SearchScreen(shown, epg, recs, cfg.remOn, cur?.id, { FavZap.on = false; play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; screen = "" }, { screen = "recs" },
                         { ch, p, act ->

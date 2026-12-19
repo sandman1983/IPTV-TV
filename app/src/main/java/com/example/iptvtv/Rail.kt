@@ -71,9 +71,9 @@ private class RailItem(val key: String, val label: String, val glyph: Int)
 
 // Menus visibles et leur ordre (Réglages > Affichage > Menu). Accueil, Réglages et Quitter sont toujours là.
 object RailPrefs {
-    val ALL = listOf("guide", "replay", "movies", "series", "recs", "multi", "search")
-    val LABELS = mapOf("guide" to "Guide", "replay" to "Replay", "movies" to "Movies", "series" to "Series", "recs" to "Recordings", "multi" to "Multiview", "search" to "Search")
-    val GLYPHS = mapOf("guide" to 1, "replay" to 4, "movies" to 14, "series" to 15, "recs" to 2, "multi" to 3, "search" to 10)
+    val ALL = listOf("guide", "sports", "replay", "movies", "series", "recs", "multi", "search")
+    val LABELS = mapOf("guide" to "Guide", "sports" to "Sports", "replay" to "Replay", "movies" to "Movies", "series" to "Series", "recs" to "Recordings", "multi" to "Multiview", "search" to "Search")
+    val GLYPHS = mapOf("guide" to 1, "sports" to 16, "replay" to 4, "movies" to 14, "series" to 15, "recs" to 2, "multi" to 3, "search" to 10)
     var order by mutableStateOf(ALL)
     var hidden by mutableStateOf(setOf<String>())
     var country by mutableStateOf(true)
@@ -85,7 +85,12 @@ object RailPrefs {
         val p = sp(c)
         // Ancienne entrée unique "vod" : remplacée par Films puis Séries, au même endroit.
         val o = p.getString("order", "")!!.split(",").flatMap { if (it == "vod") listOf("movies", "series") else listOf(it) }.filter { it in ALL }.distinct()
-        order = o + ALL.filter { it !in o }          // nouveaux menus ajoutés à la fin
+        // Nouveaux menus : placés à leur place par défaut (Sports après Guide), pas à la fin.
+        val miss = ALL.filter { it !in o }
+        order = if (o.isEmpty()) ALL else miss.fold(o) { acc, k ->
+            val prev = ALL.subList(0, ALL.indexOf(k)).lastOrNull { it in acc }
+            if (prev == null) listOf(k) + acc else acc.toMutableList().also { it.add(acc.indexOf(prev) + 1, k) }
+        }
         hidden = p.getString("hidden", "")!!.split(",").flatMap { if (it == "vod") listOf("movies", "series") else listOf(it) }.filter { it in ALL }.toSet()
         country = p.getBoolean("country", true)
     }
@@ -294,6 +299,20 @@ private fun RailGlyph(kind: Int, col: Color) {
                 drawLine(col, Offset(w * 0.10f, w * 0.30f), Offset(w * 0.10f, w * 0.40f), sw, StrokeCap.Round)
                 drawLine(col, Offset(w * 0.34f, w * 0.24f), Offset(w * 0.42f, w * 0.40f), sw, StrokeCap.Round)
                 drawLine(col, Offset(w * 0.60f, w * 0.17f), Offset(w * 0.68f, w * 0.40f), sw, StrokeCap.Round)
+            }
+            16 -> {
+                // Sports : ballon de football (cercle, pentagone au centre, coutures vers le bord)
+                val c0 = Offset(w / 2f, w / 2f)
+                drawCircle(col, w * 0.45f, c0, style = Stroke(sw))
+                val pts = (0 until 5).map { k ->
+                    val a = -Math.PI / 2 + k * 2 * Math.PI / 5
+                    Offset(c0.x + Math.cos(a).toFloat() * w * 0.17f, c0.y + Math.sin(a).toFloat() * w * 0.17f)
+                }
+                drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(pts[0].x, pts[0].y); for (q in pts.drop(1)) lineTo(q.x, q.y); close() }, col)
+                for (q in pts) {
+                    val dx = q.x - c0.x; val dy = q.y - c0.y
+                    drawLine(col, q, Offset(c0.x + dx * 2.55f, c0.y + dy * 2.55f), sw * 0.8f, StrokeCap.Round)
+                }
             }
             13 -> {
                 // Quitter : symbole marche / arrêt
