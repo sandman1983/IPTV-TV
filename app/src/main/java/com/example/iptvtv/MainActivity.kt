@@ -1355,7 +1355,7 @@ fun App() {
                                 "rem" -> Dvr.schedule(ctx, ch, p, "rem")
                                 "unrem" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rem")
                             }
-                        }) { screen = "" }
+                        }, { cfg = it; saveCfg(ctx, it) }) { screen = "" }
                 }
                 screen == "search" -> run {
                     SearchScreen(shown, epg, recs, cfg.remOn, cur?.id, { FavZap.on = false; play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; screen = "" }, { screen = "recs" },

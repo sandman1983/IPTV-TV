@@ -421,7 +421,8 @@ private fun isGone(f: Fixture, now: Long = System.currentTimeMillis()): Boolean 
 @Composable
 fun SportsScreen(
     chans: List<Channel>, epg: Epg, recs: List<Rec>, cfg: Cfg, playing: Channel?,
-    onPlay: (Channel) -> Unit, onPreview: (Channel) -> Unit, onDvr: (Channel, Prog, String) -> Unit, onBack: () -> Unit
+    onPlay: (Channel) -> Unit, onPreview: (Channel) -> Unit, onDvr: (Channel, Prog, String) -> Unit,
+    onCfg: (Cfg) -> Unit = {}, onBack: () -> Unit
 ) {
     val ctx = LocalContext.current
     var clock by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -554,7 +555,7 @@ fun SportsScreen(
     LaunchedEffect(league) { teamsL = null; if (league.isNotEmpty()) teamsL = withContext(Dispatchers.IO) { Espn.teams(league) } }
     fun custBack() {
         cust = when (cust) {
-            "comps", "clubs" -> { custRet = cust; "main" }
+            "comps", "clubs", "fcats" -> { custRet = cust; "main" }
             "league" -> "clubs"
             "teams" -> "league"
             else -> ""
@@ -721,14 +722,26 @@ fun SportsScreen(
 
         // Réglages Football : compétitions affichées et clubs suivis.
         if (cust.isNotEmpty()) {
-            val title = when (cust) { "comps" -> "Competitions"; "clubs" -> "My clubs"; "league" -> "Add a club"; "teams" -> FootPrefs.NAMES[league] ?: "Clubs"; else -> "Football settings" }
+            val title = when (cust) { "comps" -> "Competitions"; "clubs" -> "My clubs"; "league" -> "Add a club"; "teams" -> FootPrefs.NAMES[league] ?: "Clubs"; "fcats" -> "Football-only categories"; else -> "Football settings" }
             PanelDialog(title, { custBack() }) {
                 when (cust) {
                     "main" -> {
                         item { PItem("Competitions", "${FootPrefs.comps.size} shown \u00b7 choose which ones appear", { cust = "comps" }, autoFocus = custRet != "clubs") }
                         item { PItem("My clubs", FootPrefs.clubs.joinToString(", ") { it.name }.ifBlank { "None yet \u00b7 follow your clubs" }, { cust = "clubs" }, autoFocus = custRet == "clubs") }
+                        // Catégories vues seulement ici (cachées de l'accueil, du guide, des listes) : on les gère depuis Football.
+                        item { PItem("Football-only categories", cfg.footOnly.joinToString(", ").ifBlank { "None \u00b7 keep channels only for Football" }, { cust = "fcats" }, autoFocus = custRet == "fcats") }
                         // D'où viennent les matchs (pour vérifier que les scores sont en direct).
                         if (FootballSrc.source.isNotEmpty()) item { PInfo("Scores from " + FootballSrc.source + (if (FootballSrc.ts > 0) " \u00b7 updated " + hm(FootballSrc.ts) else "")) }
+                    }
+                    "fcats" -> {
+                        // Toutes vos catégories ; activées = leurs chaînes ne servent qu'ici.
+                        val cats = chans.map { it.cat }.distinct().sortedWith(compareBy({ if (it in cfg.footOnly) 0 else 1 }, { it.lowercase() }))
+                        item { PInfo("On: the category's channels are used only in Football (matches, Watch on), and hidden from Home, Guide, lists and search.") }
+                        items(cats.size) { i ->
+                            val c = cats[i]
+                            PSwitch(c, countryLabel(countryOf(c, cfg)), c in cfg.footOnly,
+                                { onCfg(cfg.copy(footOnly = if (c in cfg.footOnly) cfg.footOnly - c else cfg.footOnly + c)) }, autoFocus = i == 0)
+                        }
                     }
                     "comps" -> items(FootPrefs.ALL.size) { i ->
                         val (slug, n) = FootPrefs.ALL[i]
