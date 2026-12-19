@@ -657,7 +657,10 @@ fun SportsScreen(
         }
         // À gauche du mini téléviseur : le match sélectionné en grand.
         // Grand match : celui qui passe dans le mini téléviseur (comme YouTube TV / Apple TV), pas la carte sélectionnée.
-        val fm = playing?.let { p -> allM.firstOrNull { m -> isLive(m.fx, clock) && m.chans.any { it.first.id == p.id } } }
+        val fm0 = playing?.let { p -> allM.firstOrNull { m -> isLive(m.fx, clock) && m.chans.any { it.first.id == p.id } } }
+        // Sinon : une rediffusion à l'antenne maintenant sur la chaîne du mini téléviseur.
+        val fmRe = if (fm0 != null) null else playing?.let { p -> reair.firstOrNull { m -> m.chans.any { it.first.id == p.id && it.second.start <= clock && clock < it.second.stop } } }
+        val fm = fm0 ?: fmRe
         // Aide pour la carte sélectionnée.
         // Aide : sur le match du mini téléviseur, ce que fait OK ; sur une autre carte, on nomme ce match (sinon l'aide semblait parler du grand match).
         val hint = focused?.let { f ->
@@ -672,7 +675,7 @@ fun SportsScreen(
         }.orEmpty()
         // Buteurs absents du tableau des scores : fiche du match (seulement le match du haut, en direct, s'il y a des buts).
         var extraGoals by remember { mutableStateOf<Pair<Long, List<Goal>>?>(null) }
-        val needGoals = fm != null && isLive(fm.fx, clock) && fm.fx.goals.isEmpty() && ((fm.fx.sh ?: 0) + (fm.fx.sa ?: 0)) > 0
+        val needGoals = fm != null && (isLive(fm.fx, clock) || fmRe != null) && fm.fx.goals.isEmpty() && ((fm.fx.sh ?: 0) + (fm.fx.sa ?: 0)) > 0
         LaunchedEffect(fm?.fx?.id, needGoals, (fm?.fx?.sh ?: 0) + (fm?.fx?.sa ?: 0)) {
             val f = fm?.fx ?: return@LaunchedEffect
             if (!needGoals || f.slug.isEmpty()) return@LaunchedEffect
@@ -682,7 +685,7 @@ fun SportsScreen(
         Box(Modifier.padding(start = RAIL_W + 28.dp, top = SPORT_TOP, end = miniW + SPORT_END + 24.dp).height(miniH).fillMaxWidth()) {
             if (fm != null) {
                 val eg = extraGoals?.takeIf { it.first == fm.fx.id && fm.fx.goals.isEmpty() }?.second
-                MatchInfo(fm, isLive(fm.fx, clock), clock, chosen(fm), cfg, eg, hint)
+                MatchInfo(fm, isLive(fm.fx, clock), clock, chosen(fm), cfg, eg, hint, reair = fmRe != null)
             } else Column(Modifier.fillMaxSize().padding(top = 4.dp)) {
                 // Rien ou une chaîne ordinaire dans le mini téléviseur.
                 if (playing != null) Text(niceName(playing.name), color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -918,7 +921,7 @@ private fun TeamLine(t: Team, col: Color, size: androidx.compose.ui.unit.TextUni
 
 // Match sélectionné, en grand à gauche du mini téléviseur.
 @Composable
-private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg, extra: List<Goal>? = null, hint: String = "") {
+private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg, extra: List<Goal>? = null, hint: String = "", reair: Boolean = false) {
     val fx = m.fx
     // Carte « verre » (comme les concepts DAZN / Apple TV) : pastille compétition + minute en haut,
     // un panneau de verre par équipe (écusson sur disque clair, nom, buteurs, score),
@@ -943,12 +946,15 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
                 Text(fx.comp, color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Spacer(Modifier.width(8.dp))
                 if (live) { LiveDot(7.dp); Spacer(Modifier.width(5.dp)); Text(minuteLabel(fx, now), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-                else Text(whenLabel(fx.kick, now), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                // Rediffusion : « FT · played today » ; à venir : l'heure du coup d'envoi.
+                else Text(if (reair) "FT \u00b7 played ${whenPlayed(fx.kick, now)}" else whenLabel(fx.kick, now), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(8.dp))
-            GlassTeam(fx.home, if (live) fx.sh else null, if (live) scorers(fx.home) else "")
+            // Rediffusion : score final et buteurs (cachés si « Hide scores of re-airings »).
+            val sc = live || (reair && !FootPrefs.hideRe)
+            GlassTeam(fx.home, if (sc) fx.sh else null, if (sc) scorers(fx.home) else "")
             Spacer(Modifier.height(6.dp))
-            GlassTeam(fx.away, if (live) fx.sa else null, if (live) scorers(fx.away) else "")
+            GlassTeam(fx.away, if (sc) fx.sa else null, if (sc) scorers(fx.away) else "")
             Spacer(Modifier.weight(1f))
             if (hint.isNotEmpty()) Text(hint, color = Th.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
         }
