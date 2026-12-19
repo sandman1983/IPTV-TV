@@ -1615,7 +1615,7 @@ fun ChannelEditor(
         val noNav = (page == "move" && !placing) || page == "quick" || page == "ver" || page == "clearrec"
         CompositionLocalProvider(LocalPSide provides pside, LocalEdgeScroll provides false, LocalSNav provides (if (noNav) null else snav)) {
         when (page) {
-            "quick" -> PanelShell("Options", { back() }, false, actions = { PButton("Close", { onClose() }) }) {
+            "quick" -> PanelShell("Options", { back() }, false) {
                 val isFav = e.id in Favs.ids
                 val first = quickAt.isEmpty()
                 item { PItem(if (isFav) "Remove from Favorites" else "Add to Favorites", "", { Favs.toggle(lctx, e.id) },
@@ -1627,7 +1627,7 @@ fun ChannelEditor(
                 if (recClear != null) item { PItem("Clear Recent channels", "", { page = "clearrec" }, autoFocus = quickAt == "clearrec", leading = { f -> VMenuIcon("clear", f) }) }
                 item { PItem("Edit channel", "", { navAt = "edit"; navFocus[0] = true; page = "edit" }, autoFocus = quickAt == "edit", leading = { f -> VMenuIcon("list", f) }) }
             }
-            "clearrec" -> PanelShell("Clear Recent channels?", { back() }, false, actions = { PButton("Cancel", { back() }) }) {
+            "clearrec" -> PanelShell("Clear Recent channels?", { back() }, false) {
                 item { PItem("Yes, clear the row", "", { val c = recClear; onClose(); c?.invoke() }, leading = { f -> VMenuIcon("clear", f) }) }
                 item { PItem("No, keep it", "", { back() }, autoFocus = true, leading = { f -> VMenuIcon("restart", f) }) }
             }

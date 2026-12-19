@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
@@ -465,9 +466,11 @@ fun SportsScreen(
     val pillReqs = remember { HashMap<String, FocusRequester>() }
     fun pillReq(k: String) = pillReqs.getOrPut(k) { FocusRequester() }
     // Carte quittée seulement si elle est encore affichée (le filtre a pu changer).
+    val keysRef = remember { arrayOf<List<String>>(emptyList()) }
     val shownKeys = (mine.map { "mine" + it.key } + live.map { "live" + it.key } + today.map { "today" + it.key } + tomorrow.map { "tomorrow" + it.key })
-    fun focusLast(): Boolean = try { val r = reqs[last[0]]; if (r != null && last[0] in shownKeys) { r.requestFocus(); true } else false } catch (e: Exception) { false }
-    fun focusFirst(): Boolean = try { val k = shownKeys.firstOrNull(); val r = k?.let { reqs[it] }; if (r != null) { r.requestFocus(); true } else false } catch (e: Exception) { false }
+    keysRef[0] = shownKeys
+    fun focusLast(): Boolean = try { val r = reqs[last[0]]; if (r != null && last[0] in keysRef[0]) { r.requestFocus(); true } else false } catch (e: Exception) { false }
+    fun focusFirst(): Boolean = try { val k = keysRef[0].firstOrNull(); val r = k?.let { reqs[it] }; if (r != null) { r.requestFocus(); true } else false } catch (e: Exception) { false }
     DisposableEffect(Unit) {
         val f = { focusLast() || try { pillReq(filter).requestFocus(); true } catch (e: Exception) { false } }
         RailNav.returnFocus = f
@@ -492,12 +495,25 @@ fun SportsScreen(
     }
     BackHandler { if (pick != null) { pick = null; watchOn = false } else if (cust.isNotEmpty()) custBack() else RailNav.focusMenu?.invoke() ?: onBack() }
 
-    val bgTop = Th.header; val bgMid = Th.bgMid
+    val msgNow = when {
+        matches == null && err.isEmpty() -> "Loading matches\u2026"
+        err.isNotEmpty() && allM.isEmpty() -> "Can't load matches right now. Try again in a moment."
+        shownM.isEmpty() && mine.isEmpty() -> "No match today or tomorrow in your competitions. Use Customize to choose them."
+        else -> ""
+    }
+    val bgTop = Th.header; val bgMid = Th.bgMid; val gold = Th.sel
     BoxWithConstraints(Modifier.fillMaxSize()
         .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
         .drawWithContent {
             // Fond de l'écran, avec un trou là où la vidéo (dessinée dessous) apparaît.
             drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to bgTop, 0.25f to bgMid, 1f to bgMid))
+            // Même fond que les Enregistrements : lueur dorée en haut à droite et anneaux fins comme le logo.
+            val gc = androidx.compose.ui.geometry.Offset(size.width * 0.92f, size.height * 0.12f)
+            drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(gold.copy(alpha = 0.13f), Color.Transparent), center = gc, radius = size.width * 0.45f),
+                radius = size.width * 0.45f, center = gc)
+            val rc = androidx.compose.ui.geometry.Offset(size.width * 0.96f, size.height * 1.02f)
+            for (i in 1..3) drawCircle(gold.copy(alpha = 0.07f - i * 0.015f), radius = size.height * (0.30f + i * 0.17f), center = rc,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
             val mw = size.width * SPORT_W
             drawRoundRect(Color.Transparent, androidx.compose.ui.geometry.Offset(size.width - SPORT_END.toPx() - mw, SPORT_TOP.toPx()),
                 androidx.compose.ui.geometry.Size(mw, mw * 9f / 16f), androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
@@ -540,19 +556,14 @@ fun SportsScreen(
                     }
                 }
             }
-            val msg = when {
-                matches == null && err.isEmpty() -> "Loading matches\u2026"
-                err.isNotEmpty() && allM.isEmpty() -> "Can't load matches right now. Try again in a moment."
-                shownM.isEmpty() && mine.isEmpty() -> "No match today or tomorrow in your competitions. Use Customize to choose them."
-                else -> ""
+            if (msgNow.isNotEmpty()) {
+                Text(msgNow, color = Th.sub, fontSize = 15.sp, modifier = Modifier.padding(start = 28.dp, top = SPORT_TOP + miniH - 40.dp, end = 40.dp))
             }
-            if (msg.isNotEmpty()) {
-                Text(msg, color = Th.sub, fontSize = 15.sp, modifier = Modifier.padding(start = 28.dp, top = 24.dp, end = miniW + SPORT_END + 24.dp))
-            } else {
-                val lc = rememberLazyListState()
-                // Les rangées commencent sous le mini téléviseur.
-                Spacer(Modifier.height((SPORT_TOP + miniH - 58.dp).coerceAtLeast(0.dp)))
-                LazyColumn(state = lc, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+        }
+        // Les rangées commencent sous le mini téléviseur et défilent dans leur zone (jamais dessous).
+        if (msgNow.isEmpty()) {
+            val lc = rememberLazyListState()
+            LazyColumn(state = lc, modifier = Modifier.fillMaxSize().padding(start = RAIL_W, top = SPORT_TOP + miniH + 4.dp).clipToBounds(), contentPadding = PaddingValues(bottom = 40.dp)) {
                     fun section(rk: String, title: String, l: List<Match>, liveRow: Boolean, mixed: Boolean = false) {
                         if (l.isEmpty()) return
                         item(key = "t$rk") {
@@ -564,7 +575,7 @@ fun SportsScreen(
                         }
                         item(key = "r$rk") {
                             LazyRow(
-                                Modifier.focusProperties { enter = { rowLast[rk]?.let { k -> reqs[k] } ?: FocusRequester.Default } }.focusGroup(),
+                                Modifier.focusProperties { enter = { rowLast[rk]?.takeIf { it in keysRef[0] }?.let { k -> reqs[k] } ?: FocusRequester.Default } }.focusGroup(),
                                 contentPadding = PaddingValues(start = 24.dp, end = 60.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 items(l, key = { it.key }) { m ->
@@ -585,7 +596,6 @@ fun SportsScreen(
                     section("live", "Live now", live, true)
                     section("today", "Coming up today", today, false)
                     section("tomorrow", "Tomorrow", tomorrow, false)
-                }
             }
         }
         SideRail("sports")
@@ -593,7 +603,7 @@ fun SportsScreen(
         // Réglages Football : compétitions affichées et clubs suivis.
         if (cust.isNotEmpty()) {
             val title = when (cust) { "comps" -> "Competitions"; "clubs" -> "My clubs"; "league" -> "Add a club"; "teams" -> FootPrefs.NAMES[league] ?: "Clubs"; else -> "Football settings" }
-            PanelDialog(title, { custBack() }, actions = { PButton(if (cust == "main") "Close" else "Back", { custBack() }) }) {
+            PanelDialog(title, { custBack() }) {
                 when (cust) {
                     "main" -> {
                         item { PItem("Competitions", "${FootPrefs.comps.size} shown \u00b7 choose which ones appear", { cust = "comps" }, autoFocus = custRet != "clubs") }
@@ -633,7 +643,6 @@ fun SportsScreen(
             val started = isLive(pm.fx, clock)
             PanelDialog(
                 if (started) "Watch on" else pm.fx.home.short + " \u2013 " + pm.fx.away.short, { pick = null; watchOn = false },
-                actions = { PButton("Close", { pick = null; watchOn = false }) },
                 side = PSide("Match") { _ ->
                     Column {
                         Text(pm.fx.comp, color = Th.sub, fontSize = 14.sp)
