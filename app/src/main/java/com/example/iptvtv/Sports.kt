@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -671,7 +672,7 @@ fun SportsScreen(
             // Marge du bas : même la dernière rangée peut remonter tout en haut (sinon la liste s'arrête avant).
             val listH = maxHeight - SPORT_TOP - miniH - 4.dp
             LazyColumn(state = lc, modifier = Modifier.fillMaxSize().padding(start = RAIL_W, top = SPORT_TOP + miniH + 4.dp).clipToBounds(),
-                contentPadding = PaddingValues(bottom = (listH - 180.dp).coerceAtLeast(40.dp))) {
+                contentPadding = PaddingValues(bottom = listH.coerceAtLeast(40.dp))) {
                     var n = 0
                     fun section(rk: String, title: String, l: List<Match>, liveRow: Boolean, mixed: Boolean = false) {
                         if (l.isEmpty()) return
@@ -823,14 +824,12 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
     val fx = m.fx
     // Décor (comme Apple TV / DAZN) : lueur aux couleurs des deux clubs, grands écussons estompés. Purement décoratif.
     // Couleurs assombries (moitié vers le noir) et légères : le fond reste sombre, les écussons et le texte restent lisibles.
-    fun glow(c: Color) = androidx.compose.ui.graphics.lerp(c, Color.Black, 0.5f).copy(alpha = 0.32f)
-    val hc = glow(teamColor(fx.home) ?: Th.sel)
-    val ac = glow(teamColor(fx.away) ?: Th.sel)
+    // Fond neutre en fondu (plus de couleurs de club) : les écussons se voient bien.
     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp))
-        .background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to hc, 0.40f to Color.Transparent, 0.65f to Color.Transparent, 1f to ac))) {
-        if (fx.home.crest.isNotBlank()) AsyncImage(model = fx.home.crest, contentDescription = null, alpha = 0.06f, contentScale = ContentScale.Fit,
+        .background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.White.copy(alpha = 0.08f), 0.55f to Color.White.copy(alpha = 0.03f), 1f to Color.Transparent))) {
+        if (fx.home.crest.isNotBlank()) AsyncImage(model = fx.home.crest, contentDescription = null, alpha = 0.10f, contentScale = ContentScale.Fit,
             modifier = Modifier.size(150.dp).align(Alignment.TopStart).offset(x = (-30).dp, y = (-24).dp))
-        if (fx.away.crest.isNotBlank()) AsyncImage(model = fx.away.crest, contentDescription = null, alpha = 0.06f, contentScale = ContentScale.Fit,
+        if (fx.away.crest.isNotBlank()) AsyncImage(model = fx.away.crest, contentDescription = null, alpha = 0.10f, contentScale = ContentScale.Fit,
             modifier = Modifier.size(150.dp).align(Alignment.BottomEnd).offset(x = 24.dp, y = 30.dp))
     Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -929,6 +928,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
 // Gauche : autres matchs en direct. Retour : ferme ce qui est ouvert, sinon revient à Football sur la carte du match.
 @Composable
 fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) -> Unit, onGuide: () -> Unit, onBack: () -> Unit) {
+    DarkZone()
     val ctx = LocalContext.current
     var clock by remember { mutableStateOf(System.currentTimeMillis()) }
     var ms by remember { mutableStateOf(SportsMem.matches.orEmpty()) }
@@ -1118,15 +1118,22 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                 Text("Back returns to Football", color = Th.sub, fontSize = 13.sp)
             }
         }
-        // « Watch on » (à droite) : vos chaînes, puis « Other versions » en dernière ligne.
-        if (panel == "watch" && m != null) {
-            Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(460.dp).background(Th.panel).padding(horizontal = 24.dp, vertical = 28.dp)) {
-                Text("Watch on", color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                Text("${m.fx.home.short} \u2013 ${m.fx.away.short}" + (if (opts.isNotEmpty()) " \u00b7 ${opts.size} " + (if (opts.size == 1) "channel" else "channels") else ""), color = Th.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(16.dp))
-                if (!ready) Text("Searching\u2026", color = Th.sub, fontSize = 15.sp)
-                val pc = parentOfCur()
-                androidx.compose.foundation.lazy.LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Panneaux : même style que « Recent » du lecteur (fondu noir sur le côté, liste dans une carte arrondie qui glisse).
+        val leftP = remember { androidx.compose.animation.core.Animatable(0f) }
+        val rightP = remember { androidx.compose.animation.core.Animatable(0f) }
+        val rightOpen = panel == "watch" || panel == "vers"
+        LaunchedEffect(panel == "live") { leftP.animateTo(if (panel == "live") 1f else 0f, androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+        LaunchedEffect(rightOpen) { rightP.animateTo(if (rightOpen) 1f else 0f, androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+        // Page de droite gardée pendant la fermeture (elle glisse sans disparaître d'un coup).
+        val lastRight = remember { arrayOf("watch") }
+        if (rightOpen) lastRight[0] = panel
+        val rp = lastRight[0]
+        if (m != null && rightP.value > 0.01f) SidePanel(rightP.value, true) {
+            val pc = parentOfCur()
+            if (rp == "watch") {
+                PanelHead("Watch on", "${m.fx.home.short} \u2013 ${m.fx.away.short}" + (if (opts.isNotEmpty()) " \u00b7 ${opts.size} " + (if (opts.size == 1) "channel" else "channels") else ""))
+                if (!ready) Text("Searching\u2026", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp, bottom = 6.dp))
+                androidx.compose.foundation.lazy.LazyColumn(state = listState) {
                     itemsIndexed(opts, key = { _, c -> c.id }) { i, c ->
                         val playing = c.id == cur.id || pc == c.id
                         val bits = listOfNotNull(
@@ -1135,34 +1142,35 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                             if (c.id == cur.id) "Playing" else if (pc == c.id) "Playing (other version)" else null
                         )
                         PlayerRow(i == sel) {
-                            Text(niceName(c.name), color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (bits.isNotEmpty()) Text((if (playing) "\u25B6  " else "") + bits.joinToString(" \u00b7 "), color = Th.sub, fontSize = 14.sp, maxLines = 1)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ChLogo(c)
+                                Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                                    Text(niceName(c.name), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (bits.isNotEmpty()) Text((if (playing) "\u25B6  " else "") + bits.joinToString(" \u00b7 "), color = Color.White.copy(alpha = if (i == sel) 0.8f else 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
                         }
                     }
                     if (verCount > 0) item(key = "#vers") {
                         PlayerRow(sel == opts.size) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Other versions ($verCount)", color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
-                                Text("\u203A", color = Th.sub, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Other versions ($verCount)", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text("Other providers and qualities", color = Color.White.copy(alpha = if (sel == opts.size) 0.8f else 0.6f), fontSize = 12.sp, maxLines = 1)
+                                }
+                                Text("\u203A", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             }
-                            Text("Other providers and qualities", color = Th.sub, fontSize = 14.sp, maxLines = 1)
                         }
                     }
                 }
-            }
-        }
-        // « Other versions » : groupées sous leur chaîne.
-        if (panel == "vers" && m != null) {
-            Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(460.dp).background(Th.panel).padding(horizontal = 24.dp, vertical = 28.dp)) {
-                Text("Other versions", color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                Text("${m.fx.home.short} \u2013 ${m.fx.away.short} \u00b7 $verCount", color = Th.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(10.dp))
-                androidx.compose.foundation.lazy.LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            } else {
+                PanelHead("Other versions", "${m.fx.home.short} \u2013 ${m.fx.away.short} \u00b7 $verCount")
+                androidx.compose.foundation.lazy.LazyColumn(state = listState) {
                     var k = 0
                     for ((parent, vl) in vers) {
                         item(key = "h${parent.id}") {
-                            Text(niceName(parent.name), color = Th.sub, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
+                            Text(niceName(parent.name), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, bottom = 3.dp, start = 10.dp))
                         }
                         for (v in vl) {
                             val idx = k++
@@ -1173,8 +1181,13 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                                     if (v.id == cur.id) "Playing" else null
                                 )
                                 PlayerRow(idx == sel) {
-                                    Text(niceName(v.name), color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    if (bits.isNotEmpty()) Text((if (v.id == cur.id) "\u25B6  " else "") + bits.joinToString(" \u00b7 "), color = Th.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        ChLogo(v)
+                                        Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                                            Text(niceName(v.name), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            if (bits.isNotEmpty()) Text((if (v.id == cur.id) "\u25B6  " else "") + bits.joinToString(" \u00b7 "), color = Color.White.copy(alpha = if (idx == sel) 0.8f else 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1183,26 +1196,23 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
             }
         }
         // Autres matchs en direct (à gauche).
-        if (panel == "live") {
-            Column(Modifier.align(Alignment.CenterStart).fillMaxHeight().width(440.dp).background(Th.panel).padding(horizontal = 24.dp, vertical = 28.dp)) {
-                Text("Live now", color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                Spacer(Modifier.height(16.dp))
-                if (liveL.isEmpty()) Text("No other live match on your channels", color = Th.sub, fontSize = 15.sp)
-                androidx.compose.foundation.lazy.LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(liveL, key = { _, x -> x.key }) { i, x ->
-                        val xl = isLive(x.fx, clock)
-                        PlayerRow(i == sel) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (x.fx.emblem.isNotBlank()) { AsyncImage(model = x.fx.emblem, contentDescription = null, modifier = Modifier.size(15.dp), contentScale = ContentScale.Fit); Spacer(Modifier.width(6.dp)) }
-                                Text((if (fav(x)) "\u2605 " else "") + x.fx.comp, color = Th.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                if (xl) { LiveDot(7.dp); Spacer(Modifier.width(5.dp)); Text(minuteLabel(x.fx, clock), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            TeamLine(x.fx.home, Th.text, 16.sp, 22.dp, if (xl) x.fx.sh else null)
-                            Spacer(Modifier.height(2.dp))
-                            TeamLine(x.fx.away, Th.text, 16.sp, 22.dp, if (xl) x.fx.sa else null)
-                            if (x.key == m?.key) Text("\u25B6  Watching", color = Th.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+        if (leftP.value > 0.01f) SidePanel(leftP.value, false) {
+            PanelHead("Live now", "")
+            if (liveL.isEmpty()) Text("No other live match on your channels", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp, bottom = 6.dp))
+            androidx.compose.foundation.lazy.LazyColumn(state = listState) {
+                itemsIndexed(liveL, key = { _, x -> x.key }) { i, x ->
+                    val xl = isLive(x.fx, clock)
+                    PlayerRow(i == sel) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (x.fx.emblem.isNotBlank()) { AsyncImage(model = x.fx.emblem, contentDescription = null, modifier = Modifier.size(13.dp), contentScale = ContentScale.Fit); Spacer(Modifier.width(5.dp)) }
+                            Text((if (fav(x)) "\u2605 " else "") + x.fx.comp, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            if (x.key == m?.key) Text("\u25B6 ", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
+                            if (xl) { LiveDot(6.dp); Spacer(Modifier.width(4.dp)); Text(minuteLabel(x.fx, clock), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                         }
+                        Spacer(Modifier.height(3.dp))
+                        TeamLine(x.fx.home, Color.White, 13.sp, 18.dp, if (xl) x.fx.sh else null)
+                        Spacer(Modifier.height(2.dp))
+                        TeamLine(x.fx.away, Color.White, 13.sp, 18.dp, if (xl) x.fx.sa else null)
                     }
                 }
             }
@@ -1210,15 +1220,70 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
     }
 }
 
-// Ligne d'un panneau du lecteur : sélection = cadre de verre lumineux (comme le reste de l'app).
+// Panneau latéral du lecteur, comme « Recent » : fondu noir depuis le bord, carte arrondie centrée en hauteur, glisse en 0,22 s.
+@Composable
+private fun SidePanel(p: Float, right: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val sgn = if (right) 1f else -1f
+        val g = listOf(0f to Color.Black.copy(alpha = 0.92f), 0.44f to Color.Black.copy(alpha = 0.85f), 0.72f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent)
+        val stops = if (right) g.map { (1f - it.first) to it.second }.reversed() else g
+        Box(
+            Modifier.align(if (right) Alignment.CenterEnd else Alignment.CenterStart).width(480.dp).fillMaxHeight()
+                .graphicsLayer { translationX = sgn * (1f - p) * size.width; alpha = p.coerceIn(0f, 1f) }
+                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(*stops.toTypedArray()))
+        )
+        Column(
+            Modifier.align(if (right) Alignment.CenterEnd else Alignment.CenterStart)
+                .padding(start = if (right) 0.dp else 24.dp, end = if (right) 24.dp else 0.dp)
+                .graphicsLayer { translationX = sgn * (1f - p) * 480.dp.toPx() }
+                .width(340.dp).heightIn(max = maxHeight - 64.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color.Black.copy(alpha = 0.94f))
+                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(22.dp))
+                .padding(top = 14.dp, start = 12.dp, end = 12.dp, bottom = 10.dp),
+            content = content
+        )
+    }
+}
+
+@Composable
+private fun PanelHead(title: String, sub: String) {
+    Column(Modifier.padding(start = 10.dp, bottom = 8.dp)) {
+        Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        if (sub.isNotEmpty()) Text(sub, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+// Logo de la chaîne sur fond sombre (comme les vignettes sans image de « Recent »).
+@Composable
+private fun ChLogo(c: Channel) {
+    Box(Modifier.size(56.dp, 32.dp).clip(RoundedCornerShape(6.dp)).background(Th.cell), contentAlignment = Alignment.Center) {
+        if (c.icon.isNotBlank()) AsyncImage(model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert),
+            modifier = Modifier.fillMaxSize().padding(5.dp), contentScale = ContentScale.Fit)
+    }
+}
+
+// Ligne d'un panneau du lecteur : sélection comme « Recent » (cadre à la couleur du thème + légère lueur).
 @Composable
 private fun PlayerRow(on: Boolean, content: @Composable ColumnScope.() -> Unit) {
-    val sh = RoundedCornerShape(12.dp)
+    val fc = if (Th.solidFocus) Color.White else Th.sel
     Column(
-        Modifier.fillMaxWidth().clip(sh).background(Th.cell)
-            .background(if (on) (if (Th.solidFocus) Color.White else Th.sel).copy(alpha = 0.14f) else Color.Transparent)
-            .then(if (on) Modifier.glassFrame(sh, width = 2.dp) else Modifier.border(1.dp, Color.White.copy(alpha = 0.08f), sh))
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.padding(bottom = 4.dp).fillMaxWidth()
+            .then(if (on) Modifier.drawBehind {
+                for (k in 1..5) {
+                    val d = k * 1.3.dp.toPx()
+                    drawRoundRect(
+                        fc.copy(alpha = 0.16f * (1f - k / 6f)),
+                        topLeft = androidx.compose.ui.geometry.Offset(-d, -d),
+                        size = androidx.compose.ui.geometry.Size(size.width + 2 * d, size.height + 2 * d),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx() + d),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.3.dp.toPx())
+                    )
+                }
+            } else Modifier)
+            .border(2.5.dp, if (on) fc else Color.Transparent, RoundedCornerShape(12.dp)).padding(3.dp)
+            .clip(RoundedCornerShape(9.dp)).background(if (on) fc.copy(alpha = 0.14f) else Color.Transparent)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         content = content
     )
 }
@@ -1226,6 +1291,15 @@ private fun PlayerRow(on: Boolean, content: @Composable ColumnScope.() -> Unit) 
 // Bandeau du match : compétition, minute, écussons, score, buteurs, chaîne regardée.
 @Composable
 private fun MatchBar(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, ch: Channel) {
+    Column(
+        Modifier.fillMaxWidth()
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color(0x80000000), 0.55f to Color(0xD9000000), 1f to Color(0xFA000000)))
+            .padding(top = 96.dp)
+    ) { MatchTile(fx, live, now, goals, ch) }
+}
+
+@Composable
+private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, ch: Channel) {
     fun scorers(t: Team): String = goals.filter { it.teamId == t.id && it.player.isNotBlank() }.groupBy { it.player }.entries
         .joinToString(" \u00b7 ") { (p, gs) -> p + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " (og)" else "") } }
     @Composable fun crest(t: Team) {
@@ -1235,8 +1309,10 @@ private fun MatchBar(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, c
     }
     val played = live || (now > fx.kick && fx.sh != null)
     Column(
-        Modifier.fillMaxWidth().padding(start = 64.dp, end = 64.dp, bottom = 36.dp).clip(RoundedCornerShape(18.dp)).background(Th.panel)
-            .padding(horizontal = 24.dp, vertical = 14.dp)
+        Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
+            .then(if (Th.shine) Modifier.shine(RoundedCornerShape(16.dp), 1f, width = 1.5.dp, glow = false) else Modifier)
+            .clip(RoundedCornerShape(16.dp)).background(BIG_TILE).glassEdge(RoundedCornerShape(16.dp))
+            .padding(horizontal = 24.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (fx.emblem.isNotBlank()) { AsyncImage(model = fx.emblem, contentDescription = null, modifier = Modifier.size(18.dp), contentScale = ContentScale.Fit); Spacer(Modifier.width(6.dp)) }
@@ -1266,7 +1342,5 @@ private fun MatchBar(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, c
                 Text(if (sa.isEmpty()) "" else "\u26BD  $sa", color = Th.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
         }
-        Text("OK  Watch on   \u00b7   \u25C0  Live matches   \u00b7   Back  Football", color = Th.sub, fontSize = 13.sp,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
     }
 }
