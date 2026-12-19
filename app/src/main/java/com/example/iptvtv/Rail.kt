@@ -1,5 +1,6 @@
 package com.example.iptvtv
 
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -315,7 +316,7 @@ private fun RailGlyph(kind: Int, col: Color) {
                     close()
                 }
                 val edge = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c0, w * 0.46f)) }
-                androidx.compose.ui.graphics.drawscope.clipPath(edge) {
+                clipPath(edge) {
                     for (k in 0 until 5) {
                         val a = -Math.PI / 2 + k * 2 * Math.PI / 5
                         drawPath(pent(c0.x + Math.cos(a).toFloat() * w * 0.49f, c0.y + Math.sin(a).toFloat() * w * 0.49f, w * 0.17f, a + Math.PI), col)
