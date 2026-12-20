@@ -283,6 +283,50 @@ object FootballSrc {
     var err = ""; private set
     private var key = ""
     fun replace(l: List<Fixture>) { list = l }
+
+    // Dernière liste gardée sur l'appareil : après une sortie de l'app, Football s'ouvre tout de suite dessus
+    // (comme Netflix / DAZN), puis les scores à jour la remplacent dès qu'ESPN répond.
+    private fun file(c: Context) = File(c.filesDir, "football.json")
+    private var restored = false
+    fun restore(c: Context) {
+        if (restored || list.isNotEmpty()) return
+        restored = true
+        try {
+            val f = file(c)
+            if (!f.exists()) return
+            val a = org.json.JSONArray(f.readText())
+            fun team(o: JSONObject?) = Team(o?.optString("n").orEmpty(), o?.optString("s").orEmpty(), o?.optString("c").orEmpty(), o?.optString("i").orEmpty(), o?.optString("k").orEmpty())
+            val out = ArrayList<Fixture>()
+            for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                val gl = o.optJSONArray("g")
+                val goals = if (gl == null) emptyList() else (0 until gl.length()).mapNotNull { gl.optJSONObject(it) }.map {
+                    Goal(it.optString("t"), it.optString("p"), it.optString("m"), it.optBoolean("og"), it.optBoolean("pen"))
+                }
+                out.add(Fixture(
+                    o.optLong("id"), o.optLong("k"), o.optString("st"), o.optString("cp"), o.optString("em"),
+                    team(o.optJSONObject("h")), team(o.optJSONObject("a")),
+                    o.optInt("sh", -1).takeIf { it >= 0 }, o.optInt("sa", -1).takeIf { it >= 0 },
+                    o.optString("mn"), o.optString("sl"), goals
+                ))
+            }
+            if (out.isNotEmpty()) { list = out; ts = f.lastModified(); source = "ESPN" }
+        } catch (e: Exception) { }
+    }
+    private fun save(c: Context) {
+        try {
+            val a = org.json.JSONArray()
+            fun team(t: Team) = JSONObject().put("n", t.name).put("s", t.short).put("c", t.crest).put("i", t.id).put("k", t.color)
+            for (x in list) {
+                val g = org.json.JSONArray()
+                for (q in x.goals) g.put(JSONObject().put("t", q.teamId).put("p", q.player).put("m", q.minute).put("og", q.og).put("pen", q.pen))
+                a.put(JSONObject().put("id", x.id).put("k", x.kick).put("st", x.status).put("cp", x.comp).put("em", x.emblem)
+                    .put("h", team(x.home)).put("a", team(x.away)).put("sh", x.sh ?: -1).put("sa", x.sa ?: -1)
+                    .put("mn", x.minute).put("sl", x.slug).put("g", g))
+            }
+            file(c).writeText(a.toString())
+        } catch (e: Exception) { }
+    }
     var source = ""; private set     // « ESPN », ou l'erreur quand ESPN ne répond pas
 
     suspend fun load(c: Context, maxAge: Long): List<Fixture> = withContext(Dispatchers.IO) {
@@ -293,6 +337,7 @@ object FootballSrc {
         if (res.any { it != null }) {
             list = res.filterNotNull().flatten().distinctBy { it.id }.sortedBy { it.kick }
             ts = System.currentTimeMillis(); key = k; err = ""; source = "ESPN"
+            save(c)
         } else { err = "net"; source = "ESPN \u00b7 no answer (" + Espn.lastErr.ifBlank { "network" } + ")" }
         list
     }
@@ -463,7 +508,7 @@ fun SportsScreen(
     val ctx = LocalContext.current
     var clock by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30000); clock = System.currentTimeMillis() } }
-    remember { FootPrefs.load(ctx); 0 }
+    remember { FootPrefs.load(ctx); FootballSrc.restore(ctx); 0 }
     var fixtures by remember { mutableStateOf<List<Fixture>?>(FootballSrc.list.takeIf { it.isNotEmpty() }) }
     var err by remember { mutableStateOf("") }
     // Résultats (ESPN) : à l'entrée (la dernière liste s'affiche tout de suite, rechargée si elle a plus d'une minute),
