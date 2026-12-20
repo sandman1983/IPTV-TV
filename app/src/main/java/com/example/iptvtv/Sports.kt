@@ -185,9 +185,25 @@ object Espn {
         val all = get("https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard?dates=$d1-$d2&limit=300")?.let { parseBoard(slug, it) }
             ?: (0..2).map { d -> get("https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard?dates=" + synchronized(ymd) { ymd.format(now + d * 86400000L) })?.let { parseBoard(slug, it) } }
                 .let { l -> if (l.all { it == null }) return null else l.filterNotNull().flatten().distinctBy { it.id } }
-        if (all.none { it.kick <= now && it.kick > now - 4 * 3600000L }) return all
+        // Jours passés (pour les rediffusions) : demandés jour par jour, une seule fois par jour et par compétition
+        // (un match terminé ne change plus). Avant, ils ne venaient que de la période entière, qu'ESPN peut refuser :
+        // il ne restait alors que les matchs du jour, et les rediffusions disparaissaient après minuit.
+        val past = (1..7).flatMap { d -> pastDay(slug, now - d * 86400000L) }
+        val merged = (all + past.filter { p -> all.none { it.id == p.id } }).sortedBy { it.kick }
+        if (merged.none { it.kick <= now && it.kick > now - 4 * 3600000L }) return merged
         val today = today(slug).orEmpty().associateBy { it.id }
-        return all.map { today[it.id] ?: it }
+        return merged.map { today[it.id] ?: it }
+    }
+
+    private val pastCache = java.util.concurrent.ConcurrentHashMap<String, List<Fixture>>()
+    private fun pastDay(slug: String, t: Long): List<Fixture> {
+        val d = synchronized(ymd) { ymd.format(t) }
+        val k = "$slug|$d"
+        pastCache[k]?.let { return it }
+        val r = get("https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard?dates=$d")?.let { parseBoard(slug, it) } ?: return emptyList()
+        if (pastCache.size > 400) pastCache.clear()
+        pastCache[k] = r
+        return r
     }
 
     // Tableau du jour seul (le plus à jour) : pour rafraîchir les scores en direct.
