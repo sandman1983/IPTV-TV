@@ -1286,11 +1286,21 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
     val leftL = if (isRe) reNow else liveL
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // Live now / Re-airing now : lignes compactes de hauteur fixe ; la carte montre un nombre entier de lignes
+    // (jamais une ligne coupée en haut ou en bas).
+    val leftRowH = 96.dp
+    val scrH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    val visL = ((scrH - 64 - 24 - 40) / 96).coerceAtLeast(1)
     LaunchedEffect(sel, panel) { if (panel.isNotEmpty()) try {
         // Page des versions : les titres de chaîne comptent aussi comme lignes de la liste.
         var row = sel
         if (panel == "vers") { var n = 0; for ((gi, g) in vers.withIndex()) { if (sel < n + g.second.size) { row = sel + gi + 1; break }; n += g.second.size } }
-        listState.animateScrollToItem((row - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+        if (panel == "live") {
+            // Fenêtre de lignes entières : on ne défile que quand la sélection sort de la carte.
+            val first = listState.firstVisibleItemIndex
+            val t = when { sel < first -> sel; sel >= first + visL -> sel - visL + 1; else -> first }
+            if (t != first || listState.firstVisibleItemScrollOffset != 0) listState.animateScrollToItem(t)
+        } else listState.animateScrollToItem((row - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
 
     fun choose() {
         when (panel) {
@@ -1476,12 +1486,12 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
         if (leftP.value > 0.01f) SidePanel(leftP.value, false) {
             PanelHead(if (isRe) "Re-airing now" else "Live now", "")
             if (leftL.isEmpty()) Text(if (isRe) "No other re-airing on now" else "No other live match on your channels", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp, bottom = 6.dp))
-            androidx.compose.foundation.lazy.LazyColumn(state = listState) {
+            androidx.compose.foundation.lazy.LazyColumn(state = listState, modifier = Modifier.height(leftRowH * leftL.size.coerceAtMost(visL).coerceAtLeast(1))) {
                 itemsIndexed(leftL, key = { _, x -> x.key }) { i, x ->
                     val xl = isLive(x.fx, clock)
                     // Rediffusion : « FT », score final (caché si « Hide scores of re-airings ») et la chaîne qui la passe.
                     val showSc = xl || (isRe && !FootPrefs.hideRe)
-                    PlayerRow(i == sel) {
+                    PlayerRow(i == sel, leftRowH) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (x.fx.emblem.isNotBlank()) { AsyncImage(model = x.fx.emblem, contentDescription = null, modifier = Modifier.size(13.dp), contentScale = ContentScale.Fit); Spacer(Modifier.width(5.dp)) }
                             Text((if (fav(x)) "\u2605 " else "") + x.fx.comp, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -1548,10 +1558,10 @@ private fun ChLogo(c: Channel) {
 
 // Ligne d'un panneau du lecteur : sélection comme « Recent » (cadre à la couleur du thème + légère lueur).
 @Composable
-private fun PlayerRow(on: Boolean, content: @Composable ColumnScope.() -> Unit) {
+private fun PlayerRow(on: Boolean, fixedH: androidx.compose.ui.unit.Dp? = null, content: @Composable ColumnScope.() -> Unit) {
     val fc = if (Th.solidFocus) Color.White else Th.sel
     Column(
-        Modifier.padding(bottom = 4.dp).fillMaxWidth()
+        Modifier.then(if (fixedH != null) Modifier.height(fixedH) else Modifier).padding(bottom = 4.dp).fillMaxWidth()
             .then(if (on) Modifier.drawBehind {
                 for (k in 1..5) {
                     val d = k * 1.3.dp.toPx()
