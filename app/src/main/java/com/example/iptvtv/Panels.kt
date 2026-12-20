@@ -2163,6 +2163,8 @@ fun SettingsHub(
     // Réglages > Guides : quel guide fournit chaque chaîne (noté à chaque mise à jour du guide).
     var gSel by remember { mutableStateOf("") }        // ligne à reprendre en revenant sur la page Guides
     var gMenuRet by remember { mutableStateOf("") }    // "chs" : retour sur « Channels » dans le menu du guide
+    var gChSel by remember { mutableStateOf(-1) }      // chaîne à reprendre dans la liste des chaînes d'un guide
+    var gfIdx by remember { mutableStateOf(0) }        // ligne à reprendre dans « Forgotten channels » (voisine après un retrait)
     remember { GuideMap.load(ctx); 0 }
     val byGuide = remember(all, GuideMap.order) { all.groupBy { GuideMap.owner(it.epgId) ?: "" } }
     val noGuide = remember(byGuide) { byGuide[""].orEmpty().filter { !it.hidden } }
@@ -2265,6 +2267,7 @@ fun SettingsHub(
             // Liste des chaînes d'un guide : retour sur « Channels » (guide ajouté) ou sur le guide du fournisseur.
             "guide_chs" -> if (selEpg in cfg.epgs) { gMenuRet = "chs"; page = "guide_menu" } else page = "guides"
             "guide_shift" -> page = "guide_menu"
+            "gch_menu", "guide_forgot" -> page = "guide_chs"
             "tmdb_key", "omdb_key", "os_acct" -> page = "online"
             "online" -> page = "display"
             "guide_url" -> page = "guide_menu"
@@ -2618,6 +2621,23 @@ fun SettingsHub(
             val noMap = GuideMap.order.isEmpty()
             fun chCount(u: String): String = if (noMap) "" else (byGuide[u]?.size ?: 0).let { if (it == 1) "1 channel" else "$it channels" }
             item { PItem("Add XMLTV guide", "", { epgIn = ""; epgName = ""; page = "guide_add" }, autoFocus = gSel.isEmpty()) }
+            // Réglages des guides en haut, sous « Add XMLTV guide » ; la liste des guides vient ensuite.
+            item {
+                PSwitch(
+                    "Own guides", "Ignore the guide your Xtream provider offers and load only your own guides. Applies at the next guide update",
+                    cfg.ownEpgOnly, { onCfg(cfg.copy(ownEpgOnly = !cfg.ownEpgOnly)) }
+                )
+            }
+            item {
+                // Retour de « Days ahead » : la sélection revient sur cette ligne.
+                PValue("Days ahead", GuideDays.label(GuideDays.hours), { gSel = "#days"; page = "pick_gdays" }, autoFocus = gSel == "#days")
+            }
+            item {
+                PSwitch(
+                    "Playlist channels only", "Import programmes only for channels in your playlists (faster, lighter). Applies at the next guide update",
+                    cfg.epgMine, { onCfg(cfg.copy(epgMine = !cfg.epgMine)) }
+                )
+            }
             items(cfg.epgs.size) { i ->
                 val u = cfg.epgs[i]
                 val nm = cfg.epgNames[u].orEmpty()
@@ -2632,21 +2652,6 @@ fun SettingsHub(
             if (noMap) item { PInfo("Channel lists per guide appear after the next guide update.") }
             else item { PItem("Channels without a guide", if (noGuide.isEmpty()) "Every visible channel has programmes" else "${noGuide.size} visible channel(s) with no programmes",
                 { gSel = "#none"; page = "guide_none" }, autoFocus = gSel == "#none") }
-            item {
-                PSwitch(
-                    "Own guides", "Ignore the guide your Xtream provider offers and load only the guides added above. Applies at the next guide update",
-                    cfg.ownEpgOnly, { onCfg(cfg.copy(ownEpgOnly = !cfg.ownEpgOnly)) }
-                )
-            }
-            item {
-                PValue("Days ahead", GuideDays.label(GuideDays.hours), { page = "pick_gdays" })
-            }
-            item {
-                PSwitch(
-                    "Playlist channels only", "Import programmes only for channels in your playlists (faster, lighter). Applies at the next guide update",
-                    cfg.epgMine, { onCfg(cfg.copy(epgMine = !cfg.epgMine)) }
-                )
-            }
             if (msg.isNotBlank()) item { PInfo(msg) }
         } }
         "pick_gdays" -> PanelShell("Days ahead", { back() }, actions = { PButton("Back", { back() }) }) {
@@ -2716,12 +2721,55 @@ fun SettingsHub(
             val l = byGuide[selEpg].orEmpty()
             val ttl = cfg.epgNames[selEpg].orEmpty().ifBlank { if (selEpg in cfg.epgs) "Source ${cfg.epgs.indexOf(selEpg) + 1}" else guideLabel(selEpg) }
             PanelShell(ttl, { back() }, actions = { PButton("Back", { back() }) }) {
+                // Chaînes que ce guide doit ignorer : la liste pour les remettre.
+                val fg = cfg.epgForget[selEpg].orEmpty()
+                if (fg.isNotEmpty()) item { PItem("Forgotten channels", if (fg.size == 1) "1 channel ignored by this guide" else "${fg.size} channels ignored by this guide",
+                    { gChSel = -2; gfIdx = 0; page = "guide_forgot" }, autoFocus = gChSel == -2) }
                 if (l.isEmpty()) item { PInfo("None of your channels gets its programmes from this guide. Another guide higher in the list may already cover them.") }
+                // OK : petit menu (modifier la chaîne, ou la faire oublier par ce guide). Retour : sur la même chaîne.
+                val selIn = l.any { it.id == gChSel }
                 items(l.size) { i ->
                     val c = l[i]
-                    PItem(niceName(c.name), listOfNotNull(if (c.hidden) "Hidden" else null, c.cat.ifBlank { null }, c.epgId).joinToString(" · "),
-                        { editCh = c.id }, icon = c.icon, autoFocus = i == 0)
+                    PItem(niceName(c.name), listOfNotNull(if (c.hidden) "Hidden" else null, c.cat.ifBlank { null }, c.epgId,
+                        if (c.epgId in fg) "Forgotten \u00b7 at the next guide update" else null).joinToString(" · "),
+                        { gChSel = c.id; page = "gch_menu" }, icon = c.icon, autoFocus = if (selIn) c.id == gChSel else (i == 0 && gChSel != -2))
                 }
+            }
+        }
+        // Menu d'une chaîne dans la liste d'un guide.
+        "gch_menu" -> {
+            val c = byGuide[selEpg].orEmpty().firstOrNull { it.id == gChSel }
+            PanelShell(c?.let { niceName(it.name) } ?: "Channel", { back() }, actions = { PButton("Back", { back() }) }) {
+                if (c == null) item { PInfo("This channel is no longer in this guide's list.") }
+                else {
+                    val fg = cfg.epgForget[selEpg].orEmpty()
+                    val gone = c.epgId in fg
+                    item { PItem("Edit channel", "Name, logo, EPG ID…", { editCh = c.id }, autoFocus = true) }
+                    item { PItem(if (gone) "Remember in this guide" else "Forget in this guide",
+                        if (gone) "This guide will supply ${c.epgId} again at the next guide update"
+                        else "From the next guide update, this guide ignores ${c.epgId}. Another guide can then supply it",
+                        {
+                            val nl = if (gone) fg - c.epgId else (fg + c.epgId).distinct()
+                            onCfg(cfg.copy(epgForget = if (nl.isEmpty()) cfg.epgForget - selEpg else cfg.epgForget + (selEpg to nl)))
+                            page = "guide_chs"
+                        }) }
+                }
+            }
+        }
+        // Chaînes oubliées par un guide : OK la remet (au prochain chargement du guide).
+        "guide_forgot" -> PanelShell("Forgotten channels", { back() }, actions = { PButton("Back", { back() }) }) {
+            val fg = cfg.epgForget[selEpg].orEmpty()
+            if (fg.isEmpty()) item { PInfo("This guide ignores no channel.") }
+            else item { PInfo("OK puts a channel back in this guide at the next guide update.") }
+            items(fg.size) { i ->
+                val id = fg[i]
+                val names = all.filter { it.epgId == id }.map { niceName(it.name) }.distinct()
+                PItem(names.firstOrNull() ?: id, (if (names.size > 1) names.drop(1).joinToString(", ") + " \u00b7 " else "") + id, {
+                    val nl = fg - id
+                    onCfg(cfg.copy(epgForget = if (nl.isEmpty()) cfg.epgForget - selEpg else cfg.epgForget + (selEpg to nl)))
+                    // Retirée : la sélection va sur la voisine (ou retour à la liste s'il n'en reste plus).
+                    if (nl.isEmpty()) { gChSel = -1; page = "guide_chs" } else gfIdx = i.coerceAtMost(nl.size - 1)
+                }, autoFocus = i == gfIdx.coerceIn(0, fg.size - 1))
             }
         }
         // Chaînes visibles sans programmes : à corriger avec « Change EPG ID » (OK ouvre l'éditeur de la chaîne).

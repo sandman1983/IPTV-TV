@@ -79,7 +79,8 @@ data class Cfg(
     val guideShift: Map<String, Int> = emptyMap(),  // adresse du guide -> décalage en minutes
     val pics: Map<String, String> = emptyMap(),     // titre de programme -> image choisie (Find better picture)
     val countries: List<String> = emptyList(),      // pays ajoutés à la main ("@Morocco"…)
-    val footOnly: List<String> = emptyList()        // catégories « Only in Football » : vues seulement par l'écran Football
+    val footOnly: List<String> = emptyList(),       // catégories « Only in Football » : vues seulement par l'écran Football
+    val epgForget: Map<String, List<String>> = emptyMap()   // guide -> ID de chaînes qu'il doit ignorer (« Forget in this guide »)
 )
 
 fun loadSources(c: Context): List<Source> {
@@ -158,6 +159,7 @@ fun cfgToJson(g: Cfg): JSONObject {
     j.put("cc", JSONObject().also { o -> for ((k, v) in g.catCountry) o.put(k, v) })
     j.put("cty", JSONArray(g.countries))
     j.put("fo", JSONArray(g.footOnly))
+    j.put("efg", JSONObject().apply { for ((u, l) in g.epgForget) if (l.isNotEmpty()) put(u, JSONArray(l)) })
     j.put("sr", JSONArray().also { a -> for (r in g.series) a.put(JSONObject().put("c", r.chId).put("t", r.title).put("n", r.chName)) })
     return j
 }
@@ -190,6 +192,7 @@ fun cfgFromJson(j: JSONObject): Cfg {
         catCountry = j.optJSONObject("cc")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
         countries = j.optJSONArray("cty")?.let { d -> (0 until d.length()).map { d.getString(it) }.filter { it.startsWith("@") } } ?: emptyList(),
         footOnly = j.optJSONArray("fo")?.let { d -> (0 until d.length()).map { d.getString(it) } } ?: emptyList(),
+        epgForget = j.optJSONObject("efg")?.let { o -> o.keys().asSequence().associateWith { u -> o.optJSONArray(u)?.let { d -> (0 until d.length()).map { d.getString(it) } } ?: emptyList() } } ?: emptyMap(),
         series = j.optJSONArray("sr")?.let { d -> (0 until d.length()).map { val o = d.getJSONObject(it); SeriesRule(o.optInt("c"), o.optString("t"), o.optString("n")) } } ?: emptyList()
     )
 }

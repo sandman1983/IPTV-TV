@@ -1132,6 +1132,8 @@ fun App() {
                 if (show) status = "Loading guide $n/${urls.size}…"
                 try {
                     val e = loadEpg(u, only).let { x -> val m = cfg.guideShift[u] ?: 0; if (m == 0) x else shiftEpg(x, x.progs.keys.associateWith { m }) }
+                        // Chaînes « oubliées » par ce guide : ni programmes ni nom (le rapprochement automatique ne les reprend pas ici).
+                        .let { x -> val fg = cfg.epgForget[u].orEmpty().toHashSet(); if (fg.isEmpty()) x else Epg(x.progs.filterKeys { it !in fg }, x.chans.filter { it.id !in fg }) }
                     g = mergeEpg(g, e)
                     gmap[u] = e.progs.keys.toHashSet()
                     into.add("OK - Guide $n : ${e.chans.size} channels, ${e.progs.size} with programmes")
