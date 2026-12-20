@@ -235,7 +235,15 @@ object Espn {
 
     private fun parseBoard(slug: String, j: JSONObject): List<Fixture> {
         val name = FootPrefs.NAMES[slug] ?: j.optJSONArray("leagues")?.optJSONObject(0)?.optString("name").orEmpty()
-        val logo = j.optJSONArray("leagues")?.optJSONObject(0)?.optJSONArray("logos")?.optJSONObject(0)?.optString("href").orEmpty()
+        // Logo de la compétition : la version « dark » d'ESPN (faite pour les fonds sombres) quand elle existe ;
+        // sinon le logo normal, marqué « #w » pour être dessiné en blanc (un logo sombre ne disparaît jamais).
+        val logos = j.optJSONArray("leagues")?.optJSONObject(0)?.optJSONArray("logos")
+        val logo = run {
+            if (logos == null || logos.length() == 0) return@run ""
+            val all = (0 until logos.length()).mapNotNull { logos.optJSONObject(it) }
+            val dark = all.firstOrNull { o -> o.optJSONArray("rel")?.let { r -> (0 until r.length()).any { r.optString(it) == "dark" } } == true }
+            dark?.optString("href")?.takeIf { it.isNotBlank() } ?: all.first().optString("href").takeIf { it.isNotBlank() }?.let { "$it#w" }.orEmpty()
+        }
         val ev = j.optJSONArray("events") ?: return emptyList()
         val out = ArrayList<Fixture>()
         for (i in 0 until ev.length()) {
@@ -790,6 +798,7 @@ fun SportsScreen(
                 Spacer(Modifier.width(18.dp))
                 // Filtres : Tout + les compétitions qui ont des matchs (le filtre s'applique en s'y posant, comme les onglets).
                 val pills = listOf("") + comps + "#custom"
+                val compLogo = remember(all) { all.associate { it.fx.comp to it.fx.emblem } }
                 PillBar(Modifier.weight(1f, fill = false)) {
                     LazyRow(Modifier.focusProperties { enter = { pillReq(filter) } }.focusGroup()
                         .onPreviewKeyEvent { ev ->
@@ -801,7 +810,11 @@ fun SportsScreen(
                                 Modifier.focusRequester(pillReq(k))
                                     .onFocusChanged { pf = it.isFocused; if (it.isFocused && filter != k && k != "#custom") filter = k }
                                     .clickable(remember { MutableInteractionSource() }, null) { if (k == "#custom") { custRet = ""; cust = "main" } else filter = k }
-                            ) { PillTab(if (k.isEmpty()) "All" else if (k == "#custom") "\u2699 Customize" else k, filter == k, pf, hPad = 12.dp) }
+                            ) {
+                                val lg = compLogo[k].orEmpty()
+                                PillTab(if (k.isEmpty()) "All" else if (k == "#custom") "\u2699 Customize" else k, filter == k, pf, hPad = 12.dp,
+                                    leading = if (lg.isBlank()) null else ({ LeagueLogo(lg, 16.dp, dark = pf && Th.solidFocus) }))
+                            }
                         }
                     }
                 }
@@ -1041,7 +1054,7 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
                     .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (fx.emblem.isNotBlank()) { AsyncImage(model = fx.emblem, contentDescription = null, modifier = Modifier.size(15.dp), contentScale = ContentScale.Fit); Spacer(Modifier.width(6.dp)) }
+                if (fx.emblem.isNotBlank()) { LeagueLogo(fx.emblem, 15.dp); Spacer(Modifier.width(6.dp)) }
                 Text(fx.comp, color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Spacer(Modifier.width(8.dp))
                 if (live) { LiveDot(7.dp); Spacer(Modifier.width(5.dp)); Text(minuteLabel(fx, now), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
@@ -1135,7 +1148,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
     ) {
       Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (fx.emblem.isNotBlank()) { AsyncImage(model = fx.emblem, contentDescription = null, modifier = Modifier.size(15.dp), contentScale = ContentScale.Fit); Spacer(Modifier.width(5.dp)) }
+            if (fx.emblem.isNotBlank()) { LeagueLogo(fx.emblem, 15.dp); Spacer(Modifier.width(5.dp)) }
             Text((if (fav) "\u2605 " else "") + fx.comp, color = sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (liveRow) {
                 LiveDot(7.dp)
@@ -1493,7 +1506,7 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                     val showSc = xl || (isRe && !FootPrefs.hideRe)
                     PlayerRow(i == sel, leftRowH) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (x.fx.emblem.isNotBlank()) { AsyncImage(model = x.fx.emblem, contentDescription = null, modifier = Modifier.size(13.dp), contentScale = ContentScale.Fit); Spacer(Modifier.width(5.dp)) }
+                            if (x.fx.emblem.isNotBlank()) { LeagueLogo(x.fx.emblem, 13.dp); Spacer(Modifier.width(5.dp)) }
                             Text((if (fav(x)) "\u2605 " else "") + x.fx.comp, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             if (x.key == m?.key) Text("\u25B6 ", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
                             if (xl) { LiveDot(6.dp); Spacer(Modifier.width(4.dp)); Text(minuteLabel(x.fx, clock), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
@@ -1608,7 +1621,7 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
             .padding(horizontal = 24.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (fx.emblem.isNotBlank()) { AsyncImage(model = fx.emblem, contentDescription = null, modifier = Modifier.size(18.dp), contentScale = ContentScale.Fit); Spacer(Modifier.width(6.dp)) }
+            if (fx.emblem.isNotBlank()) { LeagueLogo(fx.emblem, 18.dp); Spacer(Modifier.width(6.dp)) }
             Text(fx.comp, color = Th.sub, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Spacer(Modifier.width(12.dp))
             if (live) { LiveDot(9.dp); Spacer(Modifier.width(6.dp)); Text(minuteLabel(fx, now), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
@@ -1636,4 +1649,15 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
             }
         }
     }
+}
+
+
+// Logo d'une compétition : version « dark » d'ESPN telle quelle ; logo normal (« #w ») dessiné en blanc.
+// dark = sur une pastille claire (thème Contraste élevé, pastille du focus) : logo en sombre.
+@Composable
+fun LeagueLogo(url: String, size: androidx.compose.ui.unit.Dp, dark: Boolean = false) {
+    val w = url.endsWith("#w")
+    val cf = if (dark) androidx.compose.ui.graphics.ColorFilter.tint(Th.focusText)
+        else if (w) androidx.compose.ui.graphics.ColorFilter.tint(Color.White) else null
+    AsyncImage(model = url.removeSuffix("#w"), contentDescription = null, colorFilter = cf, modifier = Modifier.size(size), contentScale = ContentScale.Fit)
 }

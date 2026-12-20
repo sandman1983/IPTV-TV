@@ -132,7 +132,8 @@ fun ShadowLogo(url: String, invert: Boolean, modifier: Modifier, halo: Boolean) 
 }
 
 @Composable
-fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifier = Modifier, active: Boolean = true, globe: Boolean = false, icon: String = "", invert: Boolean = false, hPad: androidx.compose.ui.unit.Dp = 16.dp, suffix: String = "", compact: Boolean = false, follows: Boolean = !globe) {
+fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifier = Modifier, active: Boolean = true, globe: Boolean = false, icon: String = "", invert: Boolean = false, hPad: androidx.compose.ui.unit.Dp = 16.dp, suffix: String = "", compact: Boolean = false, follows: Boolean = !globe,
+    leading: (@Composable () -> Unit)? = null) {
     val fill = pillFill()
     val mark = PillMark(follows, focused, selected)
     Box(
@@ -163,6 +164,8 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
                     GlobeIcon(ink, Modifier.size(15.dp))
                     Spacer(Modifier.width(7.dp))
                 }
+                // Petit élément devant le nom (ex. logo de la compétition dans Football).
+                if (leading != null) { leading(); Spacer(Modifier.width(7.dp)) }
                 // Petit logo de la chaîne (Replay).
                 if (icon.isNotBlank()) {
                     // Contraste élevé : la pastille du focus est blanche, le logo reçoit un fin contour d'ombre (sinon un logo blanc disparaît).
