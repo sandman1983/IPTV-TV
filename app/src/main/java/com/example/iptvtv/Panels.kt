@@ -2123,7 +2123,12 @@ fun SettingsHub(
     var logoMsg by remember { mutableStateOf("") }
     var logoBusy by remember { mutableStateOf(false) }
     val logoScope = rememberCoroutineScope()
-    fun autoLogos(onlyMissing: Boolean) {
+    // Logos : sur toutes les chaînes, ou seulement celles choisies (catégories / chaînes cochées).
+    var logoMiss by remember { mutableStateOf(true) }          // true = Auto logos (manquants), false = Replace
+    var logoCats by remember { mutableStateOf(setOf<String>()) }
+    var logoChs by remember { mutableStateOf(setOf<Int>()) }
+    var logoQ by remember { mutableStateOf("") }
+    fun autoLogos(onlyMissing: Boolean, subset: List<Channel> = all) {
         if (logoBusy) return
         logoBusy = true
         logoMsg = "Downloading the logo list..."
@@ -2131,10 +2136,11 @@ fun SettingsHub(
         logoScope.launch {
             try {
                 val p = LogoDb.paths(ctx, false)
-                val m = LogoDb.match(all, cur, p, onlyMissing)
+                val m = LogoDb.match(subset, cur, p, onlyMissing)
                 if (m.isNotEmpty()) onCfg(cur.copy(ov = setLogos(cur.ov, m)))
-                val miss = all.count { it.icon.isBlank() }
-                logoMsg = "${m.size} logo(s) set. " + (if (onlyMissing) "${miss - m.size} still missing." else "")
+                val miss = subset.count { it.icon.isBlank() }
+                logoMsg = "${m.size} logo(s) set" + (if (subset.size < all.size) " for ${subset.size} chosen channel(s)" else "") + ". " +
+                    (if (onlyMissing) "${(miss - m.size).coerceAtLeast(0)} still missing." else "${(subset.size - m.size).coerceAtLeast(0)} not found.")
             } catch (e: Exception) {
                 logoMsg = "Failed: ${e.message}"
             }
@@ -2264,6 +2270,8 @@ fun SettingsHub(
             "pick_tsjump" -> page = "player"
             "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad", "pick_skip" -> page = "player"
             "logos" -> page = "channels"
+            "logo_scope" -> page = "logos"
+            "logo_cats", "logo_chs" -> page = "logo_scope"
             "pick_recstart", "pick_recstop" -> page = "dvr"
             "sync", "setup" -> page = "sources"
             "theme", "pick_chsel" -> page = "display"
@@ -2906,8 +2914,9 @@ fun SettingsHub(
             if (msg.isNotBlank()) item { PInfo(msg) }
         }
         "logos" -> PanelShell("Logos", { page = "channels" }, actions = { PButton("Back", { page = "channels" }) }) {
-            item { PItem("Auto logos", "Fill missing logos from GitHub (tv-logos), by country", { autoLogos(true) }, autoFocus = true) }
-            item { PItem("Replace all logos", "Use tv-logos even where the playlist has a logo (your own logos are kept)", { autoLogos(false) }) }
+            // D'abord : sur quelles chaînes (toutes, des catégories, des chaînes).
+            item { PItem("Auto logos", "Fill missing logos from GitHub (tv-logos), by country", { logoMiss = true; page = "logo_scope" }, autoFocus = logoMiss) }
+            item { PItem("Replace logos", "Use tv-logos even where the playlist has a logo (your own logos are kept)", { logoMiss = false; page = "logo_scope" }, autoFocus = !logoMiss) }
             item {
                 PItem(
                     "Logo priority",
@@ -2916,6 +2925,40 @@ fun SettingsHub(
                 )
             }
             if (logoMsg.isNotBlank()) item { PInfo(logoMsg) }
+        }
+        "logo_scope" -> PanelShell(if (logoMiss) "Auto logos" else "Replace logos", { back() }, actions = { PButton("Back", { back() }) }) {
+            item { PItem("All channels", "${all.size} channels", { autoLogos(logoMiss); page = "logos" }, autoFocus = true) }
+            item { PItem("Choose categories", "Tick the categories to update", { logoCats = emptySet(); page = "logo_cats" }) }
+            item { PItem("Choose channels", "Search and tick the channels to update", { logoChs = emptySet(); logoQ = ""; page = "logo_chs" }) }
+        }
+        "logo_cats" -> {
+            val cats = remember(all, cfg.catCountry) { all.map { it.cat }.distinct().sortedWith(compareBy({ countryLabel(countryOf(it, cfg)) }, { it.lowercase() })) }
+            val cnt = remember(all) { all.groupingBy { it.cat }.eachCount() }
+            val pick = all.filter { it.cat in logoCats }
+            PanelShell("Choose categories", { back() }, actions = { PButton("Back", { back() }) }) {
+                if (pick.isNotEmpty()) item { PItem((if (logoMiss) "Set logos for " else "Replace logos for ") + "${pick.size} channels",
+                    "${logoCats.size} categor" + (if (logoCats.size == 1) "y" else "ies"), { autoLogos(logoMiss, pick); page = "logos" }) }
+                else item { PInfo("OK on a category ticks it.") }
+                items(cats.size) { i ->
+                    val c = cats[i]; val on = c in logoCats
+                    PItem(niceName(c).ifBlank { c }, countryLabel(countryOf(c, cfg)) + " \u00b7 ${cnt[c] ?: 0} channels",
+                        { logoCats = if (on) logoCats - c else logoCats + c }, autoFocus = i == 0, trailing = { f -> PTick(on, f) })
+                }
+            }
+        }
+        "logo_chs" -> {
+            val q = searchNorm(logoQ.trim())
+            val res = remember(all, q) { (if (q.isEmpty()) all else all.filter { searchNorm(it.name).contains(q) }).take(300) }
+            PanelShell("Choose channels", { back() }, false, actions = { PButton("Back", { back() }) }) {
+                item { PInput("Search channels", logoQ, { logoQ = it }, autoFocus = true) }
+                if (logoChs.isNotEmpty()) item { PItem((if (logoMiss) "Set logos for " else "Replace logos for ") + "${logoChs.size} " + (if (logoChs.size == 1) "channel" else "channels"),
+                    "Only the ticked channels", { autoLogos(logoMiss, all.filter { it.id in logoChs }); page = "logos" }) }
+                items(res.size) { i ->
+                    val c = res[i]; val on = c.id in logoChs
+                    PItem(niceName(c.name), listOfNotNull(if (c.hidden) "Hidden" else null, c.cat.ifBlank { null }).joinToString(" \u00b7 "),
+                        { logoChs = if (on) logoChs - c.id else logoChs + c.id }, icon = c.icon, trailing = { f -> PTick(on, f) })
+                }
+            }
         }
         "delhidden" -> {
             // Chaînes masquées gardées : versions d'une chaîne visible (SD / HD / FHD…) et versions en cours d'utilisation.
@@ -3339,5 +3382,16 @@ fun ChSelPreview(m: Int) {
                 }
             }
         }
+    }
+}
+
+
+// Case à cocher des listes de choix (logos…) : contour clair, coche sombre quand elle est cochée.
+@Composable
+fun PTick(on: Boolean, focused: Boolean) {
+    val col = if (focused && Th.solidFocus) Th.focusText else Th.text
+    Box(Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)).border(2.dp, col, RoundedCornerShape(5.dp))
+        .background(if (on) col else Color.Transparent), contentAlignment = Alignment.Center) {
+        if (on) Text("\u2713", color = if (focused && Th.solidFocus) Color.White else Th.bgBottom, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }
