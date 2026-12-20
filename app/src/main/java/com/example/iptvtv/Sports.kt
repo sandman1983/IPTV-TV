@@ -970,6 +970,16 @@ fun SportsScreen(
     }
 }
 
+// Avancement d'un match en direct pour la barre : minute sur 90 (mi-temps à la moitié, temps additionnel = plein),
+// sur 120 en prolongation.
+private fun matchFrac(f: Fixture, now: Long): Float {
+    val lab = minuteLabel(f, now)
+    if (lab.startsWith("Half", true)) return 0.5f
+    val n = Regex("\\d+").find(lab)?.value?.toIntOrNull() ?: return 0f
+    val total = if (n > 90) 120f else 90f
+    return (n / total).coerceIn(0f, 1f)
+}
+
 // Jour où un match a été joué : « today », « yesterday », sinon « Fri 19 ».
 private fun whenPlayed(t: Long, now: Long): String {
     val c = Calendar.getInstance().apply { timeInMillis = now }
@@ -1112,7 +1122,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
     val fg = if (none && !f) Th.sub else Th.text
     val sub = Th.sub
     val fx = m.fx
-    Column(
+    Box(
         Modifier.width(262.dp).height(132.dp)
             .focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
@@ -1122,8 +1132,8 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
             .background(bg)
             .background(if (f) (if (Th.solidFocus) Color.White else Th.sel).copy(alpha = 0.14f) else Color.Transparent)
             .then(if (f) Modifier.glassFrame(RoundedCornerShape(12.dp), width = 2.dp) else Modifier.border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp)))
-            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
+      Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (fx.emblem.isNotBlank()) { AsyncImage(model = fx.emblem, contentDescription = null, modifier = Modifier.size(15.dp), contentScale = ContentScale.Fit); Spacer(Modifier.width(5.dp)) }
             Text((if (fav) "\u2605 " else "") + fx.comp, color = sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -1160,6 +1170,9 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
             Text(if (none) "Not on your channels" else if (m.chans.size == 1) niceName(m.chans[0].first.name) else "${m.chans.size} channels",
                 color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+      }
+      // Match en direct : barre de progression du match, la même que sur les cartes de l'accueil (bord du bas).
+      if (liveRow) Bar(matchFrac(fx, now), Modifier.align(Alignment.BottomStart).fillMaxWidth(), 6.dp)
     }
 }
 
@@ -1480,6 +1493,7 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                         TeamLine(x.fx.home, Color.White, 13.sp, 18.dp, if (showSc) x.fx.sh else null)
                         Spacer(Modifier.height(2.dp))
                         TeamLine(x.fx.away, Color.White, 13.sp, 18.dp, if (showSc) x.fx.sa else null)
+                        if (xl) Bar(matchFrac(x.fx, clock), Modifier.fillMaxWidth().padding(top = 5.dp), 4.dp)
                         if (isRe) airNow(x).firstOrNull()?.let { (c, _) ->
                             Text("Now on " + niceName(c.name) + (if (airNow(x).size > 1) "  +${airNow(x).size - 1}" else ""), color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
