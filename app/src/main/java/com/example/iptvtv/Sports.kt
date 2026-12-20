@@ -632,6 +632,34 @@ fun SportsScreen(
     }
     val lc = rememberLazyListState()
     val rowStates = remember { HashMap<String, androidx.compose.foundation.lazy.LazyListState>() }
+    val navScope = rememberCoroutineScope()
+    // Bas depuis les pilules : la carte quittée (ou la première). Sa rangée a pu sortir de l'écran (autre filtre, défilement) :
+    // on la ramène d'abord, puis on pose la sélection (avant, la sélection restait bloquée sur la pilule).
+    fun goCard(want: String?): Boolean {
+        val secs = listOf("mine" to mine, "live" to live, "today" to today, "tomorrow" to tomorrow, "reair" to reair).filter { it.second.isNotEmpty() }
+        if (secs.isEmpty()) return false
+        var si = -1; var ix = 0
+        if (want != null) for ((i, s2) in secs.withIndex()) {
+            val j = s2.second.indexOfFirst { s2.first + it.key == want }
+            if (j >= 0) { si = i; ix = j; break }
+        }
+        if (si < 0) { si = 0; ix = 0 }
+        val rk = secs[si].first
+        val ck = rk + secs[si].second[ix].key
+        navScope.launch {
+            try {
+                lc.scrollToItem(si * 2)
+                val rs = rowStates[rk]
+                if (rs != null) rs.scrollToItem(ix) else rowStates[rk] = androidx.compose.foundation.lazy.LazyListState(ix)
+            } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+            repeat(15) {
+                delay(40)
+                val ok = try { reqs[ck]?.let { it.requestFocus(); true } ?: false } catch (e: Exception) { false }
+                if (ok) return@launch
+            }
+        }
+        return true
+    }
     LaunchedEffect(matches != null) {
         if (matches == null) return@LaunchedEffect
         // Retour du lecteur d'un match : la sélection revient sur la carte de ce match (rangée d'origine si elle y est encore).
@@ -765,7 +793,7 @@ fun SportsScreen(
                 PillBar(Modifier.weight(1f, fill = false)) {
                     LazyRow(Modifier.focusProperties { enter = { pillReq(filter) } }.focusGroup()
                         .onPreviewKeyEvent { ev ->
-                            ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && (focusLast() || focusFirst())
+                            ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && goCard(last[0].takeIf { it in keysRef[0] })
                         }) {
                         items(pills) { k ->
                             var pf by remember { mutableStateOf(false) }
