@@ -1936,7 +1936,8 @@ private fun PbTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsP
                 if (canTs) {
                     val bm = ((nowMs - tsPos) / 60000L).coerceAtLeast(0L)
                     Text(
-                        if (behind) "−$bm min" else "● LIVE ›", color = if (behind) Th.text else Color(0xFFE5484D),
+                        // Au direct : « NOW » (plus de « LIVE » rouge en dehors de Football).
+                        if (behind) "−$bm min" else "NOW ›", color = Th.text,
                         fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, lineHeight = 13.sp,
                         modifier = Modifier.offset(x = (w * fPos - 22.dp).coerceIn(0.dp, (w - 60.dp).coerceAtLeast(0.dp)))
                     )

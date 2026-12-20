@@ -1142,11 +1142,11 @@ private fun SearchRow(
             if (live) {
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(5.dp).height(10.dp).width(30.dp)
-                        .clip(RoundedCornerShape(50)).background(Color(0xFFE5484D)),
+                        .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.9f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        "● LIVE", color = Color.White, fontSize = 6.sp, fontWeight = FontWeight.Bold,
+                        "NOW", color = Color(0xFF111111), fontSize = 6.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, softWrap = false,
                         style = androidx.compose.ui.text.TextStyle(
                             lineHeight = 6.sp,

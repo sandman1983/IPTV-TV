@@ -515,7 +515,7 @@ fun ReplayScreen(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text((if (dayStart(ws) == today) "Today " else "Yesterday ") + hm(ws), color = Th.sub, fontSize = 12.sp)
                         Spacer(Modifier.weight(1f))
-                        Text("● LIVE NOW", color = Color(0xFFE5484D), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("NOW", color = Th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp).height(13.dp)) {
                         Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Th.text.copy(alpha = 0.15f)))
@@ -636,7 +636,7 @@ private fun RCard(c: Channel, p: Prog, live: Boolean, dayLabel: String, w: Tripl
             }
         }
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (live) Text("● LIVE  ", color = Color(0xFFE5484D), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            if (live) Text("NOW  ", color = Th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             else if (dayLabel.isNotEmpty()) Text("$dayLabel  ", color = Th.sub, fontSize = 12.sp)
             Text(hm(p.start), color = if (f) Th.sel else Th.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
