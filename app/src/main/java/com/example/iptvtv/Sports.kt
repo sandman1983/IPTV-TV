@@ -475,7 +475,7 @@ object SportsFind {
 
 // Rediffusions : programmes du guide qui commencent après la fin du match (jusqu'à 7 jours), longs (40 min ou plus,
 // pas les résumés), sur une chaîne de sport ou « Only in Football », et qui nomment les DEUX équipes.
-fun SportsFind.reairs(fx: List<Fixture>, chans: List<Channel>, epg: Epg, footCats: Set<String>, now: Long): List<Match> {
+fun SportsFind.reairs(fx: List<Fixture>, chans: List<Channel>, epg: Epg, footCats: Set<String>, now: Long, liveOnly: Set<String> = emptySet()): List<Match> {
     val done = fx.filter {
         it.kick < now - 100 * 60000L && it.kick > now - 7 * 86400000L && it.sh != null &&
             it.status !in setOf("POSTPONED", "CANCELLED") && (it.status == "FINISHED" || isGone(it, now))
@@ -486,6 +486,8 @@ fun SportsFind.reairs(fx: List<Fixture>, chans: List<Channel>, epg: Epg, footCat
     val cands = ArrayList<Cand>()
     for (c in chans) {
         if (!(c.cat in footCats || sportChannel(c))) continue
+        // Catégories « Live matches only » : leur guide n'est fiable que pendant les matchs en direct.
+        if (c.cat in liveOnly) continue
         val l = epg.progs[c.epgId] ?: continue
         for (p in l) {
             if (p.stop <= now || p.start < lo || p.start > now + 7 * 86400000L || p.stop - p.start < 40 * 60000L) continue
@@ -564,10 +566,11 @@ fun SportsScreen(
     }
     // Rediffusions (recalculées avec le guide, et toutes les 10 min pour retirer celles passées).
     var reairM by remember { mutableStateOf(SportsMem.reairs) }
-    LaunchedEffect(fixtures, chans, epg.progs, cfg.footOnly, clock / 600000L) {
+    LaunchedEffect(fixtures, chans, epg.progs, cfg.footOnly, cfg.liveOnly, clock / 600000L) {
         val f = fixtures ?: return@LaunchedEffect
         val fo = cfg.footOnly.toHashSet()
-        val r = withContext(Dispatchers.Default) { SportsFind.reairs(f, chans, epg, fo, System.currentTimeMillis()) }
+        val lo = cfg.liveOnly.toHashSet()
+        val r = withContext(Dispatchers.Default) { SportsFind.reairs(f, chans, epg, fo, System.currentTimeMillis(), lo) }
         reairM = r; SportsMem.reairs = r
     }
     var filter by remember { mutableStateOf("") }
@@ -703,7 +706,7 @@ fun SportsScreen(
     LaunchedEffect(league) { teamsL = null; if (league.isNotEmpty()) teamsL = withContext(Dispatchers.IO) { Espn.teams(league) } }
     fun custBack() {
         cust = when (cust) {
-            "comps", "clubs", "fcats" -> { custRet = cust; "main" }
+            "comps", "clubs", "fcats", "lcats" -> { custRet = cust; "main" }
             "league" -> "clubs"
             "teams" -> "league"
             else -> ""
@@ -888,7 +891,7 @@ fun SportsScreen(
 
         // Réglages Football : compétitions affichées et clubs suivis.
         if (cust.isNotEmpty()) {
-            val title = when (cust) { "comps" -> "Competitions"; "clubs" -> "My clubs"; "league" -> "Add a club"; "teams" -> FootPrefs.NAMES[league] ?: "Clubs"; "fcats" -> "Football-only categories"; else -> "Football settings" }
+            val title = when (cust) { "comps" -> "Competitions"; "clubs" -> "My clubs"; "league" -> "Add a club"; "teams" -> FootPrefs.NAMES[league] ?: "Clubs"; "fcats" -> "Football-only categories"; "lcats" -> "Live matches only"; else -> "Football settings" }
             PanelDialog(title, { custBack() }) {
                 when (cust) {
                     "main" -> {
@@ -897,6 +900,8 @@ fun SportsScreen(
                         item { PSwitch("Hide scores of re-airings", "No spoilers: re-airing cards show FT without the score", FootPrefs.hideRe, { FootPrefs.toggleHideRe(ctx) }) }
                         // Catégories vues seulement ici (cachées de l'accueil, du guide, des listes) : on les gère depuis Football.
                         item { PItem("Football-only categories", cfg.footOnly.joinToString(", ").ifBlank { "None \u00b7 keep channels only for Football" }, { cust = "fcats" }, autoFocus = custRet == "fcats") }
+                        // Catégories dont le guide n'est fiable qu'en direct : pas de rediffusions trouvées sur leurs chaînes.
+                        item { PItem("Live matches only", cfg.liveOnly.joinToString(", ").ifBlank { "None \u00b7 categories never used for re-airings" }, { cust = "lcats" }, autoFocus = custRet == "lcats") }
                         // D'où viennent les matchs (pour vérifier que les scores sont en direct).
                         if (FootballSrc.source.isNotEmpty()) item { PInfo("Scores from " + FootballSrc.source + (if (FootballSrc.ts > 0) " \u00b7 updated " + hm(FootballSrc.ts) else "")) }
                     }
@@ -908,6 +913,15 @@ fun SportsScreen(
                             val c = cats[i]
                             PSwitch(c, countryLabel(countryOf(c, cfg)), c in cfg.footOnly,
                                 { onCfg(cfg.copy(footOnly = if (c in cfg.footOnly) cfg.footOnly - c else cfg.footOnly + c)) }, autoFocus = i == 0)
+                        }
+                    }
+                    "lcats" -> {
+                        val cats = chans.map { it.cat }.distinct().sortedWith(compareBy({ if (it in cfg.liveOnly) 0 else 1 }, { it.lowercase() }))
+                        item { PInfo("On: the category's channels are used for live matches only, never for re-airings (their guide is wrong outside live matches).") }
+                        items(cats.size) { i ->
+                            val c = cats[i]
+                            PSwitch(c, countryLabel(countryOf(c, cfg)), c in cfg.liveOnly,
+                                { onCfg(cfg.copy(liveOnly = if (c in cfg.liveOnly) cfg.liveOnly - c else cfg.liveOnly + c)) }, autoFocus = i == 0)
                         }
                     }
                     "comps" -> items(FootPrefs.ALL.size) { i ->

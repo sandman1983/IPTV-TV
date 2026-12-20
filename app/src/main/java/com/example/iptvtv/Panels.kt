@@ -1906,7 +1906,8 @@ fun CategoryEditor(
         val cc = HashMap(cfg.catCountry)
         cc.remove(from)?.let { cc[to] = it }
         onCfg(cfg.copy(ov = ov, cats = cfg.cats.map { if (it == from) to else it }.distinct(), catCountry = cc,
-            footOnly = cfg.footOnly.map { if (it == from) to else it }.distinct()))
+            footOnly = cfg.footOnly.map { if (it == from) to else it }.distinct(),
+            liveOnly = cfg.liveOnly.map { if (it == from) to else it }.distinct()))
     }
     fun setCountry(name: String, code: String) {
         val m = HashMap(cfg.catCountry)
