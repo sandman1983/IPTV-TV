@@ -2724,7 +2724,10 @@ fun SettingsHub(
         "guide_chs" -> {
             val l = byGuide[selEpg].orEmpty()
             val ttl = cfg.epgNames[selEpg].orEmpty().ifBlank { if (selEpg in cfg.epgs) "Source ${cfg.epgs.indexOf(selEpg) + 1}" else guideLabel(selEpg) }
-            PanelShell(ttl, { back() }, actions = { PButton("Back", { back() }) }) {
+            // La liste s'ouvre sur la chaîne à reprendre (sinon elle peut être hors de l'écran et la sélection ne s'y pose pas).
+            val ix0 = l.indexOfFirst { it.id == gChSel }
+            val head = if (cfg.epgForget[selEpg].orEmpty().isNotEmpty()) 1 else 0
+            PanelShell(ttl, { back() }, actions = { PButton("Back", { back() }) }, scrollTo = if (ix0 >= 0) head + ix0 else 0) {
                 // Chaînes que ce guide doit ignorer : la liste pour les remettre.
                 val fg = cfg.epgForget[selEpg].orEmpty()
                 if (fg.isNotEmpty()) item { PItem("Forgotten channels", if (fg.size == 1) "1 channel ignored by this guide" else "${fg.size} channels ignored by this guide",
@@ -2751,10 +2754,10 @@ fun SettingsHub(
                     item { PItem("Edit channel", "Name, logo, EPG ID…", { editCh = c.id }, autoFocus = true) }
                     // Cette chaîne seulement (ex. Sky Comedy d'Allemagne qui a pris le guide anglais) : les autres chaînes
                     // avec le même ID gardent leurs programmes.
-                    item { PItem("Remove guide from this channel", "Only this channel loses its programmes. Other channels using ${c.epgId} keep them", {
+                    item { PItem("Remove guide from this channel", "Only this channel \u00b7 others using this ID keep it", {
                         // La chaîne quitte la liste : la sélection va sur sa voisine.
                         val gl = byGuide[selEpg].orEmpty(); val gi = gl.indexOfFirst { it.id == c.id }
-                        gChSel = (gl.getOrNull(gi + 1) ?: gl.getOrNull(gi - 1))?.id ?: -1
+                        gChSel = (gl.getOrNull(gi - 1) ?: gl.getOrNull(gi + 1))?.id ?: -1   // celle du dessus d'abord
                         onCfg(cfg.copy(ov = cfg.ov + (c.id to (cfg.ov[c.id] ?: Ov()).copy(epg = NO_GUIDE))))
                         page = "guide_chs"
                     }) }
