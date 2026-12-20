@@ -2167,7 +2167,10 @@ fun SettingsHub(
     var gSel by remember { mutableStateOf("") }        // ligne à reprendre en revenant sur la page Guides
     var gMenuRet by remember { mutableStateOf("") }    // "chs" : retour sur « Channels » dans le menu du guide
     var gChSel by remember { mutableStateOf(-1) }      // chaîne à reprendre dans la liste des chaînes d'un guide
-    var gfIdx by remember { mutableStateOf(0) }        // ligne à reprendre dans « Forgotten channels » (voisine après un retrait)
+    var gfIdx by remember { mutableStateOf(0) }
+    // Liste des chaînes d'un guide en mode sélection : chaînes cochées (puis « Remove guide from N channels »).
+    var gPick by remember { mutableStateOf(false) }
+    var gTicked by remember { mutableStateOf(setOf<Int>()) }        // ligne à reprendre dans « Forgotten channels » (voisine après un retrait)
     remember { GuideMap.load(ctx); 0 }
     val byGuide = remember(all, GuideMap.order) { all.groupBy { GuideMap.owner(it.epgId) ?: "" } }
     // Sans guide par choix (« No guide for this channel ») : pas dans la liste des chaînes sans guide.
@@ -2269,7 +2272,9 @@ fun SettingsHub(
             "src_form" -> page = if (editingId != null) "src_menu" else "src_type"
             "guide_menu", "guide_add", "pick_gdays", "guide_none" -> page = "guides"
             // Liste des chaînes d'un guide : retour sur « Channels » (guide ajouté) ou sur le guide du fournisseur.
-            "guide_chs" -> if (selEpg in cfg.epgs) { gMenuRet = "chs"; page = "guide_menu" } else page = "guides"
+            // Mode sélection : Retour en sort sans rien changer.
+            "guide_chs" -> if (gPick) { gPick = false; gTicked = emptySet() }
+                else if (selEpg in cfg.epgs) { gMenuRet = "chs"; page = "guide_menu" } else page = "guides"
             "guide_shift" -> page = "guide_menu"
             "gch_menu", "guide_forgot" -> page = "guide_chs"
             "tmdb_key", "omdb_key", "os_acct" -> page = "online"
@@ -2726,20 +2731,47 @@ fun SettingsHub(
             val ttl = cfg.epgNames[selEpg].orEmpty().ifBlank { if (selEpg in cfg.epgs) "Source ${cfg.epgs.indexOf(selEpg) + 1}" else guideLabel(selEpg) }
             // La liste s'ouvre sur la chaîne à reprendre (sinon elle peut être hors de l'écran et la sélection ne s'y pose pas).
             val ix0 = l.indexOfFirst { it.id == gChSel }
-            val head = if (cfg.epgForget[selEpg].orEmpty().isNotEmpty()) 1 else 0
+            val head = (if (cfg.epgForget[selEpg].orEmpty().isNotEmpty() && !gPick) 1 else 0) + (if (l.isNotEmpty()) 1 else 0) + (if (gPick && gTicked.isNotEmpty()) 1 else 0)
             PanelShell(ttl, { back() }, actions = { PButton("Back", { back() }) }, scrollTo = if (ix0 >= 0) head + ix0 else 0) {
                 // Chaînes que ce guide doit ignorer : la liste pour les remettre.
                 val fg = cfg.epgForget[selEpg].orEmpty()
-                if (fg.isNotEmpty()) item { PItem("Forgotten channels", if (fg.size == 1) "1 channel ignored by this guide" else "${fg.size} channels ignored by this guide",
+                if (fg.isNotEmpty() && !gPick) item { PItem("Forgotten channels", if (fg.size == 1) "1 channel ignored by this guide" else "${fg.size} channels ignored by this guide",
                     { gChSel = -2; gfIdx = 0; page = "guide_forgot" }, autoFocus = gChSel == -2) }
+                // Sélection de plusieurs chaînes : on coche avec OK, puis une seule action pour toutes.
+                if (l.isNotEmpty()) {
+                    if (!gPick) item { PItem("Select channels", "Tick several channels, then remove their guide in one go", { gPick = true; gTicked = emptySet() }) }
+                    else if (gTicked.isEmpty()) item { PItem("Cancel selection", "OK on a channel ticks it", { gPick = false }) }
+                    else {
+                        item { PItem("Remove guide from ${gTicked.size} " + (if (gTicked.size == 1) "channel" else "channels"),
+                            "Only the ticked channels \u00b7 others using the same IDs keep it", {
+                                // Sélection ensuite sur la chaîne au-dessus de la première retirée.
+                                val first = l.indexOfFirst { it.id in gTicked }
+                                val keep = l.filter { it.id !in gTicked }
+                                gChSel = (l.take(first.coerceAtLeast(0)).lastOrNull { it.id !in gTicked } ?: keep.firstOrNull())?.id ?: -1
+                                onCfg(cfg.copy(ov = cfg.ov + gTicked.associateWith { id -> (cfg.ov[id] ?: Ov()).copy(epg = NO_GUIDE) }))
+                                gPick = false; gTicked = emptySet()
+                            }) }
+                        item { PItem("Cancel selection", "Untick everything", { gPick = false; gTicked = emptySet() }) }
+                    }
+                }
                 if (l.isEmpty()) item { PInfo("None of your channels gets its programmes from this guide. Another guide higher in the list may already cover them.") }
                 // OK : petit menu (modifier la chaîne, ou la faire oublier par ce guide). Retour : sur la même chaîne.
                 val selIn = l.any { it.id == gChSel }
                 items(l.size) { i ->
                     val c = l[i]
+                    val tk = c.id in gTicked
                     PItem(niceName(c.name), listOfNotNull(if (c.hidden) "Hidden" else null, c.cat.ifBlank { null }, c.epgId,
                         if (c.epgId in fg) "Forgotten \u00b7 at the next guide update" else null).joinToString(" · "),
-                        { gChSel = c.id; page = "gch_menu" }, icon = c.icon, autoFocus = if (selIn) c.id == gChSel else (i == 0 && gChSel != -2))
+                        // Mode sélection : OK coche / décoche (la sélection ne bouge pas) ; sinon le petit menu de la chaîne.
+                        { gChSel = c.id; if (gPick) gTicked = if (tk) gTicked - c.id else gTicked + c.id else page = "gch_menu" },
+                        icon = c.icon, autoFocus = if (selIn) c.id == gChSel else (i == 0 && gChSel != -2),
+                        trailing = if (!gPick) null else { f ->
+                            val col = if (f && Th.solidFocus) Th.focusText else Th.text
+                            Box(Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)).border(2.dp, col, RoundedCornerShape(5.dp))
+                                .background(if (tk) col else Color.Transparent), contentAlignment = Alignment.Center) {
+                                if (tk) Text("\u2713", color = if (f && Th.solidFocus) Color.White else Th.bgBottom, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            }
+                        })
                 }
             }
         }
