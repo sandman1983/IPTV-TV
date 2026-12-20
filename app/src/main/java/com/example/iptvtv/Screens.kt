@@ -298,6 +298,12 @@ fun AutoScrollText(
     }
 }
 
+// Groupe d'où la chaîne en cours a été choisie (OK dans la liste) : la liste s'y rouvre.
+object ChanAnchor {
+    var chId = -1; var src = ""; var cat = ""
+    fun set(c: Channel, s: String, k: String) { chId = c.id; src = s; cat = k }
+}
+
 @Composable
 fun ChannelPanel(
     all: List<Channel>, sources: List<Source>, current: Channel, epg: Epg, nowMs: Long, focusId: Int, refocus: Int,
@@ -316,8 +322,10 @@ fun ChannelPanel(
     DisposableEffect(Unit) { onDispose { if (selCoNow != countryIn) onCountryNow(selCoNow) } }
     val allC = remember(all, selCo, cfgG.catCountry) { filterCountry(all, selCo, cfgG) }
     val coList = remember(all, cfgG.catCountry) { listOf("") + countriesPresent(all, cfgG) }
+    // Ouverture : le groupe d'où la chaîne en cours a été choisie (ex. « All »), comme TiviMate / Sparkle ;
+    // sinon la catégorie de la chaîne.
     var selSrc by remember { mutableStateOf(current.src) }
-    var selCat by remember { mutableStateOf(current.cat) }
+    var selCat by remember { mutableStateOf(if (ChanAnchor.chId == current.id && ChanAnchor.src == current.src) ChanAnchor.cat else current.cat) }
     var goList by remember { mutableStateOf(0) }
     // Entrée dans la liste (après le choix d'une catégorie) : tant que la chaîne visée n'a pas la sélection,
     // le focus posé au passage sur une autre ligne (celle à hauteur de la catégorie) n'est pas pris pour la sélection.
@@ -405,11 +413,15 @@ fun ChannelPanel(
     // Catégorie où la sélection a été posée : une autre catégorie ne la reprend pas (comme TiviMate / Sky) :
     // elle s'ouvre sur la chaîne en cours si elle y est, sinon sur la première.
     val focKey = remember { arrayOf(listKey) }
+    // Chaque nouvelle entrée dans une liste (changement de catégorie, aller-retour) repart de zéro :
+    // rien de ce qu'on a parcouru sans OK n'est gardé (chaîne en cours si elle y est, sinon la première).
+    val lastKey = remember { arrayOf(listKey) }
+    if (lastKey[0] != listKey) { focKey[0] = ""; lastKey[0] = listKey }
     val fid = if (opening && list.any { it.id == focusId }) {
         focusId
     } else if (focKey[0] == listKey && list.any { it.id == focused.id }) {
         focused.id
-    } else if (sameCat) {
+    } else if (focKey[0] == listKey && sameCat) {
         val old = prevList[0]
         val pi = old.indexOfFirst { it.id == focused.id }
         val ids = list.map { it.id }.toHashSet()
@@ -778,7 +790,7 @@ fun ChannelPanel(
                     items(list, key = { it.id }) { c ->
                         val pr = epg.now(c.epgId)
                         FocusRow(
-                            { FavZap.on = listCat == Favs.CAT; onPick(c) },
+                            { FavZap.on = listCat == Favs.CAT; ChanAnchor.set(c, listSrc, listCat); onPick(c) },
                             (if (c.id == wrapTo) Modifier.focusRequester(wrapReq) else if (c.id == fid) Modifier.focusRequester(fr) else Modifier).height(rowH),
                             { if (!enterLock[0] || c.id == fid) { enterLock[0] = false; focused = c; focKey[0] = listKey; upIdx = -1 } },
                             { if (selCo != country) onCountryNow(selCo); onEdit(c) },
