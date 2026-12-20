@@ -620,6 +620,7 @@ fun App() {
     // Repris de la mémoire de l'app : si l'écran est recréé (retour avec le bouton Home), l'accueil s'affiche tout de suite.
     var channels by remember { mutableStateOf(AppMem.channels) }
     var epgRaw by remember { mutableStateOf(AppMem.epg ?: Epg(emptyMap())) }
+    val lastGuideKey = remember { arrayOf("") }   // clé du cache des guides (pour l'enregistrer après un rechargement partiel)
     SideEffect { AppMem.channels = channels; AppMem.epg = epgRaw }
     // Décalage horaire du guide, réglé par chaîne (heure d'été / d'hiver).
     // Décalages et images choisies : calculés seulement quand le guide ou ces réglages changent
@@ -888,16 +889,40 @@ fun App() {
             }
         }
     }
-    // Si le guide est filtré sur mes chaînes, un ID EPG choisi à la main n'est pas dans les données chargées : on recharge le guide.
-    val epgIdsKey = cfg.ov.values.map { it.epg }.filter { it.isNotBlank() }.toSortedSet().joinToString("|")
+    // Guide filtré sur mes chaînes (« Playlist channels only ») : un ID EPG choisi à la main n'est pas dans les données
+    // chargées. On attend la fin des changements (4 s après le dernier), puis on recharge SEULEMENT le guide qui offre
+    // cet ID et on ajoute ses programmes. « No guide » (« - ») n'est jamais un ID manquant.
+    val epgIdsKey = cfg.ov.values.map { it.epg }.filter { it.isNotBlank() && it != NO_GUIDE }.toSortedSet().joinToString("|")
     var epgIdsSeen by remember { mutableStateOf(epgIdsKey) }
     LaunchedEffect(epgIdsKey) {
-        if (epgIdsKey != epgIdsSeen) {
-            epgIdsSeen = epgIdsKey
-            delay(1500)
-            val missing = epgIdsKey.split("|").any { it.isNotBlank() && !epg.progs.containsKey(it) }
-            if (cfg.epgMine && missing && !SyncState.busy) reload++
-        }
+        if (epgIdsKey == epgIdsSeen) return@LaunchedEffect
+        delay(4000)
+        epgIdsSeen = epgIdsKey
+        val miss = epgIdsKey.split("|").filter { it.isNotBlank() && !epgRaw.progs.containsKey(it) }.toHashSet()
+        if (!cfg.epgMine || miss.isEmpty() || SyncState.busy) return@LaunchedEffect
+        withContext(Dispatchers.IO) { GuideIdx.load(ctx); GuideMap.load(ctx) }
+        // Index des guides inconnu (premier lancement après mise à jour) : rechargement complet, comme avant.
+        if (GuideIdx.ids.isEmpty()) { reload++; return@LaunchedEffect }
+        val order = GuideMap.order.ifEmpty { GuideIdx.ids.keys.toList() }
+        val urls = order.filter { u -> GuideIdx.ids[u]?.let { s -> miss.any { it in s } } == true }
+        if (urls.isEmpty()) return@LaunchedEffect     // aucun guide n'offre cet ID : rien à recharger
+        SyncState.busy = true
+        try {
+            val only = mkEpgFilter(channels, cfg.ov)
+            var g = epgRaw
+            for (u in urls) {
+                val e = try { loadEpg(u, only) } catch (ex: Exception) { continue }
+                    .let { x -> val m = cfg.guideShift[u] ?: 0; if (m == 0) x else shiftEpg(x, x.progs.keys.associateWith { m }) }
+                    .let { x -> val fg = cfg.epgForget[u].orEmpty().toHashSet(); if (fg.isEmpty()) x else Epg(x.progs.filterKeys { it !in fg }, x.chans.filter { it.id !in fg }) }
+                // Seulement les chaînes qui manquaient : le reste du guide déjà chargé ne bouge pas.
+                g = Epg(g.progs + e.progs.filterKeys { it !in g.progs }, g.chans)
+            }
+            if (g !== epgRaw) {
+                epgRaw = g
+                val k = lastGuideKey[0]
+                if (k.isNotEmpty()) withContext(Dispatchers.IO) { GuideCache.saveEpg(ctx, k, g) }
+            }
+        } finally { SyncState.busy = false }
     }
     val cur = bg?.let { b -> all.firstOrNull { it.id == b.id } ?: b }
 
@@ -1085,6 +1110,7 @@ fun App() {
             "#" + cfg.epgs.joinToString("|") + (if (cfg.epgMine) "#mine" else "") + (if (cfg.ownEpgOnly) "#own" else "") +
             cfg.guideShift.filter { it.value != 0 }.entries.sortedBy { it.key }.joinToString("") { "#gs${it.key}${it.value}" }
         // Forcé seulement par une nouvelle demande « Refresh » (pas par le réveil, qui reste silencieux).
+        lastGuideKey[0] = cacheKey
         val force = reload > reloadSeen[0]
         reloadSeen[0] = reload
         // 0 = synchronisation périodique désactivée
@@ -1136,12 +1162,13 @@ fun App() {
                         .let { x -> val fg = cfg.epgForget[u].orEmpty().toHashSet(); if (fg.isEmpty()) x else Epg(x.progs.filterKeys { it !in fg }, x.chans.filter { it.id !in fg }) }
                     g = mergeEpg(g, e)
                     gmap[u] = e.progs.keys.toHashSet()
+                    GuideIdx.ids[u] = e.chans.map { it.id }.toHashSet()
                     into.add("OK - Guide $n : ${e.chans.size} channels, ${e.progs.size} with programmes")
                 } catch (ex: Exception) {
                     into.add("ERROR - Guide $n : ${ex.message}")
                 }
             }
-            if (gmap.isNotEmpty()) withContext(Dispatchers.IO) { GuideMap.save(ctx, gmap.keys.toList(), gmap) }
+            if (gmap.isNotEmpty()) withContext(Dispatchers.IO) { GuideMap.save(ctx, gmap.keys.toList(), gmap); GuideIdx.save(ctx) }
             return g
         }
 

@@ -161,3 +161,28 @@ object GuideMap {
         return order.firstOrNull { ids[it]?.contains(epgId) == true }
     }
 }
+
+
+// Tous les ID de chaînes que liste chaque guide (même sans programmes gardés) : pour recharger seulement le guide
+// qui offre un ID qu'on vient de choisir (option « Playlist channels only »).
+object GuideIdx {
+    val ids = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+    private var loaded = false
+    private fun f(ctx: Context) = File(ctx.filesDir, "guideidx.json")
+    fun load(ctx: Context) {
+        if (loaded) return
+        loaded = true
+        try {
+            val j = org.json.JSONObject(f(ctx).readText())
+            for (u in j.keys()) { val a = j.getJSONArray(u); ids[u] = (0 until a.length()).map { a.getString(it) }.toHashSet() }
+        } catch (e: Exception) { }
+    }
+    fun save(ctx: Context) {
+        loaded = true
+        try {
+            val j = org.json.JSONObject()
+            for ((u, s) in ids) j.put(u, org.json.JSONArray(s.toList()))
+            f(ctx).writeText(j.toString())
+        } catch (e: Exception) { }
+    }
+}
