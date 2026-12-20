@@ -470,6 +470,9 @@ fun numWords(s: String): String = NUMW.replace(s.lowercase()) {
 }
 
 // Associe automatiquement les chaînes sans ID EPG valide au guide, par comparaison des noms.
+// ID réservé : « pas de guide pour cette chaîne » (choisi par l'utilisateur ; jamais remplacé automatiquement).
+const val NO_GUIDE = "-"
+
 // Pays indiqué par la fin d'un ID de guide (« NationalGeographic.uk », « NatGeo.fr »…) ; "" si aucun.
 private val ID_CTY = mapOf("uk" to "UK", "gb" to "UK", "es" to "ES", "fr" to "FR", "be" to "BE", "pt" to "PT",
     "de" to "DE", "it" to "IT", "nl" to "NL", "tr" to "TR", "us" to "US")

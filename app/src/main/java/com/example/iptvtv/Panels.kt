@@ -1653,7 +1653,7 @@ fun ChannelEditor(
                 item { PItem("Rename", niceName(e.name), { open("rename", niceName(e.name)) }, autoFocus = quick) }
                 item { PItem("Change logo (URL)", if (e.icon.isBlank()) "None" else e.icon, { open("logo", e.icon) }, icon = e.icon) }
                 item { PItem("Search logo (tv-logos)", "Find a logo by name on GitHub", { open("logosearch", searchName(e.name, all)) }) }
-                item { PItem("Change EPG ID", e.epgId.ifBlank { "None" }, { open("epg", searchName(e.name, all)) }) }
+                item { PItem("Change EPG ID", if (e.epgId == NO_GUIDE) "No guide (removed for this channel)" else e.epgId.ifBlank { "None" }, { open("epg", searchName(e.name, all)) }) }
                 item { PItem("Shift EPG time", shiftLabel(cfg.epgShift[e.epgId] ?: 0), { if (e.epgId.isNotBlank()) page = "shift" }) }
                 // Chaîne avec replay : début des replays avancé ou retardé (flux décalé par rapport au guide).
                 if (Catchup.liveOk(e)) item { PItem("Replay start", rshiftLabel(Catchup.shift(e.id)), { page = "rshift" }) }
@@ -1793,6 +1793,9 @@ fun ChannelEditor(
                     }
                 ) {
                     item { PInput("Name or ID", text, { text = it }, autoFocus = true) }
+                    // Cette chaîne seulement : aucun programme, et le rapprochement automatique ne lui en redonne pas.
+                    item { PItem("No guide for this channel", "Only this channel loses its programmes · Reset brings automatic matching back",
+                        { upd { o -> o.copy(epg = NO_GUIDE) }; page = "edit" }) }
                     if (guide.isEmpty()) {
                         item { PInfo("No guide loaded: add one in Settings > Guides.") }
                     }
@@ -2167,7 +2170,8 @@ fun SettingsHub(
     var gfIdx by remember { mutableStateOf(0) }        // ligne à reprendre dans « Forgotten channels » (voisine après un retrait)
     remember { GuideMap.load(ctx); 0 }
     val byGuide = remember(all, GuideMap.order) { all.groupBy { GuideMap.owner(it.epgId) ?: "" } }
-    val noGuide = remember(byGuide) { byGuide[""].orEmpty().filter { !it.hidden } }
+    // Sans guide par choix (« No guide for this channel ») : pas dans la liste des chaînes sans guide.
+    val noGuide = remember(byGuide) { byGuide[""].orEmpty().filter { !it.hidden && it.epgId != NO_GUIDE } }
     fun guideLabel(u: String): String {
         val s = sources.firstOrNull { (it.epg.isNotBlank() && it.epg == u) || (it.host.isNotBlank() && u.startsWith(norm(it.host)) && u.contains("xmltv.php")) }
         return if (s != null) "Provider guide · " + s.name else "Provider guide"
@@ -2745,9 +2749,18 @@ fun SettingsHub(
                     val fg = cfg.epgForget[selEpg].orEmpty()
                     val gone = c.epgId in fg
                     item { PItem("Edit channel", "Name, logo, EPG ID…", { editCh = c.id }, autoFocus = true) }
+                    // Cette chaîne seulement (ex. Sky Comedy d'Allemagne qui a pris le guide anglais) : les autres chaînes
+                    // avec le même ID gardent leurs programmes.
+                    item { PItem("Remove guide from this channel", "Only this channel loses its programmes. Other channels using ${c.epgId} keep them", {
+                        // La chaîne quitte la liste : la sélection va sur sa voisine.
+                        val gl = byGuide[selEpg].orEmpty(); val gi = gl.indexOfFirst { it.id == c.id }
+                        gChSel = (gl.getOrNull(gi + 1) ?: gl.getOrNull(gi - 1))?.id ?: -1
+                        onCfg(cfg.copy(ov = cfg.ov + (c.id to (cfg.ov[c.id] ?: Ov()).copy(epg = NO_GUIDE))))
+                        page = "guide_chs"
+                    }) }
                     item { PItem(if (gone) "Remember in this guide" else "Forget in this guide",
                         if (gone) "This guide will supply ${c.epgId} again at the next guide update"
-                        else "From the next guide update, this guide ignores ${c.epgId}. Another guide can then supply it",
+                        else "This guide ignores ${c.epgId} for every channel using it, from the next guide update",
                         {
                             val nl = if (gone) fg - c.epgId else (fg + c.epgId).distinct()
                             onCfg(cfg.copy(epgForget = if (nl.isEmpty()) cfg.epgForget - selEpg else cfg.epgForget + (selEpg to nl)))
