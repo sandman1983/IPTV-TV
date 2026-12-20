@@ -470,13 +470,30 @@ fun numWords(s: String): String = NUMW.replace(s.lowercase()) {
 }
 
 // Associe automatiquement les chaînes sans ID EPG valide au guide, par comparaison des noms.
+// Pays indiqué par la fin d'un ID de guide (« NationalGeographic.uk », « NatGeo.fr »…) ; "" si aucun.
+private val ID_CTY = mapOf("uk" to "UK", "gb" to "UK", "es" to "ES", "fr" to "FR", "be" to "BE", "pt" to "PT",
+    "de" to "DE", "it" to "IT", "nl" to "NL", "tr" to "TR", "us" to "US")
+private fun idCountry(id: String): String {
+    val t = id.substringAfterLast('.', "").lowercase().trim()
+    return ID_CTY[t] ?: ""
+}
+
 fun autoMatch(all: List<Channel>, g: Cfg, guide: List<GuideCh>): Pair<Cfg, Int> {
     val ids = guide.map { it.id }.toHashSet()
-    val idx = HashMap<String, String>()
+    // Rapprochement par nom, attentif au pays : pour chaque nom, toutes les chaînes de guide qui le portent (dans l'ordre des guides).
+    val idx = HashMap<String, MutableList<String>>()
     for (x in guide) {
         for (k in listOf(mkey(x.name), mkey(x.id), mkey(numWords(x.name)))) {
-            if (k.isNotEmpty() && !idx.containsKey(k)) idx[k] = x.id
+            if (k.isEmpty()) continue
+            val l = idx.getOrPut(k) { ArrayList(2) }
+            if (x.id !in l) l.add(x.id)
         }
+    }
+    // Chaîne d'un pays connu : d'abord une chaîne de guide du même pays, sinon une sans pays ; jamais celle d'un autre pays.
+    // Pays inconnu ou ajouté à la main : la première trouvée (comme avant).
+    fun pick(cands: List<String>, cty: String): String? {
+        if (cty.isEmpty() || cty == "OTHER" || isOwnCountry(cty)) return cands.firstOrNull()
+        return cands.firstOrNull { idCountry(it) == cty } ?: cands.firstOrNull { idCountry(it).isEmpty() }
     }
     val prefixes = detectPrefixes(all)
     var n = 0
@@ -487,9 +504,9 @@ fun autoMatch(all: List<Channel>, g: Cfg, guide: List<GuideCh>): Pair<Cfg, Int> 
         if (!(ov[c.id]?.epg).isNullOrBlank()) continue
         val tail = c.name.substringAfterLast('|').substringAfterLast(':')
         val bare = stripPrefixes(c.name, prefixes)
-        val key = listOf(mkey(c.name), mkey(bare), mkey(tail), mkey(numWords(bare)), mkey(numWords(c.name)))
-            .firstOrNull { it.isNotEmpty() && idx.containsKey(it) }
-        val hit = if (key == null) null else idx[key]
+        val cty = countryOf(c.cat, g)
+        val hit = listOf(mkey(c.name), mkey(bare), mkey(tail), mkey(numWords(bare)), mkey(numWords(c.name)))
+            .filter { it.isNotEmpty() }.firstNotNullOfOrNull { k -> idx[k]?.let { pick(it, cty) } }
         if (hit != null) {
             ov[c.id] = (ov[c.id] ?: Ov()).copy(epg = hit)
             n++
