@@ -954,7 +954,8 @@ fun SportsScreen(
         // Réglages Football : compétitions affichées et clubs suivis.
         if (cust.isNotEmpty()) {
             val title = when (cust) { "comps" -> "Competitions"; "clubs" -> "My clubs"; "league" -> "Add a club"; "teams" -> FootPrefs.NAMES[league] ?: "Clubs"; "fcats" -> "Football-only categories"; "lcats" -> "Live matches only"; else -> "Football settings" }
-            PanelDialog(title, { custBack() }) {
+            // Toute la liste glisse (tuiles et noms ensemble) : plus de noms qui clignotent d'une tuile à l'autre en défilant.
+            CompositionLocalProvider(LocalGlide provides true) { PanelDialog(title, { custBack() }) {
                 when (cust) {
                     "main" -> {
                         item { PItem("Competitions", "${FootPrefs.comps.size} shown \u00b7 choose which ones appear", { cust = "comps" }, autoFocus = custRet != "clubs") }
@@ -1013,7 +1014,7 @@ fun SportsScreen(
                         }
                     }
                 }
-            }
+            } }
         }
 
         // Choix de la chaîne (match en direct) ou rappel (match à venir).
@@ -1021,7 +1022,8 @@ fun SportsScreen(
         if (pm != null) {
             val started = isLive(pm.fx, clock)
             val isRe = pm.key in reairKeys && !started
-            PanelDialog(
+            // Toute la liste glisse (tuiles et noms ensemble) : plus de noms qui clignotent d'une tuile à l'autre en défilant.
+            CompositionLocalProvider(LocalGlide provides true) { PanelDialog(
                 if (isRe) "Re-airing \u00b7 " + pm.fx.home.short + " \u2013 " + pm.fx.away.short else if (started) "Watch on" else pm.fx.home.short + " \u2013 " + pm.fx.away.short, { pick = null; watchOn = false },
                 side = PSide("Match") { _ ->
                     Column {
@@ -1069,7 +1071,7 @@ fun SportsScreen(
                             }
                         }))
                 }
-            }
+            } }
         }
     }
 }
