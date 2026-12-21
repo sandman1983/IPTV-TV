@@ -765,6 +765,8 @@ fun EpgGrid(
     var catFirst by remember { mutableStateOf(true) }
     // [0] = centre (px) of the selected tile, [1] = centre kept while moving Up/Down (-1 = none)
     val mids = remember { floatArrayOf(-1f, -1f, 0f) }
+    // Heure de la dernière touche Droite / Gauche qui change de programme (0 = non) : la tuile choisie est alors montrée en entier.
+    val horizAt = remember { longArrayOf(0L) }
     LaunchedEffect(cat) {
         if (catFirst) { catFirst = false; return@LaunchedEffect }
         // Nouvelle catégorie : le panneau de détails ne s'ouvre que sur la chaîne en cours de lecture si elle en fait partie ;
@@ -1410,6 +1412,7 @@ fun EpgGrid(
                                             // (ex. « M+ Baloncesto » de 07:00 à 19:00 : la tuile suivante n'était pas encore créée, la sélection restait bloquée).
                                             // Long programme qui dépasse l'écran (comme TiviMate) : Droite / Gauche font d'abord défiler la grille
                                             // d'une heure en gardant la sélection ; on passe au programme voisin quand son bord est visible.
+                                            // Seulement s'il est plus long que l'écran : sinon une touche = un programme (la grille le montre en entier dès qu'il est choisi).
                                             if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionRight || ev.key == Key.DirectionLeft)) {
                                                 val sp = sel
                                                 if (sp != null && sp.first.id == ch.id && sp.second != null) {
@@ -1421,12 +1424,13 @@ fun EpgGrid(
                                                         val cx1 = with(density) { ((minOf(cp.stop, winEnd) - winStart) / 60000f * DPM).dp.toPx() }.toInt()
                                                         val step = with(density) { (60 * DPM).dp.toPx() }.toInt()
                                                         val v = hs.value
-                                                        if (ev.key == Key.DirectionRight && cx1 > v + vw - 40) {
+                                                        val long = cx1 - cx0 > vw - 44
+                                                        if (long && ev.key == Key.DirectionRight && cx1 > v + vw - 40) {
                                                             val t = minOf(v + step, cx1 - (vw * 0.8f).toInt()).coerceAtLeast(v + 1)
                                                             scope.launch { try { hs.animateScrollTo(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                                                             return@onPreviewKeyEvent true
                                                         }
-                                                        if (ev.key == Key.DirectionLeft && cx0 < v && v > 0) {
+                                                        if ((long || ci0 <= tgt) && ev.key == Key.DirectionLeft && cx0 < v && v > 0) {
                                                             val t = maxOf(v - step, (cx0 - vw / 5).coerceAtLeast(0), 0)
                                                             scope.launch { try { hs.animateScrollTo(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                                                             return@onPreviewKeyEvent true
@@ -1434,6 +1438,8 @@ fun EpgGrid(
                                                     }
                                                 }
                                             }
+                                            if (ev.type == KeyEventType.KeyDown)
+                                                horizAt[0] = if (ev.key == Key.DirectionRight || ev.key == Key.DirectionLeft) android.os.SystemClock.uptimeMillis() else 0L
                                             if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionRight) {
                                                 val sp = sel
                                                 if (sp == null || sp.first.id != ch.id) return@onPreviewKeyEvent false
@@ -1447,6 +1453,7 @@ fun EpgGrid(
                                                 scope.launch {
                                                     try { hs.animateScrollTo((nxPx - vw / 5).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                                                     delay(60)
+                                                    horizAt[0] = android.os.SystemClock.uptimeMillis()
                                                     try { preqs[ni].requestFocus() } catch (e: Exception) { }
                                                 }
                                                 return@onPreviewKeyEvent true
@@ -1535,8 +1542,12 @@ fun EpgGrid(
                                                     val vs = hs.value
                                                     // Programme en cours : la grille revient toujours tout à gauche (plus de tuiles coupées sous les chaînes).
                                                     // Une seconde vérification corrige le défilement automatique d'Android qui pouvait s'arrêter avant.
-                                                    val tgtX = if (useReq) 0 else (xPx - vw / 5).coerceAtLeast(0)
-                                                    if (useReq || xPx < vs || xPx > vs + (vw * 0.7f).toInt() || ePx < vs + 80) {
+                                                    // Droite / Gauche sur un programme qui tient à l'écran : on le montre en entier tout de suite
+                                                    // (avant, il fallait une touche de plus, qui ne faisait que glisser la grille). Haut / Bas : rien ne change.
+                                                    val whole = !useReq && ePx - xPx <= vw - 44 && horizAt[0] > 0L && android.os.SystemClock.uptimeMillis() - horizAt[0] < 300L
+                                                    horizAt[0] = 0L
+                                                    val tgtX = if (useReq) 0 else maxOf(xPx - vw / 5, if (whole) ePx - vw + 44 else 0, 0)
+                                                    if ((whole && ePx > vs + vw - 40) || useReq || xPx < vs || xPx > vs + (vw * 0.7f).toInt() || ePx < vs + 80) {
                                                         scope.launch {
                                                             try { hs.animateScrollTo(tgtX) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                                                             delay(40)
