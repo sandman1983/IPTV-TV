@@ -82,7 +82,7 @@ class Goal(val teamId: String, val player: String, val minute: String, val og: B
 class Fixture(
     val id: Long, val kick: Long, val status: String, val comp: String, val emblem: String,
     val home: Team, val away: Team, val sh: Int?, val sa: Int?, val minute: String = "", val slug: String = "",
-    val goals: List<Goal> = emptyList()
+    val goals: List<Goal> = emptyList(), val venue: String = ""
 )
 
 class Match(val fx: Fixture, val chans: List<Pair<Channel, Prog>>) {
@@ -284,7 +284,10 @@ object Espn {
             // Buteurs (actions décisives du match) : joueur, minute, but contre son camp, penalty.
             val goals = ArrayList<Goal>()
             e.optJSONArray("competitions")?.optJSONObject(0)?.optJSONArray("details")?.let { goals.addAll(goalsOf(it)) }
-            out.add(Fixture(e.optString("id").toLongOrNull() ?: kick, kick, status, name, logo, h, a, sh, sa, minute, slug, goals))
+            // Stade (pour la photo du grand match).
+            val vo = e.optJSONArray("competitions")?.optJSONObject(0)?.optJSONObject("venue")
+            val venue = vo?.optString("fullName")?.takeIf { it.isNotBlank() } ?: vo?.optString("displayName").orEmpty()
+            out.add(Fixture(e.optString("id").toLongOrNull() ?: kick, kick, status, name, logo, h, a, sh, sa, minute, slug, goals, venue))
         }
         return out
     }
@@ -331,7 +334,7 @@ object FootballSrc {
                     o.optLong("id"), o.optLong("k"), o.optString("st"), o.optString("cp"), o.optString("em"),
                     team(o.optJSONObject("h")), team(o.optJSONObject("a")),
                     o.optInt("sh", -1).takeIf { it >= 0 }, o.optInt("sa", -1).takeIf { it >= 0 },
-                    o.optString("mn"), o.optString("sl"), goals
+                    o.optString("mn"), o.optString("sl"), goals, o.optString("vn")
                 ))
             }
             if (out.isNotEmpty()) { list = out; ts = f.lastModified(); source = "ESPN" }
@@ -346,7 +349,7 @@ object FootballSrc {
                 for (q in x.goals) g.put(JSONObject().put("t", q.teamId).put("p", q.player).put("m", q.minute).put("og", q.og).put("pen", q.pen))
                 a.put(JSONObject().put("id", x.id).put("k", x.kick).put("st", x.status).put("cp", x.comp).put("em", x.emblem)
                     .put("h", team(x.home)).put("a", team(x.away)).put("sh", x.sh ?: -1).put("sa", x.sa ?: -1)
-                    .put("mn", x.minute).put("sl", x.slug).put("g", g))
+                    .put("mn", x.minute).put("sl", x.slug).put("g", g).put("vn", x.venue))
             }
             file(c).writeText(a.toString())
         } catch (e: Exception) { }
@@ -645,6 +648,9 @@ fun SportsScreen(
     val rowStates = remember { HashMap<String, androidx.compose.foundation.lazy.LazyListState>() }
     val navScope = rememberCoroutineScope()
     var onPill by remember { mutableStateOf(false) }
+    // Grand match (en haut) : sélectionnable, OK = plein écran de ce qui passe dans le mini téléviseur.
+    val heroReq = remember { FocusRequester() }
+    var heroF by remember { mutableStateOf(false) }
     // Bas depuis les pilules : la carte quittée (ou la première). Sa rangée a pu sortir de l'écran (autre filtre, défilement) :
     // on la ramène d'abord, puis on pose la sélection (avant, la sélection restait bloquée sur la pilule).
     fun goCard(want: String?): Boolean {
@@ -676,6 +682,16 @@ fun SportsScreen(
         if (matches == null) return@LaunchedEffect
         // Retour du lecteur d'un match : la sélection revient sur la carte de ce match (rangée d'origine si elle y est encore).
         val w = SportsMem.backTo
+        // Plein écran ouvert depuis le grand match : on y revient.
+        if (w.isNotEmpty() && SportsMem.backRow == "hero") {
+            SportsMem.backTo = ""; SportsMem.backRow = ""
+            try { lc.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+            repeat(20) {
+                delay(50)
+                val ok = try { heroReq.requestFocus(); true } catch (e: Exception) { false }
+                if (ok) return@LaunchedEffect
+            }
+        }
         if (w.isNotEmpty()) {
             SportsMem.backTo = ""
             val secs = listOf("mine" to mine, "live" to live, "today" to today, "tomorrow" to tomorrow, "reair" to reair).filter { it.second.isNotEmpty() }
@@ -793,10 +809,28 @@ fun SportsScreen(
             val g = withContext(Dispatchers.IO) { Espn.scorers(f.slug, f.id) }
             if (g != null) extraGoals = f.id to g
         }
-        Box(Modifier.padding(start = RAIL_W + 28.dp, top = SPORT_TOP, end = miniW + SPORT_END + 24.dp).height(miniH).fillMaxWidth()) {
+        // Grand match sélectionnable (comme Netflix / Apple TV) : Haut depuis les cartes ; OK = plein écran ; Bas = la carte quittée.
+        val heroOn = fm != null && playing != null
+        Box(Modifier.padding(start = RAIL_W + 28.dp, top = SPORT_TOP, end = miniW + SPORT_END + 24.dp).height(miniH).fillMaxWidth()
+            .then(if (heroOn) Modifier.focusRequester(heroReq)
+                .onFocusChanged { heroF = it.isFocused }
+                .onPreviewKeyEvent { ev ->
+                    if (ev.type != KeyEventType.KeyDown) false
+                    else when (ev.key) {
+                        Key.DirectionDown -> goCard(last[0].takeIf { it in keysRef[0] })
+                        Key.DirectionUp -> try { pillReq(filter).requestFocus(); true } catch (e: Exception) { false }
+                        else -> false
+                    }
+                }
+                .clickable(remember { MutableInteractionSource() }, null) {
+                    val p = playing; val mm = fm
+                    if (p != null && mm != null) { SportsMem.watching = mm.key; SportsMem.backRow = "hero"; onPlay(p) }
+                }
+                .then(if (heroF) Modifier.glassFrame(RoundedCornerShape(14.dp), width = 2.dp) else Modifier)
+            else Modifier)) {
             if (fm != null) {
                 val eg = extraGoals?.takeIf { it.first == fm.fx.id && fm.fx.goals.isEmpty() }?.second
-                MatchInfo(fm, isLive(fm.fx, clock), clock, chosen(fm), cfg, eg, hint, reair = fmRe != null)
+                MatchInfo(fm, isLive(fm.fx, clock), clock, chosen(fm), cfg, eg, if (heroF) "OK full screen" else hint, reair = fmRe != null)
             } else Column(Modifier.fillMaxSize().padding(top = 4.dp)) {
                 // Rien ou une chaîne ordinaire dans le mini téléviseur.
                 if (playing != null) Text(niceName(playing.name), color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -816,7 +850,9 @@ fun SportsScreen(
                 PillBar(Modifier.weight(1f, fill = false)) {
                     LazyRow(Modifier.onFocusChanged { onPill = it.hasFocus }.focusProperties { enter = { pillReq(filter) } }.focusGroup()
                         .onPreviewKeyEvent { ev ->
-                            ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && goCard(last[0].takeIf { it in keysRef[0] })
+                            // Bas : le grand match s'il est sélectionnable (comme Netflix), sinon la carte quittée.
+                            ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown &&
+                                ((heroOn && try { heroReq.requestFocus(); true } catch (e: Exception) { false }) || goCard(last[0].takeIf { it in keysRef[0] }))
                         }) {
                         items(pills) { k ->
                             var pf by remember { mutableStateOf(false) }
@@ -1066,11 +1102,28 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
     val goals = extra ?: fx.goals
     fun scorers(t: Team): String = goals.filter { it.teamId == t.id && it.player.isNotBlank() }.groupBy { it.player }.entries
         .joinToString(" \u00b7 ") { (p, gs) -> p + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " (og)" else "") } }
+    // Photo du stade (Wikipédia), retenue une fois trouvée.
+    val ctx = LocalContext.current
+    var pic by remember(fx.venue) { mutableStateOf(Stadium.cached(ctx, fx.venue)) }
+    var picOk by remember(fx.venue) { mutableStateOf(true) }
+    LaunchedEffect(fx.venue) {
+        if (pic == null && fx.venue.isNotBlank()) pic = withContext(Dispatchers.IO) { Stadium.find(ctx, fx.venue) }
+    }
+    val photo = pic?.takeIf { it.isNotEmpty() && picOk }
     BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.03f))) {
         val wm = (maxHeight * 0.85f).coerceAtMost(180.dp)
-        if (fx.home.crest.isNotBlank()) AsyncImage(model = fx.home.crest, contentDescription = null, alpha = 0.22f, colorFilter = LIFTED_GREY,
+        if (photo != null) {
+            // Stade en fond, assombri : écussons et scores restent lisibles (plus bas, plus sombre, sous la ligne d'aide).
+            AsyncImage(model = photo, contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.55f,
+                onError = { picOk = false }, modifier = Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                0f to Color.Black.copy(alpha = 0.35f), 0.6f to Color.Black.copy(alpha = 0.45f), 1f to Color.Black.copy(alpha = 0.80f))))
+            Text("Photo: Wikipedia · " + fx.venue, color = Color.White.copy(alpha = 0.45f), fontSize = 9.sp, maxLines = 1,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 10.dp).widthIn(max = 160.dp), overflow = TextOverflow.Ellipsis)
+        }
+        if (photo == null && fx.home.crest.isNotBlank()) AsyncImage(model = fx.home.crest, contentDescription = null, alpha = 0.22f, colorFilter = LIFTED_GREY,
             contentScale = ContentScale.Fit, modifier = Modifier.size(wm).align(Alignment.CenterStart).offset(x = -wm / 2))
-        if (fx.away.crest.isNotBlank()) AsyncImage(model = fx.away.crest, contentDescription = null, alpha = 0.22f, colorFilter = LIFTED_GREY,
+        if (photo == null && fx.away.crest.isNotBlank()) AsyncImage(model = fx.away.crest, contentDescription = null, alpha = 0.22f, colorFilter = LIFTED_GREY,
             contentScale = ContentScale.Fit, modifier = Modifier.size(wm).align(Alignment.CenterEnd).offset(x = wm / 2))
         Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             // Pastille : compétition + minute (ou heure du coup d'envoi).
@@ -1095,6 +1148,44 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
             Spacer(Modifier.weight(1f))
             if (hint.isNotEmpty()) Text(hint, color = Th.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
         }
+    }
+}
+
+// Photos des stades : image principale de l'article Wikipédia du stade (recherche par son nom),
+// retenue dans stadiums.json (« - » = pas de photo, on ne recherche plus).
+object Stadium {
+    private val map = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private var loaded = false
+    private fun file(c: Context) = java.io.File(c.filesDir, "stadiums.json")
+    @Synchronized private fun load(c: Context) {
+        if (loaded) return; loaded = true
+        try { val o = JSONObject(file(c).readText()); for (k in o.keys()) map[k] = o.optString(k) } catch (e: Exception) { }
+    }
+    @Synchronized private fun save(c: Context) {
+        try { val o = JSONObject(); for ((k, v) in map) o.put(k, v); file(c).writeText(o.toString()) } catch (e: Exception) { }
+    }
+    // null = pas encore cherché ; "" = pas de photo.
+    fun cached(c: Context, venue: String): String? {
+        if (venue.isBlank()) return ""
+        load(c)
+        return map[venue]?.let { if (it == "-") "" else it }
+    }
+    fun find(c: Context, venue: String): String {
+        cached(c, venue)?.let { return it }
+        // « stadium » ajouté si le nom ne le dit pas (ex. « Stamford Bridge » : le stade, pas la bataille).
+        val term = if (Regex("stad|arena|estadio|stadion", RegexOption.IGNORE_CASE).containsMatchIn(venue)) venue else "$venue stadium"
+        val q = java.net.URLEncoder.encode(term, "UTF-8")
+        val j = Espn.get("https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrsearch=$q&gsrlimit=3" +
+            "&prop=pageimages&piprop=thumbnail&pithumbsize=1280") ?: return ""   // pas de réseau : on réessaiera
+        val pages = j.optJSONObject("query")?.optJSONObject("pages")
+        val list = pages?.keys()?.asSequence()?.mapNotNull { pages.optJSONObject(it) }?.sortedBy { it.optInt("index", 99) }?.toList().orEmpty()
+        // Une vraie photo (pas un logo ou un plan en SVG).
+        val url = list.firstNotNullOfOrNull { p ->
+            p.optJSONObject("thumbnail")?.optString("source")?.takeIf { it.isNotBlank() && !it.contains(".svg", true) }
+        }.orEmpty()
+        map[venue] = url.ifEmpty { "-" }
+        save(c)
+        return url
     }
 }
 
@@ -1192,7 +1283,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
         TeamLine(fx.away, fg, 16.sp, 22.dp, if (showSc) fx.sa else null)
         Spacer(Modifier.weight(1f))
         // Fine ligne entre les clubs et la date / les chaînes.
-        Box(Modifier.fillMaxWidth().padding(bottom = 5.dp).height(1.dp).background(Color.White.copy(alpha = 0.12f)))
+        Box(Modifier.fillMaxWidth().padding(bottom = 2.dp).height(1.dp).background(Color.White.copy(alpha = 0.12f)))
         if (reair) {
             // Prochaine diffusion : « Now » (à l'antenne) ou le jour et l'heure, et la chaîne.
             val nx = m.chans.filter { it.second.stop > now }.minByOrNull { it.second.start }
@@ -1655,7 +1746,8 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
     fun scorers(t: Team): String = goals.filter { it.teamId == t.id && it.player.isNotBlank() }.groupBy { it.player }.entries
         .joinToString(" \u00b7 ") { (p, gs) -> p + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " (og)" else "") } }
     @Composable fun crest(t: Team) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(44.dp)).background(CREST_DISC), contentAlignment = Alignment.Center) {
+        // Sur la vidéo : disque bien plus clair (le disque translucide paraissait gris-bleu).
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(44.dp)).background(Color.White.copy(alpha = 0.82f)), contentAlignment = Alignment.Center) {
             if (t.crest.isNotBlank()) AsyncImage(model = t.crest, contentDescription = null, modifier = Modifier.fillMaxSize().padding(5.dp), contentScale = ContentScale.Fit)
         }
     }
