@@ -1260,7 +1260,7 @@ fun Crest(url: String, modifier: Modifier, edge: androidx.compose.ui.unit.Dp = 1
     if (url.isBlank()) { Box(modifier); return }
     var model by remember(url) { mutableStateOf(darkCrest(url) ?: url) }
     val ctx = LocalContext.current
-    val req = remember(model) { coil.request.ImageRequest.Builder(ctx).data(model).transformations(TrimAlpha).build() }
+    val req = remember(model) { coil.request.ImageRequest.Builder(ctx).data(model).transformations(CrestTrim).build() }
     val painter = coil.compose.rememberAsyncImagePainter(req, onState = { st ->
         // Pas de version « dark » pour ce club : l'écusson normal (et on ne la redemande plus).
         if (st is coil.compose.AsyncImagePainter.State.Error && model != url) { darkMiss.add(url); model = url }
@@ -1274,8 +1274,8 @@ fun Crest(url: String, modifier: Modifier, edge: androidx.compose.ui.unit.Dp = 1
 
 // Les écussons arrivent avec plus ou moins de marge transparente autour : on la retire,
 // pour que tous les écussons aient la même taille à l'écran.
-object TrimAlpha : coil.transform.Transformation {
-    override val cacheKey = "trimAlpha1"
+object CrestTrim : coil.transform.Transformation {
+    override val cacheKey = "crestTrim1"
     override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
         val w = input.width; val h = input.height
         if (w < 4 || h < 4 || !input.hasAlpha()) return input
