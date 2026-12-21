@@ -2888,6 +2888,7 @@ fun PlayerScreen(
                         .clip(RoundedCornerShape(22.dp))
                         .background(Color.Black.copy(alpha = 0.94f))
                         .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(22.dp))
+                        .edgeLight(RoundedCornerShape(22.dp))
                         .padding(top = 14.dp, start = 12.dp, end = 12.dp, bottom = 10.dp)
                 ) {
                     Row(Modifier.padding(start = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {

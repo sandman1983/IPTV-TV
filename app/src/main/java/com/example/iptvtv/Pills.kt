@@ -280,6 +280,17 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlint(
     }
 }
 
+// Éclat du bord des panneaux (comme la barre du match) : vif sur un coin du haut, plus discret sur le coin opposé du bas.
+// mirror = coin haut droit + bas gauche (bandeau d'info : la vignette couvre le coin haut gauche). Suit "Selection shine".
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawEdgeLight(shape: androidx.compose.ui.graphics.Shape, mirror: Boolean = false) {
+    if (!Th.shine) return
+    val sw = 1.5.dp.toPx()
+    withTransform({ if (mirror) scale(-1f, 1f) }) { drawGlint(shape, 1f, sw, false) }
+    withTransform({ if (mirror) scale(1f, -1f) else rotate(180f) }) { drawGlint(shape, 0.55f, sw, false) }
+}
+fun Modifier.edgeLight(shape: androidx.compose.ui.graphics.Shape, mirror: Boolean = false): Modifier =
+    this.drawWithContent { drawContent(); drawEdgeLight(shape, mirror) }
+
 // Halo de la sélection (cartes de l'accueil, affiches et vignettes VOD) : la vraie ombre d'Android, teintée de la couleur
 // du thème (blanche en Contraste élevé) au lieu du noir : la carte semble éclairée, avec un flou doux fait par la puce graphique.
 // Comme la pastille choisie du guide. À placer AVANT .clip(shape). Suit le réglage "Selection shine".

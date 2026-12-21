@@ -1852,8 +1852,9 @@ fun PlayBar(
             // La tuile
             Box(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth().height(PB_TILE_H)
-                    .then(if (Th.shine) Modifier.shine(RoundedCornerShape(16.dp), 1f, width = 1.5.dp, glow = false) else Modifier)
                     .clip(RoundedCornerShape(16.dp)).background(BIG_TILE).glassEdge(RoundedCornerShape(16.dp))
+                    // Éclat en haut à droite et en bas à gauche (avant : en haut à gauche, caché derrière la vignette).
+                    .edgeLight(RoundedCornerShape(16.dp), mirror = true)
             )
             // Vignette 16:9, un peu plus haute que la tuile (dépasse en haut)
             Box(

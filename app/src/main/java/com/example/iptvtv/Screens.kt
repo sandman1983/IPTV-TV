@@ -965,6 +965,8 @@ fun ChannelPanel(
                         // Même fond sombre et même liseré au repos et quand on le parcourt : seul le léger agrandissement le signale.
                         .background(TILE_DARK)
                         .glassEdge(RoundedCornerShape(14.dp))
+                        // Même éclat que le bandeau d'info et les panneaux : coin haut gauche, plus discret en bas à droite.
+                        .edgeLight(RoundedCornerShape(14.dp))
                         .padding(horizontal = 12.dp, vertical = if (Th.upList) 6.dp else 12.dp)
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

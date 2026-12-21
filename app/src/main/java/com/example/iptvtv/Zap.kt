@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -95,6 +96,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.zGlassPill(l: Float
         Brush.linearGradient(listOf(Color.White.copy(alpha = 0.30f), edge.copy(alpha = 0.16f), Color.White.copy(alpha = 0.04f)), start = o, end = androidx.compose.ui.geometry.Offset(l + w, t + h)),
         o, sz, cr, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx())
     )
+    // Même éclat que la barre du match : coin haut gauche, et plus discret en bas à droite.
+    inset(l, t, size.width - l - w, b) { drawEdgeLight(RoundedCornerShape(26.dp)) }
 }
 
 private fun zEdge(y: Float, h: Float): Float {
