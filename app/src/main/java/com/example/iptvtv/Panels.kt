@@ -1807,9 +1807,6 @@ fun ChannelEditor(
                     }
                 ) {
                     item { PInput("Name or ID", text, { text = it }, autoFocus = true) }
-                    // Cette chaîne seulement : aucun programme, et le rapprochement automatique ne lui en redonne pas.
-                    item { PItem("No guide for this channel", "Only this channel loses its programmes · Reset brings automatic matching back",
-                        { upd { o -> o.copy(epg = NO_GUIDE) }; page = "edit" }) }
                     if (guide.isEmpty()) {
                         item { PInfo("No guide loaded: add one in Settings > Guides.") }
                     }

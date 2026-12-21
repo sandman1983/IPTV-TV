@@ -1697,12 +1697,18 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                 }
             } else {
                 PanelHead("Other versions", "${m.fx.home.short} \u2013 ${m.fx.away.short} \u00b7 $verCount")
-                androidx.compose.foundation.lazy.LazyColumn(state = listState) {
+                // Titres = 1 unité, versions = 2 unités : la liste a une hauteur d'unités entières, donc jamais de ligne coupée.
+                val unit = 30
+                val units = ((scrH - 64 - 24 - 60) / unit).coerceAtLeast(2)
+                val total = vers.size + 2 * verCount
+                androidx.compose.foundation.lazy.LazyColumn(state = listState, modifier = Modifier.height((unit * total.coerceAtMost(units)).dp)) {
                     var k = 0
                     for ((parent, vl) in vers) {
                         item(key = "h${parent.id}") {
-                            Text(niceName(parent.name), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, bottom = 3.dp, start = 10.dp))
+                            Box(Modifier.height(30.dp).fillMaxWidth(), contentAlignment = Alignment.BottomStart) {
+                                Text(niceName(parent.name), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 4.dp, start = 10.dp))
+                            }
                         }
                         for (v in vl) {
                             val idx = k++
@@ -1716,7 +1722,7 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                                     if (orig) null else v.cat.takeIf { it.isNotBlank() },
                                     if (playing) "Playing" else null
                                 )
-                                PlayerRow(idx == sel, line = true) {
+                                PlayerRow(idx == sel, 60.dp, line = true) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         ChLogo(v)
                                         Column(Modifier.padding(start = 10.dp).weight(1f)) {
@@ -1860,44 +1866,41 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
     val pillW = 270.dp
     val sideW = 84.dp
     val scoreW = 120.dp
-    val gap = 6.dp
+    val gap = 3.dp
     val totalW = sideW * 2 + gap * 2 + pillW * 2 + scoreW
     // Tuiles de verre (comme les habillages TV) : même fond que les autres panneaux, reflet en haut.
     fun Modifier.tile(shape: androidx.compose.ui.graphics.Shape) = this.clip(shape).background(BIG_TILE)
         .then(if (Th.shine) Modifier.shine(shape, 1f, width = 1.5.dp, glow = false) else Modifier)
         .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
     Column(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        // Minute (mi-temps, coup d'envoi) : la pastille de l'app, au-dessus de l'équipe à domicile.
-        Row(Modifier.width(totalW), verticalAlignment = Alignment.Bottom) {
-            Spacer(Modifier.width(sideW + gap + 18.dp))
-            Row(
-                Modifier.clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.55f)).background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (live) { LiveDot(7.dp); Spacer(Modifier.width(5.dp)) }
-                Text(if (live) minuteLabel(fx, now) else if (played) "FT" else "Kick-off " + hm(fx.kick), color = Th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
-        }
-        Spacer(Modifier.height(4.dp))
+        // Place de la pastille de la minute, posée à cheval sur le haut de la tuile de l'équipe à domicile.
+        Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // Tuile compétition.
-            Box(Modifier.size(sideW, tileH - 6.dp).tile(Bevel(right = true)).padding(end = 12.dp), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (fx.emblem.isNotBlank()) LeagueLogo(fx.emblem, 20.dp)
-                    Text(fx.comp, color = Th.text, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp))
-                }
+            // Tuile compétition : le logo seul, centré dans la partie visible de la tuile (biseau à droite).
+            Box(Modifier.size(sideW, tileH - 6.dp).tile(Bevel(right = true)).padding(end = 9.dp), contentAlignment = Alignment.Center) {
+                if (fx.emblem.isNotBlank()) LeagueLogo(fx.emblem, 30.dp)
             }
             Spacer(Modifier.width(gap))
-            // Équipe à domicile : nom, écusson ; fin trait de sa couleur en bas.
+            // Équipe à domicile : nom, écusson ; fin trait de sa couleur en bas ; pastille de la minute posée sur son bord haut.
+            Box {
             Box(Modifier.size(pillW, tileH).tile(Bevel(left = true))) {
                 Row(Modifier.fillMaxSize().padding(start = 26.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(fx.home.short.uppercase(), color = Th.text, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text(fx.home.short.uppercase(), color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(12.dp))
                     Crest(fx.home.crest, Modifier.size(34.dp), edge = 1.2.dp)
                 }
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, hc))))
+            }
+            Row(
+                Modifier.align(Alignment.TopStart).offset(x = 18.dp, y = (-11).dp)
+                    .clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1C1C)).background(Color.White.copy(alpha = 0.08f))
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (live) { LiveDot(7.dp); Spacer(Modifier.width(5.dp)) }
+                Text(if (live) minuteLabel(fx, now) else if (played) "FT" else "Kick-off " + hm(fx.kick), color = Th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
             }
             // Score : deux moitiés éclairées aux couleurs des équipes.
             Box(
@@ -1917,7 +1920,7 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
                 Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 26.dp), verticalAlignment = Alignment.CenterVertically) {
                     Crest(fx.away.crest, Modifier.size(34.dp), edge = 1.2.dp)
                     Spacer(Modifier.width(12.dp))
-                    Text(fx.away.short.uppercase(), color = Th.text, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(fx.away.short.uppercase(), color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 }
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(ac, Color.Transparent))))
             }
