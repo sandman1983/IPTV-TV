@@ -748,7 +748,8 @@ fun SportsScreen(
     val msgNow = when {
         matches == null && err.isEmpty() -> "Loading matches\u2026"
         err.isNotEmpty() && allM.isEmpty() -> "Can't load matches right now. Try again in a moment."
-        shownM.isEmpty() && mine.isEmpty() -> "No match today or tomorrow in your competitions. Use Customize to choose them."
+        // Rien en direct ni à venir, mais des rediffusions : les rangées s'affichent quand même (Re-airing).
+        shownM.isEmpty() && mine.isEmpty() && reair.isEmpty() -> "No match today or tomorrow in your competitions. Use Customize to choose them."
         else -> ""
     }
     val bgTop = Th.header; val bgMid = Th.bgMid; val gold = Th.sel
@@ -954,8 +955,6 @@ fun SportsScreen(
                         item { PItem("Live matches only", cfg.liveOnly.joinToString(", ").ifBlank { "None \u00b7 categories never used for re-airings" }, { cust = "lcats" }, autoFocus = custRet == "lcats") }
                         // D'où viennent les matchs (pour vérifier que les scores sont en direct).
                         if (FootballSrc.source.isNotEmpty()) item { PInfo("Scores from " + FootballSrc.source + (if (FootballSrc.ts > 0) " \u00b7 updated " + hm(FootballSrc.ts) else "")) }
-                        // Photo du stade du grand match : ce qui s'est passé à la dernière recherche.
-                        item { PInfo("Stadium: " + Stadium.status.ifEmpty { "no big match shown yet" }) }
                         item { PInfo("Stadium photos: Wikipedia (Wikimedia Commons), shared by their authors under free licences") }
                     }
                     "fcats" -> {
@@ -1722,7 +1721,7 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                                     if (orig) null else v.cat.takeIf { it.isNotBlank() },
                                     if (playing) "Playing" else null
                                 )
-                                PlayerRow(idx == sel, 60.dp, line = true) {
+                                PlayerRow(idx == sel, 60.dp) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         ChLogo(v)
                                         Column(Modifier.padding(start = 10.dp).weight(1f)) {
@@ -1873,15 +1872,13 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
         .then(if (Th.shine) Modifier.shine(shape, 1f, width = 1.5.dp, glow = false) else Modifier)
         .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
     Column(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        // Place de la pastille de la minute, posée à cheval sur le haut de la tuile de l'équipe à domicile.
-        Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Tuile compétition : le logo seul, centré dans la partie visible de la tuile (biseau à droite).
             Box(Modifier.size(sideW, tileH - 6.dp).tile(Bevel(right = true)).padding(end = 9.dp), contentAlignment = Alignment.Center) {
                 if (fx.emblem.isNotBlank()) LeagueLogo(fx.emblem, 30.dp)
             }
             Spacer(Modifier.width(gap))
-            // Équipe à domicile : nom, écusson ; fin trait de sa couleur en bas ; pastille de la minute posée sur son bord haut.
+            // Équipe à domicile : nom, écusson ; fin trait de sa couleur en bas.
             Box {
             Box(Modifier.size(pillW, tileH).tile(Bevel(left = true))) {
                 Row(Modifier.fillMaxSize().padding(start = 26.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1891,15 +1888,6 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
                     Crest(fx.home.crest, Modifier.size(34.dp), edge = 1.2.dp)
                 }
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, hc))))
-            }
-            Row(
-                Modifier.align(Alignment.TopStart).offset(x = 18.dp, y = (-11).dp)
-                    .clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1C1C)).background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (live) { LiveDot(7.dp); Spacer(Modifier.width(5.dp)) }
-                Text(if (live) minuteLabel(fx, now) else if (played) "FT" else "Kick-off " + hm(fx.kick), color = Th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
             }
             // Score : deux moitiés éclairées aux couleurs des équipes.
