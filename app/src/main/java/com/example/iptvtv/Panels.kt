@@ -1336,19 +1336,32 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                         var res by remember { mutableStateOf<List<OsResult>?>(null) }
                         var err by remember { mutableStateOf("") }
                         var busy by remember { mutableStateOf(false) }
-                        LaunchedEffect(Unit) {
-                            try { res = online!!.search() } catch (e: Exception) {
+                        // Langue cherchée : vos langues (Settings › Player), ou une autre choisie ici (comme Plex / Kodi).
+                        var osLang by remember { mutableStateOf(OpenSubs.lastPick) }
+                        var langPage by remember { mutableStateOf(false) }
+                        var fromLang by remember { mutableStateOf(false) }
+                        LaunchedEffect(osLang) {
+                            res = null; err = ""
+                            try { res = online!!.search(osLang.takeIf { it.isNotEmpty() }?.let { listOf(it) }) } catch (e: Exception) {
                                 if (e is kotlinx.coroutines.CancellationException) throw e
                                 err = (e as? OpenSubs.OsError)?.message ?: "OpenSubtitles can't be reached. Check the connection."
                             }
                         }
+                        val mine = OpenSubs.langs(ctx).joinToString(", ") { OpenSubs.langName(it) }
+                        if (langPage) PanelShell("Subtitle language", { langPage = false; fromLang = true }, true) {
+                            item { PRadio("Your languages", mine, osLang.isEmpty(), { osLang = ""; OpenSubs.lastPick = ""; langPage = false; fromLang = true }, autoFocus = osLang.isEmpty()) }
+                            LANG_OPTIONS.filter { it.first.isNotEmpty() }.forEach { (code, name) ->
+                                item { PRadio(name, "", osLang == code, { osLang = code; OpenSubs.lastPick = code; langPage = false; fromLang = true }, autoFocus = osLang == code) }
+                            }
+                        } else
                         PanelShell("Search online", { closeSub() }, true) {
                         val r = res
+                        item { PValue("Language", if (osLang.isEmpty()) mine else OpenSubs.langName(osLang), { langPage = true }, autoFocus = fromLang || (r != null && r.isEmpty()) || err.isNotEmpty()) }
                         when {
                             err.isNotEmpty() -> item { PInfo(err, error = true) }
                             busy -> item { PInfo("Downloading…") }
                             r == null -> item { PInfo("Searching OpenSubtitles…") }
-                            r.isEmpty() -> item { PInfo("No subtitles found in " + OpenSubs.langs(ctx).joinToString(" or ") { OpenSubs.langName(it) } + ".") }
+                            r.isEmpty() -> item { PInfo("No subtitles found in " + (if (osLang.isEmpty()) OpenSubs.langs(ctx).joinToString(" or ") { OpenSubs.langName(it) } else OpenSubs.langName(osLang)) + ".") }
                             else -> r.take(40).forEachIndexed { i, x ->
                                 val det = listOfNotNull(
                                     OpenSubs.langName(x.lang),
@@ -1366,7 +1379,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                                                 err = (e as? OpenSubs.OsError)?.message ?: "Download failed. Try another one."
                                             } finally { busy = false }
                                         }
-                                    }, autoFocus = i == 0, titleSize = 13)
+                                    }, autoFocus = i == 0 && !fromLang, titleSize = 13)
                                 }
                             }
                         }
@@ -1649,8 +1662,8 @@ fun ChannelEditor(
             "edit" -> CompositionLocalProvider(LocalGlide provides true) { PanelShell("Edit channel", { back() }, false) {
                 // Favoris : dans le menu rapide ; ici seulement depuis les réglages (pas de menu rapide).
                 val isFav = e.id in Favs.ids
-                if (!quick) item { PItem(if (isFav) "Remove from Favorites" else "Add to Favorites", if (isFav) "\u2605 In your favorites" else "Shown in the \u2605 Favorites category", { Favs.toggle(lctx, e.id) }, autoFocus = true) }
-                item { PItem("Rename", niceName(e.name), { open("rename", niceName(e.name)) }, autoFocus = quick) }
+                // Favoris : seulement dans le menu rapide (plus en tête d'Edit channel).
+                item { PItem("Rename", niceName(e.name), { open("rename", niceName(e.name)) }, autoFocus = true) }
                 item { PItem("Change logo (URL)", if (e.icon.isBlank()) "None" else e.icon, { open("logo", e.icon) }, icon = e.icon) }
                 item { PItem("Search logo (tv-logos)", "Find a logo by name on GitHub", { open("logosearch", searchName(e.name, all)) }) }
                 item { PItem("Change EPG ID", if (e.epgId == NO_GUIDE) "No guide (removed for this channel)" else e.epgId.ifBlank { "None" }, { open("epg", searchName(e.name, all)) }) }

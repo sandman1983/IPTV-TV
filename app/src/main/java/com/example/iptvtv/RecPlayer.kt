@@ -275,7 +275,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     val online = remember(rec.id) {
         if (!isVod) null else OnlineSubs(
             rec.title, extLabel, extSaved, { extRestore() }, subDelay,
-            search = { OpenSubs.search(ctx, osQuery) },
+            search = { l -> OpenSubs.search(ctx, osQuery, l) },
             pick = { r ->
                 val f = OpenSubs.download(ctx, r, subSave)
                 extActivate(f, r.lang, r.release)

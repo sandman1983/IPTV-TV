@@ -1,17 +1,7 @@
 package com.example.iptvtv
 
 import android.content.Context
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -120,10 +110,12 @@ object OpenSubs {
         return if (t.isNotBlank() && System.currentTimeMillis() - ts < 20L * 3600_000L) t else login(c)
     }
 
-    suspend fun search(c: Context, q: OsQuery): List<OsResult> = withContext(Dispatchers.IO) {
+    // Dernière langue choisie dans « Search online » ("" = vos langues), gardée pendant que l'app est ouverte.
+    var lastPick = ""
+    suspend fun search(c: Context, q: OsQuery, only: List<String>? = null): List<OsResult> = withContext(Dispatchers.IO) {
         if (!ready(c)) throw OsError("Add your OpenSubtitles account in Settings › Display › Online info.")
         val key = apiKey(c)
-        val want = langs(c)
+        val want = only ?: langs(c)
         val langParam = osCodes(want).joinToString(",")
         // Paramètres en minuscules et par ordre alphabétique (demandé par l'API).
         fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
@@ -201,9 +193,6 @@ object OpenSubs {
         return Triple(f, p.getOrElse(1) { "" }, p.getOrElse(2) { "" })
     }
     fun forget(c: Context, saveKey: String) { saved(c).edit().remove(saveKey).apply() }
-    // Fichier gardé mais pas affiché (on a choisi une piste du film ou « Off ») : il reste dans la liste, prêt à être repris.
-    fun isOff(c: Context, saveKey: String) = saved(c).getBoolean("off_$saveKey", false)
-    fun setOff(c: Context, saveKey: String, off: Boolean) { saved(c).edit().apply { if (off) putBoolean("off_$saveKey", true) else remove("off_$saveKey") }.apply() }
 
     // Lecture d'un fichier SRT : horaires et texte (balises <i>, {\an8}… retirées).
     fun parseSrt(f: File): List<SrtCue> {
@@ -247,95 +236,11 @@ object SubSync {
 class OnlineSubs(
     val title: String,
     val active: androidx.compose.runtime.MutableState<String>,      // libellé du sous-titre externe en cours ("" = aucun)
-    val saved: androidx.compose.runtime.MutableState<String>,       // libellé du fichier téléchargé pour ce titre ("" = aucun), même s'il n'est pas affiché
-    val restore: () -> Unit,                                         // reprend le fichier téléchargé
     val delay: androidx.compose.runtime.MutableState<Int>,
-    val search: suspend () -> List<OsResult>,
+    val search: suspend (List<String>?) -> List<OsResult>,   // null = vos langues
     val pick: suspend (OsResult) -> Unit,
     val off: () -> Unit,
     val setDelay: (Int) -> Unit
 )
 
-
-// Réglage du décalage (audio ou sous-titres) dans une petite pastille en bas de l'écran, comme Kodi / VLC :
-// Gauche / Droite = pas fin (maintenu = pas plus grand), Haut = remise à 0, OK / Retour = terminé.
-// Les touches sont prises par l'écran du lecteur (voir DelayPill.key) : rien d'autre ne réagit pendant ce temps.
-object DelayPill {
-    var kind by androidx.compose.runtime.mutableStateOf("")      // "audio", "sub" ou "" (fermée)
-    var value by androidx.compose.runtime.mutableStateOf(0)
-    var tick by androidx.compose.runtime.mutableStateOf(0)
-    private var setter: (Int) -> Unit = {}
-    private var step = 50; private var big = 100; private var lim = 2000
-
-    fun openAudio(c: android.content.Context) {
-        value = AudioSync.offsetMs; step = 50; big = 100; lim = 2000
-        setter = { AudioSync.set(c, it) }
-        kind = "audio"; tick++
-    }
-    fun openSub(o: OnlineSubs) {
-        value = o.delay.value; step = 100; big = 500; lim = 30000
-        setter = { o.setDelay(it) }
-        kind = "sub"; tick++
-    }
-    fun close() { kind = "" }
-    fun label(): String = if (kind == "audio") (if (value == 0) "0 ms" else (if (value > 0) "+" else "") + value + " ms")
-        else (if (value == 0) "0.0 s" else (if (value > 0) "+" else "") + "%.1f s".format(value / 1000f))
-
-    fun key(ev: androidx.compose.ui.input.key.KeyEvent): Boolean {
-        val k = ev.key
-        val down = ev.type == androidx.compose.ui.input.key.KeyEventType.KeyDown
-        val up = ev.type == androidx.compose.ui.input.key.KeyEventType.KeyUp
-        when (k) {
-            androidx.compose.ui.input.key.Key.DirectionLeft, androidx.compose.ui.input.key.Key.DirectionRight -> {
-                if (down) {
-                    val s = if (ev.nativeKeyEvent.repeatCount > 3) big else step
-                    val n = (value + if (k == androidx.compose.ui.input.key.Key.DirectionRight) s else -s).coerceIn(-lim, lim)
-                    if (n != value) { value = n; setter(n) }
-                    tick++
-                }
-            }
-            androidx.compose.ui.input.key.Key.DirectionUp -> if (down) { value = 0; setter(0); tick++ }
-            androidx.compose.ui.input.key.Key.DirectionCenter, androidx.compose.ui.input.key.Key.Enter,
-            androidx.compose.ui.input.key.Key.NumPadEnter, androidx.compose.ui.input.key.Key.Back -> if (up) close()
-            else -> {}
-        }
-        return true
-    }
-}
-
-@androidx.compose.runtime.Composable
-fun DelayPillView(modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {
-    if (DelayPill.kind.isEmpty()) return
-    // Se ferme seule après 8 s sans toucher.
-    androidx.compose.runtime.LaunchedEffect(DelayPill.tick) {
-        kotlinx.coroutines.delay(8000)
-        DelayPill.close()
-    }
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
-    androidx.compose.foundation.layout.Column(
-        modifier.clip(shape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.88f))
-            .border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.25f), shape)
-            .padding(horizontal = 26.dp, vertical = 10.dp),
-        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
-    ) {
-        androidx.compose.material3.Text(
-            if (DelayPill.kind == "audio") "Audio delay" else "Subtitle delay",
-            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.7f), fontSize = 12.sp
-        )
-        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            androidx.compose.material3.Text("‹", color = androidx.compose.ui.graphics.Color.White, fontSize = 26.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-            androidx.compose.material3.Text(
-                DelayPill.label(), color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                modifier = androidx.compose.ui.Modifier.padding(horizontal = 22.dp).widthIn(min = 110.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-            androidx.compose.material3.Text("›", color = androidx.compose.ui.graphics.Color.White, fontSize = 26.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-        }
-        androidx.compose.material3.Text(
-            if (DelayPill.kind == "audio") "◀ ▶ sound earlier / later  ·  ▲ reset  ·  OK done"
-            else "◀ ▶ subtitles earlier / later  ·  ▲ reset  ·  OK done",
-            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.6f), fontSize = 11.sp
-        )
-    }
-}
+fun newState(s: String) = mutableStateOf(s)

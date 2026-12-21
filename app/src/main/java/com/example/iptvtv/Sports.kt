@@ -1078,10 +1078,7 @@ private fun whenLabel(t: Long, now: Long): String {
 @Composable
 private fun TeamLine(t: Team, col: Color, size: androidx.compose.ui.unit.TextUnit, crest: androidx.compose.ui.unit.Dp, score: Int? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        // Fin cercle sombre autour du disque : il reste net même sur une carte sélectionnée (fond clair).
-        Box(Modifier.size(crest).clip(RoundedCornerShape(crest)).background(CREST_DISC), contentAlignment = Alignment.Center) {
-            if (t.crest.isNotBlank()) AsyncImage(model = t.crest, contentDescription = null, modifier = Modifier.fillMaxSize().padding(crest * 0.12f), contentScale = ContentScale.Fit)
-        }
+        Crest(t.crest, Modifier.size(crest))
         Spacer(Modifier.width(10.dp))
         Text(t.short, color = col, fontSize = size, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (score != null) {
@@ -1197,6 +1194,29 @@ private val LIFTED_GREY = androidx.compose.ui.graphics.ColorFilter.colorMatrix(a
     0f, 0f, 0f, 1f, 0f
 )))
 
+// Écusson sans disque (comme ESPN / Sky) : la version « dark » d'ESPN (faite pour les fonds sombres) quand elle existe,
+// sinon l'écusson normal ; plus un fin contour clair qui suit sa forme, pour que les parties sombres se détachent du fond.
+private val darkMiss = java.util.Collections.synchronizedSet(HashSet<String>())
+private fun darkCrest(u: String): String? =
+    if (u.contains("/teamlogos/soccer/500/") && u !in darkMiss) u.replace("/teamlogos/soccer/500/", "/teamlogos/soccer/500-dark/") else null
+private val EDGE_DIRS = listOf(-1f to 0f, 1f to 0f, 0f to -1f, 0f to 1f, -0.7f to -0.7f, 0.7f to 0.7f, -0.7f to 0.7f, 0.7f to -0.7f)
+private val EDGE_TINT = androidx.compose.ui.graphics.ColorFilter.tint(Color.White.copy(alpha = 0.16f))
+
+@Composable
+fun Crest(url: String, modifier: Modifier, edge: androidx.compose.ui.unit.Dp = 1.dp) {
+    if (url.isBlank()) { Box(modifier); return }
+    var model by remember(url) { mutableStateOf(darkCrest(url) ?: url) }
+    val painter = coil.compose.rememberAsyncImagePainter(model, onState = { st ->
+        // Pas de version « dark » pour ce club : l'écusson normal (et on ne la redemande plus).
+        if (st is coil.compose.AsyncImagePainter.State.Error && model != url) { darkMiss.add(url); model = url }
+    })
+    Box(modifier, contentAlignment = Alignment.Center) {
+        if (painter.state is coil.compose.AsyncImagePainter.State.Success) for ((dx, dy) in EDGE_DIRS)
+            androidx.compose.foundation.Image(painter, null, Modifier.fillMaxSize().offset(edge * dx, edge * dy), contentScale = ContentScale.Fit, colorFilter = EDGE_TINT)
+        androidx.compose.foundation.Image(painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+    }
+}
+
 // Disque clair derrière les petits écussons (comme Sky / DAZN) : les écussons sombres restent visibles.
 val CREST_DISC = Color.White.copy(alpha = 0.16f)   // disque translucide (comme les apps de sport), plus de blanc plein
 
@@ -1208,9 +1228,7 @@ private fun GlassTeam(t: Team, score: Int?, scorers: String) {
             .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(34.dp).clip(RoundedCornerShape(34.dp)).background(CREST_DISC), contentAlignment = Alignment.Center) {
-            if (t.crest.isNotBlank()) AsyncImage(model = t.crest, contentDescription = null, modifier = Modifier.fillMaxSize().padding(5.dp), contentScale = ContentScale.Fit)
-        }
+        Crest(t.crest, Modifier.size(34.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(t.short, color = Th.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1746,10 +1764,7 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
     fun scorers(t: Team): String = goals.filter { it.teamId == t.id && it.player.isNotBlank() }.groupBy { it.player }.entries
         .joinToString(" \u00b7 ") { (p, gs) -> p + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " (og)" else "") } }
     @Composable fun crest(t: Team) {
-        // Sur la vidéo : disque bien plus clair (le disque translucide paraissait gris-bleu).
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(44.dp)).background(Color.White.copy(alpha = 0.82f)), contentAlignment = Alignment.Center) {
-            if (t.crest.isNotBlank()) AsyncImage(model = t.crest, contentDescription = null, modifier = Modifier.fillMaxSize().padding(5.dp), contentScale = ContentScale.Fit)
-        }
+        Crest(t.crest, Modifier.size(40.dp), edge = 1.5.dp)
     }
     val played = live || (now > fx.kick && fx.sh != null)
     Column(
