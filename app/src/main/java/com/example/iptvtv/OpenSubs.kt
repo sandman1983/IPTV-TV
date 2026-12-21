@@ -120,10 +120,12 @@ object OpenSubs {
         return if (t.isNotBlank() && System.currentTimeMillis() - ts < 20L * 3600_000L) t else login(c)
     }
 
-    suspend fun search(c: Context, q: OsQuery): List<OsResult> = withContext(Dispatchers.IO) {
+    // Dernière langue choisie dans « Search online » ("" = vos langues), gardée pendant que l'app est ouverte.
+    var lastPick = ""
+    suspend fun search(c: Context, q: OsQuery, only: List<String>? = null): List<OsResult> = withContext(Dispatchers.IO) {
         if (!ready(c)) throw OsError("Add your OpenSubtitles account in Settings › Display › Online info.")
         val key = apiKey(c)
-        val want = langs(c)
+        val want = only ?: langs(c)
         val langParam = osCodes(want).joinToString(",")
         // Paramètres en minuscules et par ordre alphabétique (demandé par l'API).
         fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
@@ -250,7 +252,7 @@ class OnlineSubs(
     val saved: androidx.compose.runtime.MutableState<String>,       // libellé du fichier téléchargé pour ce titre ("" = aucun), même s'il n'est pas affiché
     val restore: () -> Unit,                                         // reprend le fichier téléchargé
     val delay: androidx.compose.runtime.MutableState<Int>,
-    val search: suspend () -> List<OsResult>,
+    val search: suspend (List<String>?) -> List<OsResult>,   // null = vos langues
     val pick: suspend (OsResult) -> Unit,
     val off: () -> Unit,
     val setDelay: (Int) -> Unit
