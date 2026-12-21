@@ -956,6 +956,7 @@ fun SportsScreen(
                         if (FootballSrc.source.isNotEmpty()) item { PInfo("Scores from " + FootballSrc.source + (if (FootballSrc.ts > 0) " \u00b7 updated " + hm(FootballSrc.ts) else "")) }
                         // Photo du stade du grand match : ce qui s'est passé à la dernière recherche.
                         item { PInfo("Stadium: " + Stadium.status.ifEmpty { "no big match shown yet" }) }
+                        item { PInfo("Stadium photos: Wikipedia (Wikimedia Commons), shared by their authors under free licences") }
                     }
                     "fcats" -> {
                         // Toutes vos catégories ; activées = leurs chaînes ne servent qu'ici.
@@ -1123,8 +1124,6 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
                 onError = { picOk = false; Stadium.status = "${fx.venue} \u00b7 photo can't be shown" }, modifier = Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
                 0f to Color.Black.copy(alpha = 0.35f), 0.6f to Color.Black.copy(alpha = 0.45f), 1f to Color.Black.copy(alpha = 0.80f))))
-            Text("Photo: Wikipedia · " + fx.venue, color = Color.White.copy(alpha = 0.45f), fontSize = 9.sp, maxLines = 1,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 10.dp).widthIn(max = 160.dp), overflow = TextOverflow.Ellipsis)
         }
         if (photo == null && fx.home.crest.isNotBlank()) AsyncImage(model = fx.home.crest, contentDescription = null, alpha = 0.22f, colorFilter = LIFTED_GREY,
             contentScale = ContentScale.Fit, modifier = Modifier.size(wm).align(Alignment.CenterStart).offset(x = -wm / 2))
@@ -1260,7 +1259,9 @@ private val EDGE_TINT = androidx.compose.ui.graphics.ColorFilter.tint(Color.Whit
 fun Crest(url: String, modifier: Modifier, edge: androidx.compose.ui.unit.Dp = 1.dp) {
     if (url.isBlank()) { Box(modifier); return }
     var model by remember(url) { mutableStateOf(darkCrest(url) ?: url) }
-    val painter = coil.compose.rememberAsyncImagePainter(model, onState = { st ->
+    val ctx = LocalContext.current
+    val req = remember(model) { coil.request.ImageRequest.Builder(ctx).data(model).transformations(TrimAlpha).build() }
+    val painter = coil.compose.rememberAsyncImagePainter(req, onState = { st ->
         // Pas de version « dark » pour ce club : l'écusson normal (et on ne la redemande plus).
         if (st is coil.compose.AsyncImagePainter.State.Error && model != url) { darkMiss.add(url); model = url }
     })
@@ -1268,6 +1269,24 @@ fun Crest(url: String, modifier: Modifier, edge: androidx.compose.ui.unit.Dp = 1
         if (painter.state is coil.compose.AsyncImagePainter.State.Success) for ((dx, dy) in EDGE_DIRS)
             androidx.compose.foundation.Image(painter, null, Modifier.fillMaxSize().offset(edge * dx, edge * dy), contentScale = ContentScale.Fit, colorFilter = EDGE_TINT)
         androidx.compose.foundation.Image(painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+    }
+}
+
+// Les écussons arrivent avec plus ou moins de marge transparente autour : on la retire,
+// pour que tous les écussons aient la même taille à l'écran.
+object TrimAlpha : coil.transform.Transformation {
+    override val cacheKey = "trimAlpha1"
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
+        val w = input.width; val h = input.height
+        if (w < 4 || h < 4 || !input.hasAlpha()) return input
+        val px = IntArray(w * h)
+        try { input.getPixels(px, 0, w, 0, 0, w, h) } catch (e: Exception) { return input }
+        var l = w; var t = h; var r = -1; var b = -1
+        for (y in 0 until h) { val o = y * w; for (x in 0 until w) if ((px[o + x] ushr 24) > 20) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y } }
+        if (r < 0) return input
+        val cw = r - l + 1; val ch = b - t + 1
+        if (cw >= w - 2 && ch >= h - 2) return input
+        return android.graphics.Bitmap.createBitmap(input, l, t, cw, ch)
     }
 }
 
@@ -1654,7 +1673,7 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                             Versions.quality(c.name).takeIf { it.isNotEmpty() },
                             if (c.id == cur.id) (if ((cfg.ov[c.id]?.src ?: 0) != 0) "Playing (other version)" else "Playing") else if (pc == c.id) "Playing (other version)" else null
                         )
-                        PlayerRow(i == sel) {
+                        PlayerRow(i == sel, line = true) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 ChLogo(c)
                                 Column(Modifier.padding(start = 10.dp).weight(1f)) {
@@ -1697,7 +1716,7 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                                     if (orig) null else v.cat.takeIf { it.isNotBlank() },
                                     if (playing) "Playing" else null
                                 )
-                                PlayerRow(idx == sel) {
+                                PlayerRow(idx == sel, line = true) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         ChLogo(v)
                                         Column(Modifier.padding(start = 10.dp).weight(1f)) {
@@ -1789,10 +1808,16 @@ private fun ChLogo(c: Channel) {
 
 // Ligne d'un panneau du lecteur : sélection comme « Recent » (cadre à la couleur du thème + légère lueur).
 @Composable
-private fun PlayerRow(on: Boolean, fixedH: androidx.compose.ui.unit.Dp? = null, content: @Composable ColumnScope.() -> Unit) {
+private fun PlayerRow(on: Boolean, fixedH: androidx.compose.ui.unit.Dp? = null, line: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val fc = if (Th.solidFocus) Color.White else Th.sel
     Column(
-        Modifier.then(if (fixedH != null) Modifier.height(fixedH) else Modifier).padding(bottom = 4.dp).fillMaxWidth()
+        Modifier.then(if (fixedH != null) Modifier.height(fixedH) else Modifier)
+            // Fine ligne de séparation sous la ligne (comme dans le hub Football), cachée sous la ligne sélectionnée.
+            .then(if (line && !on) Modifier.drawBehind {
+                drawLine(Color.White.copy(alpha = 0.10f), androidx.compose.ui.geometry.Offset(10.dp.toPx(), size.height - 0.5.dp.toPx()),
+                    androidx.compose.ui.geometry.Offset(size.width - 10.dp.toPx(), size.height - 0.5.dp.toPx()), 1.dp.toPx())
+            } else Modifier)
+            .padding(bottom = 4.dp).fillMaxWidth()
             .then(if (on) Modifier.drawBehind {
                 for (k in 1..5) {
                     val d = k * 1.3.dp.toPx()
@@ -1827,61 +1852,116 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
     fun scorers(t: Team): String = goals.filter { it.teamId == t.id && it.player.isNotBlank() }.groupBy { it.player }.entries
         .joinToString(" \u00b7 ") { (p, gs) -> p + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " (og)" else "") } }
     val played = live || (now > fx.kick && fx.sh != null)
-    val sh = scorers(fx.home); val sa = scorers(fx.away)
-    // Hauteur fixe (comme DAZN / Sky) : équipes et score au milieu de la barre ; les buteurs arrivent dessous sans la faire grandir.
-    val shape = RoundedCornerShape(16.dp)
-    Box(
-        Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp).height(96.dp)
-            .then(if (Th.shine) Modifier.shine(shape, 1f, width = 1.5.dp, glow = false) else Modifier)
-            .clip(shape).background(BIG_TILE).glassEdge(shape)
-    ) {
-        // Grands écussons en filigrane aux deux bords (même style que le grand match, plus discrets sur la vidéo).
-        // Coupés seulement sur le côté (jamais en haut ni en bas), sous la ligne du haut, et fondus vers le milieu.
-        val wm = 66.dp
-        fun Modifier.fadeTo(left: Boolean) = this.graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
-            .drawWithContent {
-                drawContent()
-                drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(
-                    if (left) listOf(Color.Black, Color.Transparent) else listOf(Color.Transparent, Color.Black)),
-                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+    val sh = if (hide) "" else scorers(fx.home)
+    val sa = if (hide) "" else scorers(fx.away)
+    val hc = teamColor(fx.home) ?: Color.White.copy(alpha = 0.55f)
+    val ac = teamColor(fx.away) ?: Color.White.copy(alpha = 0.55f)
+    val tileH = 54.dp
+    val pillW = 270.dp
+    val sideW = 84.dp
+    val scoreW = 120.dp
+    val gap = 6.dp
+    val totalW = sideW * 2 + gap * 2 + pillW * 2 + scoreW
+    // Tuiles de verre (comme les habillages TV) : même fond que les autres panneaux, reflet en haut.
+    fun Modifier.tile(shape: androidx.compose.ui.graphics.Shape) = this.clip(shape).background(BIG_TILE)
+        .then(if (Th.shine) Modifier.shine(shape, 1f, width = 1.5.dp, glow = false) else Modifier)
+        .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+    Column(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Minute (mi-temps, coup d'envoi) : la pastille de l'app, au-dessus de l'équipe à domicile.
+        Row(Modifier.width(totalW), verticalAlignment = Alignment.Bottom) {
+            Spacer(Modifier.width(sideW + gap + 18.dp))
+            Row(
+                Modifier.clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.55f)).background(Color.White.copy(alpha = 0.08f))
+                    .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (live) { LiveDot(7.dp); Spacer(Modifier.width(5.dp)) }
+                Text(if (live) minuteLabel(fx, now) else if (played) "FT" else "Kick-off " + hm(fx.kick), color = Th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
-        if (fx.home.crest.isNotBlank()) AsyncImage(model = fx.home.crest, contentDescription = null, alpha = 0.16f, colorFilter = LIFTED_GREY,
-            contentScale = ContentScale.Fit, modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 4.dp).offset(x = -wm * 0.22f).size(wm).fadeTo(true))
-        if (fx.away.crest.isNotBlank()) AsyncImage(model = fx.away.crest, contentDescription = null, alpha = 0.16f, colorFilter = LIFTED_GREY,
-            contentScale = ContentScale.Fit, modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 4.dp).offset(x = wm * 0.22f).size(wm).fadeTo(false))
-        // En haut : compétition et minute à gauche, logo de la chaîne à droite (son nom s'il n'a pas de logo).
-        Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (fx.emblem.isNotBlank()) { LeagueLogo(fx.emblem, 15.dp); Spacer(Modifier.width(6.dp)) }
-            Text(fx.comp, color = Th.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Spacer(Modifier.width(10.dp))
-            if (live) { LiveDot(8.dp); Spacer(Modifier.width(5.dp)); Text(minuteLabel(fx, now), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-            else if (!played) Text("Kick-off " + hm(fx.kick), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            if (ch.icon.isNotBlank()) AsyncImage(model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                contentScale = ContentScale.Fit, alignment = Alignment.CenterEnd, modifier = Modifier.size(64.dp, 24.dp))
-            else Text(niceName(ch.name), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        // Équipes et score : au centre de la barre.
-        Row(Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(fx.home.short, color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
-            Spacer(Modifier.width(12.dp)); Crest(fx.home.crest, Modifier.size(34.dp), edge = 1.5.dp); Spacer(Modifier.width(16.dp))
-            Text(if (hide) "FT" else if (played) "${fx.sh ?: 0}  \u2013  ${fx.sa ?: 0}" else "vs", color = Th.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-            Spacer(Modifier.width(16.dp)); Crest(fx.away.crest, Modifier.size(34.dp), edge = 1.5.dp); Spacer(Modifier.width(12.dp))
-            Text(fx.away.short, color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        }
-        // Buteurs : sous les équipes, en bas de la barre.
-        if (!hide && (sh.isNotEmpty() || sa.isNotEmpty())) {
-            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 7.dp)) {
-                Text(if (sh.isEmpty()) "" else "\u26BD  $sh", color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(110.dp))
-                Text(if (sa.isEmpty()) "" else "\u26BD  $sa", color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // Tuile compétition.
+            Box(Modifier.size(sideW, tileH - 6.dp).tile(Bevel(right = true)).padding(end = 12.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (fx.emblem.isNotBlank()) LeagueLogo(fx.emblem, 20.dp)
+                    Text(fx.comp, color = Th.text, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp))
+                }
             }
+            Spacer(Modifier.width(gap))
+            // Équipe à domicile : nom, écusson ; fin trait de sa couleur en bas.
+            Box(Modifier.size(pillW, tileH).tile(Bevel(left = true))) {
+                Row(Modifier.fillMaxSize().padding(start = 26.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(fx.home.short.uppercase(), color = Th.text, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(12.dp))
+                    Crest(fx.home.crest, Modifier.size(34.dp), edge = 1.2.dp)
+                }
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, hc))))
+            }
+            // Score : deux moitiés éclairées aux couleurs des équipes.
+            Box(
+                Modifier.size(scoreW, tileH + 8.dp).tile(RoundedCornerShape(12.dp))
+                    .background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to hc.copy(alpha = 0.22f), 0.5f to Color.Transparent, 1f to ac.copy(alpha = 0.22f))),
+                contentAlignment = Alignment.Center
+            ) {
+                if (hide || !played) Text(if (hide) "FT" else "vs", color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                else Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${fx.sh ?: 0}", color = Th.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("  /  ", color = Color.White.copy(alpha = 0.35f), fontSize = 22.sp)
+                    Text("${fx.sa ?: 0}", color = Th.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+            // Équipe à l'extérieur : écusson, nom.
+            Box(Modifier.size(pillW, tileH).tile(Bevel(right = true))) {
+                Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 26.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Crest(fx.away.crest, Modifier.size(34.dp), edge = 1.2.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text(fx.away.short.uppercase(), color = Th.text, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                }
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(ac, Color.Transparent))))
+            }
+            Spacer(Modifier.width(gap))
+            // Tuile chaîne : son logo (son nom s'il n'en a pas).
+            Box(Modifier.size(sideW, tileH - 6.dp).tile(Bevel(left = true)).padding(start = 16.dp, end = 8.dp), contentAlignment = Alignment.Center) {
+                if (ch.icon.isNotBlank()) AsyncImage(model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
+                    contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().height(28.dp))
+                else Text(niceName(ch.name), color = Th.sub, fontSize = 10.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
+        // Buteurs : petites pastilles sous chaque équipe (place gardée : la barre ne bouge pas quand un but arrive).
+        Row(Modifier.width(totalW).height(26.dp), verticalAlignment = Alignment.Top) {
+            Spacer(Modifier.width(sideW + gap))
+            Box(Modifier.width(pillW), contentAlignment = Alignment.TopEnd) { if (sh.isNotEmpty()) ScorerChip(sh) }
+            Spacer(Modifier.width(scoreW))
+            Box(Modifier.width(pillW), contentAlignment = Alignment.TopStart) { if (sa.isNotEmpty()) ScorerChip(sa) }
         }
     }
 }
 
+@Composable
+private fun ScorerChip(txt: String) {
+    val shp = RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp)
+    Text("\u26BD  $txt", color = Th.text.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(horizontal = 18.dp).clip(shp).background(BIG_TILE).border(1.dp, Color.White.copy(alpha = 0.12f), shp)
+            .padding(horizontal = 12.dp, vertical = 3.dp))
+}
+
+// Forme à bords biseautés (gauche et/ou droite) ; les angles droits sont légèrement arrondis.
+private class Bevel(val left: Boolean = false, val right: Boolean = false) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline {
+        val k = size.height * 0.36f
+        val r = with(density) { 6.dp.toPx() }
+        val w = size.width; val h = size.height
+        val p = androidx.compose.ui.graphics.Path()
+        if (left) p.moveTo(k, 0f) else { p.moveTo(0f, r); p.quadraticBezierTo(0f, 0f, r, 0f) }
+        if (right) p.lineTo(w, 0f) else { p.lineTo(w - r, 0f); p.quadraticBezierTo(w, 0f, w, r) }
+        if (right) p.lineTo(w - k, h) else { p.lineTo(w, h - r); p.quadraticBezierTo(w, h, w - r, h) }
+        if (left) p.lineTo(0f, h) else { p.lineTo(r, h); p.quadraticBezierTo(0f, h, 0f, h - r) }
+        p.close()
+        return androidx.compose.ui.graphics.Outline.Generic(p)
+    }
+}
 
 // Logo d'une compétition : version « dark » d'ESPN telle quelle ; logo normal (« #w ») dessiné en blanc.
 // dark = sur une pastille claire (thème Contraste élevé, pastille du focus) : logo en sombre.

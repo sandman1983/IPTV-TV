@@ -2918,14 +2918,10 @@ fun PlayerScreen(
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                // Petite vignette du programme (sinon le logo sur fond sombre), logo de la chaîne dans le coin.
+                                // Petite vignette du programme, propre (le logo est à côté du nom) ; sinon le logo sur fond sombre.
                                 Box(Modifier.size(68.dp, 38.dp).clip(RoundedCornerShape(6.dp)).background(Th.cell)) {
                                     if (pr != null && pr.icon.isNotBlank()) {
                                         ProgPic(pr.icon, Modifier.fillMaxSize())
-                                        if (ch.icon.isNotBlank()) AsyncImage(
-                                            model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                                            modifier = Modifier.align(Alignment.BottomStart).padding(3.dp).size(26.dp, 14.dp), contentScale = ContentScale.Fit
-                                        )
                                     } else if (ch.icon.isNotBlank()) {
                                         AsyncImage(
                                             model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
@@ -2934,10 +2930,20 @@ fun PlayerScreen(
                                     }
                                 }
                                 Column(Modifier.padding(start = 10.dp).weight(1f)) {
-                                    Text(
-                                        (if (n > 0) "%03d · ".format(n) else "") + niceName(ch.name), color = Color.White, fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
-                                    )
+                                    // Logo de la chaîne à la place du numéro (comme Sky / Apple TV) ; le numéro si la chaîne n'a pas de logo.
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (ch.icon.isNotBlank()) {
+                                            AsyncImage(
+                                                model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
+                                                modifier = Modifier.size(48.dp, 22.dp), contentScale = ContentScale.Fit, alignment = Alignment.CenterStart
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                        }
+                                        Text(
+                                            (if (ch.icon.isBlank() && n > 0) "%03d · ".format(n) else "") + niceName(ch.name), color = Color.White, fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     Text(pr?.title ?: "No guide information", color = Color.White.copy(alpha = if (sel) 0.8f else 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (pr != null) Bar(fracOf(pr, nowMs), Modifier.padding(top = 4.dp).fillMaxWidth(), 3.dp)
                                 }
