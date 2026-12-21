@@ -644,6 +644,7 @@ fun SportsScreen(
     val lc = rememberLazyListState()
     val rowStates = remember { HashMap<String, androidx.compose.foundation.lazy.LazyListState>() }
     val navScope = rememberCoroutineScope()
+    var onPill by remember { mutableStateOf(false) }
     // Bas depuis les pilules : la carte quittée (ou la première). Sa rangée a pu sortir de l'écran (autre filtre, défilement) :
     // on la ramène d'abord, puis on pose la sélection (avant, la sélection restait bloquée sur la pilule).
     fun goCard(want: String?): Boolean {
@@ -713,7 +714,17 @@ fun SportsScreen(
         }
         if (cust.isEmpty()) try { pillReq("#custom").requestFocus() } catch (e: Exception) { }
     }
-    BackHandler { if (pick != null) { pick = null; watchOn = false } else if (cust.isNotEmpty()) custBack() else RailNav.focusMenu?.invoke() ?: onBack() }
+    BackHandler {
+        if (pick != null) { pick = null; watchOn = false }
+        else if (cust.isNotEmpty()) custBack()
+        // Sur une carte : retour à la pilule de la compétition (liste remise en haut), comme Films / Séries.
+        else if (!onPill && keysRef[0].isNotEmpty()) {
+            navScope.launch { try { lc.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+            try { pillReq(filter).requestFocus() } catch (e: Exception) { RailNav.focusMenu?.invoke() ?: onBack() }
+        }
+        // Sur les pilules : le menu.
+        else RailNav.focusMenu?.invoke() ?: onBack()
+    }
 
     val msgNow = when {
         matches == null && err.isEmpty() -> "Loading matches\u2026"
@@ -803,7 +814,7 @@ fun SportsScreen(
                 val pills = listOf("") + comps + "#custom"
                 val compLogo = remember(all) { all.associate { it.fx.comp to it.fx.emblem } }
                 PillBar(Modifier.weight(1f, fill = false)) {
-                    LazyRow(Modifier.focusProperties { enter = { pillReq(filter) } }.focusGroup()
+                    LazyRow(Modifier.onFocusChanged { onPill = it.hasFocus }.focusProperties { enter = { pillReq(filter) } }.focusGroup()
                         .onPreviewKeyEvent { ev ->
                             ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && goCard(last[0].takeIf { it in keysRef[0] })
                         }) {
@@ -1032,7 +1043,7 @@ private fun whenLabel(t: Long, now: Long): String {
 private fun TeamLine(t: Team, col: Color, size: androidx.compose.ui.unit.TextUnit, crest: androidx.compose.ui.unit.Dp, score: Int? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // Fin cercle sombre autour du disque : il reste net même sur une carte sélectionnée (fond clair).
-        Box(Modifier.size(crest).clip(RoundedCornerShape(crest)).background(CREST_DISC).border(1.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(crest)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(crest).clip(RoundedCornerShape(crest)).background(CREST_DISC), contentAlignment = Alignment.Center) {
             if (t.crest.isNotBlank()) AsyncImage(model = t.crest, contentDescription = null, modifier = Modifier.fillMaxSize().padding(crest * 0.12f), contentScale = ContentScale.Fit)
         }
         Spacer(Modifier.width(10.dp))
@@ -1096,7 +1107,7 @@ private val LIFTED_GREY = androidx.compose.ui.graphics.ColorFilter.colorMatrix(a
 )))
 
 // Disque clair derrière les petits écussons (comme Sky / DAZN) : les écussons sombres restent visibles.
-val CREST_DISC = Color(0xFFE4E6EA)
+val CREST_DISC = Color.White.copy(alpha = 0.16f)   // disque translucide (comme les apps de sport), plus de blanc plein
 
 // Panneau de verre d'une équipe : écusson, nom, buteurs dessous, score à droite.
 @Composable
@@ -1160,7 +1171,8 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
             .background(if (f) (if (Th.solidFocus) Color.White else Th.sel).copy(alpha = 0.14f) else Color.Transparent)
             .then(if (f) Modifier.glassFrame(RoundedCornerShape(12.dp), width = 2.dp) else Modifier.border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp)))
     ) {
-      Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
+      // En direct : un peu de place en bas pour la barre du match, qui reste dans le cadre de sélection.
+      Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = if (liveRow) 14.dp else 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (fx.emblem.isNotBlank()) { LeagueLogo(fx.emblem, 15.dp); Spacer(Modifier.width(5.dp)) }
             Text((if (fav) "\u2605 " else "") + fx.comp, color = sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -1179,6 +1191,8 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
         Spacer(Modifier.height(3.dp))
         TeamLine(fx.away, fg, 16.sp, 22.dp, if (showSc) fx.sa else null)
         Spacer(Modifier.weight(1f))
+        // Fine ligne entre les clubs et la date / les chaînes.
+        Box(Modifier.fillMaxWidth().padding(bottom = 5.dp).height(1.dp).background(Color.White.copy(alpha = 0.12f)))
         if (reair) {
             // Prochaine diffusion : « Now » (à l'antenne) ou le jour et l'heure, et la chaîne.
             val nx = m.chans.filter { it.second.stop > now }.minByOrNull { it.second.start }
@@ -1199,7 +1213,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
         }
       }
       // Match en direct : barre de progression du match, la même que sur les cartes de l'accueil (bord du bas).
-      if (liveRow) Bar(matchFrac(fx, now), Modifier.align(Alignment.BottomStart).fillMaxWidth(), 6.dp)
+      if (liveRow) Bar(matchFrac(fx, now), Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 7.dp), 4.dp)
     }
 }
 
@@ -1209,7 +1223,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
 // Haut / Bas : bandeau du match. OK : « Watch on » (chaînes et versions qui le diffusent).
 // Gauche : autres matchs en direct. Retour : ferme ce qui est ouvert, sinon revient à Football sur la carte du match.
 @Composable
-fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) -> Unit, onGuide: () -> Unit, onBack: () -> Unit) {
+fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) -> Unit, onGuide: () -> Unit, onCfg: (Cfg) -> Unit = {}, onBack: () -> Unit) {
     DarkZone()
     val ctx = LocalContext.current
     var clock by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -1284,8 +1298,13 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
         val curId = cur.id
         val (o, v) = withContext(Dispatchers.Default) {
             val seen = HashSet<String>()
-            base.forEach { seen.add(it.url) }
-            val groups = base.map { c -> c to Versions.of(c, all, cfg).filter { it.id != c.id && seen.add(it.url) }.sortedBy { qRank(it) } }
+            // Une chaîne qui joue déjà une autre version a l'adresse de cette version : on ne la compte pas, pour garder la version dans la liste.
+            base.forEach { if ((cfg.ov[it.id]?.src ?: 0) == 0) seen.add(it.url) }
+            val groups = base.map { c ->
+                val vl = Versions.of(c, all, cfg).filter { it.id != c.id && seen.add(it.url) }.sortedBy { qRank(it) }
+                // Version retenue pour cette chaîne : en tête, « Original version » (la chaîne elle-même) pour revenir au flux d'origine.
+                c to (if ((cfg.ov[c.id]?.src ?: 0) != 0 && vl.isNotEmpty()) listOf(c) + vl else vl)
+            }
             // Chaîne regardée qui n'est ni dans la liste ni une version connue : ajoutée en tête.
             val known = curId in base.map { it.id } || groups.any { g -> g.second.any { it.id == curId } }
             val playIn = { c: Channel -> c.id == curId || groups.firstOrNull { it.first.id == c.id }?.second?.any { it.id == curId } == true }
@@ -1345,7 +1364,15 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
             }
             "vers" -> {
                 val c = verFlat.getOrNull(sel) ?: return
-                if (c.id != cur.id) onSwitch(c)
+                // Comme en TV en direct : la version choisie est retenue pour cette chaîne (Ov.src). Au retour dans Football,
+                // et partout ailleurs, la chaîne joue cette version. La chaîne elle-même = « Original version ».
+                val parent = vers.firstOrNull { g -> g.second.any { it.id == c.id } }?.first
+                if (parent != null) {
+                    val nsrc = if (c.id == parent.id) 0 else c.id
+                    onCfg(cfg.copy(ov = cfg.ov + (parent.id to (cfg.ov[parent.id] ?: Ov()).copy(src = nsrc))))
+                    m?.let { SportsMem.pref[it.key] = parent.id }
+                    onSwitch(parent)
+                } else if (c.id != cur.id) onSwitch(c)
                 panel = ""; showBar()
             }
             "live" -> {
@@ -1453,7 +1480,7 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                         val bits = listOfNotNull(
                             countryOf(c.cat, cfg).takeIf { it.isNotEmpty() }?.let { countryLabel(it) },
                             Versions.quality(c.name).takeIf { it.isNotEmpty() },
-                            if (c.id == cur.id) "Playing" else if (pc == c.id) "Playing (other version)" else null
+                            if (c.id == cur.id) (if ((cfg.ov[c.id]?.src ?: 0) != 0) "Playing (other version)" else "Playing") else if (pc == c.id) "Playing (other version)" else null
                         )
                         PlayerRow(i == sel) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1489,17 +1516,21 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                         for (v in vl) {
                             val idx = k++
                             item(key = "v${parent.id}_${v.id}") {
+                                // Lecture : la version retenue de la chaîne (ou la chaîne elle-même = flux d'origine).
+                                val orig = v.id == parent.id
+                                val used = cfg.ov[parent.id]?.src ?: 0
+                                val playing = if (orig) false else (cur.id == parent.id && used == v.id) || v.id == cur.id
                                 val bits = listOfNotNull(
-                                    Versions.quality(v.name).takeIf { it.isNotEmpty() },
-                                    v.cat.takeIf { it.isNotBlank() },
-                                    if (v.id == cur.id) "Playing" else null
+                                    if (orig) "Back to the original stream" else Versions.quality(v.name).takeIf { it.isNotEmpty() },
+                                    if (orig) null else v.cat.takeIf { it.isNotBlank() },
+                                    if (playing) "Playing" else null
                                 )
                                 PlayerRow(idx == sel) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         ChLogo(v)
                                         Column(Modifier.padding(start = 10.dp).weight(1f)) {
-                                            Text(niceName(v.name), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            if (bits.isNotEmpty()) Text((if (v.id == cur.id) "\u25B6  " else "") + bits.joinToString(" \u00b7 "), color = Color.White.copy(alpha = if (idx == sel) 0.8f else 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(if (orig) "Original version" else niceName(v.name), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            if (bits.isNotEmpty()) Text((if (playing) "\u25B6  " else "") + bits.joinToString(" \u00b7 "), color = Color.White.copy(alpha = if (idx == sel) 0.8f else 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
@@ -1558,7 +1589,7 @@ private fun SidePanel(p: Float, right: Boolean, content: @Composable ColumnScope
                 .graphicsLayer { translationX = sgn * (1f - p) * 480.dp.toPx() }
                 .width(340.dp).heightIn(max = maxHeight - 64.dp)
                 .clip(RoundedCornerShape(22.dp))
-                .background(Color.Black.copy(alpha = 0.94f))
+                .background(Color.Black.copy(alpha = 0.80f))
                 .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(22.dp))
                 .padding(top = 14.dp, start = 12.dp, end = 12.dp, bottom = 10.dp),
             content = content
@@ -1577,9 +1608,10 @@ private fun PanelHead(title: String, sub: String) {
 // Logo de la chaîne sur fond sombre (comme les vignettes sans image de « Recent »).
 @Composable
 private fun ChLogo(c: Channel) {
-    Box(Modifier.size(56.dp, 32.dp).clip(RoundedCornerShape(6.dp)).background(Th.cell), contentAlignment = Alignment.Center) {
+    // Logo seul (sans boîte de fond), plus grand.
+    Box(Modifier.size(64.dp, 36.dp), contentAlignment = Alignment.Center) {
         if (c.icon.isNotBlank()) AsyncImage(model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert),
-            modifier = Modifier.fillMaxSize().padding(5.dp), contentScale = ContentScale.Fit)
+            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
     }
 }
 

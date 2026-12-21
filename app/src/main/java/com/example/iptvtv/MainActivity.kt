@@ -1436,7 +1436,7 @@ fun App() {
                 }
                 // Match lancé depuis Football : lecteur du match (pas de zapping ; Retour revient à Football sur sa carte).
                 cur != null && full && fromSports -> MatchPlayer(cur, all, cfg, { play(it) },
-                    { fromSports = false; guideFromMini = true; screen = "guide" }) {
+                    { fromSports = false; guideFromMini = true; screen = "guide" }, onCfg = { cfg = it; saveCfg(ctx, it) }) {
                     fromSports = false; full = false; RailNav.back = ""; screen = "sports"
                 }
                 cur != null && full -> PlayerScreen(
