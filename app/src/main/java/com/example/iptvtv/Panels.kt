@@ -830,7 +830,8 @@ fun PItem(
     leading: (@Composable (Boolean) -> Unit)? = null,
     trailing: (@Composable (Boolean) -> Unit)? = null,
     onFocus: () -> Unit = {},
-    titleSize: Int = 16
+    titleSize: Int = 16,
+    subView: (@Composable (Boolean) -> Unit)? = null   // à la place du sous-titre (ex. « NOW · 38 min left » et sa barre)
 ) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
@@ -984,7 +985,8 @@ fun PItem(
                 maxLines = 1, softWrap = false, overflow = if (f) TextOverflow.Clip else TextOverflow.Ellipsis,
                 modifier = if (f) Modifier.basicMarquee() else Modifier
             )
-            if (sub.isNotBlank()) {
+            if (subView != null) subView(f)
+            else if (sub.isNotBlank()) {
                 Text(
                     sub, color = if (f) (if (Th.solidFocus) Th.focusSub else P_SUB_DARK) else P_SUB, fontSize = 12.sp,
                     maxLines = 1, softWrap = false, overflow = if (f) TextOverflow.Clip else TextOverflow.Ellipsis,

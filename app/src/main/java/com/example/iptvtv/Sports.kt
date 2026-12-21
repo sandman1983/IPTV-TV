@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -586,7 +587,10 @@ fun SportsScreen(
     fun fav(m: Match) = FootPrefs.isClub(m.fx.home.id) || FootPrefs.isClub(m.fx.away.id)
     // Compétitions choisies seulement (celles chargées pour les clubs suivis servent à « My clubs »).
     val all = allM.filter { it.fx.slug in FootPrefs.comps }
-    val comps = remember(all) { all.groupingBy { it.fx.comp }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
+    // Pastilles : d'abord les compétitions avec des matchs en direct ou à venir, puis celles qui n'ont que des rediffusions.
+    val reairAll = reairM.filter { m -> m.fx.slug in FootPrefs.comps && m.chans.any { it.second.stop > clock } }
+    fun byCount(l: List<Match>) = l.groupingBy { it.fx.comp }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+    val comps = remember(all, reairAll) { (byCount(all) + byCount(reairAll)).distinct() }
     val shownM = if (filter.isEmpty()) all else all.filter { it.fx.comp == filter }
     // Ordre dans chaque rangée : vos clubs, puis les matchs sur vos chaînes, puis l'heure.
     val order = compareBy<Match>({ if (fav(it)) 0 else 1 }, { if (it.chans.isEmpty()) 1 else 0 }, { it.fx.kick })
@@ -680,6 +684,13 @@ fun SportsScreen(
             }
         }
         return true
+    }
+    // La compétition choisie n'a plus rien (dernière rediffusion terminée…) : sa pastille disparaît, on revient sur « All ».
+    LaunchedEffect(comps) {
+        if (filter.isEmpty() || filter in comps || matches == null) return@LaunchedEffect
+        filter = ""
+        delay(80)
+        if (!RailNav.hasFocus && !heroF && cust.isEmpty() && pick == null) try { pillReq("").requestFocus() } catch (e: Exception) { }
     }
     LaunchedEffect(matches != null) {
         if (matches == null) return@LaunchedEffect
@@ -850,7 +861,7 @@ fun SportsScreen(
                 Spacer(Modifier.width(18.dp))
                 // Filtres : Tout + les compétitions qui ont des matchs (le filtre s'applique en s'y posant, comme les onglets).
                 val pills = listOf("") + comps + "#custom"
-                val compLogo = remember(all) { all.associate { it.fx.comp to it.fx.emblem } }
+                val compLogo = remember(all, reairAll) { (reairAll + all).associate { it.fx.comp to it.fx.emblem } }
                 PillBar(Modifier.weight(1f, fill = false)) {
                     LazyRow(Modifier.onFocusChanged { onPill = it.hasFocus }.focusProperties { enter = { pillReq(filter) } }.focusGroup()
                         .onPreviewKeyEvent { ev ->
@@ -954,8 +965,9 @@ fun SportsScreen(
                         // Catégories dont le guide n'est fiable qu'en direct : pas de rediffusions trouvées sur leurs chaînes.
                         item { PItem("Live matches only", cfg.liveOnly.joinToString(", ").ifBlank { "None \u00b7 categories never used for re-airings" }, { cust = "lcats" }, autoFocus = custRet == "lcats") }
                         // D'où viennent les matchs (pour vérifier que les scores sont en direct).
-                        if (FootballSrc.source.isNotEmpty()) item { PInfo("Scores from " + FootballSrc.source + (if (FootballSrc.ts > 0) " \u00b7 updated " + hm(FootballSrc.ts) else "")) }
-                        item { PInfo("Stadium photos: Wikipedia (Wikimedia Commons), shared by their authors under free licences") }
+                        // Les deux sources l'une sous l'autre, dans le même texte (sans l'espace entre deux lignes de la liste).
+                        item { PInfo((if (FootballSrc.source.isNotEmpty()) "Scores from " + FootballSrc.source + (if (FootballSrc.ts > 0) " \u00b7 updated " + hm(FootballSrc.ts) else "") + "\n" else "") +
+                            "Stadium photos: Wikipedia (Wikimedia Commons)") }
                     }
                     "fcats" -> {
                         // Toutes vos catégories ; activées = leurs chaînes ne servent qu'ici.
@@ -1033,8 +1045,8 @@ fun SportsScreen(
                     val rem = "${c.id}_${p.start}_rem" in remIds
                     val on = started && playing?.id == c.id
                     val airing = isRe && p.start <= clock && clock < p.stop
-                    val sub = if (isRe) listOfNotNull(if (airing) "Now" else whenLabel(p.start, clock), countryLabel(countryOf(c.cat, cfg)), q.ifBlank { null },
-                        if (airing) "OK to watch" else if (rem) "Reminder set" else "Remind me").joinToString(" \u00b7 ")
+                    val sub = if (isRe) listOfNotNull(whenLabel(p.start, clock), countryLabel(countryOf(c.cat, cfg)), q.ifBlank { null },
+                        if (rem) "Reminder set" else "Remind me").joinToString(" \u00b7 ")
                         else listOfNotNull(countryLabel(countryOf(c.cat, cfg)), q.ifBlank { null }, if (on) "Playing" else null,
                         if (!started) (if (rem) "Reminder set" else "Remind me") else null).joinToString(" \u00b7 ")
                     PItem(niceName(c.name), sub, {
@@ -1042,7 +1054,20 @@ fun SportsScreen(
                         // En direct : la chaîne passe au mini téléviseur et devient celle du match.
                         else if (started) { SportsMem.pref[pm.key] = c.id; SportsMem.lastTune = System.currentTimeMillis(); onPreview(c); pick = null; watchOn = false }
                         else onDvr(c, p, if (rem) "unrem" else "rem")
-                    }, icon = c.icon, autoFocus = if (started) (chosen(pm)?.id == c.id) else i == 0)
+                    }, icon = c.icon, autoFocus = if (started) (chosen(pm)?.id == c.id) else i == 0,
+                        // Rediffusion à l'antenne : « NOW » (couleur du thème), le temps restant en clair, et l'avancement du programme.
+                        subView = if (!airing) null else ({ f ->
+                            val solid = f && Th.solidFocus
+                            val place = listOfNotNull(countryLabel(countryOf(c.cat, cfg)), q.ifBlank { null }).joinToString(" \u00b7 ")
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("NOW", color = if (solid) Th.focusText else Th.sel, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                                Text("  \u00b7  " + leftTxt(p.stop), color = if (solid) Th.focusText else Th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                if (place.isNotBlank()) Text("  \u00b7  $place", color = if (solid) Th.focusSub else Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            CompositionLocalProvider(LocalRowFocused provides solid) {
+                                Bar(fracOf(p, clock), Modifier.padding(top = 5.dp).fillMaxWidth(), 3.dp)
+                            }
+                        }))
                 }
             }
         }
@@ -1787,6 +1812,11 @@ private fun SidePanel(p: Float, right: Boolean, content: @Composable ColumnScope
                 .clip(RoundedCornerShape(22.dp))
                 .background(Color.Black.copy(alpha = 0.80f))
                 .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(22.dp))
+                // Éclat du bord comme la barre du match : coin haut gauche, et plus discret en bas à droite (réglage « Selection shine »).
+                .then(if (Th.shine) Modifier.shine(RoundedCornerShape(22.dp), 1f, width = 1.5.dp, glow = false).drawWithContent {
+                    drawContent()
+                    rotate(180f) { drawGlint(RoundedCornerShape(22.dp), 0.55f, 1.5.dp.toPx(), false) }
+                } else Modifier)
                 .padding(top = 14.dp, start = 12.dp, end = 12.dp, bottom = 10.dp),
             content = content
         )
