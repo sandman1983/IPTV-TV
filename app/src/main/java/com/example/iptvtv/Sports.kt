@@ -1111,7 +1111,7 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
     LaunchedEffect(fx.venue) {
         if (fx.venue.isBlank()) { Stadium.status = "${fx.home.short} \u2013 ${fx.away.short} \u00b7 no stadium name from ESPN"; return@LaunchedEffect }
         if (pic == null) pic = withContext(Dispatchers.IO) { Stadium.find(ctx, fx.venue) }
-        else if (!pic.isNullOrEmpty()) Stadium.status = "${fx.venue} \u00b7 photo found"
+        else if (!pic.isNullOrEmpty()) Stadium.status = "${fx.venue} \u00b7 photo ready"
         else Stadium.status = "${fx.venue} \u00b7 no photo on Wikipedia"
     }
     val photo = pic?.takeIf { it.isNotEmpty() && picOk }
@@ -1119,8 +1119,8 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
         val wm = (maxHeight * 0.85f).coerceAtMost(180.dp)
         if (photo != null) {
             // Stade en fond, assombri : écussons et scores restent lisibles (plus bas, plus sombre, sous la ligne d'aide).
-            AsyncImage(model = photo, contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.55f,
-                onError = { picOk = false }, modifier = Modifier.fillMaxSize())
+            AsyncImage(model = java.io.File(photo), contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.55f,
+                onError = { picOk = false; Stadium.status = "${fx.venue} \u00b7 photo can't be shown" }, modifier = Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
                 0f to Color.Black.copy(alpha = 0.35f), 0.6f to Color.Black.copy(alpha = 0.45f), 1f to Color.Black.copy(alpha = 0.80f))))
             Text("Photo: Wikipedia · " + fx.venue, color = Color.White.copy(alpha = 0.45f), fontSize = 9.sp, maxLines = 1,
@@ -1175,8 +1175,27 @@ object Stadium {
     fun cached(c: Context, venue: String): String? {
         if (venue.isBlank()) return ""
         load(c)
-        return map[venue]?.let { if (it == "-") "" else it }
+        val v = map[venue] ?: return null
+        if (v == "-") return ""
+        // La photo est gardée sur l'appareil ; fichier disparu (ou ancienne adresse web) : on la reprend.
+        return v.takeIf { it.startsWith("/") && java.io.File(it).exists() }
     }
+    // Wikimedia refuse les images demandées sans nom d'application (le chargeur d'images n'en envoie pas) :
+    // l'app télécharge donc la photo elle-même, puis l'affiche depuis l'appareil.
+    private fun download(c: Context, venue: String, url: String): String = try {
+        val con = URL(url).openConnection() as HttpURLConnection
+        con.connectTimeout = 10000; con.readTimeout = 20000
+        con.setRequestProperty("User-Agent", "EliteTV/1.0 (Android TV; personal IPTV player)")
+        try {
+            lastCode = con.responseCode
+            if (lastCode !in 200..299) "" else {
+                val dir = java.io.File(c.filesDir, "stadiums").apply { mkdirs() }
+                val f = java.io.File(dir, "s" + Integer.toHexString(venue.hashCode()) + ".jpg")
+                con.inputStream.use { inp -> f.outputStream().use { inp.copyTo(it) } }
+                if (f.length() > 1000) f.absolutePath else ""
+            }
+        } finally { con.disconnect() }
+    } catch (e: Exception) { lastCode = -1; "" }
     // Wikipédia demande un nom d'application dans chaque requête.
     private var lastCode = 0
     private fun wiki(u: String): JSONObject? = try {
@@ -1192,7 +1211,7 @@ object Stadium {
     } catch (e: Exception) { lastCode = -1; null }
     private fun okPic(u: String?): String? = u?.takeIf { it.isNotBlank() && !it.contains(".svg", true) }
     fun find(c: Context, venue: String): String {
-        cached(c, venue)?.let { if (it.isNotEmpty()) status = "$venue \u00b7 photo found"; return it }
+        cached(c, venue)?.let { if (it.isNotEmpty()) status = "$venue \u00b7 photo ready"; return it }
         // « stadium » ajouté si le nom ne le dit pas (ex. « Stamford Bridge » : le stade, pas la bataille).
         val term = if (Regex("stad|arena|estadio|stadion", RegexOption.IGNORE_CASE).containsMatchIn(venue)) venue else "$venue stadium"
         val q = java.net.URLEncoder.encode(term, "UTF-8")
@@ -1211,10 +1230,13 @@ object Stadium {
             url = okPic(r?.optJSONObject("originalimage")?.optString("source")) ?: okPic(r?.optJSONObject("thumbnail")?.optString("source")).orEmpty()
         }
         if (!answered) { status = "$venue \u00b7 Wikipedia didn't answer" + (if (lastCode > 0) " (HTTP $lastCode)" else " (no connection)"); return "" }   // on réessaiera
-        status = if (url.isEmpty()) "$venue \u00b7 no photo on Wikipedia" else "$venue \u00b7 photo found"
-        map[venue] = url.ifEmpty { "-" }
+        if (url.isEmpty()) { status = "$venue \u00b7 no photo on Wikipedia"; map[venue] = "-"; save(c); return "" }
+        val path = download(c, venue, url)
+        if (path.isEmpty()) { status = "$venue \u00b7 photo found, download refused" + (if (lastCode > 0) " (HTTP $lastCode)" else ""); return "" }   // on réessaiera
+        status = "$venue \u00b7 photo ready"
+        map[venue] = path
         save(c)
-        return url
+        return path
     }
 }
 
@@ -1301,19 +1323,26 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
     val fg = if (none && !f) Th.sub else Th.text
     val sub = Th.sub
     val fx = m.fx
+    // Comme les cartes de l'accueil : le cadre de sélection est autour de la carte (petit espace), jamais dessus ;
+    // la barre du match reste au bord du bas de la carte.
     Box(
         Modifier.width(262.dp).height(132.dp)
             .focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
             .onPreviewKeyEvent { ev -> okLong(ev, fired, onClick, onLong) }
             .focusable()
+            .then(if (f) Modifier.glassFrame(RoundedCornerShape(15.dp), width = 2.dp) else Modifier)
+            .padding(3.dp)
+    ) {
+    Box(
+        Modifier.fillMaxSize()
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
             .background(if (f) (if (Th.solidFocus) Color.White else Th.sel).copy(alpha = 0.14f) else Color.Transparent)
-            .then(if (f) Modifier.glassFrame(RoundedCornerShape(12.dp), width = 2.dp) else Modifier.border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp)))
+            .then(if (f) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp)))
     ) {
       // En direct : un peu de place en bas pour la barre du match, qui reste dans le cadre de sélection.
-      Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = if (liveRow) 14.dp else 8.dp)) {
+      Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = if (liveRow) 11.dp else 7.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (fx.emblem.isNotBlank()) { LeagueLogo(fx.emblem, 15.dp); Spacer(Modifier.width(5.dp)) }
             Text((if (fav) "\u2605 " else "") + fx.comp, color = sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -1354,7 +1383,8 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
         }
       }
       // Match en direct : barre de progression du match, la même que sur les cartes de l'accueil (bord du bas).
-      if (liveRow) Bar(matchFrac(fx, now), Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 7.dp), 4.dp)
+      if (liveRow) Bar(matchFrac(fx, now), Modifier.align(Alignment.BottomStart).fillMaxWidth(), 5.dp)
+    }
     }
 }
 
@@ -1552,7 +1582,8 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                     }
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                         if (down && ev.nativeKeyEvent.repeatCount == 0) {
-                            if (panel.isEmpty()) { if (m != null) { opts = emptyList(); vers = emptyList(); ready = false; panel = "watch" } else showBar() } else choose()
+                            // Comme le bandeau d'info en TV en direct : OK montre la barre du match ; OK sur la barre ouvre « Watch on ».
+                            if (panel.isEmpty()) { if (bar && m != null) { opts = emptyList(); vers = emptyList(); ready = false; panel = "watch" } else showBar() } else choose()
                         }
                         true
                     }
@@ -1805,11 +1836,19 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
             .clip(shape).background(BIG_TILE).glassEdge(shape)
     ) {
         // Grands écussons en filigrane aux deux bords (même style que le grand match, plus discrets sur la vidéo).
-        val wm = 136.dp
-        if (fx.home.crest.isNotBlank()) AsyncImage(model = fx.home.crest, contentDescription = null, alpha = 0.13f, colorFilter = LIFTED_GREY,
-            contentScale = ContentScale.Fit, modifier = Modifier.size(wm).align(Alignment.CenterStart).offset(x = -wm * 0.32f))
-        if (fx.away.crest.isNotBlank()) AsyncImage(model = fx.away.crest, contentDescription = null, alpha = 0.13f, colorFilter = LIFTED_GREY,
-            contentScale = ContentScale.Fit, modifier = Modifier.size(wm).align(Alignment.CenterEnd).offset(x = wm * 0.32f))
+        // Coupés seulement sur le côté (jamais en haut ni en bas), sous la ligne du haut, et fondus vers le milieu.
+        val wm = 66.dp
+        fun Modifier.fadeTo(left: Boolean) = this.graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
+            .drawWithContent {
+                drawContent()
+                drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(
+                    if (left) listOf(Color.Black, Color.Transparent) else listOf(Color.Transparent, Color.Black)),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            }
+        if (fx.home.crest.isNotBlank()) AsyncImage(model = fx.home.crest, contentDescription = null, alpha = 0.16f, colorFilter = LIFTED_GREY,
+            contentScale = ContentScale.Fit, modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 4.dp).offset(x = -wm * 0.22f).size(wm).fadeTo(true))
+        if (fx.away.crest.isNotBlank()) AsyncImage(model = fx.away.crest, contentDescription = null, alpha = 0.16f, colorFilter = LIFTED_GREY,
+            contentScale = ContentScale.Fit, modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 4.dp).offset(x = wm * 0.22f).size(wm).fadeTo(false))
         // En haut : compétition et minute à gauche, logo de la chaîne à droite (son nom s'il n'a pas de logo).
         Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             if (fx.emblem.isNotBlank()) { LeagueLogo(fx.emblem, 15.dp); Spacer(Modifier.width(6.dp)) }
