@@ -119,6 +119,12 @@ private fun CtrlIcon(kind: Int, col: Color, modifier: Modifier = Modifier) {
                 p.moveTo(w * 0.88f, h * 0.12f); p.lineTo(w * 0.3f, h * 0.5f); p.lineTo(w * 0.88f, h * 0.88f); p.close()
                 drawPath(p, col)
             }
+            8 -> {
+                // Versions : deux écrans superposés (comme « Sources »)
+                val st = androidx.compose.ui.graphics.drawscope.Stroke(sw * 0.9f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                drawRoundRect(col, O(w * 0.30f, h * 0.06f), S(w * 0.64f, h * 0.50f), androidx.compose.ui.geometry.CornerRadius(2.5.dp.toPx()), style = st)
+                drawRoundRect(col, O(w * 0.06f, h * 0.38f), S(w * 0.64f, h * 0.50f), androidx.compose.ui.geometry.CornerRadius(2.5.dp.toPx()))
+            }
             6 -> {
                 // Options de lecture (audio, sous-titres, image) : trois réglettes avec curseurs
                 for ((y, x) in listOf(0.2f to 0.68f, 0.5f to 0.32f, 0.8f to 0.58f)) {
@@ -193,13 +199,15 @@ fun MiniPlayer(
     // Qualité, images/s et débit (ex. "FHD · 50 fps · 6.2 Mb/s"), en petit à droite des horaires.
     stats: String = "",
     // Programme en cours trouvé dans les films / séries : titre (pour le badge) et ouverture de sa page.
-    vodTitle: String? = null, onVod: () -> Unit = {}
+    vodTitle: String? = null, onVod: () -> Unit = {},
+    // Autres versions de la chaîne : bouton « Versions » (seulement s'il y en a).
+    hasVersions: Boolean = false, onVersions: () -> Unit = {}
 ) {
     DarkZone()
     // En replay, le programme affiché est celui qu'on regarde (pas forcément celui du direct).
     val p = if (tsPos > 0L) (epg.progs[c.epgId]?.lastOrNull { it.start <= tsPos && tsPos < it.stop } ?: epg.now(c.epgId)) else epg.now(c.epgId)
     val rootFr = remember { FocusRequester() }
-    // Boutons : 0 liste des chaînes, 1 guide (grille), 2 lecture/pause, 3 langue (audio + sous-titres).
+    // Boutons : 0 liste des chaînes, 1 guide (grille), 2 lecture/pause, 3 versions (s'il y en a), 4 réglages (audio + sous-titres).
     // À l'ouverture la sélection est sur la liste des chaînes : OK une 2e fois l'ouvre.
     var sel by remember { mutableStateOf(MiniNav.sel.also { MiniNav.sel = 0 }) }
     // ⏪ ⏩ sur une chaîne sans replay : court message sous la barre.
@@ -210,6 +218,7 @@ fun MiniPlayer(
     // « From the start » disparu (programme changé) alors qu'il était choisi : la sélection passe sur la liste des chaînes.
     val startShown = vodTitle != null && p?.title == vodTitle
     LaunchedEffect(startShown) { if (!startShown && sel == -1) sel = 0 }
+    LaunchedEffect(hasVersions) { if (!hasVersions && sel == 3) sel = 4 }
     LaunchedEffect(Unit) {
         delay(60)
         try { rootFr.requestFocus() } catch (ex: Exception) { }
@@ -220,6 +229,7 @@ fun MiniPlayer(
             0 -> onList()
             1 -> onGuide()
             2 -> onToggle()
+            3 -> onVersions()
             else -> onTracks()
         }
     }
@@ -233,10 +243,10 @@ fun MiniPlayer(
                 true
             } else if (k == Key.DirectionLeft) {
                 // -1 : bouton « From the start » (à gauche), seulement s'il est affiché.
-                if (down) sel = (sel - 1).coerceAtLeast(if (vodTitle != null && p?.title == vodTitle) -1 else 0)
+                if (down) { var n = sel - 1; if (n == 3 && !hasVersions) n = 2; sel = n.coerceAtLeast(if (vodTitle != null && p?.title == vodTitle) -1 else 0) }
                 true
             } else if (k == Key.DirectionRight) {
-                if (down) sel = (sel + 1).coerceAtMost(3)
+                if (down) { var n = sel + 1; if (n == 3 && !hasVersions) n = 4; sel = n.coerceAtMost(4) }
                 true
             } else if (k == Key.DirectionUp || k == Key.ChannelUp) {
                 // Haut / Bas : zapping normal (le mini lecteur se ferme, la barre de zapping s'affiche).
@@ -274,15 +284,19 @@ fun MiniPlayer(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (vodTitle != null && p?.title == vodTitle) {
                         LabelBtn(7, "From the start", sel == -1) { sel = -1; press(-1) }
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(8.dp))
                     }
                     LabelBtn(4, "Channel list", sel == 0) { sel = 0; press(0) }
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(8.dp))
                     LabelBtn(5, "Guide", sel == 1) { sel = 1; press(1) }
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(8.dp))
                     LabelBtn(if (playing) 0 else 1, if (playing) "Pause" else "Play", sel == 2) { sel = 2; press(2) }
-                    Spacer(Modifier.width(10.dp))
-                    LabelBtn(6, "Settings", sel == 3) { sel = 3; press(3) }
+                    Spacer(Modifier.width(8.dp))
+                    if (hasVersions) {
+                        LabelBtn(8, "Versions", sel == 3) { sel = 3; press(3) }
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    LabelBtn(6, "Settings", sel == 4) { sel = 4; press(4) }
                 }
             }
         }
@@ -1978,9 +1992,9 @@ fun NextCard(n: Prog?) {
 @Composable
 private fun LabelBtn(kind: Int, label: String, selected: Boolean, onClick: () -> Unit) {
     // Comme Apple TV / Google TV : boutons ronds de même taille, icône seule ; le nom n'apparaît que sous le bouton choisi.
-    Column(Modifier.width(38.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.width(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(38.dp).clip(CircleShape)
+            Modifier.size(34.dp).clip(CircleShape)
                 // Bouton choisi : couleur du thème (doré dans le thème d'origine), blanc seulement en Contraste élevé.
                 .background(if (selected) (if (Th.solidFocus) Color(0xFFF2F2F2) else Th.sel) else Color(0x33FFFFFF))
                 .clickable { onClick() },

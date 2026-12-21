@@ -286,7 +286,10 @@ object Espn {
             e.optJSONArray("competitions")?.optJSONObject(0)?.optJSONArray("details")?.let { goals.addAll(goalsOf(it)) }
             // Stade (pour la photo du grand match).
             val vo = e.optJSONArray("competitions")?.optJSONObject(0)?.optJSONObject("venue")
-            val venue = vo?.optString("fullName")?.takeIf { it.isNotBlank() } ?: vo?.optString("displayName").orEmpty()
+            // Le nom du stade est à l'un de ces deux endroits selon les compétitions.
+            val ve = e.optJSONObject("venue")
+            val venue = listOf(vo?.optString("fullName"), vo?.optString("displayName"), ve?.optString("fullName"), ve?.optString("displayName"))
+                .firstOrNull { !it.isNullOrBlank() }.orEmpty()
             out.add(Fixture(e.optString("id").toLongOrNull() ?: kick, kick, status, name, logo, h, a, sh, sa, minute, slug, goals, venue))
         }
         return out
@@ -951,6 +954,8 @@ fun SportsScreen(
                         item { PItem("Live matches only", cfg.liveOnly.joinToString(", ").ifBlank { "None \u00b7 categories never used for re-airings" }, { cust = "lcats" }, autoFocus = custRet == "lcats") }
                         // D'où viennent les matchs (pour vérifier que les scores sont en direct).
                         if (FootballSrc.source.isNotEmpty()) item { PInfo("Scores from " + FootballSrc.source + (if (FootballSrc.ts > 0) " \u00b7 updated " + hm(FootballSrc.ts) else "")) }
+                        // Photo du stade du grand match : ce qui s'est passé à la dernière recherche.
+                        item { PInfo("Stadium: " + Stadium.status.ifEmpty { "no big match shown yet" }) }
                     }
                     "fcats" -> {
                         // Toutes vos catégories ; activées = leurs chaînes ne servent qu'ici.
@@ -1104,7 +1109,10 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
     var pic by remember(fx.venue) { mutableStateOf(Stadium.cached(ctx, fx.venue)) }
     var picOk by remember(fx.venue) { mutableStateOf(true) }
     LaunchedEffect(fx.venue) {
-        if (pic == null && fx.venue.isNotBlank()) pic = withContext(Dispatchers.IO) { Stadium.find(ctx, fx.venue) }
+        if (fx.venue.isBlank()) { Stadium.status = "${fx.home.short} \u2013 ${fx.away.short} \u00b7 no stadium name from ESPN"; return@LaunchedEffect }
+        if (pic == null) pic = withContext(Dispatchers.IO) { Stadium.find(ctx, fx.venue) }
+        else if (!pic.isNullOrEmpty()) Stadium.status = "${fx.venue} \u00b7 photo found"
+        else Stadium.status = "${fx.venue} \u00b7 no photo on Wikipedia"
     }
     val photo = pic?.takeIf { it.isNotEmpty() && picOk }
     BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.03f))) {
@@ -1153,7 +1161,9 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
 object Stadium {
     private val map = java.util.concurrent.ConcurrentHashMap<String, String>()
     private var loaded = false
-    private fun file(c: Context) = java.io.File(c.filesDir, "stadiums.json")
+    // Dernière recherche (affichée dans Football › Customize pour vérifier) .
+    var status by androidx.compose.runtime.mutableStateOf("")
+    private fun file(c: Context) = java.io.File(c.filesDir, "stadiums2.json")
     @Synchronized private fun load(c: Context) {
         if (loaded) return; loaded = true
         try { val o = JSONObject(file(c).readText()); for (k in o.keys()) map[k] = o.optString(k) } catch (e: Exception) { }
@@ -1167,19 +1177,41 @@ object Stadium {
         load(c)
         return map[venue]?.let { if (it == "-") "" else it }
     }
+    // Wikipédia demande un nom d'application dans chaque requête.
+    private var lastCode = 0
+    private fun wiki(u: String): JSONObject? = try {
+        val con = URL(u).openConnection() as HttpURLConnection
+        con.connectTimeout = 10000; con.readTimeout = 15000
+        con.setRequestProperty("User-Agent", "EliteTV/1.0 (Android TV; personal IPTV player)")
+        con.setRequestProperty("Api-User-Agent", "EliteTV/1.0 (Android TV; personal IPTV player)")
+        con.setRequestProperty("Accept", "application/json")
+        try {
+            lastCode = con.responseCode
+            if (lastCode in 200..299) JSONObject(con.inputStream.bufferedReader().use { it.readText() }) else null
+        } finally { con.disconnect() }
+    } catch (e: Exception) { lastCode = -1; null }
+    private fun okPic(u: String?): String? = u?.takeIf { it.isNotBlank() && !it.contains(".svg", true) }
     fun find(c: Context, venue: String): String {
-        cached(c, venue)?.let { return it }
+        cached(c, venue)?.let { if (it.isNotEmpty()) status = "$venue \u00b7 photo found"; return it }
         // « stadium » ajouté si le nom ne le dit pas (ex. « Stamford Bridge » : le stade, pas la bataille).
         val term = if (Regex("stad|arena|estadio|stadion", RegexOption.IGNORE_CASE).containsMatchIn(venue)) venue else "$venue stadium"
         val q = java.net.URLEncoder.encode(term, "UTF-8")
-        val j = Espn.get("https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrsearch=$q&gsrlimit=3" +
-            "&prop=pageimages&piprop=thumbnail&pithumbsize=1280") ?: return ""   // pas de réseau : on réessaiera
-        val pages = j.optJSONObject("query")?.optJSONObject("pages")
+        // 1) Recherche avec l'image principale des 3 premiers articles.
+        val j = wiki("https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrsearch=$q&gsrlimit=3" +
+            "&prop=pageimages&piprop=thumbnail&pithumbsize=1280")
+        var answered = j != null
+        val pages = j?.optJSONObject("query")?.optJSONObject("pages")
         val list = pages?.keys()?.asSequence()?.mapNotNull { pages.optJSONObject(it) }?.sortedBy { it.optInt("index", 99) }?.toList().orEmpty()
-        // Une vraie photo (pas un logo ou un plan en SVG).
-        val url = list.firstNotNullOfOrNull { p ->
-            p.optJSONObject("thumbnail")?.optString("source")?.takeIf { it.isNotBlank() && !it.contains(".svg", true) }
-        }.orEmpty()
+        var url = list.firstNotNullOfOrNull { okPic(it.optJSONObject("thumbnail")?.optString("source")) }.orEmpty()
+        // 2) Sinon : la fiche résumée de l'article au nom exact du stade.
+        if (url.isEmpty()) {
+            val t = java.net.URLEncoder.encode(venue.replace(' ', '_'), "UTF-8").replace("+", "%20")
+            val r = wiki("https://en.wikipedia.org/api/rest_v1/page/summary/$t")
+            if (r != null) answered = true
+            url = okPic(r?.optJSONObject("originalimage")?.optString("source")) ?: okPic(r?.optJSONObject("thumbnail")?.optString("source")).orEmpty()
+        }
+        if (!answered) { status = "$venue \u00b7 Wikipedia didn't answer" + (if (lastCode > 0) " (HTTP $lastCode)" else " (no connection)"); return "" }   // on réessaiera
+        status = if (url.isEmpty()) "$venue \u00b7 no photo on Wikipedia" else "$venue \u00b7 photo found"
         map[venue] = url.ifEmpty { "-" }
         save(c)
         return url
@@ -1763,42 +1795,49 @@ private fun MatchBar(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, c
 private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, ch: Channel, hide: Boolean = false) {
     fun scorers(t: Team): String = goals.filter { it.teamId == t.id && it.player.isNotBlank() }.groupBy { it.player }.entries
         .joinToString(" \u00b7 ") { (p, gs) -> p + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " (og)" else "") } }
-    @Composable fun crest(t: Team) {
-        Crest(t.crest, Modifier.size(40.dp), edge = 1.5.dp)
-    }
     val played = live || (now > fx.kick && fx.sh != null)
-    Column(
-        Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
-            .then(if (Th.shine) Modifier.shine(RoundedCornerShape(16.dp), 1f, width = 1.5.dp, glow = false) else Modifier)
-            .clip(RoundedCornerShape(16.dp)).background(BIG_TILE).glassEdge(RoundedCornerShape(16.dp))
-            .padding(horizontal = 24.dp, vertical = 12.dp)
+    val sh = scorers(fx.home); val sa = scorers(fx.away)
+    // Hauteur fixe (comme DAZN / Sky) : équipes et score au milieu de la barre ; les buteurs arrivent dessous sans la faire grandir.
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp).height(96.dp)
+            .then(if (Th.shine) Modifier.shine(shape, 1f, width = 1.5.dp, glow = false) else Modifier)
+            .clip(shape).background(BIG_TILE).glassEdge(shape)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (fx.emblem.isNotBlank()) { LeagueLogo(fx.emblem, 18.dp); Spacer(Modifier.width(6.dp)) }
-            Text(fx.comp, color = Th.sub, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Spacer(Modifier.width(12.dp))
-            if (live) { LiveDot(9.dp); Spacer(Modifier.width(6.dp)); Text(minuteLabel(fx, now), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-            else if (!played) Text("Kick-off " + hm(fx.kick), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        // Grands écussons en filigrane aux deux bords (même style que le grand match, plus discrets sur la vidéo).
+        val wm = 136.dp
+        if (fx.home.crest.isNotBlank()) AsyncImage(model = fx.home.crest, contentDescription = null, alpha = 0.13f, colorFilter = LIFTED_GREY,
+            contentScale = ContentScale.Fit, modifier = Modifier.size(wm).align(Alignment.CenterStart).offset(x = -wm * 0.32f))
+        if (fx.away.crest.isNotBlank()) AsyncImage(model = fx.away.crest, contentDescription = null, alpha = 0.13f, colorFilter = LIFTED_GREY,
+            contentScale = ContentScale.Fit, modifier = Modifier.size(wm).align(Alignment.CenterEnd).offset(x = wm * 0.32f))
+        // En haut : compétition et minute à gauche, logo de la chaîne à droite (son nom s'il n'a pas de logo).
+        Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (fx.emblem.isNotBlank()) { LeagueLogo(fx.emblem, 15.dp); Spacer(Modifier.width(6.dp)) }
+            Text(fx.comp, color = Th.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Spacer(Modifier.width(10.dp))
+            if (live) { LiveDot(8.dp); Spacer(Modifier.width(5.dp)); Text(minuteLabel(fx, now), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+            else if (!played) Text("Kick-off " + hm(fx.kick), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            val q = Versions.quality(ch.name)
-            Text(niceName(ch.name) + (if (q.isNotEmpty()) " \u00b7 $q" else ""), color = Th.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (ch.icon.isNotBlank()) AsyncImage(model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
+                contentScale = ContentScale.Fit, alignment = Alignment.CenterEnd, modifier = Modifier.size(64.dp, 24.dp))
+            else Text(niceName(ch.name), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(fx.home.short, color = Th.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        // Équipes et score : au centre de la barre.
+        Row(Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(fx.home.short, color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
-            Spacer(Modifier.width(14.dp)); crest(fx.home); Spacer(Modifier.width(18.dp))
-            Text(if (hide) "FT" else if (played) "${fx.sh ?: 0}  \u2013  ${fx.sa ?: 0}" else "vs", color = Th.text, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-            Spacer(Modifier.width(18.dp)); crest(fx.away); Spacer(Modifier.width(14.dp))
-            Text(fx.away.short, color = Th.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(12.dp)); Crest(fx.home.crest, Modifier.size(34.dp), edge = 1.5.dp); Spacer(Modifier.width(16.dp))
+            Text(if (hide) "FT" else if (played) "${fx.sh ?: 0}  \u2013  ${fx.sa ?: 0}" else "vs", color = Th.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Spacer(Modifier.width(16.dp)); Crest(fx.away.crest, Modifier.size(34.dp), edge = 1.5.dp); Spacer(Modifier.width(12.dp))
+            Text(fx.away.short, color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
-        val sh = scorers(fx.home); val sa = scorers(fx.away)
-        if (sh.isNotEmpty() || sa.isNotEmpty()) {
-            Row(Modifier.padding(top = 4.dp)) {
-                Text(if (sh.isEmpty()) "" else "\u26BD  $sh", color = Th.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        // Buteurs : sous les équipes, en bas de la barre.
+        if (!hide && (sh.isNotEmpty() || sa.isNotEmpty())) {
+            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 7.dp)) {
+                Text(if (sh.isEmpty()) "" else "\u26BD  $sh", color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(120.dp))
-                Text(if (sa.isEmpty()) "" else "\u26BD  $sa", color = Th.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(110.dp))
+                Text(if (sa.isEmpty()) "" else "\u26BD  $sa", color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
         }
     }

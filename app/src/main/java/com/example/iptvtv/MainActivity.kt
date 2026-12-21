@@ -2438,6 +2438,8 @@ fun PlayerScreen(
     var tracksOpen by remember { mutableStateOf(false) }
     var tracks by remember { mutableStateOf(Tracks.EMPTY) }
     var editId by remember { mutableStateOf<Int?>(null) }
+    // Versions ouvertes depuis le mini lecteur (bouton Versions) : on y revient à la fermeture.
+    var verFromMini by remember { mutableStateOf(false) }
     var editCatP by remember { mutableStateOf<String?>(null) }
     var focusId by remember { mutableStateOf(c.id) }
     var refocus by remember { mutableStateOf(0) }
@@ -2581,9 +2583,9 @@ fun PlayerScreen(
     // Opening the mini player or the channel list hides the infobar for good (it must not come back when they close).
     LaunchedEffect(mini, panel) { if (mini || panel) { show = false; evIdx = -1 } }
     // Le mini lecteur reste ouvert pendant une pause.
-    LaunchedEffect(mini, miniTick, tsPaused, tracksOpen) {
+    LaunchedEffect(mini, miniTick, tsPaused, tracksOpen, verFromMini) {
         // Pas de fermeture automatique pendant les réglages ; le délai de 8 s repart à leur fermeture.
-        if (mini && !tsPaused && !tracksOpen) {
+        if (mini && !tsPaused && !tracksOpen && !verFromMini) {
             delay(8000)
             mini = false
         }
@@ -2818,7 +2820,14 @@ fun PlayerScreen(
         // Retour / fin du délai = il s'enfonce vers le bas en fondu ; liste des chaînes = il s'enfonce pendant que la rangée
         // monte à sa place ; guide = simple fondu (comme Sky Glass).
         // Réglages audio / sous-titres ouverts : le mini lecteur s'enfonce (comme Sky) et revient à la fermeture, sur Settings.
-        MiniOut(mini && !panel && !tracksOpen, miniSink) {
+        // Bouton Versions : seulement si la chaîne a d'autres versions (calculé en arrière-plan à l'ouverture du mini lecteur).
+        val miniHasVer by produceState(false, c.id, mini, cfg.ov, cfg.catCountry) {
+            if (!mini) return@produceState
+            value = withContext(Dispatchers.Default) {
+                (cfg.ov[c.id]?.src ?: 0) != 0 || Versions.of(c, all, cfg).any { c.cat in cfg.footOnly || it.cat !in cfg.footOnly }
+            }
+        }
+        MiniOut(mini && !panel && !tracksOpen && !verFromMini, miniSink) {
             MiniPlayer(
                 nums, c, epg, nowMs,
                 { exo.playWhenReady && !tsPaused }, { tsPauseToggle() },
@@ -2838,7 +2847,9 @@ fun PlayerScreen(
                         onZap(channels[if (d > 0) (i + 1) % n else (i - 1 + n) % n])
                     }
                 },
-                onTracks = { MiniNav.sel = 3; miniSink = true; tracksOpen = true; miniTick++ },
+                onTracks = { MiniNav.sel = 4; miniSink = true; tracksOpen = true; miniTick++ },
+                hasVersions = miniHasVer,
+                onVersions = { MiniNav.sel = 3; miniSink = true; verFromMini = true; editId = c.id; miniTick++ },
                 onClose = { mini = false },
                 // Mêmes badges que le bandeau d'info.
                 stats = listOf(
@@ -2981,6 +2992,7 @@ fun PlayerScreen(
         if (ed != null) {
             val vctx = LocalContext.current
             ChannelEditor(ed, all, cfg, epg.chans, onCfg, now = remember(ed) { all.firstOrNull { it.id == ed }?.let { epg.now(it.epgId) } },
+                startPage = if (verFromMini) "ver" else "",
                 onVersion = { v ->
                     // Autre version : devient le flux de cette chaîne (gardé) ; chaîne en cours = relancée tout de suite.
                     val ch = all.firstOrNull { it.id == ed }
@@ -2991,8 +3003,9 @@ fun PlayerScreen(
                     }
                 }) {
                 editId = null
-                focusId = ed
-                refocus++
+                // Depuis le mini lecteur : il revient, sur le bouton Versions.
+                if (verFromMini) { verFromMini = false; mini = true; miniTick++ }
+                else { focusId = ed; refocus++ }
             }
         }
     }

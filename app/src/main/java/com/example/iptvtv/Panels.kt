@@ -1486,6 +1486,7 @@ fun ChannelEditor(
     id: Int, all: List<Channel>, cfg: Cfg, guide: List<GuideCh>,
     onCfg: (Cfg) -> Unit, nowTitle: String = "", now: Prog? = null, onVersion: ((Channel) -> Unit)? = null,
     quick: Boolean = true,   // false (réglages > Channels) : on ouvre directement « Edit channel »
+    startPage: String = "",  // "ver" : ouvert sur « Other version » (bouton Versions du mini lecteur) ; Retour ferme
     onClose: () -> Unit
 ) {
     val e = all.firstOrNull { it.id == id } ?: return
@@ -1503,7 +1504,7 @@ fun ChannelEditor(
         if (onVersion != null && !fromHome) vers = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Versions.of(e, all, cfg).filter { e.cat in cfg.footOnly || it.cat !in cfg.footOnly } }
     }
     // Les sections sont dans la colonne de gauche (comme les réglages) ; on s'ouvre sur "Edit channel".
-    var page by remember { mutableStateOf(if (quick) "quick" else "edit") }
+    var page by remember { mutableStateOf(startPage.ifEmpty { if (quick) "quick" else "edit" }) }
     val navFocus = remember { booleanArrayOf(true) }
     var navAt by remember { mutableStateOf("edit") }
     // Mode "placer" : les chaînes cochées vont juste après la chaîne choisie (null = tout en haut).
@@ -1551,7 +1552,7 @@ fun ChannelEditor(
             page == "newcat" -> page = "cat"
             page == "bulkcat" -> page = "move"
             page == "bulknew" -> page = "bulkcat"
-            page == "quick" || !quick -> onClose()
+            page == "quick" || !quick || (page == "ver" && startPage == "ver") -> onClose()
             // Retour du menu rapide : sur la ligne quittée (Other version / Edit channel).
             page == "ver" -> { quickAt = "ver"; page = "quick" }
             page == "clearrec" -> { quickAt = "clearrec"; page = "quick" }
@@ -2138,9 +2139,6 @@ fun SettingsHub(
     val logoScope = rememberCoroutineScope()
     // Logos : sur toutes les chaînes, ou seulement celles choisies (catégories / chaînes cochées).
     var logoMiss by remember { mutableStateOf(true) }          // true = Auto logos (manquants), false = Replace
-    var logoCats by remember { mutableStateOf(setOf<String>()) }
-    var logoChs by remember { mutableStateOf(setOf<Int>()) }
-    var logoQ by remember { mutableStateOf("") }
     fun autoLogos(onlyMissing: Boolean, subset: List<Channel> = all) {
         if (logoBusy) return
         logoBusy = true
@@ -2283,8 +2281,6 @@ fun SettingsHub(
             "pick_tsjump" -> page = "player"
             "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad", "pick_skip" -> page = "player"
             "logos" -> page = "channels"
-            "logo_scope" -> page = "logos"
-            "logo_cats", "logo_chs" -> page = "logo_scope"
             "pick_recstart", "pick_recstop" -> page = "dvr"
             "sync", "setup" -> page = "sources"
             "theme", "pick_chsel" -> page = "display"
@@ -2927,9 +2923,8 @@ fun SettingsHub(
             if (msg.isNotBlank()) item { PInfo(msg) }
         }
         "logos" -> PanelShell("Logos", { page = "channels" }, actions = { PButton("Back", { page = "channels" }) }) {
-            // D'abord : sur quelles chaînes (toutes, des catégories, des chaînes).
-            item { PItem("Auto logos", "Fill missing logos from GitHub (tv-logos), by country", { logoMiss = true; page = "logo_scope" }, autoFocus = logoMiss) }
-            item { PItem("Replace logos", "Use tv-logos even where the playlist has a logo (your own logos are kept)", { logoMiss = false; page = "logo_scope" }, autoFocus = !logoMiss) }
+            item { PItem("Auto logos", "Fill missing logos from GitHub (tv-logos), by country", { logoMiss = true; autoLogos(true) }, autoFocus = logoMiss) }
+            item { PItem("Replace logos", "Use tv-logos even where the playlist has a logo (your own logos are kept)", { logoMiss = false; autoLogos(false) }, autoFocus = !logoMiss) }
             item {
                 PItem(
                     "Logo priority",
@@ -2938,40 +2933,6 @@ fun SettingsHub(
                 )
             }
             if (logoMsg.isNotBlank()) item { PInfo(logoMsg) }
-        }
-        "logo_scope" -> PanelShell(if (logoMiss) "Auto logos" else "Replace logos", { back() }, actions = { PButton("Back", { back() }) }) {
-            item { PItem("All channels", "${all.size} channels", { autoLogos(logoMiss); page = "logos" }, autoFocus = true) }
-            item { PItem("Choose categories", "Tick the categories to update", { logoCats = emptySet(); page = "logo_cats" }) }
-            item { PItem("Choose channels", "Search and tick the channels to update", { logoChs = emptySet(); logoQ = ""; page = "logo_chs" }) }
-        }
-        "logo_cats" -> {
-            val cats = remember(all, cfg.catCountry) { all.map { it.cat }.distinct().sortedWith(compareBy({ countryLabel(countryOf(it, cfg)) }, { it.lowercase() })) }
-            val cnt = remember(all) { all.groupingBy { it.cat }.eachCount() }
-            val pick = all.filter { it.cat in logoCats }
-            PanelShell("Choose categories", { back() }, actions = { PButton("Back", { back() }) }) {
-                if (pick.isNotEmpty()) item { PItem((if (logoMiss) "Set logos for " else "Replace logos for ") + "${pick.size} channels",
-                    "${logoCats.size} categor" + (if (logoCats.size == 1) "y" else "ies"), { autoLogos(logoMiss, pick); page = "logos" }) }
-                else item { PInfo("OK on a category ticks it.") }
-                items(cats.size) { i ->
-                    val c = cats[i]; val on = c in logoCats
-                    PItem(niceName(c).ifBlank { c }, countryLabel(countryOf(c, cfg)) + " \u00b7 ${cnt[c] ?: 0} channels",
-                        { logoCats = if (on) logoCats - c else logoCats + c }, autoFocus = i == 0, trailing = { f -> PTick(on, f) })
-                }
-            }
-        }
-        "logo_chs" -> {
-            val q = searchNorm(logoQ.trim())
-            val res = remember(all, q) { (if (q.isEmpty()) all else all.filter { searchNorm(it.name).contains(q) }).take(300) }
-            PanelShell("Choose channels", { back() }, false, actions = { PButton("Back", { back() }) }) {
-                item { PInput("Search channels", logoQ, { logoQ = it }, autoFocus = true) }
-                if (logoChs.isNotEmpty()) item { PItem((if (logoMiss) "Set logos for " else "Replace logos for ") + "${logoChs.size} " + (if (logoChs.size == 1) "channel" else "channels"),
-                    "Only the ticked channels", { autoLogos(logoMiss, all.filter { it.id in logoChs }); page = "logos" }) }
-                items(res.size) { i ->
-                    val c = res[i]; val on = c.id in logoChs
-                    PItem(niceName(c.name), listOfNotNull(if (c.hidden) "Hidden" else null, c.cat.ifBlank { null }).joinToString(" \u00b7 "),
-                        { logoChs = if (on) logoChs - c.id else logoChs + c.id }, icon = c.icon, trailing = { f -> PTick(on, f) })
-                }
-            }
         }
         "delhidden" -> {
             // Chaînes masquées gardées : versions d'une chaîne visible (SD / HD / FHD…) et versions en cours d'utilisation.
