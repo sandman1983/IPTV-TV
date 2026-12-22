@@ -810,6 +810,8 @@ fun App() {
     LaunchedEffect(screen) { applyPlayerPrefs(ctx, exo) }
     // Pendant les enregistrements, la chaîne en direct est arrêtée ; elle redémarre à la sortie (sauf si une lecture d'enregistrement l'a arrêtée)
     val wasRecs = remember { booleanArrayOf(false) }
+    // Dernière chaîne traitée par le lancement du direct (plus bas).
+    val ranBg = remember { arrayOfNulls<Int>(1) }
     // Films / Séries aussi (toujours) : l'écran cache la chaîne,
     // elle ne garderait que le son et une connexion au fournisseur ; elle reprend en revenant.
     LaunchedEffect(playScreen, cfg.bgSound) {
@@ -818,7 +820,9 @@ fun App() {
             try { exo.stop() } catch (e: Exception) { }
         } else if (wasRecs[0]) {
             wasRecs[0] = false
-            if (bg != null) resumeTick++
+            // Une autre chaîne vient d'être choisie (ex. Recherche ouverte depuis Films) : ce choix la lance déjà. La relancer ici
+            // ouvrait deux connexions coup sur coup (erreur 458 avec un abonnement à une seule connexion).
+            if (bg != null && bg?.id == ranBg[0]) resumeTick++
         }
     }
 
@@ -1058,6 +1062,7 @@ fun App() {
     // Clé : le flux de la chaîne en cours (changer de version relance la lecture, renommer ne la relance pas).
     val bgUrl = bg?.let { b -> all.firstOrNull { it.id == b.id }?.url ?: b.url }
     LaunchedEffect(bg?.id, resumeTick, bgUrl) {
+        ranBg[0] = bg?.id
         // Pas de chaîne en direct pendant les enregistrements (ex. retour de l'écran d'accueil Android)
         val c = if (liveOff(playScreen, cfg.bgSound)) null else bg
         if (c != null) {
