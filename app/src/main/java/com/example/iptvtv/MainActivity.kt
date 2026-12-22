@@ -637,6 +637,7 @@ fun App() {
     var bg by remember { mutableStateOf<Channel?>(null) }
     var full by remember { mutableStateOf(false) }
     var screen by remember { mutableStateOf("") }
+    var firstLoad by remember { mutableStateOf(false) }   // première source : écran de chargement avant l'accueil
     // Écran d'où l'on a ouvert Recherche / Réglages / Multiview depuis le menu : Retour y revient (et non toujours à l'accueil).
     var menuFrom by remember { mutableStateOf("") }
     // Réglages ouverts depuis Films / Séries / Enregistrements : l'écran reste dessous (assombri), comme Netflix / Google TV ;
@@ -1339,8 +1340,25 @@ fun App() {
                 }
             }
             when {
-                sources.isEmpty() || (screen == "settings" && !setOver) -> CompositionLocalProvider(LocalThemed provides true) { SettingsHub(
-                    if (sources.isEmpty()) "src_type" else settingsPage,
+                // Première source en cours de chargement (ajoutée depuis la page de bienvenue).
+                firstLoad && sources.isNotEmpty() -> FirstLoad(status, channels.size,
+                    { firstLoad = false; screen = ""; Welcome.clear() },
+                    // Aucune chaîne (ou Retour) : la source est retirée, le formulaire revient avec ce qui a été tapé.
+                    { m -> firstLoad = false; Welcome.err = m; channels = emptyList(); saveSources(ctx, emptyList()); sources = emptyList() })
+                // Aucune source : page de bienvenue (les Réglages n'ont pas de sens avant).
+                sources.isEmpty() -> WelcomeScreen(
+                    { src -> val l = listOf(src); saveSources(ctx, l); sources = l; firstLoad = true },
+                    { l, c, prefs ->
+                        // Sauvegarde d'un autre appareil : tout est écrit, puis l'app redémarre pour tout relire.
+                        if (prefs != null) importPrefs(ctx, prefs)
+                        saveSources(ctx, l); saveCfg(ctx, c)
+                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                            try { ctx.applicationContext.startActivity(android.content.Intent.makeRestartActivityTask(android.content.ComponentName(ctx.applicationContext, MainActivity::class.java))) } catch (e: Exception) { }
+                            Runtime.getRuntime().exit(0)
+                        }, 1500)
+                    })
+                screen == "settings" && !setOver -> CompositionLocalProvider(LocalThemed provides true) { SettingsHub(
+                    settingsPage,
                     sources, cfg, all, epg.chans, report, lastSync, recs,
                     { a, i -> recAct(a, i) },
                     { l -> saveSources(ctx, l); sources = l },
