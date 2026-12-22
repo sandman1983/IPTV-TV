@@ -1812,10 +1812,9 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
     val m = ms.firstOrNull { it.key == SportsMem.watching } ?: ms.firstOrNull { mm -> mm.chans.any { it.first.id == cur.id } }
     val fx = m?.fx
     val live = fx != null && isLive(fx, clock)
-    // « Full time » seulement si le match s'est terminé pendant qu'on le regardait (pas pour une rediffusion).
+    // Match vu en direct : quand il se termine, il ne devient pas une « rediffusion » dans le lecteur.
     val wasLive = remember { booleanArrayOf(false) }
     if (live) wasLive[0] = true
-    val ended = fx != null && !live && wasLive[0] && clock > fx.kick && isGone(fx, clock)
     // Rediffusion d'un match terminé : score caché si « Hide scores of re-airings ».
     // Rediffusion d'un match terminé (pas un match fini pendant qu'on le regardait).
     val isRe = fx != null && !live && !wasLive[0] && isGone(fx, clock)
@@ -2020,17 +2019,6 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
             enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()
         ) {
             if (fx != null) MatchBar(fx, live, clock, if (hideSc) emptyList() else goals, cur, hideSc)
-        }
-        // Fin du match.
-        if (ended && fx != null && panel.isEmpty()) {
-            Column(
-                Modifier.align(Alignment.TopCenter).padding(top = 36.dp).clip(RoundedCornerShape(14.dp)).background(Th.panel)
-                    .padding(horizontal = 22.dp, vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text("Full time \u00b7 ${fx.home.short} ${fx.sh ?: 0} \u2013 ${fx.sa ?: 0} ${fx.away.short}", color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text("Back returns to Football", color = Th.sub, fontSize = 13.sp)
-            }
         }
         // Panneaux : même style que « Recent » du lecteur (fondu noir sur le côté, liste dans une carte arrondie qui glisse).
         val leftP = remember { androidx.compose.animation.core.Animatable(0f) }
