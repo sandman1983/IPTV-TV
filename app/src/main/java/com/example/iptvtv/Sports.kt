@@ -38,6 +38,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.foundation.relocation.bringIntoViewResponder
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -1107,11 +1108,24 @@ fun SportsScreen(
         if (msgNow.isEmpty()) {
             val titleIdx = remember { HashMap<String, Int>() }
             val scope = rememberCoroutineScope()
+            val rowJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
             fun scrollTo(rk: String, ix: Int) {
                 val t = titleIdx[rk] ?: return
-                scope.launch {
-                    // Tout de suite et d'un seul mouvement (le système ne déplace plus la liste de son côté : voir ownScroll).
-                    try { lc.animateScrollToItem(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                // D'un seul mouvement (le système ne déplace plus la liste de son côté : voir ownScroll).
+                rowJob[0]?.cancel()
+                rowJob[0] = scope.launch {
+                    // En montant, la rangée du dessus vient d'être créée hors de l'écran : le système tente quand même un déplacement,
+                    // qui annulait le nôtre (la liste ne bougeait plus, sélection invisible). On passe après lui, et on recommence si besoin.
+                    for (k in 0 until 6) {
+                        withFrameNanos { }
+                        try { lc.animateScrollToItem(t) } catch (e: Exception) {
+                            // Une autre rangée a été choisie entre-temps : c'est elle qui défile.
+                            if (coroutineContext[kotlinx.coroutines.Job]?.isActive != true) throw e
+                        }
+                        if (lc.firstVisibleItemIndex == t && lc.firstVisibleItemScrollOffset == 0) return@launch
+                    }
+                    // Dernier recours : la rangée choisie est toujours à l'écran.
+                    lc.scrollToItem(t)
                 }
                 scope.launch {
                     try { delay(90); rowStates[rk]?.animateScrollToItem(ix) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
@@ -2172,7 +2186,7 @@ private fun Modifier.ownScroll(list: Array<androidx.compose.ui.layout.LayoutCoor
             override suspend fun bringChildIntoView(localRect: () -> androidx.compose.ui.geometry.Rect?) {}
         }
     }
-    return this.onGloballyPositioned { me[0] = it }.then(Modifier.bringIntoViewResponder(resp))
+    return this.onPlaced { me[0] = it }.then(Modifier.bringIntoViewResponder(resp))
 }
 
 // Panneau latéral du lecteur, comme « Recent » : fondu noir depuis le bord, carte arrondie centrée en hauteur, glisse en 0,22 s.
