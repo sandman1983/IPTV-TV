@@ -552,6 +552,11 @@ object SportsFind {
     }
 }
 
+// Émissions de résumés, magazines, avant / après-match : jamais une rediffusion entière (titre sans accents ni ponctuation).
+private val RX_CLIPS = Regex("\\b(review|preview|highlights?|goals|round ?up|magazine|best of|resumen|resumenes|los goles|lo mejor|mejores momentos|la previa|post ?partido|" +
+    "resumes?|les buts|temps forts|meilleurs moments|avant match|apres match|le mag|sintesi|tutti i gol|zusammenfassung|alle tore|resumos?|melhores momentos)\\b")
+private val RX_VS = Regex(" (v|vs) ")
+
 // Rediffusions : programmes du guide qui commencent après la fin du match (jusqu'à 7 jours), longs (40 min ou plus,
 // pas les résumés), sur une chaîne de sport ou « Only in Football », et qui nomment les DEUX équipes.
 fun SportsFind.reairs(fx: List<Fixture>, chans: List<Channel>, epg: Epg, footCats: Set<String>, now: Long, liveOnly: Set<String> = emptySet()): List<Match> {
@@ -561,7 +566,7 @@ fun SportsFind.reairs(fx: List<Fixture>, chans: List<Channel>, epg: Epg, footCat
     }
     if (done.isEmpty()) return emptyList()
     val lo = done.minOf { it.kick } + 100 * 60000L
-    class Cand(val c: Channel, val p: Prog, val txt: String)
+    class Cand(val c: Channel, val p: Prog, val txt: String, val title: String)
     val cands = ArrayList<Cand>()
     for (c in chans) {
         if (!(c.cat in footCats || sportChannel(c))) continue
@@ -570,14 +575,31 @@ fun SportsFind.reairs(fx: List<Fixture>, chans: List<Channel>, epg: Epg, footCat
         val l = epg.progs[c.epgId] ?: continue
         for (p in l) {
             if (p.stop <= now || p.start < lo || p.start > now + 7 * 86400000L || p.stop - p.start < 40 * 60000L) continue
-            cands.add(Cand(c, p, " " + plain(p.title + " " + p.sub + " " + p.desc.take(220)) + " "))
+            val title = " " + plain(p.title) + " "
+            if (RX_CLIPS.containsMatchIn(title)) continue
+            cands.add(Cand(c, p, " " + plain(p.title + " " + p.sub + " " + p.desc.take(220)) + " ", title))
         }
     }
     if (cands.isEmpty()) return emptyList()
-    return done.mapNotNull { f ->
+    // Pour chaque match : les programmes qui nomment ses deux équipes, et s'ils les nomment dès le titre.
+    val found = done.mapNotNull { f ->
         val vh = teamVariants(f.home); val va = teamVariants(f.away)
         if (vh.isEmpty() || va.isEmpty()) return@mapNotNull null
-        val hits = cands.filter { k -> k.p.start >= f.kick + 100 * 60000L && vh.any { k.txt.contains(" $it ") } && va.any { k.txt.contains(" $it ") } }
+        fun both(t: String) = vh.any { t.contains(" $it ") } && va.any { t.contains(" $it ") }
+        val hits = cands.filter { k -> k.p.start >= f.kick + 100 * 60000L && both(k.txt) }.map { it to both(it.title) }
+        if (hits.isEmpty()) null else f to hits
+    }
+    // Un programme qui nomme plusieurs matchs différents (sans équipe commune) est une émission de résumés, dans toutes les langues.
+    val named = HashMap<Cand, ArrayList<Fixture>>()
+    for ((f, l) in found) for ((k, _) in l) named.getOrPut(k) { ArrayList() }.add(f)
+    fun several(k: Cand): Boolean {
+        if (RX_VS.findAll(k.txt).count() >= 3) return true
+        val l = named[k].orEmpty()
+        return l.any { a -> l.any { b -> setOf(a.home.id, a.away.id, b.home.id, b.away.id).size == 4 } }
+    }
+    return found.mapNotNull { (f, l) ->
+        // Le titre nomme les deux équipes : c'est bien ce match, même si la description en cite d'autres.
+        val hits = l.filter { (k, inTitle) -> inTitle || !several(k) }.map { it.first }
             .distinctBy { it.c.id.toString() + "_" + it.p.start }.sortedBy { it.p.start }.map { it.c to it.p }
         if (hits.isEmpty()) null else Match(f, hits)
     }
