@@ -1321,9 +1321,13 @@ fun SearchScreen(
     val now = System.currentTimeMillis()
     val shape = RoundedCornerShape(8.dp)
 
-    Row(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(0.50f).fillMaxHeight().background(if (over) Color.Black.copy(alpha = 0.55f) else Th.scrim))
-        Box(Modifier.width(1.dp).fillMaxHeight().background(Th.divider))
+    // Par-dessus Films / Football : exactement le voile des Réglages ouverts sur Films (écran assombri de 55 %,
+    // puis fondu vers le panneau, sans trait de séparation).
+    Row(Modifier.fillMaxSize().then(if (over) Modifier.background(Color.Black.copy(alpha = 0.55f)) else Modifier)) {
+        Box(Modifier.weight(0.50f).fillMaxHeight().then(
+            if (over) Modifier.background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 0.55f to Th.guideBg.copy(alpha = 0.55f), 1f to Th.guideBg))
+            else Modifier.background(Th.scrim)))
+        Box(Modifier.width(1.dp).fillMaxHeight().background(if (over) Th.guideBg else Th.divider))
         Column(Modifier.weight(0.50f).fillMaxHeight().background(Th.guideBg).padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
