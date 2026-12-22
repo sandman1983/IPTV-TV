@@ -2639,6 +2639,12 @@ fun PlayerScreen(
             else -> {}
         }
     }
+    // Touche dont l'appui simple affiche les infos du programme (Settings › Remote control) ; jamais une touche qui sert déjà au mini lecteur.
+    fun infoKey(code: Int): Boolean {
+        val b = KeyMap.allBtns(lvCtx).firstOrNull { code in it.codes } ?: return false
+        if (!b.short || b.id in setOf("ok", "left", "right", "play", "rew", "ff", "chup", "chdown")) return false
+        return KeyMap.get(lvCtx, b.id, false).ifEmpty { b.defShort } == "info"
+    }
     LaunchedEffect(panel, tracksOpen, editId, editCatP, exitAsk, mini) {
         // Court délai : un panneau qui se ferme (fondu 0,15 s) ne garde pas la sélection ni les touches.
         delay(16)
@@ -2705,6 +2711,19 @@ fun PlayerScreen(
                         if (it.type == KeyEventType.KeyUp) recentOpen = false
                     }
                     else -> {}
+                }
+                true
+            } else if (mini && !panel && !tracksOpen && editId == null && editCatP == null && infoKey(kc)) {
+                // Info / ≡ (ou la touche réglée sur « Program info ») dans le mini lecteur : la barre d'info prend sa place,
+                // sans transition, comme OK dans l'autre sens. Une pause du direct reste en pause.
+                if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) {
+                    barFromMini = true
+                    miniSink = false
+                    mini = false
+                    keepMini = false
+                    evIdx = -1
+                    show = true
+                    tick++
                 }
                 true
             } else if (panel || tracksOpen || editId != null || editCatP != null || mini) {
