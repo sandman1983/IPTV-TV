@@ -1381,6 +1381,9 @@ fun App() {
                         { ch -> bg = ch },
                         { ch, p, act ->
                             when (act) {
+                                "rec" -> Dvr.schedule(ctx, ch, p, "rec")
+                                "unrec" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rec")
+                                "stoprec" -> Dvr.stop("${ch.id}_${p.start}_rec")   // garde ce qui est déjà enregistré
                                 "rem" -> Dvr.schedule(ctx, ch, p, "rem")
                                 "unrem" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rem")
                             }

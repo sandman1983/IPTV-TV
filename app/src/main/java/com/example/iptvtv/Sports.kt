@@ -451,12 +451,13 @@ object SportsFind {
         return v.filter { (it.length >= 4 || it in setOf("om", "psg", "ol")) && it !in GENERIC }.toSet()
     }
 
+    // Grands matchs : l'antenne peut commencer jusqu'à 2 h avant, si le programme nomme les DEUX équipes.
     // Pour chaque match, les chaînes du guide qui le diffusent : programme commencé jusqu'à 45 min avant le coup d'envoi
     // (avant-match) ou jusqu'à 20 min après, encore à l'antenne 40 min après, qui nomme les deux équipes
     // (ou une seule sur une chaîne de sport).
     fun attach(fx: List<Fixture>, chans: List<Channel>, epg: Epg): List<Match> {
         if (fx.isEmpty()) return emptyList()
-        val lo = fx.minOf { it.kick } - 45 * 60000L
+        val lo = fx.minOf { it.kick } - 120 * 60000L
         val hi = fx.maxOf { it.kick } + 20 * 60000L
         class Cand(val c: Channel, val p: Prog, val txt: String, val sport: Boolean)
         val cands = ArrayList<Cand>()
@@ -471,10 +472,10 @@ object SportsFind {
         return fx.map { f ->
             val vh = variants(f.home); val va = variants(f.away)
             val hits = cands.filter { k ->
-                k.p.start >= f.kick - 45 * 60000L && k.p.start <= f.kick + 20 * 60000L && k.p.stop >= f.kick + 40 * 60000L && run {
+                k.p.start >= f.kick - 120 * 60000L && k.p.start <= f.kick + 20 * 60000L && k.p.stop >= f.kick + 40 * 60000L && run {
                     val h = vh.any { k.txt.contains(" $it ") }
                     val a = va.any { k.txt.contains(" $it ") }
-                    (h && a) || ((h || a) && k.sport)
+                    (h && a) || ((h || a) && k.sport && k.p.start >= f.kick - 45 * 60000L)
                 }
             }.distinctBy { it.c.id }.map { it.c to it.p }
             Match(f, hits)
@@ -584,6 +585,10 @@ fun SportsScreen(
     }
     var filter by remember { mutableStateOf("") }
     var pick by remember { mutableStateOf<Match?>(null) }
+    // Page « Record » d'une chaîne, ouverte depuis la liste d'un match ; recRet = ligne où revenir.
+    var recFor by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
+    var recRet by remember { mutableStateOf("") }
+    LaunchedEffect(pick == null) { if (pick == null) { recFor = null; recRet = "" } }
     var cust by remember { mutableStateOf("") }          // page des réglages Football ("" = fermé)
     val allM = matches.orEmpty().filter { !isGone(it.fx, clock) && (it.fx.kick > clock - 3 * 3600000L) }
     fun fav(m: Match) = FootPrefs.isClub(m.fx.home.id) || FootPrefs.isClub(m.fx.away.id)
@@ -605,7 +610,9 @@ fun SportsScreen(
     val comps = remember(all, reairAll, reMode) { byCount(if (reMode) reairAll else all) }
     val shownM = if (filter.isEmpty()) all else all.filter { it.fx.comp == filter }
     // Ordre dans chaque rangée : vos clubs, puis les matchs sur vos chaînes, puis l'heure.
-    val order = compareBy<Match>({ if (fav(it)) 0 else 1 }, { if (it.chans.isEmpty()) 1 else 0 }, { it.fx.kick })
+    // En premier, ceux déjà à l'antenne avant le coup d'envoi.
+    fun preAir(m: Match) = m.fx.kick > clock && !isLive(m.fx, clock) && m.chans.any { it.second.start <= clock && clock < it.second.stop }
+    val order = compareBy<Match>({ if (preAir(it)) 0 else 1 }, { if (fav(it)) 0 else 1 }, { if (it.chans.isEmpty()) 1 else 0 }, { it.fx.kick })
     val live = shownM.filter { isLive(it.fx, clock) }.sortedWith(order)
     val today = shownM.filter { !isLive(it.fx, clock) && it.fx.kick > clock && it.fx.kick < dayEnd }.sortedWith(order)
     val tomorrow = shownM.filter { !isLive(it.fx, clock) && it.fx.kick >= dayEnd && it.fx.kick < dayEnd + 86400000L }.sortedWith(order)
@@ -617,7 +624,7 @@ fun SportsScreen(
     val reairKeys = reair.map { it.key }.toHashSet()
     // Vos clubs : en direct puis prochains matchs (7 jours), même si leur compétition est masquée.
     val mine = if (filter.isEmpty()) allM.filter { fav(it) && (isLive(it.fx, clock) || it.fx.kick > clock) }
-        .sortedWith(compareBy({ if (isLive(it.fx, clock)) 0 else 1 }, { it.fx.kick })) else emptyList()
+        .sortedWith(compareBy({ if (isLive(it.fx, clock)) 0 else if (preAir(it)) 1 else 2 }, { it.fx.kick })) else emptyList()
     // Rangées du côté affiché. Rediffusions rangées selon leur prochaine diffusion : à l'antenne, aujourd'hui, demain, plus tard.
     val sections: List<Pair<String, List<Match>>> = (if (reMode) {
         val g = reair.groupBy { m -> val t = nextAir(m); if (t <= clock) "re_now" else if (t < dayEnd) "re_today" else if (t < dayEnd + 86400000L) "re_tom" else "re_next" }
@@ -630,6 +637,14 @@ fun SportsScreen(
         SportsMem.pref[m.key]?.let { id -> m.chans.firstOrNull { it.first.id == id }?.let { return it.first } }
         return m.chans.map { it.first }.sortedWith(compareBy({ if (cfg.country.isNotEmpty() && countryOf(it.cat, cfg) == cfg.country) 0 else 1 }, { qRank(it) })).firstOrNull()
     }
+    // Déjà à l'antenne avant le coup d'envoi (heure du guide, pas celle du match) : la chaîne à ouvrir, sinon null.
+    fun airing(p: Prog) = p.start <= clock && clock < p.stop
+    fun onAirCh(m: Match): Channel? {
+        if (m.fx.kick <= clock || isLive(m.fx, clock)) return null
+        val l = m.chans.filter { airing(it.second) }.map { it.first }
+        SportsMem.pref[m.key]?.let { id -> l.firstOrNull { it.id == id }?.let { return it } }
+        return l.sortedWith(compareBy({ if (cfg.country.isNotEmpty() && countryOf(it.cat, cfg) == cfg.country) 0 else 1 }, { qRank(it) })).firstOrNull()
+    }
     var focusedKey by remember { mutableStateOf("") }
     var focusedRow by remember { mutableStateOf("") }
     val focused: Match? = if (focusedRow.startsWith("re_")) reair.firstOrNull { it.key == focusedKey } else allM.firstOrNull { it.key == focusedKey }
@@ -638,8 +653,7 @@ fun SportsScreen(
     // au moins 2 s entre deux changements, l'ancien flux s'arrête avant le nouveau (un seul lecteur).
     LaunchedEffect(focused?.key) {
         val m = focused ?: return@LaunchedEffect
-        if (!isLive(m.fx, System.currentTimeMillis())) return@LaunchedEffect
-        val ch = chosen(m) ?: return@LaunchedEffect
+        val ch = (if (isLive(m.fx, System.currentTimeMillis())) chosen(m) else onAirCh(m)) ?: return@LaunchedEffect
         delay(1000)
         if (playing?.id == ch.id) return@LaunchedEffect
         val since = System.currentTimeMillis() - SportsMem.lastTune
@@ -647,6 +661,8 @@ fun SportsScreen(
         SportsMem.lastTune = System.currentTimeMillis()
         onPreview(ch)
     }
+    val recIds = remember(recs) { recs.filter { it.kind == "rec" && (it.state == "scheduled" || it.state == "recording") }.associate { it.id to it.state } }
+    fun hasRec(m: Match) = m.chans.any { (c, p) -> "${c.id}_${p.start}_rec" in recIds }
     fun hasRem(m: Match) = m.chans.any { (c, p) -> "${c.id}_${p.start}_rem" in remIds }
 
     // Sélection : chaque rangée garde sa carte ; en revenant du menu, retour sur la carte quittée.
@@ -671,6 +687,7 @@ fun SportsScreen(
     val rowStates = remember { HashMap<String, androidx.compose.foundation.lazy.LazyListState>() }
     val navScope = rememberCoroutineScope()
     var onPill by remember { mutableStateOf(false) }
+    var gearF by remember { mutableStateOf(false) }     // bouton des réglages Football, à droite des pilules
     // Grand match (en haut) : sélectionnable, OK = plein écran de ce qui passe dans le mini téléviseur.
     val heroReq = remember { FocusRequester() }
     var heroF by remember { mutableStateOf(false) }
@@ -717,7 +734,7 @@ fun SportsScreen(
         userMode = true
         navScope.launch {
             delay(200)
-            if (!RailNav.hasFocus && !heroF && !onPill && cust.isEmpty() && pick == null) try { pillReq(filter).requestFocus() } catch (e: Exception) { }
+            if (!RailNav.hasFocus && !heroF && !onPill && !gearF && cust.isEmpty() && pick == null) try { pillReq(filter).requestFocus() } catch (e: Exception) { }
         }
     }
     // La compétition choisie n'a plus rien (dernière rediffusion terminée…) : sa pastille disparaît, on revient sur « All ».
@@ -725,7 +742,7 @@ fun SportsScreen(
         if (filter.isEmpty() || filter in comps || matches == null) return@LaunchedEffect
         filter = ""
         delay(80)
-        if (!RailNav.hasFocus && !heroF && cust.isEmpty() && pick == null) try { pillReq("").requestFocus() } catch (e: Exception) { }
+        if (!RailNav.hasFocus && !heroF && !gearF && cust.isEmpty() && pick == null) try { pillReq("").requestFocus() } catch (e: Exception) { }
     }
     LaunchedEffect(matches != null) {
         if (matches == null) return@LaunchedEffect
@@ -783,7 +800,7 @@ fun SportsScreen(
         if (pick != null) { pick = null; watchOn = false }
         else if (cust.isNotEmpty()) custBack()
         // Sur une carte : retour à la pilule de la compétition (liste remise en haut), comme Films / Séries.
-        else if (!onPill && keysRef[0].isNotEmpty()) {
+        else if (!onPill && !gearF && keysRef[0].isNotEmpty()) {
             navScope.launch { try { lc.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
             try { pillReq(filter).requestFocus() } catch (e: Exception) { RailNav.focusMenu?.invoke() ?: onBack() }
         }
@@ -795,7 +812,7 @@ fun SportsScreen(
         matches == null && err.isEmpty() -> "Loading matches\u2026"
         err.isNotEmpty() && allM.isEmpty() -> "Can't load matches right now. Try again in a moment."
         sections.isEmpty() && reMode -> "No re-airing in your guide for now."
-        sections.isEmpty() -> "No match today or tomorrow in your competitions. " + (if (reAny) "Press OK on Matches to see the re-airings." else "Use Customize to choose them.")
+        sections.isEmpty() -> "No match today or tomorrow in your competitions. " + (if (reAny) "Press OK on Matches to see the re-airings." else "Use the settings button, top right, to choose them.")
         else -> ""
     }
     val bgTop = Th.header; val bgMid = Th.bgMid; val gold = Th.sel
@@ -834,7 +851,8 @@ fun SportsScreen(
         }
         // À gauche du mini téléviseur : le match sélectionné en grand.
         // Grand match : celui qui passe dans le mini téléviseur (comme YouTube TV / Apple TV), pas la carte sélectionnée.
-        val fm0 = playing?.let { p -> allM.firstOrNull { m -> isLive(m.fx, clock) && m.chans.any { it.first.id == p.id } } }
+        val fm0 = playing?.let { p -> allM.firstOrNull { m -> isLive(m.fx, clock) && m.chans.any { it.first.id == p.id } }
+            ?: allM.firstOrNull { m -> preAir(m) && m.chans.any { it.first.id == p.id && airing(it.second) } } }
         // Sinon : une rediffusion à l'antenne maintenant sur la chaîne du mini téléviseur.
         val fmRe = if (fm0 != null) null else playing?.let { p -> reair.firstOrNull { m -> m.chans.any { it.first.id == p.id && it.second.start <= clock && clock < it.second.stop } } }
         val fm = fm0 ?: fmRe
@@ -844,9 +862,9 @@ fun SportsScreen(
             if (focusedRow.startsWith("re_")) {
                 val nowOn = f.chans.any { it.second.start <= clock && clock < it.second.stop }
                 return@let "${f.fx.home.short} \u2013 ${f.fx.away.short} \u00b7 played ${whenPlayed(f.fx.kick, clock)} \u00b7 " +
-                    (if (nowOn) "OK watch" else "OK: reminder") + " \u00b7 Hold OK: all airings"
+                    (if (nowOn) "OK watch" else "OK: record or remind") + " \u00b7 Hold OK: all airings"
             }
-            val act = when { isLive(f.fx, clock) && f.chans.isNotEmpty() -> "OK full screen \u00b7 Hold OK: watch on\u2026"; f.chans.isEmpty() -> "Not on your channels"; else -> "OK: reminder" }
+            val act = when { isLive(f.fx, clock) && f.chans.isNotEmpty() -> "OK full screen \u00b7 Hold OK: watch on\u2026"; preAir(f) -> "On air now \u00b7 OK full screen"; f.chans.isEmpty() -> "Not on your channels"; else -> "OK: record or remind" }
             if (fm != null && f.key == fm.key) act
             else "${f.fx.home.short} \u2013 ${f.fx.away.short} \u00b7 " + (if (isLive(f.fx, clock)) minuteLabel(f.fx, clock) else whenLabel(f.fx.kick, clock)) + " \u00b7 " + act
         }.orEmpty()
@@ -897,19 +915,20 @@ fun SportsScreen(
                 // Filtres : Tout + les compétitions qui ont des matchs (le filtre s'applique en s'y posant, comme les onglets).
                 // Tout à gauche : Matches / Re-airing (OK pour changer), s'il y a des rediffusions.
                 val modeOn = reAny || reMode
-                val pills = (if (modeOn) listOf("#mode") else emptyList()) + "" + comps + "#custom"
+                val pills = (if (modeOn) listOf("#mode") else emptyList()) + "" + comps
                 val pillState = rememberLazyListState()
                 LaunchedEffect(modeOn) { if (modeOn) try { pillState.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                 // Ce qu'il y a en ce moment de l'autre côté.
                 val reNowN = reairM.count { m -> (m.fx.slug in FootPrefs.comps || fav(m)) && m.chans.any { it.second.start <= clock && clock < it.second.stop } }
                 val liveN = all.count { isLive(it.fx, clock) }
                 val compLogo = remember(all, reairAll) { (reairAll + all).associate { it.fx.comp to it.fx.emblem } }
-                PillBar(Modifier.weight(1f, fill = false)) {
-                    LazyRow(state = pillState, modifier = Modifier.onFocusChanged { onPill = it.hasFocus }.focusProperties { enter = { pillReq(filter) } }.focusGroup()
+                // Bas depuis la barre : le grand match s'il est sélectionnable (comme Netflix), sinon la carte quittée.
+                val goDown = { (heroOn && try { heroReq.requestFocus(); true } catch (e: Exception) { false }) || goCard(last[0].takeIf { it in keysRef[0] }) }
+                // Fondu au bord quand il reste des compétitions à voir (plus de nom coupé net).
+                PillBar(Modifier.weight(1f, fill = false), fadeStart = pillState.canScrollBackward, fadeEnd = pillState.canScrollForward) {
+                    LazyRow(state = pillState, modifier = Modifier.onFocusChanged { onPill = it.hasFocus }.focusProperties { enter = { if (pillState.layoutInfo.visibleItemsInfo.any { it.key == filter }) pillReq(filter) else FocusRequester.Default } }.focusGroup()
                         .onPreviewKeyEvent { ev ->
-                            // Bas : le grand match s'il est sélectionnable (comme Netflix), sinon la carte quittée.
-                            ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown &&
-                                ((heroOn && try { heroReq.requestFocus(); true } catch (e: Exception) { false }) || goCard(last[0].takeIf { it in keysRef[0] }))
+                            ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && goDown()
                         }) {
                         items(pills, key = { it }) { k ->
                             var pf by remember { mutableStateOf(false) }
@@ -924,16 +943,42 @@ fun SportsScreen(
                             } else
                             Box(
                                 Modifier.focusRequester(pillReq(k))
-                                    .onFocusChanged { pf = it.isFocused; if (it.isFocused && filter != k && k != "#custom") filter = k }
-                                    .clickable(remember { MutableInteractionSource() }, null) { if (k == "#custom") { custRet = ""; cust = "main" } else filter = k }
+                                    .onFocusChanged {
+                                        pf = it.isFocused
+                                        if (it.isFocused) {
+                                            if (filter != k) filter = k
+                                            // La pilule choisie reste loin du bord (jamais dans le fondu), comme dans le guide.
+                                            val at = pills.indexOf(k)
+                                            navScope.launch { try { pillState.animateScrollToItem((at - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                        }
+                                    }
+                                    .clickable(remember { MutableInteractionSource() }, null) { filter = k }
                             ) {
                                 val lg = compLogo[k].orEmpty()
-                                PillTab(if (k.isEmpty()) "All" else if (k == "#custom") "\u2699 Customize" else k, filter == k, pf, hPad = 12.dp,
+                                PillTab(if (k.isEmpty()) "All" else k, filter == k, pf, hPad = 12.dp,
                                     leading = if (lg.isBlank()) null else ({ LeagueLogo(lg, 16.dp, dark = pf && Th.solidFocus) }))
                             }
                         }
                     }
                 }
+                // Réglages Football : hors des pilules, toujours visible ; même roue que « Settings » dans le menu de gauche.
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    Modifier.focusRequester(pillReq("#custom")).onFocusChanged { gearF = it.isFocused }
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.type != KeyEventType.KeyDown) false
+                            else when (ev.key) {
+                                Key.DirectionDown -> goDown()
+                                Key.DirectionLeft -> try { pillReq(filter).requestFocus(); true } catch (e: Exception) { false }
+                                else -> false
+                            }
+                        }
+                        .clickable(remember { MutableInteractionSource() }, null) { custRet = ""; cust = "main" }
+                        .size(44.dp, 34.dp).clip(RoundedCornerShape(13.dp))
+                        .background(if (gearF) pillFill() else Th.text.copy(alpha = 0.07f))
+                        .then(if (gearF) Modifier.glassFrame(RoundedCornerShape(13.dp), width = 2.dp) else Modifier.border(1.dp, Th.text.copy(alpha = 0.10f), RoundedCornerShape(13.dp))),
+                    contentAlignment = Alignment.Center
+                ) { GearIcon(if (gearF) pillInk() else Th.text.copy(alpha = 0.72f), Modifier.size(18.dp)) }
             }
             if (msgNow.isNotEmpty()) {
                 Text(msgNow, color = Th.sub, fontSize = 15.sp, modifier = Modifier.padding(start = 28.dp, top = SPORT_TOP + miniH - 40.dp, end = 40.dp))
@@ -979,14 +1024,14 @@ fun SportsScreen(
                                     val ck = rk + m.key
                                     val lv = if (mixed) isLive(m.fx, clock) else liveRow
                                     val re = rk.startsWith("re_")
-                                    MatchCard(m, lv, clock, hasRem(m), fav(m), req(ck), { rowLast[rk] = ck; last[0] = ck; focusedKey = m.key; focusedRow = rk; scrollTo(rk, ix) },
+                                    MatchCard(m, lv, clock, hasRem(m), hasRec(m), !re && preAir(m), fav(m), req(ck), { rowLast[rk] = ck; last[0] = ck; focusedKey = m.key; focusedRow = rk; scrollTo(rk, ix) },
                                         // Appui long : choisir la chaîne (« Watch on »), les rappels, ou toutes les rediffusions.
                                         onLong = { watchOn = lv; pick = m }, reair = re) {
                                         // OK : en direct = plein écran sur la chaîne choisie ; à venir = rappels.
                                         // Rediffusion : à l'antenne = plein écran ; plus tard = rappels.
                                         val ch = if (re) m.chans.filter { it.second.start <= clock && clock < it.second.stop }.map { it.first }
                                             .sortedWith(compareBy({ if (cfg.country.isNotEmpty() && countryOf(it.cat, cfg) == cfg.country) 0 else 1 }, { qRank(it) })).firstOrNull()
-                                            else if (lv) chosen(m) else null
+                                            else if (lv) chosen(m) else onAirCh(m)
                                         if (ch != null) { SportsMem.watching = m.key; SportsMem.backRow = rk; onPlay(ch) } else { watchOn = false; pick = m }
                                     }
                                 }
@@ -1080,7 +1125,7 @@ fun SportsScreen(
             val isRe = pm.key in reairKeys && !started
             // Toute la liste glisse (tuiles et noms ensemble) : plus de noms qui clignotent d'une tuile à l'autre en défilant.
             CompositionLocalProvider(LocalGlide provides true) { PanelDialog(
-                if (isRe) "Re-airing \u00b7 " + pm.fx.home.short + " \u2013 " + pm.fx.away.short else if (started) "Watch on" else pm.fx.home.short + " \u2013 " + pm.fx.away.short, { pick = null; watchOn = false },
+                if (recFor != null) niceName(recFor!!.first.name) else if (isRe) "Re-airing \u00b7 " + pm.fx.home.short + " \u2013 " + pm.fx.away.short else if (started) "Watch on" else pm.fx.home.short + " \u2013 " + pm.fx.away.short, { if (recFor != null) recFor = null else { pick = null; watchOn = false } },
                 side = PSide("Match") { _ ->
                     Column {
                         Text(pm.fx.comp, color = Th.sub, fontSize = 14.sp)
@@ -1094,25 +1139,50 @@ fun SportsScreen(
                     }
                 }
             ) {
+                val rf = recFor
+                if (rf != null) {
+                    // Enregistrer ce match sur cette chaîne (horaires du guide), ou un rappel.
+                    val (c, p) = rf
+                    val st = recIds["${c.id}_${p.start}_rec"]
+                    val rem = "${c.id}_${p.start}_rem" in remIds
+                    val onNow = airing(p)
+                    item {
+                        PItem(if (st == "recording") "Stop recording" else if (st != null) "Cancel recording" else "Record",
+                            if (st == "recording") "What is already recorded is kept" else if (onNow) "Starts now, until ${hm(p.stop)}" else "${whenLabel(p.start, clock)} \u2013 ${hm(p.stop)}", {
+                                // Nommé d'après le match : facile à retrouver dans les enregistrements.
+                                onDvr(c, p.copy(title = pm.fx.home.short + " \u2013 " + pm.fx.away.short), if (st == "recording") "stoprec" else if (st != null) "unrec" else "rec")
+                                recFor = null
+                            }, autoFocus = true)
+                    }
+                    if (!onNow) item { PItem(if (rem) "Remove reminder" else "Set reminder", "A notice appears when it starts", { onDvr(c, p, if (rem) "unrem" else "rem"); recFor = null }) }
+                } else {
                 if (pm.chans.isEmpty()) item { PInfo("None of your channels shows this match in its guide.") }
-                else if (isRe) item { PInfo("OK: watch if it's on now, otherwise set or remove a reminder.") }
-                else if (!started) item { PInfo("OK on a channel sets or removes a reminder.") }
+                else if (isRe) item { PInfo("OK: watch if it's on now (hold OK to record), otherwise record or set a reminder.") }
+                else if (!started) item { PInfo(if (preAir(pm)) "OK: watch a channel already on air (hold OK to record), otherwise record or set a reminder." else "OK on a channel to record or set a reminder.") }
+                else item { PInfo("OK: watch. Hold OK: record.") }
                 items(pm.chans.size) { i ->
                     val (c, p) = pm.chans[i]
                     val q = Versions.quality(c.name)
                     val rem = "${c.id}_${p.start}_rem" in remIds
                     val on = started && playing?.id == c.id
                     val airing = isRe && p.start <= clock && clock < p.stop
+                    val pre = !isRe && !started && p.start <= clock && clock < p.stop   // à l'antenne avant le coup d'envoi
+                    val rk = "${c.id}_${p.start}"
+                    val recTxt = when (recIds[rk + "_rec"]) { "recording" -> "\u25CF Recording"; null -> null; else -> "\u25CF Will record" }
                     val sub = if (isRe) listOfNotNull(whenLabel(p.start, clock), countryLabel(countryOf(c.cat, cfg)), q.ifBlank { null },
-                        if (rem) "Reminder set" else "Remind me").joinToString(" \u00b7 ")
-                        else listOfNotNull(countryLabel(countryOf(c.cat, cfg)), q.ifBlank { null }, if (on) "Playing" else null,
-                        if (!started) (if (rem) "Reminder set" else "Remind me") else null).joinToString(" \u00b7 ")
+                        recTxt, if (rem) "Reminder set" else null).joinToString(" \u00b7 ")
+                        else listOfNotNull(if (pre) "On air now" else if (!started && p.start > clock) hm(p.start) else null, countryLabel(countryOf(c.cat, cfg)), q.ifBlank { null }, if (on) "Playing" else null,
+                        recTxt, if (!started && rem) "Reminder set" else null).joinToString(" \u00b7 ")
                     PItem(niceName(c.name), sub, {
-                        if (isRe) { if (airing) { SportsMem.watching = pm.key; SportsMem.backRow = "reair"; pick = null; onPlay(c) } else onDvr(c, p, if (rem) "unrem" else "rem") }
+                        if (isRe) { if (airing) { SportsMem.watching = pm.key; SportsMem.backRow = "reair"; pick = null; onPlay(c) } else { recRet = rk; recFor = c to p } }
+                        // À l'antenne avant le coup d'envoi : plein écran.
+                        else if (pre) { SportsMem.pref[pm.key] = c.id; SportsMem.watching = pm.key; SportsMem.backRow = "today"; pick = null; onPlay(c) }
                         // En direct : la chaîne passe au mini téléviseur et devient celle du match.
                         else if (started) { SportsMem.pref[pm.key] = c.id; SportsMem.lastTune = System.currentTimeMillis(); onPreview(c); pick = null; watchOn = false }
-                        else onDvr(c, p, if (rem) "unrem" else "rem")
-                    }, icon = c.icon, autoFocus = if (started) (chosen(pm)?.id == c.id) else i == 0,
+                        else { recRet = rk; recFor = c to p }
+                    }, icon = c.icon, autoFocus = if (recRet.isNotEmpty()) recRet == rk else if (started) (chosen(pm)?.id == c.id) else i == 0,
+                        // Appui long : enregistrer (utile quand OK lance la chaîne).
+                        onLong = { recRet = rk; recFor = c to p },
                         // Rediffusion à l'antenne : « NOW » (couleur du thème), le temps restant en clair, et l'avancement du programme.
                         subView = if (!airing) null else ({ f ->
                             val solid = f && Th.solidFocus
@@ -1120,12 +1190,14 @@ fun SportsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("NOW", color = if (solid) Th.focusText else Th.sel, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                                 Text("  \u00b7  " + leftTxt(p.stop), color = if (solid) Th.focusText else Th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                if (recTxt != null) Text("  \u00b7  $recTxt", color = if (solid) Th.focusText else Th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                 if (place.isNotBlank()) Text("  \u00b7  $place", color = if (solid) Th.focusSub else Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             CompositionLocalProvider(LocalRowFocused provides solid) {
                                 Bar(fracOf(p, clock), Modifier.padding(top = 5.dp).fillMaxWidth(), 3.dp)
                             }
                         }))
+                }
                 }
             } }
         }
@@ -1140,6 +1212,21 @@ private fun matchFrac(f: Fixture, now: Long): Float {
     val n = Regex("\\d+").find(lab)?.value?.toIntOrNull() ?: return 0f
     val total = if (n > 90) 120f else 90f
     return (n / total).coerceIn(0f, 1f)
+}
+
+// Roue des réglages : le même dessin que « Settings » dans le menu de gauche.
+@Composable
+private fun GearIcon(col: Color, modifier: Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width
+        val c0 = androidx.compose.ui.geometry.Offset(w / 2f, w / 2f)
+        drawCircle(col, w * 0.29f, c0, style = androidx.compose.ui.graphics.drawscope.Stroke(w * 0.17f))
+        for (k in 0 until 8) {
+            val a = Math.PI * k / 4.0
+            val ca = Math.cos(a).toFloat(); val sa = Math.sin(a).toFloat()
+            drawLine(col, androidx.compose.ui.geometry.Offset(c0.x + ca * w * 0.34f, c0.y + sa * w * 0.34f), androidx.compose.ui.geometry.Offset(c0.x + ca * w * 0.49f, c0.y + sa * w * 0.49f), w * 0.19f)
+        }
+    }
 }
 
 // Deux flèches opposées : bouton Matches / Re-airing.
@@ -1427,7 +1514,7 @@ private fun Scorers(fx: Fixture, t: Team, extra: List<Goal>? = null) {
 
 // Carte d'un match : écussons, équipes, score en direct. Sélectionnée = fond clair et texte foncé (luminosité).
 @Composable
-private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: Boolean, req: FocusRequester, onFocus: () -> Unit, onLong: () -> Unit, reair: Boolean = false, onClick: () -> Unit) {
+private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: Boolean, onAir: Boolean, fav: Boolean, req: FocusRequester, onFocus: () -> Unit, onLong: () -> Unit, reair: Boolean = false, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(false) }
     val none = m.chans.isEmpty()
@@ -1459,6 +1546,8 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (fx.emblem.isNotBlank()) { LeagueLogo(fx.emblem, 15.dp); Spacer(Modifier.width(5.dp)) }
             Text((if (fav) "\u2605 " else "") + fx.comp, color = sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            // Enregistrement prévu ou en cours.
+            if (rec) { Text("\u25CF REC", color = Color(0xFFFF6B6B), fontSize = 11.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.width(8.dp)) }
             if (liveRow) {
                 LiveDot(7.dp)
                 Spacer(Modifier.width(5.dp))
@@ -1489,6 +1578,11 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, fav: 
             }
         } else
         Row {
+            // Déjà à l'antenne (heure du guide) : « On air now », avec l'heure du coup d'envoi.
+            if (onAir) {
+                Text("On air now", color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                Text(" \u00b7 kick-off " + hm(fx.kick), color = fg, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            } else
             Text(if (liveRow) minuteLabel(fx, now) else whenLabel(fx.kick, now),
                 color = sub, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
             Text(if (none) "Not on your channels" else if (m.chans.size == 1) niceName(m.chans[0].first.name) else "${m.chans.size} channels",
@@ -1578,7 +1672,8 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
         // ni celles du match en direct d'origine).
         val base = (if (isRe) SportsMem.reairs.firstOrNull { it.key == m?.key }?.chans.orEmpty()
             .filter { it.second.start <= nowT && nowT < it.second.stop }.map { it.first }
-            else m?.chans?.map { it.first }.orEmpty()).distinctBy { it.id }
+            // Avant le coup d'envoi : les chaînes déjà à l'antenne (les autres passent encore autre chose).
+            else m?.let { x -> x.chans.filter { x.fx.kick <= nowT || (it.second.start <= nowT && nowT < it.second.stop) }.ifEmpty { x.chans } }?.map { it.first }.orEmpty()).distinctBy { it.id }
         val curId = cur.id
         val (o, v) = withContext(Dispatchers.Default) {
             val seen = HashSet<String>()
