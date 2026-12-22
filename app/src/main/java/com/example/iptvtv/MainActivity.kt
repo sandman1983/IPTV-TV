@@ -644,6 +644,10 @@ fun App() {
     // pas de chaîne en direct qui démarre, rien ne se recharge à la fermeture.
     val setOver = screen == "settings" && sources.isNotEmpty() && menuFrom in setOf("movies", "series", "vod", "recs")
     val liveScreen = if (setOver) menuFrom else screen
+    // Recherche ouverte depuis Films / Séries / Enregistrements : la chaîne en direct reste arrêtée (elle repartait toute seule derrière).
+    val playScreen = if (screen == "search" && menuFrom in setOf("movies", "series", "vod", "recs")) menuFrom else liveScreen
+    // Recherche ouverte depuis Football : le son continue, l'image reste dans son petit cadre, cachée derrière la recherche.
+    val searchSports = screen == "search" && menuFrom == "sports"
     var setClosed by remember { mutableStateOf(0) }
     var settingsPage by remember { mutableStateOf("") }
     var lastSync by remember { mutableStateOf(AppMem.lastSync) }
@@ -808,8 +812,8 @@ fun App() {
     val wasRecs = remember { booleanArrayOf(false) }
     // Films / Séries aussi (toujours) : l'écran cache la chaîne,
     // elle ne garderait que le son et une connexion au fournisseur ; elle reprend en revenant.
-    LaunchedEffect(liveScreen, cfg.bgSound) {
-        if (liveOff(liveScreen, cfg.bgSound)) {
+    LaunchedEffect(playScreen, cfg.bgSound) {
+        if (liveOff(playScreen, cfg.bgSound)) {
             wasRecs[0] = true
             try { exo.stop() } catch (e: Exception) { }
         } else if (wasRecs[0]) {
@@ -1055,7 +1059,7 @@ fun App() {
     val bgUrl = bg?.let { b -> all.firstOrNull { it.id == b.id }?.url ?: b.url }
     LaunchedEffect(bg?.id, resumeTick, bgUrl) {
         // Pas de chaîne en direct pendant les enregistrements (ex. retour de l'écran d'accueil Android)
-        val c = if (liveOff(liveScreen, cfg.bgSound)) null else bg
+        val c = if (liveOff(playScreen, cfg.bgSound)) null else bg
         if (c != null) {
             resetTracks(exo)
             retries[0] = 0
@@ -1265,7 +1269,7 @@ fun App() {
             val heroF = if (heroShown) 1f else 0f
             BoxWithConstraints(Modifier.fillMaxSize()) {
             // Football : la vidéo dans le mini téléviseur (en haut à droite, même place que dans l'écran Football).
-            val sportsMini = screen == "sports" && !full
+            val sportsMini = (screen == "sports" || searchSports) && !full
             val vW = if (sportsMini) maxWidth * SPORT_W else maxWidth * (1f - (1f - HERO_W) * heroF)
             val vH = if (sportsMini) maxWidth * SPORT_W * (9f / 16f) else maxHeight + (maxWidth * HERO_W * (9f / 16f) - maxHeight) * heroF
             val sX = if (sportsMini) 1f else PicMode.scaleX(PicMode.main) * (1f - heroF) + heroF
@@ -1290,7 +1294,7 @@ fun App() {
                 // apparaissait un instant en sortant d'une vidéo.
                 update = {
                     it.resizeMode = PicMode.resize(PicMode.main); SubStyle.size; SubStyle.bg; SubStyle.apply(it)
-                    it.visibility = if (liveOff(liveScreen, cfg.bgSound)) android.view.View.INVISIBLE else android.view.View.VISIBLE
+                    it.visibility = if (liveOff(playScreen, cfg.bgSound)) android.view.View.INVISIBLE else android.view.View.VISIBLE
                 },
                 modifier = Modifier.requiredSize(vW * sX, vH * sY)
             )
@@ -1315,6 +1319,8 @@ fun App() {
                 fromSports = false
                 guideFromMini = false
                 guideFromPlayer = false
+                // Vers un écran principal : plus d'écran « d'où l'on vient » à retrouver.
+                if (d !in setOf("multi", "search", "settings")) menuFrom = ""
                 when (d) {
                     "home" -> { full = false; fromGuide = false; fromReplay = false; screen = "" }
                     "guide" -> screen = "guide"
@@ -1324,7 +1330,7 @@ fun App() {
                     "series" -> screen = "series"
                     "recs" -> screen = "recs"
                     "multi" -> { menuFrom = fromScreen(screen); screen = "multi" }
-                    "search" -> { menuFrom = fromScreen(screen); screen = "search" }
+                    "search" -> if (screen != "search") { menuFrom = fromScreen(screen); screen = "search" }
                     "settings" -> { menuFrom = fromScreen(screen); settingsPage = ""; screen = "settings" }
                     // Quitter (menu de gauche) : l'app se ferme tout de suite.
                     "exit" -> {
@@ -1408,7 +1414,8 @@ fun App() {
                         }, { cfg = it; saveCfg(ctx, it) }) { screen = "" }
                 }
                 screen == "search" -> run {
-                    SearchScreen(shown, epg, recs, cfg.remOn, cur?.id, { FavZap.on = false; play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; screen = "" }, { screen = "recs" },
+                    if (searchSports) Box(Modifier.fillMaxSize().background(Th.bgBottom))
+                    SearchScreen(shown, epg, recs, cfg.remOn, cur?.id, { FavZap.on = false; play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; menuFrom = ""; screen = "" }, { menuFrom = ""; screen = "recs" },
                         { ch, p, act ->
                             when (act) {
                                 "rec" -> Dvr.schedule(ctx, ch, p, "rec")
@@ -3307,7 +3314,7 @@ private fun TsGlyph(kind: Int, col: Color, modifier: Modifier) {
 }
 
 // Écrans principaux (avec le menu de gauche) d'où l'on peut ouvrir Recherche / Réglages / Multiview : on y revient avec Retour.
-fun fromScreen(s: String): String = if (s in setOf("guide", "replay", "recs", "movies", "series", "vod")) s else ""
+fun fromScreen(s: String): String = if (s in setOf("guide", "sports", "replay", "recs", "movies", "series", "vod")) s else ""
 
 // Écrans pendant lesquels la chaîne en direct est arrêtée (elle reprend à la sortie).
 fun liveOff(screen: String, bgSound: Boolean): Boolean =
