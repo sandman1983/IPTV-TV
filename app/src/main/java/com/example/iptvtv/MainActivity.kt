@@ -2438,13 +2438,16 @@ fun ChannelCard(
 @OptIn(UnstableApi::class)
 @Composable
 // Sortie du mini lecteur : entrée instantanée, sortie en 0,2 s (fondu, et glissement de 30 dp vers le bas si sink).
-fun MiniOut(visible: Boolean, sink: Boolean, content: @Composable () -> Unit) {
+// cut : le bandeau d'info prend sa place, au même endroit : il disparaît d'un coup. En fondu, les deux barres (et leurs deux
+// dégradés noirs) se superposaient 0,2 s : l'image s'assombrissait puis revenait d'un coup.
+fun MiniOut(visible: Boolean, sink: Boolean, cut: Boolean = false, content: @Composable () -> Unit) {
     val p = remember { Animatable(if (visible) 1f else 0f) }
     LaunchedEffect(visible) {
         if (visible) p.snapTo(1f)
+        else if (cut) p.snapTo(0f)
         else p.animateTo(0f, tween(200, easing = androidx.compose.animation.core.FastOutLinearInEasing))
     }
-    if (visible || p.value > 0.01f) {
+    if (visible || (p.value > 0.01f && !cut)) {
         Box(
             Modifier.fillMaxSize().graphicsLayer {
                 // Visible : opaque dès la 1re image (avant, une image vide le temps que l'animation démarre → éclair).
@@ -2930,7 +2933,7 @@ fun PlayerScreen(
                 (cfg.ov[c.id]?.src ?: 0) != 0 || Versions.of(c, all, cfg).any { c.cat in cfg.footOnly || it.cat !in cfg.footOnly }
             }
         }
-        MiniOut(mini && !panel && !tracksOpen && !verFromMini, miniSink) {
+        MiniOut(mini && !panel && !tracksOpen && !verFromMini, miniSink, cut = show && barFromMini) {
             MiniPlayer(
                 nums, c, epg, nowMs,
                 { exo.playWhenReady && !tsPaused }, { tsPauseToggle() },
@@ -3170,8 +3173,10 @@ fun SlideIn(visible: Boolean, fromTop: Boolean, modifier: Modifier, instantOut: 
     if (visible || (p.value > 0.01f && !instantOut)) {
         Box(
             modifier.graphicsLayer {
-                translationY = (1f - p.value) * (if (visible) 24.dp else 30.dp).toPx() * (if (fromTop) -1f else 1f)
-                alpha = p.value
+                // instantIn : en place et opaque dès la 1re image.
+                val v = if (visible && instantIn) 1f else p.value
+                translationY = (1f - v) * (if (visible) 24.dp else 30.dp).toPx() * (if (fromTop) -1f else 1f)
+                alpha = v
             }
         ) { content() }
     }
