@@ -643,11 +643,10 @@ fun App() {
     // Réglages ouverts depuis Films / Séries / Enregistrements : l'écran reste dessous (assombri), comme Netflix / Google TV ;
     // pas de chaîne en direct qui démarre, rien ne se recharge à la fermeture.
     val setOver = screen == "settings" && sources.isNotEmpty() && menuFrom in setOf("movies", "series", "vod", "recs")
-    val liveScreen = if (setOver) menuFrom else screen
-    // Recherche ouverte depuis Films / Séries / Enregistrements : la chaîne en direct reste arrêtée (elle repartait toute seule derrière).
-    val playScreen = if (screen == "search" && menuFrom in setOf("movies", "series", "vod", "recs")) menuFrom else liveScreen
-    // Recherche ouverte depuis Football : le son continue, l'image reste dans son petit cadre, cachée derrière la recherche.
-    val searchSports = screen == "search" && menuFrom == "sports"
+    // Recherche ouverte depuis Films / Séries / Enregistrements / Football : même principe, l'écran reste dessous (assombri).
+    // La chaîne en direct reste arrêtée derrière Films ; dans Football elle continue dans son petit téléviseur.
+    val searchOver = screen == "search" && menuFrom in setOf("movies", "series", "vod", "recs", "sports")
+    val liveScreen = if (setOver || searchOver) menuFrom else screen
     var setClosed by remember { mutableStateOf(0) }
     var settingsPage by remember { mutableStateOf("") }
     var lastSync by remember { mutableStateOf(AppMem.lastSync) }
@@ -814,8 +813,8 @@ fun App() {
     val ranBg = remember { arrayOfNulls<Int>(1) }
     // Films / Séries aussi (toujours) : l'écran cache la chaîne,
     // elle ne garderait que le son et une connexion au fournisseur ; elle reprend en revenant.
-    LaunchedEffect(playScreen, cfg.bgSound) {
-        if (liveOff(playScreen, cfg.bgSound)) {
+    LaunchedEffect(liveScreen, cfg.bgSound) {
+        if (liveOff(liveScreen, cfg.bgSound)) {
             wasRecs[0] = true
             try { exo.stop() } catch (e: Exception) { }
         } else if (wasRecs[0]) {
@@ -1064,7 +1063,7 @@ fun App() {
     LaunchedEffect(bg?.id, resumeTick, bgUrl) {
         ranBg[0] = bg?.id
         // Pas de chaîne en direct pendant les enregistrements (ex. retour de l'écran d'accueil Android)
-        val c = if (liveOff(playScreen, cfg.bgSound)) null else bg
+        val c = if (liveOff(liveScreen, cfg.bgSound)) null else bg
         if (c != null) {
             resetTracks(exo)
             retries[0] = 0
@@ -1274,7 +1273,7 @@ fun App() {
             val heroF = if (heroShown) 1f else 0f
             BoxWithConstraints(Modifier.fillMaxSize()) {
             // Football : la vidéo dans le mini téléviseur (en haut à droite, même place que dans l'écran Football).
-            val sportsMini = (screen == "sports" || searchSports) && !full
+            val sportsMini = liveScreen == "sports" && !full
             val vW = if (sportsMini) maxWidth * SPORT_W else maxWidth * (1f - (1f - HERO_W) * heroF)
             val vH = if (sportsMini) maxWidth * SPORT_W * (9f / 16f) else maxHeight + (maxWidth * HERO_W * (9f / 16f) - maxHeight) * heroF
             val sX = if (sportsMini) 1f else PicMode.scaleX(PicMode.main) * (1f - heroF) + heroF
@@ -1299,7 +1298,7 @@ fun App() {
                 // apparaissait un instant en sortant d'une vidéo.
                 update = {
                     it.resizeMode = PicMode.resize(PicMode.main); SubStyle.size; SubStyle.bg; SubStyle.apply(it)
-                    it.visibility = if (liveOff(playScreen, cfg.bgSound)) android.view.View.INVISIBLE else android.view.View.VISIBLE
+                    it.visibility = if (liveOff(liveScreen, cfg.bgSound)) android.view.View.INVISIBLE else android.view.View.VISIBLE
                 },
                 modifier = Modifier.requiredSize(vW * sX, vH * sY)
             )
@@ -1335,7 +1334,12 @@ fun App() {
                     "series" -> screen = "series"
                     "recs" -> screen = "recs"
                     "multi" -> { menuFrom = fromScreen(screen); screen = "multi" }
-                    "search" -> if (screen != "search") { menuFrom = fromScreen(screen); screen = "search" }
+                    "search" -> if (screen != "search") {
+                        menuFrom = fromScreen(screen)
+                        // L'écran reste dessous : le menu se referme et la sélection retourne sur la carte quittée (Retour la retrouve).
+                        if (menuFrom in setOf("movies", "series", "vod", "recs", "sports")) { RailNav.back = ""; RailNav.returnFocus?.invoke() }
+                        screen = "search"
+                    }
                     "settings" -> { menuFrom = fromScreen(screen); settingsPage = ""; screen = "settings" }
                     // Quitter (menu de gauche) : l'app se ferme tout de suite.
                     "exit" -> {
@@ -1349,6 +1353,20 @@ fun App() {
                         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 400)
                     }
                 }
+            }
+            // Recherche : seule (Accueil, Guide, Replay) ou par-dessus l'écran d'où on l'a ouverte.
+            val searchUi: @Composable () -> Unit = {
+            SearchScreen(shown, epg, recs, cfg.remOn, cur?.id, { FavZap.on = false; play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; menuFrom = ""; screen = "" }, { menuFrom = ""; screen = "recs" },
+                { ch, p, act ->
+                    when (act) {
+                        "rec" -> Dvr.schedule(ctx, ch, p, "rec")
+                        "rem" -> Dvr.schedule(ctx, ch, p, "rem")
+                        "unrec" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rec")
+                        "unrem" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rem")
+                        "series" -> { cfg = toggleSeries(cfg, ch, p.title, true); saveCfg(ctx, cfg) }
+                        "unseries" -> { cfg = toggleSeries(cfg, ch, p.title, false); saveCfg(ctx, cfg) }
+                    }
+                }, over = searchOver) { screen = menuFrom; menuFrom = "" }
             }
             when {
                 // Première source en cours de chargement (ajoutée depuis la page de bienvenue).
@@ -1404,7 +1422,7 @@ fun App() {
                 screen == "recplay" -> key(recPlayId) { RecPlayerScreen(exo, recs.firstOrNull { it.id == recPlayId }, recs, { recPlayId = it }) { screen = "recs" } }
                 screen == "multi" -> MultiviewScreen(exo, shown, epg, cur) { screen = menuFrom; menuFrom = "" }
                 // Sports (football) : matchs du guide, en direct et à venir.
-                screen == "sports" -> CompositionLocalProvider(LocalThemed provides true) {
+                liveScreen == "sports" -> CompositionLocalProvider(LocalThemed provides true) {
                     SportsScreen(footChans, epg, recs, cfg, cur, { FavZap.on = false; play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; fromSports = true; screen = "" },
                         // Mini téléviseur : la chaîne joue sans changer le pays ni l'historique.
                         { ch -> bg = ch },
@@ -1418,20 +1436,7 @@ fun App() {
                             }
                         }, { cfg = it; saveCfg(ctx, it) }) { screen = "" }
                 }
-                screen == "search" -> run {
-                    if (searchSports) Box(Modifier.fillMaxSize().background(Th.bgBottom))
-                    SearchScreen(shown, epg, recs, cfg.remOn, cur?.id, { FavZap.on = false; play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; menuFrom = ""; screen = "" }, { menuFrom = ""; screen = "recs" },
-                        { ch, p, act ->
-                            when (act) {
-                                "rec" -> Dvr.schedule(ctx, ch, p, "rec")
-                                "rem" -> Dvr.schedule(ctx, ch, p, "rem")
-                                "unrec" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rec")
-                                "unrem" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rem")
-                                "series" -> { cfg = toggleSeries(cfg, ch, p.title, true); saveCfg(ctx, cfg) }
-                                "unseries" -> { cfg = toggleSeries(cfg, ch, p.title, false); saveCfg(ctx, cfg) }
-                            }
-                        }) { screen = menuFrom; menuFrom = "" }
-                }
+                screen == "search" && !searchOver -> searchUi()
                 screen == "guide" -> EpgGrid(
                     shownC, epg, cur, cfg.showNums, recs, cfg.remOn, cfg.dvrUri.isNotBlank(),
                     { play(it); full = true; quietStart = false; miniStart = false; fromGuide = true; fromReplay = false; if (guideFromMini) guideFromPlayer = true; guideFromMini = false; screen = "" },
@@ -1508,6 +1513,19 @@ fun App() {
                     onReplay = { replayCountry = null; screen = "replay" },
                     onHist = { hist = it; saveHist(ctx, it) }
                 ) }
+            }
+            // Recherche par-dessus : une fenêtre à part, donc l'écran du dessous ne reçoit aucune touche.
+            if (searchOver) androidx.compose.ui.window.Dialog(
+                onDismissRequest = { screen = menuFrom; menuFrom = "" },
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                val dw = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+                SideEffect {
+                    dw?.setDimAmount(0f)
+                    // Le clavier se pose par-dessus, comme ailleurs : la page ne bouge pas.
+                    dw?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+                }
+                searchUi()
             }
             // Réglages par-dessus Films / Séries / Enregistrements : l'écran reste dessous, assombri.
             if (setOver) {

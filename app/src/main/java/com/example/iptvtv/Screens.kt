@@ -1208,7 +1208,9 @@ private fun SearchRow(
 @Composable
 fun SearchScreen(
     chans: List<Channel>, epg: Epg, recs: List<Rec>, remOn: Boolean, curId: Int?,
-    onPlay: (Channel) -> Unit, onRecs: () -> Unit, onDvr: (Channel, Prog, String) -> Unit, onBack: () -> Unit
+    onPlay: (Channel) -> Unit, onRecs: () -> Unit, onDvr: (Channel, Prog, String) -> Unit,
+    over: Boolean = false,   // par-dessus Films / Séries / Football : voile plus léger, l'écran reste visible derrière
+    onBack: () -> Unit
 ) {
     var dvrFor by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
     val prev = rememberCardPreview(chans, curId)
@@ -1320,7 +1322,7 @@ fun SearchScreen(
     val shape = RoundedCornerShape(8.dp)
 
     Row(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(0.50f).fillMaxHeight().background(Th.scrim))
+        Box(Modifier.weight(0.50f).fillMaxHeight().background(if (over) Color.Black.copy(alpha = 0.55f) else Th.scrim))
         Box(Modifier.width(1.dp).fillMaxHeight().background(Th.divider))
         Column(Modifier.weight(0.50f).fillMaxHeight().background(Th.guideBg).padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
