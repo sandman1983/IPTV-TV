@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -689,46 +690,50 @@ fun SportsScreen(
     var recRet by remember { mutableStateOf("") }
     LaunchedEffect(pick == null) { if (pick == null) { recFor = null; recRet = "" } }
     var cust by remember { mutableStateOf("") }          // page des réglages Football ("" = fermé)
-    val allM = matches.orEmpty().filter { !isGone(it.fx, clock) && (it.fx.kick > clock - 3 * 3600000L) }
+    // Les listes des rangées sont gardées tant que rien n'a changé (matchs, réglages, minute). Avant, elles étaient toutes
+    // refiltrées, retriées et recréées à chaque appui sur une flèche, juste au moment où la liste devait glisser.
+    val allM = remember(matches, clock) { matches.orEmpty().filter { !isGone(it.fx, clock) && (it.fx.kick > clock - 3 * 3600000L) } }
     fun fav(m: Match) = FootPrefs.isClub(m.fx.home.id) || FootPrefs.isClub(m.fx.away.id)
     // Compétitions choisies seulement (celles chargées pour les clubs suivis servent à « My clubs »).
-    val all = allM.filter { it.fx.slug in FootPrefs.comps }
-    val reairAll = reairM.filter { m -> m.fx.slug in FootPrefs.comps && m.chans.any { it.second.stop > clock } }
+    val all = remember(allM, FootPrefs.comps) { allM.filter { it.fx.slug in FootPrefs.comps } }
+    val reairAll = remember(reairM, FootPrefs.comps, clock) { reairM.filter { m -> m.fx.slug in FootPrefs.comps && m.chans.any { it.second.stop > clock } } }
     fun byCount(l: List<Match>) = l.groupingBy { it.fx.comp }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
     val dayEnd = remember(clock / 3600000L) { Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
     // Bouton Matches / Re-airing (à gauche des compétitions, comme le pays dans le guide). S'ouvre sur Matches ;
     // sans aucun match en direct ou à venir, sur Re-airing. Au retour du lecteur : le côté quitté.
-    val hasMatches = allM.any { fav(it) && (isLive(it.fx, clock) || it.fx.kick > clock) } ||
-        all.any { isLive(it.fx, clock) || (it.fx.kick > clock && it.fx.kick < dayEnd + 86400000L) }
-    val reAny = reairM.any { m -> (m.fx.slug in FootPrefs.comps || fav(m)) && m.chans.any { it.second.stop > clock } }
+    val hasMatches = remember(allM, all, FootPrefs.clubs, clock, dayEnd) { allM.any { fav(it) && (isLive(it.fx, clock) || it.fx.kick > clock) } ||
+        all.any { isLive(it.fx, clock) || (it.fx.kick > clock && it.fx.kick < dayEnd + 86400000L) } }
+    val reAny = remember(reairM, FootPrefs.comps, FootPrefs.clubs, clock) { reairM.any { m -> (m.fx.slug in FootPrefs.comps || fav(m)) && m.chans.any { it.second.stop > clock } } }
     var userMode by remember { mutableStateOf<Boolean?>(if (SportsMem.backTo.isNotEmpty()) SportsMem.reMode else null) }
     val autoRe = userMode == null && matches != null && !hasMatches && reAny
     val reMode = userMode ?: autoRe
     SideEffect { SportsMem.reMode = reMode }
     // Les compétitions suivent le côté affiché : jamais de pastille vide.
     val comps = remember(all, reairAll, reMode) { byCount(if (reMode) reairAll else all) }
-    val shownM = if (filter.isEmpty()) all else all.filter { it.fx.comp == filter }
+    val shownM = remember(all, filter) { if (filter.isEmpty()) all else all.filter { it.fx.comp == filter } }
     // Ordre dans chaque rangée : vos clubs, puis les matchs sur vos chaînes, puis l'heure.
     // En premier, ceux déjà à l'antenne avant le coup d'envoi.
     fun preAir(m: Match) = m.fx.kick > clock && !isLive(m.fx, clock) && m.chans.any { it.second.start <= clock && clock < it.second.stop }
     val order = compareBy<Match>({ if (preAir(it)) 0 else 1 }, { if (fav(it)) 0 else 1 }, { if (it.chans.isEmpty()) 1 else 0 }, { it.fx.kick })
-    val live = shownM.filter { isLive(it.fx, clock) }.sortedWith(order)
-    val today = shownM.filter { !isLive(it.fx, clock) && it.fx.kick > clock && it.fx.kick < dayEnd }.sortedWith(order)
-    val tomorrow = shownM.filter { !isLive(it.fx, clock) && it.fx.kick >= dayEnd && it.fx.kick < dayEnd + 86400000L }.sortedWith(order)
+    val live = remember(shownM, FootPrefs.clubs, clock, dayEnd) { shownM.filter { isLive(it.fx, clock) }.sortedWith(order) }
+    val today = remember(shownM, FootPrefs.clubs, clock, dayEnd) { shownM.filter { !isLive(it.fx, clock) && it.fx.kick > clock && it.fx.kick < dayEnd }.sortedWith(order) }
+    val tomorrow = remember(shownM, FootPrefs.clubs, clock, dayEnd) { shownM.filter { !isLive(it.fx, clock) && it.fx.kick >= dayEnd && it.fx.kick < dayEnd + 86400000L }.sortedWith(order) }
     // Rediffusions encore à venir ou en cours : celles à l'antenne d'abord, puis par heure.
     fun nextAir(m: Match): Long = m.chans.filter { it.second.stop > clock }.minOfOrNull { it.second.start.coerceAtLeast(clock) } ?: Long.MAX_VALUE
-    val reair = reairM.map { m -> Match(m.fx, m.chans.filter { it.second.stop > clock }) }
-        .filter { it.chans.isNotEmpty() && (it.fx.slug in FootPrefs.comps || fav(it)) && (filter.isEmpty() || it.fx.comp == filter) }
-        .sortedWith(compareBy({ if (fav(it)) 0 else 1 }, { nextAir(it) }))
-    val reairKeys = reair.map { it.key }.toHashSet()
+    // reairOn : toutes les compétitions ; reair : celle choisie dans les pastilles.
+    val reairOn = remember(reairM, FootPrefs.comps, FootPrefs.clubs, clock) { reairM.map { m -> Match(m.fx, m.chans.filter { it.second.stop > clock }) }
+        .filter { it.chans.isNotEmpty() && (it.fx.slug in FootPrefs.comps || fav(it)) }
+        .sortedWith(compareBy({ if (fav(it)) 0 else 1 }, { nextAir(it) })) }
+    val reair = remember(reairOn, filter) { if (filter.isEmpty()) reairOn else reairOn.filter { it.fx.comp == filter } }
+    val reairKeys = remember(reair) { reair.map { it.key }.toHashSet() }
     // Vos clubs : en direct puis prochains matchs (7 jours), même si leur compétition est masquée.
-    val mine = if (filter.isEmpty()) allM.filter { fav(it) && (isLive(it.fx, clock) || it.fx.kick > clock) }
-        .sortedWith(compareBy({ if (isLive(it.fx, clock)) 0 else if (preAir(it)) 1 else 2 }, { it.fx.kick })) else emptyList()
+    val mine = remember(allM, filter, FootPrefs.clubs, clock) { if (filter.isEmpty()) allM.filter { fav(it) && (isLive(it.fx, clock) || it.fx.kick > clock) }
+        .sortedWith(compareBy({ if (isLive(it.fx, clock)) 0 else if (preAir(it)) 1 else 2 }, { it.fx.kick })) else emptyList() }
     // Rangées du côté affiché. Rediffusions rangées selon leur prochaine diffusion : à l'antenne, aujourd'hui, demain, plus tard.
-    val sections: List<Pair<String, List<Match>>> = (if (reMode) {
+    val sections: List<Pair<String, List<Match>>> = remember(reMode, reair, mine, live, today, tomorrow, clock, dayEnd) { (if (reMode) {
         val g = reair.groupBy { m -> val t = nextAir(m); if (t <= clock) "re_now" else if (t < dayEnd) "re_today" else if (t < dayEnd + 86400000L) "re_tom" else "re_next" }
         listOf("re_now", "re_today", "re_tom", "re_next").map { it to g[it].orEmpty() }
-    } else listOf("mine" to mine, "live" to live, "today" to today, "tomorrow" to tomorrow)).filter { it.second.isNotEmpty() }
+    } else listOf("mine" to mine, "live" to live, "today" to today, "tomorrow" to tomorrow)).filter { it.second.isNotEmpty() } }
     val remIds = remember(recs) { recs.filter { it.kind == "rem" }.map { it.id }.toHashSet() }
     // Chaîne d'un match : celle choisie avec « Watch on », sinon une de votre pays, la meilleure qualité d'abord.
     fun qRank(c: Channel): Int = when (Versions.quality(c.name)) { "UHD", "4K" -> 0; "FHD" -> 1; "HD" -> 2; "" -> 3; else -> 4 }
@@ -974,7 +979,8 @@ fun SportsScreen(
         val fm0 = playing?.let { p -> allM.firstOrNull { m -> isLive(m.fx, clock) && m.chans.any { it.first.id == p.id } }
             ?: allM.firstOrNull { m -> preAir(m) && m.chans.any { it.first.id == p.id && airing(it.second) } } }
         // Sinon : une rediffusion à l'antenne maintenant sur la chaîne du mini téléviseur.
-        val fmRe = if (fm0 != null) null else playing?.let { p -> reair.firstOrNull { m -> m.chans.any { it.first.id == p.id && it.second.start <= clock && clock < it.second.stop } } }
+        // (quelle que soit la compétition choisie : le grand match ne disparaît pas tant que sa chaîne joue).
+        val fmRe = if (fm0 != null) null else playing?.let { p -> reairOn.firstOrNull { m -> m.chans.any { it.first.id == p.id && it.second.start <= clock && clock < it.second.stop } } }
         val fm = fm0 ?: fmRe
         // Aide pour la carte sélectionnée.
         // Aide : sur le match du mini téléviseur, ce que fait OK ; sur une autre carte, on nomme ce match (sinon l'aide semblait parler du grand match).
@@ -1037,6 +1043,37 @@ fun SportsScreen(
                 val modeOn = reAny || reMode
                 val pills = (if (modeOn) listOf("#mode") else emptyList()) + "" + comps
                 val pillState = rememberLazyListState()
+                val pillCo = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+                val pillJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+                val pillW = remember { HashMap<Any, Int>() }   // largeur de chaque pastille déjà vue
+                // Barre des compétitions : un seul glissement régulier de 0,25 s (avant : un saut en 2 ou 3 images).
+                fun pillGlide(t: Int) {
+                    pillJob[0]?.cancel()
+                    pillJob[0] = navScope.launch {
+                        for (k in 0 until 4) {
+                            var right = false
+                            withFrameNanos { }
+                            try {
+                                val li = pillState.layoutInfo
+                                for (v in li.visibleItemsInfo) pillW[v.key] = v.size
+                                val seen = li.visibleItemsInfo.firstOrNull { it.index == t }
+                                // Pastille visée cachée à gauche : distance d'après les largeurs connues (moyenne pour une jamais vue).
+                                val d = if (seen != null) seen.offset - li.viewportStartOffset - li.beforeContentPadding
+                                    else if (t < pillState.firstVisibleItemIndex) {
+                                        val avg = if (pillW.isEmpty()) 0 else pillW.values.sum() / pillW.size
+                                        -pillState.firstVisibleItemScrollOffset - (t until pillState.firstVisibleItemIndex).sumOf { i -> (pillW[pills.getOrNull(i) ?: ""] ?: avg) + li.mainAxisItemSpacing }
+                                    } else null
+                                right = d == null || d > 0
+                                if (d == null) pillState.animateScrollToItem(t)
+                                else if (d != 0) pillState.animateScrollBy(d.toFloat(), androidx.compose.animation.core.tween(250, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+                            } catch (e: Exception) {
+                                if (coroutineContext[kotlinx.coroutines.Job]?.isActive != true) throw e
+                            }
+                            // Arrivée, ou bout de la barre.
+                            if ((pillState.firstVisibleItemIndex == t && pillState.firstVisibleItemScrollOffset == 0) || (right && !pillState.canScrollForward)) return@launch
+                        }
+                    }
+                }
                 LaunchedEffect(modeOn) { if (modeOn) try { pillState.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                 // Ce qu'il y a en ce moment de l'autre côté.
                 val reNowN = reairM.count { m -> (m.fx.slug in FootPrefs.comps || fav(m)) && m.chans.any { it.second.start <= clock && clock < it.second.stop } }
@@ -1046,7 +1083,7 @@ fun SportsScreen(
                 val goDown = { (heroOn && try { heroReq.requestFocus(); true } catch (e: Exception) { false }) || goCard(last[0].takeIf { it in keysRef[0] }) }
                 // Fondu au bord quand il reste des compétitions à voir (plus de nom coupé net).
                 PillBar(Modifier.weight(1f, fill = false), fadeStart = pillState.canScrollBackward, fadeEnd = pillState.canScrollForward) {
-                    LazyRow(state = pillState, modifier = Modifier.onFocusChanged { onPill = it.hasFocus }.focusProperties { enter = { if (pillState.layoutInfo.visibleItemsInfo.any { it.key == filter }) pillReq(filter) else FocusRequester.Default } }.focusGroup()
+                    LazyRow(state = pillState, modifier = Modifier.onPlaced { pillCo[0] = it }.onFocusChanged { onPill = it.hasFocus }.focusProperties { enter = { if (pillState.layoutInfo.visibleItemsInfo.any { it.key == filter }) pillReq(filter) else FocusRequester.Default } }.focusGroup()
                         .onPreviewKeyEvent { ev ->
                             ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && goDown()
                         }) {
@@ -1062,21 +1099,21 @@ fun SportsScreen(
                                 PillDivider()
                             } else
                             Box(
-                                Modifier.focusRequester(pillReq(k))
+                                Modifier.ownScroll(pillCo).focusRequester(pillReq(k))
                                     .onFocusChanged {
                                         pf = it.isFocused
                                         if (it.isFocused) {
                                             if (filter != k) filter = k
                                             // La pilule choisie reste loin du bord (jamais dans le fondu), comme dans le guide.
                                             val at = pills.indexOf(k)
-                                            navScope.launch { try { pillState.animateScrollToItem((at - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                            pillGlide((at - 2).coerceAtLeast(0))
                                         }
                                     }
                                     .clickable(remember { MutableInteractionSource() }, null) { filter = k }
                             ) {
                                 val lg = compLogo[k].orEmpty()
                                 PillTab(if (k.isEmpty()) "All" else k, filter == k, pf, hPad = 12.dp,
-                                    leading = if (lg.isBlank()) null else ({ LeagueLogo(lg, 16.dp, dark = pf && Th.solidFocus) }))
+                                    leading = if (lg.isBlank()) null else ({ LeagueLogo(lg, 16.dp, ink = if (pf) pillInk() else null) }))
                             }
                         }
                     }
@@ -1109,6 +1146,7 @@ fun SportsScreen(
             val titleIdx = remember { HashMap<String, Int>() }
             val scope = rememberCoroutineScope()
             val rowJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+            val rowSizes = remember { IntArray(2) }   // hauteur d'un titre, d'une rangée
             fun scrollTo(rk: String, ix: Int) {
                 val t = titleIdx[rk] ?: return
                 // D'un seul mouvement (le système ne déplace plus la liste de son côté : voir ownScroll).
@@ -1118,7 +1156,18 @@ fun SportsScreen(
                     // qui annulait le nôtre (la liste ne bougeait plus, sélection invisible). On passe après lui, et on recommence si besoin.
                     for (k in 0 until 6) {
                         withFrameNanos { }
-                        try { lc.animateScrollToItem(t) } catch (e: Exception) {
+                        try {
+                            // Distance calculée à l'avance (tous les titres ont la même hauteur, toutes les rangées aussi) : un seul
+                            // glissement de 0,28 s, identique en montant et en descendant. animateScrollToItem avance par étapes
+                            // vers une rangée pas encore affichée (celle du dessus) : mouvement irrégulier.
+                            for (v in lc.layoutInfo.visibleItemsInfo) rowSizes[v.index % 2] = v.size
+                            val th = rowSizes[0]; val rh = rowSizes[1]
+                            if (th > 0 && rh > 0) {
+                                fun pos(i: Int) = ((i + 1) / 2) * th + (i / 2) * rh
+                                val d = pos(t) - pos(lc.firstVisibleItemIndex) - lc.firstVisibleItemScrollOffset
+                                if (d != 0) lc.animateScrollBy(d.toFloat(), androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+                            } else lc.animateScrollToItem(t)
+                        } catch (e: Exception) {
                             // Une autre rangée a été choisie entre-temps : c'est elle qui défile.
                             if (coroutineContext[kotlinx.coroutines.Job]?.isActive != true) throw e
                         }
@@ -2420,9 +2469,11 @@ private class Bevel(val left: Boolean = false, val right: Boolean = false) : and
 // Logo d'une compétition : version « dark » d'ESPN telle quelle ; logo normal (« #w ») dessiné en blanc.
 // dark = sur une pastille claire (thème Contraste élevé, pastille du focus) : logo en sombre.
 @Composable
-fun LeagueLogo(url: String, size: androidx.compose.ui.unit.Dp, dark: Boolean = false) {
+fun LeagueLogo(url: String, size: androidx.compose.ui.unit.Dp, dark: Boolean = false, ink: Color? = null) {
     val w = url.endsWith("#w")
-    val cf = if (dark) androidx.compose.ui.graphics.ColorFilter.tint(Th.focusText)
+    // ink : couleur du texte de la pastille choisie (un logo blanc y était invisible).
+    val cf = if (ink != null) androidx.compose.ui.graphics.ColorFilter.tint(ink)
+        else if (dark) androidx.compose.ui.graphics.ColorFilter.tint(Th.focusText)
         else if (w) androidx.compose.ui.graphics.ColorFilter.tint(Color.White) else null
     AsyncImage(model = url.removeSuffix("#w"), contentDescription = null, colorFilter = cf, modifier = Modifier.size(size), contentScale = ContentScale.Fit)
 }
