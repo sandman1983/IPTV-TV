@@ -223,7 +223,8 @@ fun Modifier.glassFrameOld(shape: androidx.compose.ui.graphics.Shape, g: Float =
     if (g <= 0.01f) this else this
         .drawWithContent {
             drawContent()
-            drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.12f * g), 0.4f to Color.Transparent))
+            // Dans la forme du cadre (coins arrondis) : un rectangle dépassait en petits triangles hors des coins du haut.
+            drawOutline(shape.createOutline(size, layoutDirection, this), Brush.verticalGradient(0f to Color.White.copy(alpha = 0.12f * g), 0.4f to Color.Transparent))
         }
         .border(
             width,
