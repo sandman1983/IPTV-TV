@@ -645,6 +645,9 @@ fun SportsScreen(
         SportsMem.pref[m.key]?.let { id -> l.firstOrNull { it.id == id }?.let { return it } }
         return l.sortedWith(compareBy({ if (cfg.country.isNotEmpty() && countryOf(it.cat, cfg) == cfg.country) 0 else 1 }, { qRank(it) })).firstOrNull()
     }
+    // Rediffusion à l'antenne : la chaîne que OK ouvre (votre pays, puis la qualité) et son programme.
+    fun reNow(m: Match): Pair<Channel, Prog>? = m.chans.filter { airing(it.second) }
+        .sortedWith(compareBy({ if (cfg.country.isNotEmpty() && countryOf(it.first.cat, cfg) == cfg.country) 0 else 1 }, { qRank(it.first) })).firstOrNull()
     var focusedKey by remember { mutableStateOf("") }
     var focusedRow by remember { mutableStateOf("") }
     val focused: Match? = if (focusedRow.startsWith("re_")) reair.firstOrNull { it.key == focusedKey } else allM.firstOrNull { it.key == focusedKey }
@@ -1048,11 +1051,10 @@ fun SportsScreen(
                                     val re = rk.startsWith("re_")
                                     MatchCard(m, lv, clock, hasRem(m), hasRec(m), !re && preAir(m), fav(m), req(ck), { rowLast[rk] = ck; last[0] = ck; focusedKey = m.key; focusedRow = rk; scrollTo(rk, ix) },
                                         // Appui long : choisir la chaîne (« Watch on »), les rappels, ou toutes les rediffusions.
-                                        onLong = { watchOn = lv; pick = m }, reair = re) {
+                                        onLong = { watchOn = lv; pick = m }, reair = re, reNow = if (re) reNow(m) else null) {
                                         // OK : en direct = plein écran sur la chaîne choisie ; à venir = rappels.
                                         // Rediffusion : à l'antenne = plein écran ; plus tard = rappels.
-                                        val ch = if (re) m.chans.filter { it.second.start <= clock && clock < it.second.stop }.map { it.first }
-                                            .sortedWith(compareBy({ if (cfg.country.isNotEmpty() && countryOf(it.cat, cfg) == cfg.country) 0 else 1 }, { qRank(it) })).firstOrNull()
+                                        val ch = if (re) reNow(m)?.first
                                             else if (lv) chosen(m) else onAirCh(m)
                                         if (ch != null) { SportsMem.watching = m.key; SportsMem.backRow = rk; onPlay(ch) } else { watchOn = false; pick = m }
                                     }
@@ -1536,7 +1538,7 @@ private fun Scorers(fx: Fixture, t: Team, extra: List<Goal>? = null) {
 
 // Carte d'un match : écussons, équipes, score en direct. Sélectionnée = fond clair et texte foncé (luminosité).
 @Composable
-private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: Boolean, onAir: Boolean, fav: Boolean, req: FocusRequester, onFocus: () -> Unit, onLong: () -> Unit, reair: Boolean = false, onClick: () -> Unit) {
+private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: Boolean, onAir: Boolean, fav: Boolean, req: FocusRequester, onFocus: () -> Unit, onLong: () -> Unit, reair: Boolean = false, reNow: Pair<Channel, Prog>? = null, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(false) }
     val none = m.chans.isEmpty()
@@ -1564,7 +1566,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
             .then(if (f) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp)))
     ) {
       // En direct : un peu de place en bas pour la barre du match, qui reste dans le cadre de sélection.
-      Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = if (liveRow) 11.dp else 7.dp)) {
+      Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = if (liveRow || reNow != null) 11.dp else 7.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (fx.emblem.isNotBlank()) { LeagueLogo(fx.emblem, 15.dp); Spacer(Modifier.width(5.dp)) }
             Text((if (fav) "\u2605 " else "") + fx.comp, color = sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -1588,11 +1590,11 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
         // Fine ligne entre les clubs et la date / les chaînes.
         Box(Modifier.fillMaxWidth().padding(bottom = 2.dp).height(1.dp).background(Color.White.copy(alpha = 0.12f)))
         if (reair) {
-            // Prochaine diffusion : « Now » (à l'antenne) ou le jour et l'heure, et la chaîne.
-            val nx = m.chans.filter { it.second.stop > now }.minByOrNull { it.second.start }
+            // À l'antenne : « Now · 38 min left » sur la chaîne que OK ouvre ; sinon le jour et l'heure de la prochaine diffusion.
+            val nx = reNow ?: m.chans.filter { it.second.stop > now }.minByOrNull { it.second.start }
             val more = m.chans.size - 1
             Row {
-                Text(if (nx == null) "" else if (nx.second.start <= now) "Now" else whenLabel(nx.second.start, now),
+                Text(if (nx == null) "" else if (nx.second.start <= now) "Now \u00b7 " + leftTxt(nx.second.stop) else whenLabel(nx.second.start, now),
                     color = if (nx != null && nx.second.start <= now) fg else sub, fontSize = 12.sp, fontWeight = if (nx != null && nx.second.start <= now) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
                 Spacer(Modifier.width(8.dp))
                 Text((nx?.let { niceName(it.first.name) } ?: "") + (if (more > 0) "  +$more" else ""), color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -1613,6 +1615,8 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
       }
       // Match en direct : barre de progression du match, la même que sur les cartes de l'accueil (bord du bas).
       if (liveRow) Bar(matchFrac(fx, now), Modifier.align(Alignment.BottomStart).fillMaxWidth(), 5.dp)
+      // Rediffusion à l'antenne : avancement du programme (guide), même barre.
+      else if (reNow != null) Bar(fracOf(reNow.second, now), Modifier.align(Alignment.BottomStart).fillMaxWidth(), 5.dp)
     }
     }
 }
