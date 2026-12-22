@@ -396,6 +396,8 @@ object SportsMem {
     var reairs: List<Match> = emptyList()
     var backRow = ""
     var backTo = ""
+    // Côté affiché dans Football (true = Re-airing) : repris au retour du lecteur.
+    var reMode = false
 }
 
 object SportsFind {
@@ -587,15 +589,24 @@ fun SportsScreen(
     fun fav(m: Match) = FootPrefs.isClub(m.fx.home.id) || FootPrefs.isClub(m.fx.away.id)
     // Compétitions choisies seulement (celles chargées pour les clubs suivis servent à « My clubs »).
     val all = allM.filter { it.fx.slug in FootPrefs.comps }
-    // Pastilles : d'abord les compétitions avec des matchs en direct ou à venir, puis celles qui n'ont que des rediffusions.
     val reairAll = reairM.filter { m -> m.fx.slug in FootPrefs.comps && m.chans.any { it.second.stop > clock } }
     fun byCount(l: List<Match>) = l.groupingBy { it.fx.comp }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
-    val comps = remember(all, reairAll) { (byCount(all) + byCount(reairAll)).distinct() }
+    val dayEnd = remember(clock / 3600000L) { Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
+    // Bouton Matches / Re-airing (à gauche des compétitions, comme le pays dans le guide). S'ouvre sur Matches ;
+    // sans aucun match en direct ou à venir, sur Re-airing. Au retour du lecteur : le côté quitté.
+    val hasMatches = allM.any { fav(it) && (isLive(it.fx, clock) || it.fx.kick > clock) } ||
+        all.any { isLive(it.fx, clock) || (it.fx.kick > clock && it.fx.kick < dayEnd + 86400000L) }
+    val reAny = reairM.any { m -> (m.fx.slug in FootPrefs.comps || fav(m)) && m.chans.any { it.second.stop > clock } }
+    var userMode by remember { mutableStateOf<Boolean?>(if (SportsMem.backTo.isNotEmpty()) SportsMem.reMode else null) }
+    val autoRe = userMode == null && matches != null && !hasMatches && reAny
+    val reMode = userMode ?: autoRe
+    SideEffect { SportsMem.reMode = reMode }
+    // Les compétitions suivent le côté affiché : jamais de pastille vide.
+    val comps = remember(all, reairAll, reMode) { byCount(if (reMode) reairAll else all) }
     val shownM = if (filter.isEmpty()) all else all.filter { it.fx.comp == filter }
     // Ordre dans chaque rangée : vos clubs, puis les matchs sur vos chaînes, puis l'heure.
     val order = compareBy<Match>({ if (fav(it)) 0 else 1 }, { if (it.chans.isEmpty()) 1 else 0 }, { it.fx.kick })
     val live = shownM.filter { isLive(it.fx, clock) }.sortedWith(order)
-    val dayEnd = remember(clock / 3600000L) { Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
     val today = shownM.filter { !isLive(it.fx, clock) && it.fx.kick > clock && it.fx.kick < dayEnd }.sortedWith(order)
     val tomorrow = shownM.filter { !isLive(it.fx, clock) && it.fx.kick >= dayEnd && it.fx.kick < dayEnd + 86400000L }.sortedWith(order)
     // Rediffusions encore à venir ou en cours : celles à l'antenne d'abord, puis par heure.
@@ -607,6 +618,11 @@ fun SportsScreen(
     // Vos clubs : en direct puis prochains matchs (7 jours), même si leur compétition est masquée.
     val mine = if (filter.isEmpty()) allM.filter { fav(it) && (isLive(it.fx, clock) || it.fx.kick > clock) }
         .sortedWith(compareBy({ if (isLive(it.fx, clock)) 0 else 1 }, { it.fx.kick })) else emptyList()
+    // Rangées du côté affiché. Rediffusions rangées selon leur prochaine diffusion : à l'antenne, aujourd'hui, demain, plus tard.
+    val sections: List<Pair<String, List<Match>>> = (if (reMode) {
+        val g = reair.groupBy { m -> val t = nextAir(m); if (t <= clock) "re_now" else if (t < dayEnd) "re_today" else if (t < dayEnd + 86400000L) "re_tom" else "re_next" }
+        listOf("re_now", "re_today", "re_tom", "re_next").map { it to g[it].orEmpty() }
+    } else listOf("mine" to mine, "live" to live, "today" to today, "tomorrow" to tomorrow)).filter { it.second.isNotEmpty() }
     val remIds = remember(recs) { recs.filter { it.kind == "rem" }.map { it.id }.toHashSet() }
     // Chaîne d'un match : celle choisie avec « Watch on », sinon une de votre pays, la meilleure qualité d'abord.
     fun qRank(c: Channel): Int = when (Versions.quality(c.name)) { "UHD", "4K" -> 0; "FHD" -> 1; "HD" -> 2; "" -> 3; else -> 4 }
@@ -616,7 +632,7 @@ fun SportsScreen(
     }
     var focusedKey by remember { mutableStateOf("") }
     var focusedRow by remember { mutableStateOf("") }
-    val focused: Match? = if (focusedRow == "reair") reair.firstOrNull { it.key == focusedKey } else allM.firstOrNull { it.key == focusedKey }
+    val focused: Match? = if (focusedRow.startsWith("re_")) reair.firstOrNull { it.key == focusedKey } else allM.firstOrNull { it.key == focusedKey }
     var watchOn by remember { mutableStateOf(false) }   // vrai : la boîte du match sert à choisir la chaîne (appui long)
     // Mini téléviseur : la carte en direct sur laquelle on s'arrête (1 s) passe à l'écran ;
     // au moins 2 s entre deux changements, l'ancien flux s'arrête avant le nouveau (un seul lecteur).
@@ -642,7 +658,7 @@ fun SportsScreen(
     fun pillReq(k: String) = pillReqs.getOrPut(k) { FocusRequester() }
     // Carte quittée seulement si elle est encore affichée (le filtre a pu changer).
     val keysRef = remember { arrayOf<List<String>>(emptyList()) }
-    val shownKeys = (mine.map { "mine" + it.key } + live.map { "live" + it.key } + today.map { "today" + it.key } + tomorrow.map { "tomorrow" + it.key } + reair.map { "reair" + it.key })
+    val shownKeys = sections.flatMap { s2 -> s2.second.map { s2.first + it.key } }
     keysRef[0] = shownKeys
     fun focusLast(): Boolean = try { val r = reqs[last[0]]; if (r != null && last[0] in keysRef[0]) { r.requestFocus(); true } else false } catch (e: Exception) { false }
     fun focusFirst(): Boolean = try { val k = keysRef[0].firstOrNull(); val r = k?.let { reqs[it] }; if (r != null) { r.requestFocus(); true } else false } catch (e: Exception) { false }
@@ -661,7 +677,7 @@ fun SportsScreen(
     // Bas depuis les pilules : la carte quittée (ou la première). Sa rangée a pu sortir de l'écran (autre filtre, défilement) :
     // on la ramène d'abord, puis on pose la sélection (avant, la sélection restait bloquée sur la pilule).
     fun goCard(want: String?): Boolean {
-        val secs = listOf("mine" to mine, "live" to live, "today" to today, "tomorrow" to tomorrow, "reair" to reair).filter { it.second.isNotEmpty() }
+        val secs = sections
         if (secs.isEmpty()) return false
         var si = -1; var ix = 0
         if (want != null) for ((i, s2) in secs.withIndex()) {
@@ -684,6 +700,25 @@ fun SportsScreen(
             }
         }
         return true
+    }
+    // Matches <-> Re-airing : on garde la compétition si elle existe de l'autre côté (sinon « All »), et chaque côté garde sa carte.
+    val lastOther = remember { arrayOf("") }
+    fun flipMode() {
+        val to = !reMode
+        if (filter.isNotEmpty() && (if (to) reairAll else all).none { it.fx.comp == filter }) filter = ""
+        val l0 = last[0]; last[0] = lastOther[0]; lastOther[0] = l0
+        focusedKey = ""; focusedRow = ""
+        userMode = to
+        navScope.launch { try { lc.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+    }
+    // Passage automatique sur Re-airing (aucun match) : gardé ensuite ; si la carte sélectionnée a disparu, la sélection va sur la pilule.
+    LaunchedEffect(autoRe) {
+        if (!autoRe) return@LaunchedEffect
+        userMode = true
+        navScope.launch {
+            delay(200)
+            if (!RailNav.hasFocus && !heroF && !onPill && cust.isEmpty() && pick == null) try { pillReq(filter).requestFocus() } catch (e: Exception) { }
+        }
     }
     // La compétition choisie n'a plus rien (dernière rediffusion terminée…) : sa pastille disparaît, on revient sur « All ».
     LaunchedEffect(comps) {
@@ -708,7 +743,7 @@ fun SportsScreen(
         }
         if (w.isNotEmpty()) {
             SportsMem.backTo = ""
-            val secs = listOf("mine" to mine, "live" to live, "today" to today, "tomorrow" to tomorrow, "reair" to reair).filter { it.second.isNotEmpty() }
+            val secs = sections
             var si = secs.indexOfFirst { it.first == SportsMem.backRow && it.second.any { x -> x.key == w } }
             if (si < 0) si = secs.indexOfFirst { s2 -> s2.second.any { it.key == w } }
             if (si >= 0) {
@@ -759,8 +794,8 @@ fun SportsScreen(
     val msgNow = when {
         matches == null && err.isEmpty() -> "Loading matches\u2026"
         err.isNotEmpty() && allM.isEmpty() -> "Can't load matches right now. Try again in a moment."
-        // Rien en direct ni à venir, mais des rediffusions : les rangées s'affichent quand même (Re-airing).
-        shownM.isEmpty() && mine.isEmpty() && reair.isEmpty() -> "No match today or tomorrow in your competitions. Use Customize to choose them."
+        sections.isEmpty() && reMode -> "No re-airing in your guide for now."
+        sections.isEmpty() -> "No match today or tomorrow in your competitions. " + (if (reAny) "Press OK on Matches to see the re-airings." else "Use Customize to choose them.")
         else -> ""
     }
     val bgTop = Th.header; val bgMid = Th.bgMid; val gold = Th.sel
@@ -806,7 +841,7 @@ fun SportsScreen(
         // Aide pour la carte sélectionnée.
         // Aide : sur le match du mini téléviseur, ce que fait OK ; sur une autre carte, on nomme ce match (sinon l'aide semblait parler du grand match).
         val hint = focused?.let { f ->
-            if (focusedRow == "reair") {
+            if (focusedRow.startsWith("re_")) {
                 val nowOn = f.chans.any { it.second.start <= clock && clock < it.second.stop }
                 return@let "${f.fx.home.short} \u2013 ${f.fx.away.short} \u00b7 played ${whenPlayed(f.fx.kick, clock)} \u00b7 " +
                     (if (nowOn) "OK watch" else "OK: reminder") + " \u00b7 Hold OK: all airings"
@@ -860,17 +895,33 @@ fun SportsScreen(
                 Text("Football", color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                 Spacer(Modifier.width(18.dp))
                 // Filtres : Tout + les compétitions qui ont des matchs (le filtre s'applique en s'y posant, comme les onglets).
-                val pills = listOf("") + comps + "#custom"
+                // Tout à gauche : Matches / Re-airing (OK pour changer), s'il y a des rediffusions.
+                val modeOn = reAny || reMode
+                val pills = (if (modeOn) listOf("#mode") else emptyList()) + "" + comps + "#custom"
+                val pillState = rememberLazyListState()
+                LaunchedEffect(modeOn) { if (modeOn) try { pillState.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                // Ce qu'il y a en ce moment de l'autre côté.
+                val reNowN = reairM.count { m -> (m.fx.slug in FootPrefs.comps || fav(m)) && m.chans.any { it.second.start <= clock && clock < it.second.stop } }
+                val liveN = all.count { isLive(it.fx, clock) }
                 val compLogo = remember(all, reairAll) { (reairAll + all).associate { it.fx.comp to it.fx.emblem } }
                 PillBar(Modifier.weight(1f, fill = false)) {
-                    LazyRow(Modifier.onFocusChanged { onPill = it.hasFocus }.focusProperties { enter = { pillReq(filter) } }.focusGroup()
+                    LazyRow(state = pillState, modifier = Modifier.onFocusChanged { onPill = it.hasFocus }.focusProperties { enter = { pillReq(filter) } }.focusGroup()
                         .onPreviewKeyEvent { ev ->
                             // Bas : le grand match s'il est sélectionnable (comme Netflix), sinon la carte quittée.
                             ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown &&
                                 ((heroOn && try { heroReq.requestFocus(); true } catch (e: Exception) { false }) || goCard(last[0].takeIf { it in keysRef[0] }))
                         }) {
-                        items(pills) { k ->
+                        items(pills, key = { it }) { k ->
                             var pf by remember { mutableStateOf(false) }
+                            if (k == "#mode") Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.focusRequester(pillReq(k)).onFocusChanged { pf = it.isFocused }
+                                    .clickable(remember { MutableInteractionSource() }, null) { flipMode() }) {
+                                    PillTab(if (reMode) "Re-airing" else "Matches", false, pf, hPad = 12.dp, follows = false,
+                                        suffix = if (reMode) (if (liveN > 0) "\u00b7 $liveN live" else "") else (if (reNowN > 0) "\u00b7 $reNowN re-airing" else ""),
+                                        leading = { SwapIcon(if (pf) pillInk() else Th.text.copy(alpha = 0.72f), Modifier.size(15.dp)) })
+                                }
+                                PillDivider()
+                            } else
                             Box(
                                 Modifier.focusRequester(pillReq(k))
                                     .onFocusChanged { pf = it.isFocused; if (it.isFocused && filter != k && k != "#custom") filter = k }
@@ -927,7 +978,7 @@ fun SportsScreen(
                                 itemsIndexed(l, key = { _, it -> it.key }) { ix, m ->
                                     val ck = rk + m.key
                                     val lv = if (mixed) isLive(m.fx, clock) else liveRow
-                                    val re = rk == "reair"
+                                    val re = rk.startsWith("re_")
                                     MatchCard(m, lv, clock, hasRem(m), fav(m), req(ck), { rowLast[rk] = ck; last[0] = ck; focusedKey = m.key; focusedRow = rk; scrollTo(rk, ix) },
                                         // Appui long : choisir la chaîne (« Watch on »), les rappels, ou toutes les rediffusions.
                                         onLong = { watchOn = lv; pick = m }, reair = re) {
@@ -942,11 +993,16 @@ fun SportsScreen(
                             }
                         }
                     }
-                    section("mine", "My clubs", mine, false, mixed = true)
-                    section("live", "Live now", live, true)
-                    section("today", "Coming up today", today, false)
-                    section("tomorrow", "Tomorrow", tomorrow, false)
-                    section("reair", "Re-airing", reair, false)
+                    for ((rk, l) in sections) when (rk) {
+                        "mine" -> section(rk, "My clubs", l, false, mixed = true)
+                        "live" -> section(rk, "Live now", l, true)
+                        "today" -> section(rk, "Coming up today", l, false)
+                        "tomorrow" -> section(rk, "Tomorrow", l, false)
+                        "re_now" -> section(rk, "On now", l, false)
+                        "re_today" -> section(rk, "Later today", l, false)
+                        "re_tom" -> section(rk, "Tomorrow", l, false)
+                        else -> section(rk, "Next days", l, false)
+                    }
             }
         }
         SideRail("sports")
@@ -1084,6 +1140,18 @@ private fun matchFrac(f: Fixture, now: Long): Float {
     val n = Regex("\\d+").find(lab)?.value?.toIntOrNull() ?: return 0f
     val total = if (n > 90) 120f else 90f
     return (n / total).coerceIn(0f, 1f)
+}
+
+// Deux flèches opposées : bouton Matches / Re-airing.
+@Composable
+private fun SwapIcon(col: Color, modifier: Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width; val h = size.height; val sw = w * 0.11f; val a = w * 0.22f
+        fun ln(x0: Float, y0: Float, x1: Float, y1: Float) = drawLine(col, androidx.compose.ui.geometry.Offset(x0, y0), androidx.compose.ui.geometry.Offset(x1, y1), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+        val y1 = h * 0.32f; val y2 = h * 0.68f; val l = w * 0.08f; val r = w * 0.92f
+        ln(l, y1, r, y1); ln(r - a, y1 - a, r, y1); ln(r - a, y1 + a, r, y1)
+        ln(l, y2, r, y2); ln(l + a, y2 - a, l, y2); ln(l + a, y2 + a, l, y2)
+    }
 }
 
 // Jour où un match a été joué : « today », « yesterday », sinon « Fri 19 ».
