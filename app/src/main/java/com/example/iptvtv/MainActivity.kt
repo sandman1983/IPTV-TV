@@ -2261,6 +2261,31 @@ fun OnTag(modifier: Modifier = Modifier) {
     }
 }
 
+// Logo posé dans le coin en bas à gauche de son image : la marge transparente du fichier passe en haut et à droite.
+// Même taille d'image et même échelle : le logo ne grandit pas, il descend seulement.
+private object CornerLogo : coil.transform.Transformation {
+    override val cacheKey = "corner_logo_1"
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap = try {
+        val w = input.width; val h = input.height
+        val src = if (input.config == android.graphics.Bitmap.Config.ARGB_8888) input else input.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+        var left = w; var bottom = -1
+        for (y in 0 until h) for (x in 0 until w) if ((px[y * w + x] ushr 24) > 24) {
+            if (x < left) left = x
+            if (y > bottom) bottom = y
+        }
+        val down = h - 1 - bottom
+        // Rien à déplacer (pas de marge, ou image vide).
+        if (bottom < 0 || (left == 0 && down == 0)) input
+        else {
+            val out = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+            android.graphics.Canvas(out).drawBitmap(src, -left.toFloat(), down.toFloat(), null)
+            out
+        }
+    } catch (e: Throwable) { input }
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ChannelCard(
@@ -2337,11 +2362,17 @@ fun ChannelCard(
                 if (c.id == HomeNow.id) OnTag(Modifier.align(Alignment.TopStart).padding(6.dp))
                 if (c.icon.isNotBlank()) {
                     CornerShade()
+                    // Tous les logos posés sur la même ligne, en bas à gauche (avant : centrés dans leur zone, les logos larges
+                    // semblaient flotter trop haut). Leur taille ne change pas.
+                    val logoCtx = androidx.compose.ui.platform.LocalContext.current
+                    val logoReq = remember(c.icon) {
+                        coil.request.ImageRequest.Builder(logoCtx).data(c.icon).transformations(CornerLogo).build()
+                    }
                     AsyncImage(
-                        model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert),
+                        model = logoReq, contentDescription = null, colorFilter = invFilter(c.invert),
                         modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 12.dp)
                             .size(48.dp, 26.dp),
-                        contentScale = ContentScale.Fit
+                        contentScale = ContentScale.Fit, alignment = Alignment.BottomStart
                     )
                 }
                 if (p != null) {
