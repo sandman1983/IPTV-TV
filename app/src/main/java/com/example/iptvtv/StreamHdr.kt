@@ -66,3 +66,60 @@ object StreamHdr {
         }
     }
 }
+
+// Images par seconde mesurées sur la vidéo : les chaînes en direct ne les annoncent presque jamais.
+// On prend l'écart le plus courant entre deux images (heures du flux), donc une image perdue ne change rien.
+class FpsMeter : androidx.media3.exoplayer.video.VideoFrameMetadataListener {
+    @Volatile var fps = 0
+        private set
+    private val gaps = LongArray(40)
+    private var n = 0
+    private var last = Long.MIN_VALUE
+
+    @Synchronized fun reset() { fps = 0; n = 0; last = Long.MIN_VALUE }
+
+    @Synchronized override fun onVideoFrameAboutToBeRendered(
+        presentationTimeUs: Long, releaseTimeNs: Long, format: androidx.media3.common.Format, mediaFormat: android.media.MediaFormat?
+    ) {
+        val d = presentationTimeUs - last
+        val first = last == Long.MIN_VALUE
+        last = presentationTimeUs
+        if (first) return
+        // Saut dans le flux (autre chaîne, coupure) : la mesure recommence.
+        if (d <= 0L || d > 500_000L) { n = 0; return }
+        gaps[n++] = d
+        if (n < gaps.size) return
+        n = 0
+        val s = gaps.copyOf(); s.sort()
+        val f = 1_000_000f / s[s.size / 2]
+        // Valeurs de la télévision (23,98 -> 24, 29,97 -> 30, 59,94 -> 60) ; sinon la mesure arrondie.
+        val std = intArrayOf(24, 25, 30, 50, 60).minByOrNull { kotlin.math.abs(it - f) } ?: 0
+        fps = if (kotlin.math.abs(std - f) < std * 0.06f) std else Math.round(f)
+    }
+}
+
+// Badge du son de la piste écoutée : « STEREO », « 5.1 », « DOLBY D 5.1 », « DOLBY D+ »… ; « ×2 » = deux pistes au choix.
+fun audioBadge(t: androidx.media3.common.Tracks): String {
+    val gs = t.groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO }
+    val g = gs.firstOrNull { it.isSelected } ?: gs.firstOrNull() ?: return ""
+    val i = (0 until g.length).firstOrNull { g.isTrackSelected(it) } ?: 0
+    val f = g.getTrackFormat(i)
+    val m = f.sampleMimeType.orEmpty()
+    val dolby = when {
+        m == "audio/eac3-joc" -> "ATMOS"
+        m == "audio/eac3" -> "DOLBY D+"
+        m == "audio/ac3" -> "DOLBY D"
+        m == "audio/ac4" -> "DOLBY AC-4"
+        m.startsWith("audio/vnd.dts") -> "DTS"
+        else -> ""
+    }
+    val ch = when {
+        f.channelCount == 1 -> "MONO"
+        f.channelCount == 2 -> if (dolby.isEmpty()) "STEREO" else "2.0"
+        f.channelCount == 6 -> "5.1"
+        f.channelCount == 8 -> "7.1"
+        else -> ""
+    }
+    val txt = listOf(dolby, if (dolby == "ATMOS") "" else ch).filter { it.isNotEmpty() }.joinToString(" ")
+    return if (gs.size > 1) (txt.ifEmpty { "AUDIO" } + " \u00d7" + gs.size) else txt
+}

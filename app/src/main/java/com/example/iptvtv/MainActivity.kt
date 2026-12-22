@@ -2468,8 +2468,9 @@ fun PlayerScreen(
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     var res by remember { mutableStateOf("") }
     var quality by remember { mutableStateOf("") }
-    // Images par seconde (lues dans le flux). Débit retiré (valeur peu fiable) : mbps reste à 0.
+    // Images par seconde : mesurées sur l'image (le direct ne les annonce presque jamais), sinon lues dans le flux. Débit retiré (valeur peu fiable) : mbps reste à 0.
     var vFps by remember { mutableStateOf(0) }
+    val fpsM = remember { FpsMeter() }
     var mbps by remember { mutableStateOf(0f) }
     val fr = remember { FocusRequester() }
 
@@ -2580,7 +2581,7 @@ fun PlayerScreen(
     LaunchedEffect(c.id) {
         evIdx = -1
         // Nouvelle chaîne : badges (HD/FHD, SUB, fps…) vidés jusqu'à ce que le nouveau flux donne les siens.
-        if (!firstC[0]) { res = ""; quality = ""; vFps = 0; tracks = Tracks.EMPTY }
+        if (!firstC[0]) { res = ""; quality = ""; vFps = 0; fpsM.reset(); tracks = Tracks.EMPTY }
         // Autre chaîne : le replay s'arrête (la nouvelle chaîne démarre en direct).
         tsT0 = 0L; tsPend = null; tsPaused = false; tsShow = false
         if (livePauseAt != 0L) { livePauseAt = 0L; exo.playWhenReady = true }
@@ -2643,9 +2644,10 @@ fun PlayerScreen(
         delay(16)
         if (!panel && !tracksOpen && editId == null && editCatP == null && !exitAsk && !mini) { try { fr.requestFocus() } catch (ex: Exception) { } }
     }
-    LaunchedEffect(Unit) { while (true) { nowMs = System.currentTimeMillis(); delay(1000) } }
+    LaunchedEffect(Unit) { while (true) { nowMs = System.currentTimeMillis(); if (fpsM.fps > 0) vFps = fpsM.fps; delay(1000) } }
     LaunchedEffect(tick) { delay(8000L); show = false; evIdx = -1 }
     DisposableEffect(exo) {
+        exo.setVideoFrameMetadataListener(fpsM)
         val l = object : Player.Listener {
             override fun onTracksChanged(t: Tracks) {
                 tracks = t
@@ -2656,13 +2658,13 @@ fun PlayerScreen(
                 val fps = if (f != null && f.frameRate > 0f) "  ${f.frameRate.toInt()} fps" else ""
                 res = "${videoSize.width} x ${videoSize.height}$fps"
                 quality = if (videoSize.height >= 1080) "FHD" else if (videoSize.height >= 720) "HD" else "SD"
-                vFps = if (f != null && f.frameRate > 0f) Math.round(f.frameRate) else 0
+                vFps = if (fpsM.fps > 0) fpsM.fps else if (f != null && f.frameRate > 0f) Math.round(f.frameRate) else 0
             }
         }
         exo.addListener(l)
         l.onTracksChanged(exo.currentTracks)
         l.onVideoSizeChanged(exo.videoSize)
-        onDispose { exo.removeListener(l) }
+        onDispose { exo.removeListener(l); exo.clearVideoFrameMetadataListener(fpsM) }
     }
     BackHandler {
         if (panel) closePanel()
@@ -2830,7 +2832,7 @@ fun PlayerScreen(
                 dz ?: c, if (dz != null) nums.indexOfFirst { it.id == dz.id } + 1 else num, if (dz != null) epg.now(dz.epgId) else p,
                 if (dz != null) epg.upcoming(dz.epgId, 4) else ups, evIdx, dir, nowMs,
                 if (dz != null) "" else res, weather, if (dz != null) "" else quality, if (dz != null) 0 else vFps, mbps,
-                if (dz != null) 0 else tracks.groups.count { it.type == C.TRACK_TYPE_AUDIO },
+                if (dz != null) "" else audioBadge(tracks),
                 if (dz != null) 0 else tracks.groups.count { it.type == C.TRACK_TYPE_TEXT },
                 vodTitle = if (vodHit != null && dz == null) p?.title else null,
                 canTs = if (dz != null) Catchup.liveOk(dz) else canTs, tsPos = if (dz == null && (tsOn || livePauseAt != 0L)) tsCur() else 0L
@@ -2875,8 +2877,7 @@ fun PlayerScreen(
                 // Mêmes badges que le bandeau d'info.
                 stats = listOf(
                     if (tracks.groups.count { it.type == C.TRACK_TYPE_TEXT } > 0) "SUB" else "",
-                    tracks.groups.count { it.type == C.TRACK_TYPE_AUDIO }.let { if (it > 1) "AUDIO $it" else "" },
-                    quality, if (vFps > 0) "$vFps fps" else ""
+                    quality, if (vFps > 0) "$vFps fps" else "", audioBadge(tracks)
                 ).filter { it.isNotBlank() }.joinToString(" · "),
                 // Replay : position regardée (0 = direct) et touches ⏪ ⏩.
                 canTs = canTs, tsPos = if (tsOn || livePauseAt != 0L) tsCur() else 0L,
@@ -3155,7 +3156,7 @@ private fun Modifier.chevron(up: Boolean, col: Color): Modifier = this.drawBehin
 @Composable
 fun BottomInfo(
     c: Channel, num: Int, p: Prog?, ups: List<Prog>, evIdx: Int, dir: Int, nowMs: Long, res: String,
-    weather: String, quality: String, fps: Int, mbps: Float, audioN: Int, subN: Int,
+    weather: String, quality: String, fps: Int, mbps: Float, audio: String, subN: Int,
     vodTitle: String? = null, canTs: Boolean = false, tsPos: Long = 0L
 ) {
     DarkZone()
@@ -3180,8 +3181,8 @@ fun BottomInfo(
     // Même barre que le mini lecteur (PlayBar) : seul le côté droit change — ici la carte « NEXT ».
     val liveNow = ev == null && sp != null && sp.start <= nowMs && nowMs < sp.stop && !(tsPos > 0L && tsPos < nowMs - 30000L)
     val badges = listOfNotNull(
-        if (subN > 0) "SUB" else null, if (audioN > 1) "AUDIO $audioN" else null,
-        quality.ifBlank { null }, if (fps > 0) "$fps fps" else null
+        if (subN > 0) "SUB" else null,
+        quality.ifBlank { null }, if (fps > 0) "$fps fps" else null, audio.ifBlank { null }
     )
     val nxt: Prog? = if (evIdx in ups.indices) ups.getOrNull(evIdx + 1) else ups.firstOrNull()
     PlayBar(
