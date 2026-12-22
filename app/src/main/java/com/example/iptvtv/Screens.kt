@@ -1230,14 +1230,13 @@ fun SearchScreen(
     val ctx = LocalContext.current
     var listening by remember { mutableStateOf(false) }
     // Note d'une proposition du micro : nombre de chaînes et de programmes du guide qui la contiennent.
-    val voiceNames = remember(chans, epg.progs) {
-        val l = ArrayList<String>()
-        for (c in chans) l.add(searchNorm(c.name))
-        val seen = HashSet<String>()
-        for ((_, list) in epg.progs) for (p in list) { val n = searchNorm(p.title); if (seen.add(n)) l.add(n) }
-        l
+    // Index préparé en arrière-plan : il l'était à l'affichage, et l'écran restait figé plus d'une seconde (menu à moitié
+    // fermé) avant que la recherche apparaisse. Gardé en mémoire : la recherche suivante l'a tout de suite.
+    val idx by produceState(SearchIdx.get(chans, epg.progs), chans, epg.progs) {
+        value = SearchIdx.get(chans, epg.progs)
+            ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { SearchIdx.build(chans, epg.progs) }
     }
-    val voiceScore: (String) -> Int = { c -> val n = searchNorm(c); if (n.isEmpty()) 0 else voiceNames.count { it.contains(n) } }
+    val voiceScore: (String) -> Int = { c -> val n = searchNorm(c); if (n.isEmpty()) 0 else idx?.voice?.count { it.contains(n) } ?: 0 }
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val s = Voice.pick(r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)) { voiceScore(it) }
         if (!s.isNullOrBlank()) q = s
@@ -1279,32 +1278,19 @@ fun SearchScreen(
     }
     // Recherche : textes préparés une seule fois (minuscules, sans accents) ; chaque lettre tapée compare seulement.
     val t = searchNorm(q.trim())
-    val chNorm = remember(chans) { chans.map { searchNorm(it.name) } }
-    val chRes = remember(t, chNorm) {
-        if (t.isEmpty()) emptyList()
-        else chans.indices.filter { chNorm[it].contains(t) }
-            .map { Pair(it + 1, chans[it]) }.take(61)
+    val chRes = remember(t, idx) {
+        val d = idx
+        if (t.isEmpty() || d == null) emptyList()
+        else d.chans.indices.filter { d.chNorm[it].contains(t) }
+            .map { Pair(it + 1, d.chans[it]) }.take(61)
     }
-    val byEpg = remember(chans) {
-        val m = HashMap<String, Pair<Int, Channel>>()
-        chans.forEachIndexed { i, c -> if (c.epgId.isNotBlank() && !m.containsKey(c.epgId)) m[c.epgId] = Pair(i + 1, c) }
-        m
-    }
-    // Tous les titres du guide, préparés une fois (refaits seulement quand le guide ou les chaînes changent).
-    val prIndex = remember(byEpg, epg.progs) {
-        val l = ArrayList<Pair<String, Triple<Int, Channel, Prog>>>()
-        for ((id, list) in epg.progs) {
-            val ch = byEpg[id] ?: continue
-            for (p in list) l.add(Pair(searchNorm(p.title), Triple(ch.first, ch.second, p)))
-        }
-        l
-    }
-    val prRes = remember(t, prIndex) {
-        if (t.length < 2) emptyList()
+    val prRes = remember(t, idx) {
+        val d = idx
+        if (t.length < 2 || d == null) emptyList()
         else {
             val now = System.currentTimeMillis()
             val l = ArrayList<Triple<Int, Channel, Prog>>()
-            for ((n, r) in prIndex) if (r.third.stop > now && n.contains(t)) l.add(r)
+            for ((n, r) in d.progs) if (r.third.stop > now && n.contains(t)) l.add(r)
             l.sortBy { it.third.start }
             l.take(61)
         }
@@ -1526,6 +1512,35 @@ fun dayLabel(ms: Long, nowMs: Long): String {
     }
 }
 
+
+// Textes de recherche des chaînes et du guide, préparés une fois (refaits seulement quand le guide ou les chaînes changent).
+private object SearchIdx {
+    class Data(
+        val chans: List<Channel>, val src: Map<String, List<Prog>>,
+        val chNorm: List<String>,                                       // noms des chaînes
+        val progs: List<Pair<String, Triple<Int, Channel, Prog>>>,      // titres du guide, avec leur chaîne
+        val voice: List<String>                                         // noms et titres différents (choix du micro)
+    )
+    // Libéré par le système si la mémoire manque.
+    @Volatile private var last: java.lang.ref.SoftReference<Data>? = null
+    fun get(chans: List<Channel>, progs: Map<String, List<Prog>>): Data? = last?.get()?.takeIf { it.chans === chans && it.src === progs }
+    fun build(chans: List<Channel>, progs: Map<String, List<Prog>>): Data {
+        val names = chans.map { searchNorm(it.name) }
+        val byEpg = HashMap<String, Pair<Int, Channel>>()
+        chans.forEachIndexed { i, c -> if (c.epgId.isNotBlank() && !byEpg.containsKey(c.epgId)) byEpg[c.epgId] = Pair(i + 1, c) }
+        // Le même titre revient des centaines de fois dans un guide : préparé une seule fois.
+        val norm = HashMap<String, String>()
+        val l = ArrayList<Pair<String, Triple<Int, Channel, Prog>>>()
+        for ((id, list) in progs) {
+            val ch = byEpg[id]
+            for (p in list) {
+                val n = norm.getOrPut(p.title) { searchNorm(p.title) }
+                if (ch != null) l.add(Pair(n, Triple(ch.first, ch.second, p)))
+            }
+        }
+        return Data(chans, progs, names, l, names + norm.values.toHashSet()).also { last = java.lang.ref.SoftReference(it) }
+    }
+}
 
 // Texte de recherche : minuscules et sans accents ("Atlántico" -> "atlantico").
 private val ACCENTS = Regex("\\p{Mn}+")
