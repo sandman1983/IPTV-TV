@@ -37,6 +37,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.relocation.bringIntoViewResponder
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -1108,7 +1110,8 @@ fun SportsScreen(
             fun scrollTo(rk: String, ix: Int) {
                 val t = titleIdx[rk] ?: return
                 scope.launch {
-                    try { delay(90); lc.animateScrollToItem(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                    // Tout de suite et d'un seul mouvement (le système ne déplace plus la liste de son côté : voir ownScroll).
+                    try { lc.animateScrollToItem(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                 }
                 scope.launch {
                     try { delay(90); rowStates[rk]?.animateScrollToItem(ix) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
@@ -1116,7 +1119,8 @@ fun SportsScreen(
             }
             // Marge du bas : même la dernière rangée peut remonter tout en haut (sinon la liste s'arrête avant).
             val listH = maxHeight - SPORT_TOP - miniH - 4.dp
-            LazyColumn(state = lc, modifier = Modifier.fillMaxSize().padding(start = RAIL_W, top = SPORT_TOP + miniH + 4.dp).clipToBounds(),
+            val colCo = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+            LazyColumn(state = lc, modifier = Modifier.fillMaxSize().padding(start = RAIL_W, top = SPORT_TOP + miniH + 4.dp).clipToBounds().onGloballyPositioned { colCo[0] = it },
                 contentPadding = PaddingValues(bottom = listH.coerceAtLeast(40.dp))) {
                     var n = 0
                     fun section(rk: String, title: String, l: List<Match>, liveRow: Boolean, mixed: Boolean = false) {
@@ -1137,7 +1141,7 @@ fun SportsScreen(
                                 state = rowSt,
                                 // En entrant dans la rangée : la carte quittée. Si elle n'est plus à l'écran (la rangée a changé ou défilé),
                                 // on la ramène d'abord, puis on pose la sélection (avant : la touche ne faisait rien).
-                                modifier = Modifier.focusProperties { enter = {
+                                modifier = Modifier.ownScroll(colCo).focusProperties { enter = {
                                     val want = rowLast[rk]
                                     val at = if (want == null) -1 else l.indexOfFirst { rk + it.key == want }
                                     val rq = if (at >= 0) reqs[want!!] else null
@@ -2116,6 +2120,8 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                     val xl = isLive(x.fx, clock)
                     // Rediffusion : « FT », score final (caché si « Hide scores of re-airings ») et la chaîne qui la passe.
                     val showSc = xl || (isRe && !FootPrefs.hideRe)
+                    // Lignes de texte plus serrées (16 sp au lieu de 24) : la rangée débordait, le bas (chaîne, barre) était coupé.
+                    CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(lineHeight = 16.sp)) {
                     PlayerRow(i == sel, leftRowH) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (x.fx.emblem.isNotBlank()) { LeagueLogo(x.fx.emblem, 13.dp); Spacer(Modifier.width(5.dp)) }
@@ -2124,20 +2130,49 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                             if (xl) { LiveDot(6.dp); Spacer(Modifier.width(4.dp)); Text(minuteLabel(x.fx, clock), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                             else if (isRe) Text("FT", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
-                        Spacer(Modifier.height(3.dp))
-                        TeamLine(x.fx.home, Color.White, 13.sp, 18.dp, if (showSc) x.fx.sh else null)
                         Spacer(Modifier.height(2.dp))
+                        TeamLine(x.fx.home, Color.White, 13.sp, 18.dp, if (showSc) x.fx.sh else null)
+                        Spacer(Modifier.height(1.dp))
                         TeamLine(x.fx.away, Color.White, 13.sp, 18.dp, if (showSc) x.fx.sa else null)
                         if (xl) Bar(matchFrac(x.fx, clock), Modifier.fillMaxWidth().padding(top = 5.dp), 4.dp)
-                        if (isRe) airNow(x).firstOrNull()?.let { (c, _) ->
-                            Text("Now on " + niceName(c.name) + (if (airNow(x).size > 1) "  +${airNow(x).size - 1}" else ""), color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                        // Rediffusion : chaîne qui la passe, temps restant et avancement du programme (heures du guide), comme sur les cartes.
+                        // (celle qu'on regarde, sinon celle que OK ouvrira).
+                        if (isRe) (airNow(x).firstOrNull { it.first.id == cur.id }
+                            ?: airNow(x).sortedWith(compareBy({ if (inCountry(it.first)) 0 else 1 }, { qRank(it.first) })).firstOrNull())?.let { (c, p) ->
+                            Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(niceName(c.name) + (if (airNow(x).size > 1) "  +${airNow(x).size - 1}" else ""), color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text(leftTxt(p.stop), color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                            }
+                            Bar(fracOf(p, clock), Modifier.fillMaxWidth().padding(top = 2.dp), 3.dp)
                         }
+                    }
                     }
                 }
             }
         }
     }
+}
+
+// Liste dont le défilement est géré par l'app : quand une carte est choisie, le système faisait d'abord défiler la liste
+// juste assez pour la montrer (sans le titre de sa rangée), puis l'app la mettait à sa place : deux mouvements.
+// Ici on lui répond que la carte est déjà visible (un point en haut de la liste) : seul le défilement de l'app reste.
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.ownScroll(list: Array<androidx.compose.ui.layout.LayoutCoordinates?>): Modifier {
+    val me = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    val resp = remember(list) {
+        object : androidx.compose.foundation.relocation.BringIntoViewResponder {
+            override fun calculateRectForParent(localRect: androidx.compose.ui.geometry.Rect): androidx.compose.ui.geometry.Rect {
+                val a = me[0]; val b = list[0]
+                if (a == null || b == null || !a.isAttached || !b.isAttached) return localRect
+                val o = a.localPositionOf(b, androidx.compose.ui.geometry.Offset(2f, 2f))
+                return androidx.compose.ui.geometry.Rect(o, androidx.compose.ui.geometry.Size(1f, 1f))
+            }
+            override suspend fun bringChildIntoView(localRect: () -> androidx.compose.ui.geometry.Rect?) {}
+        }
+    }
+    return this.onGloballyPositioned { me[0] = it }.then(Modifier.bringIntoViewResponder(resp))
 }
 
 // Panneau latéral du lecteur, comme « Recent » : fondu noir depuis le bord, carte arrondie centrée en hauteur, glisse en 0,22 s.
@@ -2230,15 +2265,23 @@ private fun MatchBar(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, c
 
 @Composable
 private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, ch: Channel, hide: Boolean = false) {
-    fun scorers(t: Team): String = goals.filter { it.teamId == t.id && it.player.isNotBlank() }.groupBy { it.player }.entries
-        .joinToString(" \u00b7 ") { (p, gs) -> p + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " (og)" else "") } }
+    // Une entrée par buteur : « Barnes 34', 51' ». Nom de famille seul (l'initiale reste si deux buteurs portent le même nom) ;
+    // espaces insécables : un nom n'est jamais séparé de sa minute.
+    fun scorers(t: Team): List<String> {
+        val by = goals.filter { it.teamId == t.id && it.player.isNotBlank() }.groupBy { it.player }
+        val twins = by.keys.groupBy { surname(it) }.filter { it.value.size > 1 }.keys
+        return by.entries.map { (p, gs) ->
+            val n = surname(p).let { if (it in twins) p else it }
+            (n + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " (og)" else "") }).replace(' ', '\u00a0')
+        }
+    }
     val played = live || (now > fx.kick && fx.sh != null)
-    val sh = if (hide) "" else scorers(fx.home)
-    val sa = if (hide) "" else scorers(fx.away)
     val hc = teamColor(fx.home) ?: Color.White.copy(alpha = 0.55f)
     val ac = teamColor(fx.away) ?: Color.White.copy(alpha = 0.55f)
     val tileH = 54.dp
     val pillW = 270.dp
+    val sh = fitScorers(if (hide) emptyList() else scorers(fx.home), pillW - 60.dp)
+    val sa = fitScorers(if (hide) emptyList() else scorers(fx.away), pillW - 60.dp)
     val sideW = 84.dp
     val scoreW = 120.dp
     val gap = 3.dp
@@ -2297,21 +2340,50 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
             }
         }
         // Buteurs : petites pastilles sous chaque équipe (place gardée : la barre ne bouge pas quand un but arrive).
-        Row(Modifier.width(totalW).height(26.dp), verticalAlignment = Alignment.Top) {
+        // Sur deux lignes, la barre monte de 14 dp pour que le texte ne touche pas le bas de l'écran.
+        Row(Modifier.width(totalW).height(if (sh.second || sa.second) 40.dp else 26.dp), verticalAlignment = Alignment.Top) {
             Spacer(Modifier.width(sideW + gap))
-            Box(Modifier.width(pillW), contentAlignment = Alignment.TopEnd) { if (sh.isNotEmpty()) ScorerChip(sh) }
+            Box(Modifier.width(pillW), contentAlignment = Alignment.TopEnd) { if (sh.first.isNotEmpty()) ScorerChip(sh.first, sh.second) }
             Spacer(Modifier.width(scoreW))
-            Box(Modifier.width(pillW), contentAlignment = Alignment.TopStart) { if (sa.isNotEmpty()) ScorerChip(sa) }
+            Box(Modifier.width(pillW), contentAlignment = Alignment.TopStart) { if (sa.first.isNotEmpty()) ScorerChip(sa.first, sa.second) }
         }
     }
 }
 
+// « H. Barnes » -> « Barnes » ; un nom sans initiale (« Joelinton ») ne change pas.
+private val RX_INITIAL = Regex("^(\\p{L}{1,2}\\.[ -]?)+")
+private fun surname(p: String): String = RX_INITIAL.replace(p.trim(), "").ifBlank { p.trim() }
+
+// Texte des buteurs qui tient dans la pastille, et vrai s'il lui faut deux lignes. Une ligne si possible, sinon deux ;
+// si même deux ne suffisent pas, les derniers sont comptés (« +2 ») au lieu d'être coupés.
 @Composable
-private fun ScorerChip(txt: String) {
+private fun fitScorers(l: List<String>, w: androidx.compose.ui.unit.Dp): Pair<String, Boolean> {
+    val tm = androidx.compose.ui.text.rememberTextMeasurer()
+    val st = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 12.sp)
+    val dens = androidx.compose.ui.platform.LocalDensity.current
+    return remember(l, w, st, dens) {
+        // Le point reste avec le nom qui le précède : une ligne ne commence jamais par « · ».
+        fun join(n: Int) = l.take(n).joinToString("\u00a0\u00b7 ") + (if (n < l.size) " +${l.size - n}" else "")
+        fun fits(t: String, wd: androidx.compose.ui.unit.Dp, lines: Int) = !tm.measure(
+            t, style = st, maxLines = lines, constraints = androidx.compose.ui.unit.Constraints(maxWidth = with(dens) { wd.roundToPx() })
+        ).hasVisualOverflow
+        if (l.isEmpty()) Pair("", false)
+        else if (fits("\u26BD  " + join(l.size), w, 1)) Pair(join(l.size), false)
+        else Pair(join((l.size downTo 1).firstOrNull { fits(join(it), w - 22.dp, 2) } ?: 1), true)
+    }
+}
+
+@Composable
+private fun ScorerChip(txt: String, two: Boolean) {
     val shp = RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp)
-    Text("\u26BD  $txt", color = Th.text.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(horizontal = 18.dp).clip(shp).background(BIG_TILE).border(1.dp, Color.White.copy(alpha = 0.12f), shp)
-            .padding(horizontal = 12.dp, vertical = 3.dp))
+    val col = Th.text.copy(alpha = 0.85f)
+    val box = Modifier.padding(horizontal = 18.dp).clip(shp).background(BIG_TILE).border(1.dp, Color.White.copy(alpha = 0.12f), shp)
+        .padding(horizontal = 12.dp, vertical = 3.dp)
+    if (!two) Text("\u26BD  $txt", color = col, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = box)
+    else Row(box) {
+        Text("\u26BD", color = col, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(22.dp))
+        Text(txt, color = col, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 // Forme à bords biseautés (gauche et/ou droite) ; les angles droits sont légèrement arrondis.
