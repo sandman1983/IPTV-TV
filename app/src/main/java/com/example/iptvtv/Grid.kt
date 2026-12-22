@@ -1986,7 +1986,8 @@ private fun PbTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsP
 fun NextCard(n: Prog?) {
     if (n == null) return
     Row(
-        Modifier.width(250.dp).height(64.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x33FFFFFF))
+        // 16 dp au-dessus et à droite, 15 dp jusqu'à la barre : bien posée dans le coin, comme les boutons du mini lecteur.
+        Modifier.padding(top = 8.dp).width(250.dp).height(60.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x33FFFFFF))
             .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(10.dp)).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
