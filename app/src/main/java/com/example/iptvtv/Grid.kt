@@ -281,7 +281,10 @@ fun MiniPlayer(
                 canTs, tsPos, noTsMsg
             ) {
                 // Côté droit : boutons avec leur nom (à la place de la carte NEXT du bandeau d'info).
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // 8 dp plus bas : même espace (16 dp) en haut et à droite, le dernier bouton suit l'arrondi du coin.
+                // 16 dp de plus à gauche : le nom sous le premier bouton (« From the start », plus large que lui)
+                // ne touche jamais un titre long, qui s'arrête avant avec « … ».
+                Row(Modifier.padding(start = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (vodTitle != null && p?.title == vodTitle) {
                         LabelBtn(7, "From the start", sel == -1) { sel = -1; press(-1) }
                         Spacer(Modifier.width(8.dp))
