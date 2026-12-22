@@ -400,6 +400,70 @@ object SportsMem {
     var reMode = false
 }
 
+// Chaînes trouvées pour chaque match (et rediffusions), gardées sur l'appareil : après une sortie de l'app, Football
+// s'ouvre tout de suite sur ses cartes ; la recherche dans le guide se refait derrière et les remplace sans rien effacer.
+object MatchCache {
+    private fun file(c: Context) = File(c.filesDir, "football_ch.json")
+    private var tried = false
+    private var last = ""
+
+    private fun pack(l: List<Match>): org.json.JSONArray {
+        val a = org.json.JSONArray()
+        for (m in l) if (m.chans.isNotEmpty()) {
+            val h = org.json.JSONArray()
+            for ((c, p) in m.chans) h.put(JSONObject().put("c", c.id).put("n", c.name).put("s", p.start).put("e", p.stop).put("t", p.title).put("u", p.sub))
+            a.put(JSONObject().put("id", m.fx.id).put("ch", h))
+        }
+        return a
+    }
+    @Synchronized fun save(c: Context) {
+        try {
+            val t = JSONObject().put("m", pack(SportsMem.matches.orEmpty())).put("r", pack(SportsMem.reairs)).toString()
+            if (t == last) return
+            // Écrit à côté puis renommé : une sortie de l'app au même moment ne laisse jamais un fichier à moitié écrit.
+            val tmp = File(c.filesDir, "football_ch.tmp")
+            tmp.writeText(t)
+            if (tmp.renameTo(file(c))) last = t
+        } catch (e: Exception) { }
+    }
+    fun restore(c: Context, fx: List<Fixture>, chans: List<Channel>, epg: Epg) {
+        if (tried || SportsMem.matches != null || fx.isEmpty() || chans.isEmpty()) return
+        tried = true
+        try {
+            val f = file(c)
+            if (!f.exists()) return
+            val o = JSONObject(f.readText())
+            val ma = o.optJSONArray("m") ?: return
+            val ra = o.optJSONArray("r") ?: org.json.JSONArray()
+            val need = HashSet<Int>()
+            for (a in listOf(ma, ra)) for (i in 0 until a.length()) {
+                val h = a.optJSONObject(i)?.optJSONArray("ch") ?: continue
+                for (k in 0 until h.length()) h.optJSONObject(k)?.let { need.add(it.optInt("c")) }
+            }
+            val byId = HashMap<Int, Channel>()
+            for (x in chans) if (x.id in need) byId[x.id] = x
+            fun readAll(a: org.json.JSONArray): Map<Long, List<Pair<Channel, Prog>>> {
+                val out = HashMap<Long, List<Pair<Channel, Prog>>>()
+                for (i in 0 until a.length()) {
+                    val q = a.optJSONObject(i) ?: continue
+                    val h = q.optJSONArray("ch") ?: continue
+                    out[q.optLong("id")] = (0 until h.length()).mapNotNull { k ->
+                        val x = h.optJSONObject(k) ?: return@mapNotNull null
+                        // Chaîne retirée ou changée depuis : ignorée.
+                        val ch = byId[x.optInt("c")]?.takeIf { it.name == x.optString("n") } ?: return@mapNotNull null
+                        val s0 = x.optLong("s")
+                        ch to (epg.progs[ch.epgId]?.firstOrNull { it.start == s0 } ?: Prog(x.optString("t"), x.optString("u"), "", "", s0, x.optLong("e")))
+                    }
+                }
+                return out
+            }
+            val m = readAll(ma); val r = readAll(ra)
+            SportsMem.reairs = fx.mapNotNull { f0 -> r[f0.id]?.takeIf { it.isNotEmpty() }?.let { Match(f0, it) } }
+            SportsMem.matches = fx.map { f0 -> Match(f0, m[f0.id].orEmpty()) }
+        } catch (e: Exception) { }
+    }
+}
+
 object SportsFind {
     private val SPORT_CH = Regex("(?i)sport|deport|foot|dazn|bein|eurosport|laliga|movistar|rmc|tnt|premier|viaplay|arena|setanta|eleven|ssc|ad sport|alkass|espn|fox|canal\\+|sky")
     // Mots trop courants pour reconnaître une équipe seuls.
@@ -431,11 +495,16 @@ object SportsFind {
         "sporting" to Regex("sporting"), "benfica" to Regex("benfica"), "porto" to Regex("porto")
     )
 
+    // Préparées une seule fois : cette fonction est appelée pour chaque programme du guide (des milliers de fois).
+    private val RX_MARK = Regex("\\p{M}+")
+    private val RX_SIGN = Regex("[^a-z0-9 ]")
+    private val RX_CLUB = Regex("\\b(fc|cf|sc|afc|cd|ud|sd|rc|ssc|calcio|club|as|ac)\\b")
+    private val RX_SPACE = Regex("\\s+")
     fun plain(s: String): String =
-        Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
-            .replace(Regex("[^a-z0-9 ]"), " ")
-            .replace(Regex("\\b(fc|cf|sc|afc|cd|ud|sd|rc|ssc|calcio|club|as|ac)\\b"), " ")
-            .replace(Regex("\\s+"), " ").trim()
+        Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(RX_MARK, "")
+            .replace(RX_SIGN, " ")
+            .replace(RX_CLUB, " ")
+            .replace(RX_SPACE, " ").trim()
 
     fun sportChannel(c: Channel) = SPORT_CH.containsMatchIn(c.cat) || SPORT_CH.containsMatchIn(c.name)
     fun teamVariants(t: Team) = variants(t)
@@ -544,7 +613,7 @@ fun SportsScreen(
     val ctx = LocalContext.current
     var clock by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30000); clock = System.currentTimeMillis() } }
-    remember { FootPrefs.load(ctx); FootballSrc.restore(ctx); 0 }
+    remember { FootPrefs.load(ctx); FootballSrc.restore(ctx); MatchCache.restore(ctx, FootballSrc.list, chans, epg); 0 }
     var fixtures by remember { mutableStateOf<List<Fixture>?>(FootballSrc.list.takeIf { it.isNotEmpty() }) }
     var err by remember { mutableStateOf("") }
     // Résultats (ESPN) : à l'entrée (la dernière liste s'affiche tout de suite, rechargée si elle a plus d'une minute),
@@ -571,17 +640,22 @@ fun SportsScreen(
     var matches by remember { mutableStateOf(SportsMem.matches) }
     LaunchedEffect(fixtures, chans, epg.progs) {
         val f = fixtures ?: return@LaunchedEffect
+        // Guide pas encore chargé : on garde les chaînes déjà connues au lieu de les effacer.
+        if (epg.progs.isEmpty() && matches.orEmpty().any { it.chans.isNotEmpty() }) return@LaunchedEffect
         val r = withContext(Dispatchers.Default) { SportsFind.attach(f, chans, epg) }
         matches = r; SportsMem.matches = r
+        if (epg.progs.isNotEmpty()) withContext(Dispatchers.IO) { MatchCache.save(ctx) }
     }
     // Rediffusions (recalculées avec le guide, et toutes les 10 min pour retirer celles passées).
     var reairM by remember { mutableStateOf(SportsMem.reairs) }
     LaunchedEffect(fixtures, chans, epg.progs, cfg.footOnly, cfg.liveOnly, clock / 600000L) {
         val f = fixtures ?: return@LaunchedEffect
+        if (epg.progs.isEmpty() && reairM.isNotEmpty()) return@LaunchedEffect
         val fo = cfg.footOnly.toHashSet()
         val lo = cfg.liveOnly.toHashSet()
         val r = withContext(Dispatchers.Default) { SportsFind.reairs(f, chans, epg, fo, System.currentTimeMillis(), lo) }
         reairM = r; SportsMem.reairs = r
+        if (epg.progs.isNotEmpty()) withContext(Dispatchers.IO) { MatchCache.save(ctx) }
     }
     var filter by remember { mutableStateOf("") }
     var pick by remember { mutableStateOf<Match?>(null) }
