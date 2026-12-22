@@ -1015,9 +1015,31 @@ fun SportsScreen(
                             }
                         }
                         item(key = "r$rk") {
+                            val rowSt = rowStates.getOrPut(rk) { androidx.compose.foundation.lazy.LazyListState() }
                             LazyRow(
-                                state = rowStates.getOrPut(rk) { androidx.compose.foundation.lazy.LazyListState() },
-                                modifier = Modifier.focusProperties { enter = { rowLast[rk]?.takeIf { it in keysRef[0] }?.let { k -> reqs[k] } ?: FocusRequester.Default } }.focusGroup(),
+                                state = rowSt,
+                                // En entrant dans la rangée : la carte quittée. Si elle n'est plus à l'écran (la rangée a changé ou défilé),
+                                // on la ramène d'abord, puis on pose la sélection (avant : la touche ne faisait rien).
+                                modifier = Modifier.focusProperties { enter = {
+                                    val want = rowLast[rk]
+                                    val at = if (want == null) -1 else l.indexOfFirst { rk + it.key == want }
+                                    val rq = if (at >= 0) reqs[want!!] else null
+                                    when {
+                                        rq == null && at < 0 -> FocusRequester.Default
+                                        rq != null && rowSt.layoutInfo.visibleItemsInfo.any { it.index == at && it.key == l[at].key } -> rq
+                                        else -> {
+                                            navScope.launch {
+                                                try { rowSt.scrollToItem(at) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                                                repeat(10) {
+                                                    delay(30)
+                                                    val ok = try { reqs[want!!]?.let { it.requestFocus(); true } ?: false } catch (e: Exception) { false }
+                                                    if (ok) return@launch
+                                                }
+                                            }
+                                            FocusRequester.Cancel
+                                        }
+                                    }
+                                } }.focusGroup(),
                                 contentPadding = PaddingValues(start = 24.dp, end = 60.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 itemsIndexed(l, key = { _, it -> it.key }) { ix, m ->
