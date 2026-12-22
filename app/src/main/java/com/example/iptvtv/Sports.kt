@@ -101,7 +101,7 @@ object FootPrefs {
         "tur.1" to "Süper Lig", "ksa.1" to "Saudi Pro League", "mar.1" to "Botola Pro",
         "eng.2" to "Championship", "esp.2" to "LaLiga 2", "fra.2" to "Ligue 2", "ger.2" to "2. Bundesliga", "ita.2" to "Serie B",
         "esp.copa_del_rey" to "Copa del Rey", "eng.fa" to "FA Cup", "eng.league_cup" to "EFL Cup", "fra.coupe_de_france" to "Coupe de France",
-        "ita.coppa_italia" to "Coppa Italia", "ger.dfb_pokal" to "DFB-Pokal", "esp.super_cup" to "Supercopa de España",
+        "ita.coppa_italia" to "Coppa Italia", "ita.super_cup" to "Supercoppa Italiana", "ger.dfb_pokal" to "DFB-Pokal", "esp.super_cup" to "Supercopa de España",
         "usa.1" to "MLS", "bra.1" to "Brasileirão", "arg.1" to "Liga Argentina", "mex.1" to "Liga MX",
         "conmebol.libertadores" to "Copa Libertadores", "fifa.world" to "World Cup", "uefa.euro" to "Euro",
         "uefa.nations" to "Nations League", "caf.nations" to "Africa Cup of Nations", "fifa.cwc" to "Club World Cup"
@@ -111,7 +111,7 @@ object FootPrefs {
     // Coupes jouées par les clubs d'un championnat (pour la rangée « My clubs »).
     private val CUPS = mapOf(
         "eng" to listOf("eng.fa", "eng.league_cup"), "esp" to listOf("esp.copa_del_rey", "esp.super_cup"),
-        "ita" to listOf("ita.coppa_italia"), "ger" to listOf("ger.dfb_pokal"), "fra" to listOf("fra.coupe_de_france")
+        "ita" to listOf("ita.coppa_italia", "ita.super_cup"), "ger" to listOf("ger.dfb_pokal"), "fra" to listOf("fra.coupe_de_france")
     )
 
     class Club(val id: String, val name: String, val crest: String, val slug: String)
@@ -790,9 +790,27 @@ fun SportsScreen(
     // Clubs de la compétition choisie dans « Add a club ».
     var teamsL by remember { mutableStateOf<List<FootPrefs.Club>?>(null) }
     LaunchedEffect(league) { teamsL = null; if (league.isNotEmpty()) teamsL = withContext(Dispatchers.IO) { Espn.teams(league) } }
+    // Pages « Competitions » : pays ouvert, texte cherché, lignes où revenir.
+    var cplace by remember { mutableStateOf("") }
+    var cq by remember { mutableStateOf("") }
+    var compRet by remember { mutableStateOf("") }
+    var callRet by remember { mutableStateOf("") }
+    // Le répertoire d'ESPN et les compétitions du jour se chargent à l'ouverture de la page (et continuent si on la quitte).
+    LaunchedEffect(cust == "comps") { if (cust == "comps") navScope.launch { Comps.loadDir(ctx); Comps.loadToday() } }
+    // Listes figées pendant qu'on est sur la page : une compétition éteinte reste à sa place (la sélection ne saute pas).
+    val compMine = remember(cust == "comps") { Comps.sorted(FootPrefs.comps) }
+    val compToday = remember(cust == "ctoday", Comps.today) {
+        val l = Comps.today.orEmpty().associateBy { it.slug }
+        val (on, off) = Comps.sorted(l.keys).partition { it in FootPrefs.comps }
+        (off + on).mapNotNull { l[it] }
+    }
     fun custBack() {
         cust = when (cust) {
             "comps", "clubs", "fcats", "lcats" -> { custRet = cust; "main" }
+            // Competitions : au retour, la sélection revient sur la ligne quittée.
+            "ctoday", "call" -> { compRet = cust; "comps" }
+            "csearch" -> { callRet = "csearch"; "call" }
+            "cplace" -> { callRet = cplace; "call" }
             "league" -> "clubs"
             "teams" -> "league"
             else -> ""
@@ -1078,12 +1096,19 @@ fun SportsScreen(
 
         // Réglages Football : compétitions affichées et clubs suivis.
         if (cust.isNotEmpty()) {
-            val title = when (cust) { "comps" -> "Competitions"; "clubs" -> "My clubs"; "league" -> "Add a club"; "teams" -> FootPrefs.NAMES[league] ?: "Clubs"; "fcats" -> "Football-only categories"; "lcats" -> "Live matches only"; else -> "Football settings" }
+            val title = when (cust) { "comps" -> "Competitions"; "ctoday" -> "Playing today"; "call" -> "All competitions"; "csearch" -> "Search competitions"; "cplace" -> cplace; "clubs" -> "My clubs"; "league" -> "Add a club"; "teams" -> Comps.name(league); "fcats" -> "Football-only categories"; "lcats" -> "Live matches only"; else -> "Football settings" }
             // Toute la liste glisse (tuiles et noms ensemble) : plus de noms qui clignotent d'une tuile à l'autre en défilant.
-            CompositionLocalProvider(LocalGlide provides true) { PanelDialog(title, { custBack() }) {
+            val places = if (cust == "call") Comps.places() else emptyList()
+            val found = if (cust == "csearch") Comps.search(cq) else emptyList()
+            val inPlace = if (cust == "cplace") Comps.places().firstOrNull { it.first == cplace }?.second.orEmpty() else emptyList()
+            // Retour dans la longue liste des pays : elle s'ouvre directement sur le pays quitté.
+            val leagueL = if (cust == "league") Comps.sorted((FootPrefs.ALL.map { it.first } + FootPrefs.comps).distinct()) else emptyList()
+            val openAt = if (cust == "call") (1 + places.indexOfFirst { it.first == callRet }).coerceAtLeast(0) else if (cust == "league") leagueL.indexOf(league).coerceAtLeast(0) else 0
+            DarkZone()
+            CompositionLocalProvider(LocalGlide provides true) { PanelDialogHost({ custBack() }) { androidx.compose.runtime.key(cust) { PanelShell(title, { custBack() }, false, scrollTo = openAt) {
                 when (cust) {
                     "main" -> {
-                        item { PItem("Competitions", "${FootPrefs.comps.size} shown \u00b7 choose which ones appear", { cust = "comps" }, autoFocus = custRet != "clubs") }
+                        item { PItem("Competitions", "${FootPrefs.comps.size} shown \u00b7 choose which ones appear", { compRet = ""; cust = "comps" }, autoFocus = custRet !in setOf("clubs", "fcats", "lcats")) }
                         item { PItem("My clubs", FootPrefs.clubs.joinToString(", ") { it.name }.ifBlank { "None yet \u00b7 follow your clubs" }, { cust = "clubs" }, autoFocus = custRet == "clubs") }
                         item { PSwitch("Hide scores of re-airings", "No spoilers: re-airing cards show FT without the score", FootPrefs.hideRe, { FootPrefs.toggleHideRe(ctx) }) }
                         // Catégories vues seulement ici (cachées de l'accueil, du guide, des listes) : on les gère depuis Football.
@@ -1114,9 +1139,50 @@ fun SportsScreen(
                                 { onCfg(cfg.copy(liveOnly = if (c in cfg.liveOnly) cfg.liveOnly - c else cfg.liveOnly + c)) }, autoFocus = i == 0)
                         }
                     }
-                    "comps" -> items(FootPrefs.ALL.size) { i ->
-                        val (slug, n) = FootPrefs.ALL[i]
-                        PSwitch(n, "", slug in FootPrefs.comps, { FootPrefs.toggleComp(ctx, slug) }, autoFocus = i == 0)
+                    "comps" -> {
+                        val t = Comps.today
+                        item { PItem("Playing today", if (t == null) "Competitions with a match today" else if (t.isEmpty()) "No match today" else "${t.size} competitions with a match today", { cust = "ctoday" }, autoFocus = compRet != "call") }
+                        item { PItem("All competitions", "By country, with search", { callRet = ""; cust = "call" }, autoFocus = compRet == "call") }
+                        item { PHeader("Your competitions") }
+                        items(compMine.size) { i ->
+                            val slug = compMine[i]
+                            PSwitch(Comps.name(slug), Comps.place(slug), slug in FootPrefs.comps, { FootPrefs.toggleComp(ctx, slug) })
+                        }
+                    }
+                    "ctoday" -> {
+                        if (Comps.today == null) item { PInfo(Comps.progress.ifBlank { if (Comps.todayLoading()) "Looking for today's matches\u2026" else "ESPN didn't answer. Go back and try again in a moment." }) }
+                        else if (compToday.isEmpty()) item { PInfo("No match today.") }
+                        items(compToday.size) { i ->
+                            val c = compToday[i]
+                            PSwitch(Comps.name(c.slug), if (c.matches.size <= 2) c.matches.joinToString(" \u00b7 ") else "${c.matches.size} matches \u00b7 ${Comps.place(c.slug)}",
+                                c.slug in FootPrefs.comps, { FootPrefs.toggleComp(ctx, c.slug) }, autoFocus = i == 0)
+                        }
+                    }
+                    "call" -> {
+                        item { PItem("Search", "Name or country", { cq = ""; cust = "csearch" }, autoFocus = places.none { it.first == callRet }) }
+                        // Premier chargement : la liste complète remplace celle de l'app quand elle est prête.
+                        if (Comps.progress.isNotBlank()) item { PInfo(Comps.progress) }
+                        else {
+                            items(places.size) { i ->
+                                val (p, l) = places[i]
+                                val on = l.count { it in FootPrefs.comps }
+                                PItem(p, "${l.size} " + (if (l.size == 1) "competition" else "competitions") + (if (on > 0) " \u00b7 $on shown" else ""), { cplace = p; cust = "cplace" }, autoFocus = p == callRet)
+                            }
+                            if (Comps.failed) item { PInfo("ESPN didn't give its full list: only the app's own list is shown.") }
+                        }
+                    }
+                    "cplace" -> items(inPlace.size) { i ->
+                        val slug = inPlace[i]
+                        PSwitch(Comps.name(slug), "", slug in FootPrefs.comps, { FootPrefs.toggleComp(ctx, slug) }, autoFocus = i == 0)
+                    }
+                    "csearch" -> {
+                        item { PInput("Name or country", cq, { cq = it }, autoFocus = true) }
+                        if (Comps.progress.isNotBlank()) item { PInfo(Comps.progress) }
+                        if (cq.isNotBlank() && found.isEmpty()) item { PInfo("Nothing found.") }
+                        items(found.size) { i ->
+                            val slug = found[i]
+                            PSwitch(Comps.name(slug), Comps.place(slug), slug in FootPrefs.comps, { FootPrefs.toggleComp(ctx, slug) })
+                        }
                     }
                     "clubs" -> {
                         item { PItem("Add a club", "Choose a competition, then your clubs", { cust = "league" }, autoFocus = true) }
@@ -1125,9 +1191,10 @@ fun SportsScreen(
                             PItem(k.name, "OK to stop following", { FootPrefs.toggleClub(ctx, k) }, icon = k.crest)
                         }
                     }
-                    "league" -> items(FootPrefs.ALL.size) { i ->
-                        val (slug, n) = FootPrefs.ALL[i]
-                        PItem(n, "", { league = slug; cust = "teams" }, autoFocus = if (league.isEmpty()) i == 0 else slug == league)
+                    // Celles de l'app, plus celles ajoutées dans Competitions.
+                    "league" -> items(leagueL.size) { i ->
+                        val slug = leagueL[i]
+                        PItem(Comps.name(slug), "", { league = slug; cust = "teams" }, autoFocus = if (league.isEmpty()) i == 0 else slug == league)
                     }
                     "teams" -> {
                         val l = teamsL
@@ -1139,7 +1206,7 @@ fun SportsScreen(
                         }
                     }
                 }
-            } }
+            } } } }
         }
 
         // Choix de la chaîne (match en direct) ou rappel (match à venir).
@@ -1566,6 +1633,8 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
             .then(if (f) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp)))
     ) {
       // En direct : un peu de place en bas pour la barre du match, qui reste dans le cadre de sélection.
+      // Lignes de texte plus serrées (18 sp au lieu de 24) : la carte était pleine et la fine ligne touchait l'écusson du bas.
+      CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(lineHeight = 18.sp)) {
       Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = if (liveRow || reNow != null) 11.dp else 7.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (fx.emblem.isNotBlank()) { LeagueLogo(fx.emblem, 15.dp); Spacer(Modifier.width(5.dp)) }
@@ -1584,17 +1653,18 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
         // Rediffusion : score final (caché si « Hide scores of re-airings »).
         val showSc = liveRow || (reair && !FootPrefs.hideRe)
         TeamLine(fx.home, fg, 16.sp, 22.dp, if (showSc) fx.sh else null)
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(5.dp))
         TeamLine(fx.away, fg, 16.sp, 22.dp, if (showSc) fx.sa else null)
+        Spacer(Modifier.height(4.dp))
         Spacer(Modifier.weight(1f))
         // Fine ligne entre les clubs et la date / les chaînes.
         Box(Modifier.fillMaxWidth().padding(bottom = 2.dp).height(1.dp).background(Color.White.copy(alpha = 0.12f)))
         if (reair) {
-            // À l'antenne : « Now · 38 min left » sur la chaîne que OK ouvre ; sinon le jour et l'heure de la prochaine diffusion.
+            // À l'antenne : « 38 min left » (la rangée s'appelle déjà « On now ») sur la chaîne que OK ouvre ; sinon le jour et l'heure de la prochaine diffusion.
             val nx = reNow ?: m.chans.filter { it.second.stop > now }.minByOrNull { it.second.start }
             val more = m.chans.size - 1
             Row {
-                Text(if (nx == null) "" else if (nx.second.start <= now) "Now \u00b7 " + leftTxt(nx.second.stop) else whenLabel(nx.second.start, now),
+                Text(if (nx == null) "" else if (nx.second.start <= now) leftTxt(nx.second.stop) else whenLabel(nx.second.start, now),
                     color = if (nx != null && nx.second.start <= now) fg else sub, fontSize = 12.sp, fontWeight = if (nx != null && nx.second.start <= now) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
                 Spacer(Modifier.width(8.dp))
                 Text((nx?.let { niceName(it.first.name) } ?: "") + (if (more > 0) "  +$more" else ""), color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -1612,6 +1682,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
             Text(if (none) "Not on your channels" else if (m.chans.size == 1) niceName(m.chans[0].first.name) else "${m.chans.size} channels",
                 color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+      }
       }
       // Match en direct : barre de progression du match, la même que sur les cartes de l'accueil (bord du bas).
       if (liveRow) Bar(matchFrac(fx, now), Modifier.align(Alignment.BottomStart).fillMaxWidth(), 5.dp)
