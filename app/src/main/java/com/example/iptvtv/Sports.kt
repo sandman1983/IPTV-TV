@@ -2290,7 +2290,16 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
     fun Modifier.tile(shape: androidx.compose.ui.graphics.Shape) = this.clip(shape).background(BIG_TILE)
         .then(if (Th.shine) Modifier.shine(shape, 1f, width = 1.5.dp, glow = false) else Modifier)
         .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
-    Column(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    // Le bas de la barre est fixe : les buteurs sont au-dessus et prennent leur place vers le haut (une ou deux lignes),
+    // chaque équipe de son côté ; la barre ne bouge jamais.
+    Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Décalées de 4 dp : posées sur le bord des tuiles (la tuile du score est un peu plus haute que les autres).
+        Row(Modifier.width(totalW).height(40.dp).offset(y = 4.dp), verticalAlignment = Alignment.Bottom) {
+            Spacer(Modifier.width(sideW + gap))
+            Box(Modifier.width(pillW), contentAlignment = Alignment.BottomEnd) { if (sh.first.isNotEmpty()) ScorerChip(sh.first, sh.second) }
+            Spacer(Modifier.width(scoreW))
+            Box(Modifier.width(pillW), contentAlignment = Alignment.BottomStart) { if (sa.first.isNotEmpty()) ScorerChip(sa.first, sa.second) }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Tuile compétition : le logo seul, centré dans la partie visible de la tuile (biseau à droite).
             Box(Modifier.size(sideW, tileH - 6.dp).tile(Bevel(right = true)).padding(end = 9.dp), contentAlignment = Alignment.Center) {
@@ -2339,14 +2348,6 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
                 else Text(niceName(ch.name), color = Th.sub, fontSize = 10.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
-        // Buteurs : petites pastilles sous chaque équipe (place gardée : la barre ne bouge pas quand un but arrive).
-        // Sur deux lignes, la barre monte de 14 dp pour que le texte ne touche pas le bas de l'écran.
-        Row(Modifier.width(totalW).height(if (sh.second || sa.second) 40.dp else 26.dp), verticalAlignment = Alignment.Top) {
-            Spacer(Modifier.width(sideW + gap))
-            Box(Modifier.width(pillW), contentAlignment = Alignment.TopEnd) { if (sh.first.isNotEmpty()) ScorerChip(sh.first, sh.second) }
-            Spacer(Modifier.width(scoreW))
-            Box(Modifier.width(pillW), contentAlignment = Alignment.TopStart) { if (sa.first.isNotEmpty()) ScorerChip(sa.first, sa.second) }
-        }
     }
 }
 
@@ -2375,11 +2376,11 @@ private fun fitScorers(l: List<String>, w: androidx.compose.ui.unit.Dp): Pair<St
 
 @Composable
 private fun ScorerChip(txt: String, two: Boolean) {
-    val shp = RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp)
+    val shp = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)
     val col = Th.text.copy(alpha = 0.85f)
     val box = Modifier.padding(horizontal = 18.dp).clip(shp).background(BIG_TILE).border(1.dp, Color.White.copy(alpha = 0.12f), shp)
         .padding(horizontal = 12.dp, vertical = 3.dp)
-    if (!two) Text("\u26BD  $txt", color = col, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = box)
+    if (!two) Text("\u26BD  $txt", color = col, fontSize = 12.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = box)
     else Row(box) {
         Text("\u26BD", color = col, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(22.dp))
         Text(txt, color = col, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
