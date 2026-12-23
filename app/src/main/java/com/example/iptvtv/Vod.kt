@@ -174,7 +174,15 @@ private object VodData {
     // Date de chaque fiche : au-delà de 30 jours, elle est redemandée sans bruit (logo, image, résumé à jour), comme Netflix / Plex.
     private val infoTs = HashMap<String, Long>()
     private const val INFO_MAX_AGE = 30L * 24 * 3600000L
-    private fun stale(k: String): Boolean = synchronized(infoCache) { System.currentTimeMillis() - (infoTs[k] ?: System.currentTimeMillis()) > INFO_MAX_AGE }
+    // Séries en cours : redemandée au bout d'une semaine (nouveaux épisodes) ; et une fois pour les fiches d'avant le 23/12/2026,
+    // dont le nombre d'épisodes comptait aussi ceux d'une saison annoncée.
+    private const val EPS_FIX = 1798054200000L
+    fun stale(k: String): Boolean = synchronized(infoCache) {
+        val ts = infoTs[k] ?: return@synchronized false
+        val age = System.currentTimeMillis() - ts
+        val i = infoCache[k]
+        age > INFO_MAX_AGE || (i != null && i.seasons > 0 && ts < EPS_FIX) || (i?.status == "Returning" && age > 7L * 24 * 3600000L)
+    }
     // vod_info6 : nouvelle règle des logos (langue originale d'abord) → les fiches sont redemandées une fois.
     private fun file(c: android.content.Context) = java.io.File(c.filesDir, "vod_info6.json")
 
@@ -384,7 +392,7 @@ private object VodData {
             if (m != null) {
                 tid = m.optInt("id", 0).let { if (it > 0) it.toString() else "" }
                 if (tid.isNotEmpty() && VodTitles.providerTmdb(v) == tid) VodTitles.put(ctx, vodKey(v), VodTitles.pick(m, ser))
-                if (ser) { nEps = m.optInt("number_of_episodes", 0); status = m.optString("status").let { if (it == "Returning Series") "Returning" else it } }
+                if (ser) { nEps = airedEps(m); status = m.optString("status").let { if (it == "Returning Series") "Returning" else it } }
                 // Distribution du fournisseur en écriture non latine (ex. japonais) : celle de TMDB, en lettres latines.
                 if (cast.isNotBlank() && !VodTitles.isLatin(cast)) cast = ""
                 if (cast.isBlank()) m.optJSONObject("credits")?.optJSONArray("cast")?.let { a ->
@@ -2388,7 +2396,7 @@ private fun DetailPage(
     // Infos chargées (ou échec) : tant que ce n'est pas le cas, pas d'image de fond (avant, l'image du fournisseur
     // ou celle du film précédent apparaissait un instant avant la bonne).
     var infoDone by remember(v) { mutableStateOf(info != null) }
-    LaunchedEffect(v) { if (info == null && src != null) info = VodData.info(ctx, src, v); infoDone = true }
+    LaunchedEffect(v) { if (info != null) infoDone = true; if ((info == null || (ser && VodData.stale(vodKey(v)))) && src != null) info = VodData.info(ctx, src, v); infoDone = true }
     val tid = info?.tmdbId.orEmpty()
     // Bande-annonce (TMDB → YouTube), jouée dans l'app ; Retour revient sur le bouton.
     var trailerKey by remember(v) { mutableStateOf<String?>(null) }
@@ -2919,7 +2927,8 @@ private fun DetailPage(
                         PillTitle("Series", nowMs)
                         Spacer(Modifier.height(6.dp))
                         TitleOrLogo(v.title, i?.logo.orEmpty(), i != null, 50.dp, 0.42f)
-                        InfoMeta(v, i, cert)
+                        // Nombre d'épisodes disponibles (hors bonus), comparé à ceux déjà diffusés.
+                        InfoMeta(v, i, cert, have = d?.eps?.entries?.sumOf { if (it.key > 0) it.value.size else 0 } ?: 0)
                         // Comme Apple TV : une ligne dorée « S1 · E5 · titre » + durée, puis 2 lignes de résumé.
                         // Épisode sélectionné (ou à reprendre) : son résumé ; sinon « Next: S1 · E1 · … » et le résumé de la série.
                         // Hauteurs fixes : rien ne saute ; la page tient en un écran avec la rangée d'épisodes.
@@ -3105,11 +3114,21 @@ private fun DetailPage(
 
 // Ligne d'infos : ★ note · année · genre · durée (film) / état · saisons · épisodes (série)
 @Composable
-private fun InfoMeta(v: Vod, i: VodInfo?, cert: String = "") {
+private fun InfoMeta(v: Vod, i: VodInfo?, cert: String = "", have: Int? = null) {
+    // have (page d'une série) : épisodes disponibles chez le fournisseur (0 = liste pas encore chargée). S'il en manque par rapport aux
+    // épisodes déjà diffusés, on le voit : « 38 of 40 episodes ».
+    val aired = i?.eps ?: 0
+    val got = have ?: 0
+    val epTxt = when {
+        got > 0 && aired > got -> "$got of $aired episodes"
+        maxOf(got, aired) == 1 -> "1 episode"
+        maxOf(got, aired) > 0 -> "${maxOf(got, aired)} episodes"
+        else -> null
+    }
     val rating = (i?.rating ?: v.rating).replace(',', '.').toDoubleOrNull()?.let { if (it > 0) "%.1f".format(it) else "" } ?: ""
     val parts = if (v.kind == "series") listOfNotNull(
         i?.status?.ifBlank { null }, i?.seasons?.let { if (it > 0) (if (it == 1) "1 season" else "$it seasons") else null },
-        i?.eps?.let { if (it > 0) "$it episodes" else null }, (i?.year ?: v.year).ifBlank { null }, firstGenre(i?.genre)
+        epTxt, (i?.year ?: v.year).ifBlank { null }, firstGenre(i?.genre)
     ) else listOfNotNull((i?.year ?: v.year).ifBlank { null }, firstGenre(i?.genre), i?.durMs?.let { durLabel(it) }?.ifBlank { null })
     Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         // Note IMDb / RT (ou TMDB) à la place de celle du fournisseur.
@@ -3127,6 +3146,17 @@ private fun InfoMeta(v: Vod, i: VodInfo?, cert: String = "") {
 }
 
 // Image du fournisseur souvent en petite taille : si elle vient de TMDB, on prend la version 780 px.
+// Épisodes déjà diffusés d'une série (TMDB). Le total de TMDB compte aussi ceux d'une saison annoncée et pas encore diffusée.
+private fun airedEps(m: JSONObject): Int {
+    val total = m.optInt("number_of_episodes", 0)
+    val last = m.optJSONObject("last_episode_to_air") ?: return total
+    val sn = last.optInt("season_number", 0); val en = last.optInt("episode_number", 0)
+    val l = m.optJSONArray("seasons") ?: return total
+    if (sn <= 0 || en <= 0) return total
+    var before = 0
+    for (k in 0 until l.length()) { val o = l.optJSONObject(k) ?: continue; if (o.optInt("season_number", 0) in 1 until sn) before += o.optInt("episode_count", 0) }
+    return (before + en).let { if (total > 0) minOf(it, total) else it }
+}
 private val RX_TMDB_SIZE = Regex("(image\\.tmdb\\.org/t/p/)(w\\d+|original)/")
 private fun sharpImg(u: String): String = if (u.contains("image.tmdb.org")) RX_TMDB_SIZE.replace(u) { it.groupValues[1] + "w780/" } else u
 
