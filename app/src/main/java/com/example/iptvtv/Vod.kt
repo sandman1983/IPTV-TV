@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1627,27 +1628,43 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     fun Modifier.vodFade(ix: Int): Modifier = this.graphicsLayer {
         val v = colState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == ix }
         alpha = if (v == null || v.size == 0 || v.offset >= 0) 1f
-            else if (rowWay[0] == 1) { if (ix >= rowWay[1]) 1f else (1f + v.offset / (v.size * 0.22f)).coerceIn(0f, 1f) }
-            else (1f + v.offset / (v.size * 0.5f)).coerceIn(0f, 1f)
+            else if (rowWay[0] == 1) { if (ix >= rowWay[1]) 1f else if (!colGlide.holding) 0f else (1f + v.offset / (v.size * 0.22f)).coerceIn(0f, 1f) }
+            else (1f + v.offset / (v.size * (if (colGlide.holding) 0.9f else 0.35f))).coerceIn(0f, 1f)
     }
+    val rowBars = remember { HashMap<String, BarGlide>() }      // glissement gauche / droite de chaque rangée
+    fun rowBar(k: String) = rowBars.getOrPut(k) { BarGlide(100f) }
+    val focJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    // Met la sélection sur l'affiche gardée par la rangée.
+    suspend fun focusRow(t: Int): Boolean {
+        val r = rows.getOrNull(t) ?: return true
+        focRowKey = r.key
+        val ix = rowIdx[r.key] ?: 0
+        val k = if (ix < 0) "${r.key}#all" else "${r.key}#${ix.coerceAtMost(r.films.lastIndex.coerceAtLeast(0))}"
+        // La rangée garde son défilement ; on ne la déplace que si l'affiche gardée n'est plus visible.
+        val rs = rowStates[r.key]
+        val li = if (ix < 0) r.films.size else ix
+        if (rs != null && rs.layoutInfo.visibleItemsInfo.none { it.index == li }) { try { rs.scrollToItem(li) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+        return try { reqFor(k).requestFocus(); true } catch (e: Exception) { try { reqFor("${r.key}#0").requestFocus(); true } catch (e2: Exception) { false } }
+    }
+    // La sélection passe sur la nouvelle rangée dès qu'elle est à l'écran, pendant le glissement (comme l'accueil et le football).
     fun goRow(t: Int) {
-        val r = rows.getOrNull(t) ?: return
-        if (moving) return
-        moving = true
-        rowWay[0] = if (t > colState.firstVisibleItemIndex) 1 else 0
+        if (rows.getOrNull(t) == null) return
+        if (moving && !colGlide.holding) return
+        rowWay[0] = if (t > (if (moving) rowWay[1] else colState.firstVisibleItemIndex)) 1 else 0
         rowWay[1] = t
+        // Touche maintenue : la page est déjà en route, elle continue jusqu'à la nouvelle rangée.
+        if (moving) { colGlide.follow(scope, colState, t); return }
+        moving = true
         scope.launch {
             try {
-                focRowKey = r.key
-                val ix = rowIdx[r.key] ?: 0
-                val k = if (ix < 0) "${r.key}#all" else "${r.key}#${ix.coerceAtMost(r.films.lastIndex.coerceAtLeast(0))}"
-                // La rangée garde son défilement ; on ne la déplace que si l'affiche gardée n'est plus visible.
-                val rs = rowStates[r.key]
-                val li = if (ix < 0) r.films.size else ix
-                if (rs != null && rs.layoutInfo.visibleItemsInfo.none { it.index == li }) { try { rs.scrollToItem(li) } catch (e: Exception) { } }
-                colGlide.run(this, colState, t)
-                delay(16)
-                try { reqFor(k).requestFocus() } catch (e: Exception) { try { reqFor("${r.key}#0").requestFocus() } catch (e2: Exception) { } }
+                val one = if (colGlide.follow(this, colState, t)) null else launch { colGlide.run(this, colState, t) }
+                var done = -1
+                while (colGlide.chasing || one?.isActive == true) {
+                    val g = rowWay[1]
+                    if (g != done && colState.layoutInfo.visibleItemsInfo.any { it.index == g } && focusRow(g)) done = g
+                    androidx.compose.runtime.withFrameNanos { }
+                }
+                for (n in 0 until 6) { if (done == rowWay[1] || focusRow(rowWay[1])) break; delay(16) }
             } finally { moving = false }
         }
     }
@@ -2094,20 +2111,24 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                     VBtn("Categories", r) { openCats() }
                 }
                 else -> androidx.compose.foundation.lazy.LazyColumn(
-                    state = colState, modifier = Modifier.fillMaxSize(),
+                    state = colState, modifier = Modifier.fillMaxSize().onPlaced { colGlide.co[0] = it },
                     contentPadding = PaddingValues(bottom = 200.dp)
                 ) {
                     itemsIndexed(rows, key = { _, r -> r.key }) { ri, row ->
                         // Haut / Bas : la rangée voisine monte en haut de la zone et repart de sa 1re affiche.
-                        Column(Modifier.vodFade(ri).onPreviewKeyEvent {
+                        Column(Modifier.vodFade(ri).then(ownBarScroll(colGlide)).onPreviewKeyEvent {
                             if (it.type != KeyEventType.KeyDown) false
                             else when (it.key) {
-                                Key.DirectionDown -> { if (ri < rows.lastIndex) goRow(ri + 1); true }
-                                Key.DirectionUp -> if (ri > 0) { goRow(ri - 1); true } else false
-                                // Fin de rangée : Droite ne s'échappe plus vers les pastilles du haut ; petit rebond à la place.
-                                Key.DirectionRight -> {
-                                    val endK = if (row.cat != null && row.total > row.films.size) "${row.key}#all" else "${row.key}#${row.films.lastIndex}"
-                                    if (lastFocus[0] == endK) { rowBumps.getOrPut(row.key) { EdgeBump() }.hit(scope, bumpPx); true } else false
+                                Key.DirectionDown, Key.DirectionUp -> {
+                                    val t = (if (moving) rowWay[1] else ri) + (if (it.key == Key.DirectionDown) 1 else -1)
+                                    if (t < 0 && !moving) false
+                                    else { if (!colGlide.keyV(it) && t in rows.indices) goRow(t); true }
+                                }
+                                // Fin de rangée : petit rebond, Droite ne s'échappe pas vers les pastilles du haut. Gauche maintenue : arrêt sur la 1re affiche.
+                                Key.DirectionRight, Key.DirectionLeft -> {
+                                    val end = if (row.cat != null && row.total > row.films.size) row.films.size else row.films.lastIndex
+                                    val ix = (rowIdx[row.key] ?: 0).let { x -> if (x < 0) row.films.size else x }
+                                    rowBar(row.key).key(it, ix, end) { rowBumps.getOrPut(row.key) { EdgeBump() }.hit(scope, bumpPx) }
                                 }
                                 else -> false
                             }
@@ -2125,7 +2146,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                                 state = rowState,
                                 // Rangée coupée 40 dp après le bord : l'affiche précédente ne dépasse plus à gauche
                                 // (8 dp gardés pour l'agrandissement de l'affiche choisie).
-                                modifier = Modifier.padding(start = 40.dp).fillMaxWidth().height(206.dp).bump(rowBumps.getOrPut(row.key) { EdgeBump() }),
+                                modifier = Modifier.padding(start = 40.dp).fillMaxWidth().height(206.dp).onPlaced { rowBar(row.key).co[0] = it }.bump(rowBumps.getOrPut(row.key) { EdgeBump() }),
                                 // Grande marge à droite : même la dernière affiche peut se caler à gauche (jamais d'affiche coupée à gauche).
                                 contentPadding = PaddingValues(start = 8.dp, end = 760.dp, top = 14.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -2134,20 +2155,24 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                                     val w = remember(v, watchTick) { Watch.get(ctx, vodRecId(v)) }
                                     val rk = "${row.key}#$i"
                                     VCard(v, w, reqFor(rk), { lastFocus[0] = rk; menuRowCat = row.cat; vodMenu = v }, {
-                                        foc = v; focList = row.films; focRowKey = row.key; lastFocus[0] = rk; rowIdx[row.key] = i
-                                        scope.launch {
+                                        focRowKey = row.key; lastFocus[0] = rk; rowIdx[row.key] = i
+                                        val bar = rowBar(row.key)
+                                        // Touche maintenue : la bannière attend l'arrêt (sinon toute la page était recalculée à chaque affiche).
+                                        focJob[0]?.cancel()
+                                        if (bar.holding || (moving && colGlide.holding)) focJob[0] = scope.launch { delay(300); foc = v; focList = row.films }
+                                        else { foc = v; focList = row.films }
+                                        if (!moving) scope.launch {
                                             try { colState.animateScrollToItem(ri) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                                         }
-                                        scope.launch {
-                                            // L'affiche choisie reste collée à gauche : pas d'affiche coupée à gauche, seulement à droite.
-                                            try { rowTo(rowState, i, rDens) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
-                                        }
-                                    }) { openItem(v) }
+                                        // L'affiche choisie reste collée à gauche : pas d'affiche coupée à gauche, seulement à droite.
+                                        bar.go(scope, rowState, rowTarget(rowState, i, rDens), cards = true)
+                                    }, own = ownBarScroll(rowBar(row.key))) { openItem(v) }
                                 }
                                 // Rangée épinglée plus longue que 50 : la suite dans la vue Catégories.
                                 val c = row.cat
                                 if (c != null && row.total > row.films.size) item(key = "all") {
-                                    SeeAllTile(row.total, reqFor("${row.key}#all"), { focRowKey = row.key; lastFocus[0] = "${row.key}#all"; rowIdx[row.key] = -1 }) {
+                                    SeeAllTile(row.total, reqFor("${row.key}#all"), { focRowKey = row.key; lastFocus[0] = "${row.key}#all"; rowIdx[row.key] = -1
+                                        rowBar(row.key).go(scope, rowState, rowTarget(rowState, row.films.size, rDens), cards = true) }, own = ownBarScroll(rowBar(row.key))) {
                                         browseKey = c.key; VodState.cat = c.key; openCats()
                                     }
                                 }
@@ -3104,19 +3129,19 @@ private fun verLabel(v: Vod): String {
 // Fin de rangée (comme Netflix / l'accueil) : l'affiche choisie se cale à gauche tant que la suite existe ;
 // quand la fin est visible, la rangée s'arrête (sur une affiche entière) et c'est la sélection qui avance.
 // Plus d'écran vide avec une seule affiche au bout.
+private fun rowTarget(st: androidx.compose.foundation.lazy.LazyListState, i: Int, dens: androidx.compose.ui.unit.Density, gapDp: androidx.compose.ui.unit.Dp = 14.dp): Int {
+    val li = st.layoutInfo
+    val first = li.visibleItemsInfo.firstOrNull() ?: return i
+    val gap = with(dens) { gapDp.toPx() }
+    val step = first.size + gap
+    if (step <= 1f) return i
+    val avail = li.viewportSize.width - li.beforeContentPadding
+    val k = ((avail + gap) / step).toInt().coerceAtLeast(1)
+    return minOf(i, (li.totalItemsCount - k).coerceAtLeast(0))
+}
 private suspend fun rowTo(st: androidx.compose.foundation.lazy.LazyListState, i: Int, dens: androidx.compose.ui.unit.Density, animate: Boolean = true, gapDp: androidx.compose.ui.unit.Dp = 14.dp) {
-    fun target(): Int {
-        val li = st.layoutInfo
-        val first = li.visibleItemsInfo.firstOrNull() ?: return i
-        val gap = with(dens) { gapDp.toPx() }
-        val step = first.size + gap
-        if (step <= 1f) return i
-        val avail = li.viewportSize.width - li.beforeContentPadding
-        val k = ((avail + gap) / step).toInt().coerceAtLeast(1)
-        return minOf(i, (li.totalItemsCount - k).coerceAtLeast(0))
-    }
     if (st.layoutInfo.visibleItemsInfo.isEmpty()) { st.scrollToItem(i); kotlinx.coroutines.delay(16) }
-    val t = target()
+    val t = rowTarget(st, i, dens, gapDp)
     if (animate) st.animateScrollToItem(t) else st.scrollToItem(t)
 }
 
@@ -4102,12 +4127,12 @@ private fun CatItem(label: String, count: Int, selected: Boolean, pinned: Boolea
 
 // Dernière tuile d'une rangée : ouvre la catégorie entière.
 @Composable
-private fun SeeAllTile(total: Int, req: FocusRequester, onFocused: () -> Unit, onClick: () -> Unit) {
+private fun SeeAllTile(total: Int, req: FocusRequester, onFocused: () -> Unit, own: Modifier = Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.05f else 1f, label = "vall")
     val sh = RoundedCornerShape(10.dp)
     Column(
-        Modifier.width(112.dp).graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
+        own.width(112.dp).graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
             .focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
             .clickable { onClick() }
@@ -4166,13 +4191,13 @@ private fun VBtn(label: String, req: FocusRequester?, onClick: () -> Unit) {
 
 // Affiche : même cadre verre et même agrandissement que les cartes du Replay.
 @Composable
-private fun VCard(v: Vod, w: Triple<Long, Long, Long>?, req: FocusRequester, onLong: () -> Unit, onFocused: () -> Unit, onClick: () -> Unit) {
+private fun VCard(v: Vod, w: Triple<Long, Long, Long>?, req: FocusRequester, onLong: () -> Unit, onFocused: () -> Unit, own: Modifier = Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
     val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.05f else 1f, label = "vcard")
     val sh = RoundedCornerShape(10.dp)
     Column(
-        Modifier.width(112.dp).graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
+        own.width(112.dp).graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
             .onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
             .focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
