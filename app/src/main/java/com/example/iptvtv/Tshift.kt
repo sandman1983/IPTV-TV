@@ -277,6 +277,7 @@ class TsSess(private val app: Context, private val dvrUri: String, private val u
         synchronized(lock) {
             if (fresh) { fresh = false; breaks.add(head); idx.add(longArrayOf(head, now)) }
             else if (now - idx.last()[1] >= 500L) idx.add(longArrayOf(head, now))
+            Unit
         }
         var o = off
         var n = len
