@@ -2236,7 +2236,7 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
                         PlayerRow(sel == tsRow) {
                             Column(Modifier.padding(vertical = 3.dp)) {
                                 Text(if (Tshift.active) "Stop timeshift" else "Start timeshift", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                Text(if (Tshift.active) "Back to normal live" else "Pause and go back from now on", color = Color.White.copy(alpha = if (sel == tsRow) 0.8f else 0.6f), fontSize = 12.sp, maxLines = 1)
+                                Text(if (Tshift.active) "Back to what's on now" else "Pause and go back from now on", color = Color.White.copy(alpha = if (sel == tsRow) 0.8f else 0.6f), fontSize = 12.sp, maxLines = 1)
                             }
                         }
                     }

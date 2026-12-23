@@ -1461,7 +1461,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                         item {
                             PItem(
                                 if (shift == 1) "Stop timeshift" else "Start timeshift",
-                                if (shift == 1) "Back to normal live" else "Pause and go back from now on",
+                                if (shift == 1) "Back to what's on now" else "Pause and go back from now on",
                                 { onShift(); onClose() }, autoFocus = true
                             )
                         }
