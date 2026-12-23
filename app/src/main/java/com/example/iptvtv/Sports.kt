@@ -2499,7 +2499,8 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
     // chaque équipe de son côté ; la barre ne bouge jamais.
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         // Pause ou retard : la ligne de temps remplace les buteurs, à la même hauteur.
-        if (line != null) line(Modifier.width(pillW * 2 + scoreW))
+        // Elle commence au coin haut gauche de la barre, qui est en biais (même calcul que Bevel).
+        if (line != null) line(Modifier.width(pillW * 2 + scoreW).padding(start = tileH * 0.36f))
         else Row(Modifier.width(totalW).height(40.dp), verticalAlignment = Alignment.Bottom) {
             Spacer(Modifier.width(sideW + gap))
             Box(Modifier.width(pillW), contentAlignment = Alignment.BottomEnd) { if (sh.first.isNotEmpty()) ScorerLine(sh.first, sh.second, home = true) }
