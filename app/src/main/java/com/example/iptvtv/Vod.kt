@@ -4711,7 +4711,7 @@ object LiveVod {
     // au démarrage, au lieu des deux gros catalogues. Refait seulement quand un catalogue a changé.
     private class Lite(val ts: Long, val byTmdb: HashMap<String, String>, val byTY: HashMap<String, String>, val byT: HashMap<String, String>)
     private val lite = HashMap<String, Lite>()                // "movie" / "series"
-    private val memo = HashMap<String, LiveHit?>()             // titre normalisé -> résultat
+    private val memo = HashMap<String, LiveHit?>()             // titre + indices du guide -> résultat
     @Volatile var lastKey = 0L                                 // dernière touche (préparation seulement au calme)
     // Change quand l'index devient prêt : le bandeau refait sa recherche pour la chaîne en cours.
     var ready by mutableStateOf(0)
@@ -4793,7 +4793,7 @@ object LiveVod {
                     VodPrefs.load(ctx)
                     buildLite(ctx, kind, ts)
                 }
-                if (l != null) { lite[kind] = l; memo.clear(); ready++ }
+                if (l != null) { lite[kind] = l; synchronized(memo) { memo.clear() }; ready++ }
             }
         } catch (e: Exception) {
         } finally {
@@ -4818,38 +4818,87 @@ object LiveVod {
         return null
     }
 
-    // Seulement en mémoire : si l'index n'est pas encore prêt, pas de badge (aucun travail lourd ici).
-    suspend fun find(ctx: android.content.Context, title: String): LiveHit? = withContext(Dispatchers.IO) {
-        if (lite.isEmpty()) return@withContext null
-        val clean = cleanTitle(title).first
+    // ---- Le programme du guide est-il vraiment ce film / cette série ? ----
+    // Le titre seul ne suffit pas (« Jules », documentaire de 25 min en 3 épisodes, n'est pas le film « Jules » de 1 h 30).
+    // On compare aussi : la durée du créneau, le même titre plusieurs fois de suite (= série), le genre et l'année du guide.
+    // Dans le doute : rien (un badge absent ne gêne pas, un mauvais film si).
+    class Hint(val clean: String, val q: String, val min: Int, val epi: Boolean, val filmCat: Boolean, val serCat: Boolean,
+               val doc: Boolean, val other: Boolean, val year: Int?, val hasSub: Boolean) {
+        val short = q.length <= 8 && !clean.trim().contains(' ')        // « Jules », « Rome » : titres très courants
+        val movieOk = !epi && !other && !(serCat && !filmCat)
+        val seriesOk = !other && !(filmCat && !serCat && !epi)
+        val key = "$q|$min|$epi|$filmCat|$serCat|$doc|$other|${year ?: 0}|${short && hasSub}"
+        // Durée : un film ne tient pas dans un créneau plus court que lui (12 % de marge : guides arrondis, générique coupé) ;
+        // avec la publicité le créneau peut être nettement plus long. Durée du film inconnue : au moins 1 heure.
+        fun fits(runtime: Int) = if (runtime > 0) min >= runtime * 0.88 && min <= runtime * 2.5 + 15 else min >= 60
+    }
+    private val RX_FILMC = Regex("film|movie|\\bcine|cin[ée]ma|pel[ií]cula|spielfilm")
+    private val RX_SERC = Regex("s[ée]rie|serial|feuilleton|sitcom|\\bsoap|telenovela|episod")
+    private val RX_DOCC = Regex("docu|doku|reportage|magazin")
+    private val RX_OTHERC = Regex("\\bnews|\\bsports?\\b|deporte|journal|\\bjt\\b|weather|m[ée]t[ée]o|noticias|informati|talk|d[ée]bat|game show|\\bjeux?\\b|concurso|t[ée]l[ée][- ]?r[ée]alit[ée]")
+    fun hint(p: Prog?, around: List<Prog>?): Hint? {
+        if (p == null) return null
+        val (clean, y) = cleanTitle(p.title)
         val q = vnorm(clean)
-        if (q.length < 2) return@withContext null
-        if (memo.containsKey(q)) return@withContext memo[q]
-        val r = try { search(ctx, clean, q) } catch (e: Exception) { null }
-        memo[q] = r
+        if (q.length < 2) return null
+        val min = ((p.stop - p.start) / 60000L).toInt()
+        val near = 12 * 60000L
+        // Même titre juste avant ou juste après sur la chaîne : des épisodes.
+        val twice = min < 75 && around != null && around.any { x ->
+            x.start != p.start && (kotlin.math.abs(x.start - p.stop) <= near || kotlin.math.abs(x.stop - p.start) <= near) && vnorm(cleanTitle(x.title).first) == q
+        }
+        val c = p.cat.lowercase()
+        // « Movie/Drama » (guides anglais) sert aussi aux séries : ne dit rien.
+        val dvb = c.contains("movie") && c.contains("drama")
+        val film = !dvb && RX_FILMC.containsMatchIn(c)
+        val ser = RX_SERC.containsMatchIn(c)
+        return Hint(clean, q, min, twice || (hintOf(p)?.season ?: 0) > 0, film, ser, !film && RX_DOCC.containsMatchIn(c),
+            !film && !ser && RX_OTHERC.containsMatchIn(c), y.toIntOrNull(), p.sub.isNotBlank())
+    }
+
+    // Seulement en mémoire : si l'index n'est pas encore prêt, pas de badge (aucun travail lourd ici).
+    suspend fun find(ctx: android.content.Context, p: Prog?, around: List<Prog>?): LiveHit? = withContext(Dispatchers.IO) {
+        if (lite.isEmpty()) return@withContext null
+        val hn = hint(p, around) ?: return@withContext null
+        synchronized(memo) { if (memo.containsKey(hn.key)) return@withContext memo[hn.key] }
+        val r = try { search(ctx, hn) } catch (e: Exception) { null }
+        synchronized(memo) { memo[hn.key] = r }
         withContext(Dispatchers.Main) { memoTick++ }
         r
     }
-    // Résultat déjà connu, sans réseau (guide : petite icône ▶ sur les tuiles) : recherche déjà faite, sinon titre identique au catalogue.
+    // Résultat déjà connu, sans réseau : recherche déjà faite, sinon titre identique au catalogue (titres assez longs, sans aucun doute).
     var memoTick by mutableStateOf(0)
-    fun quick(title: String): LiveHit? {
+    fun quick(p: Prog?, around: List<Prog>?): LiveHit? {
         if (lite.isEmpty()) return null
-        val clean = cleanTitle(title).first
-        val q = vnorm(clean)
-        if (q.length < 2) return null
-        if (memo.containsKey(q)) return memo[q]
-        lite["movie"]?.byT?.get(q)?.let { return LiveHit(it.substringBeforeLast('|'), "movie", title = clean) }
-        lite["series"]?.byT?.get(q)?.let { return LiveHit(it.substringBeforeLast('|'), "series", title = clean) }
+        val hn = hint(p, around) ?: return null
+        synchronized(memo) { if (memo.containsKey(hn.key)) return memo[hn.key] }
+        if (hn.short || hn.doc) return null
+        return byTitle(hn, emptySet())
+    }
+    // Titre identique dans le catalogue (sans TMDB).
+    private fun byTitle(hn: Hint, no: Set<String>): LiveHit? {
+        fun pick(kind: String): LiveHit? {
+            val e = lite[kind]?.byT?.get(hn.q) ?: return null
+            val vy = e.substringAfterLast('|').toIntOrNull()
+            if (kind == "movie" && hn.year != null && vy != null && kotlin.math.abs(vy - hn.year) > 1) return null
+            return LiveHit(e.substringBeforeLast('|'), kind, title = hn.clean).takeIf { it.key !in no }
+        }
+        if (hn.movieOk && !hn.doc && hn.fits(0)) pick("movie")?.let { return it }
+        if (seriesSure(hn)) pick("series")?.let { return it }
         return null
     }
+    // Série : il faut un indice (épisodes à la suite, saison, genre…) si le titre est un seul mot court ; un long créneau est plutôt un film.
+    private fun seriesSure(hn: Hint) = hn.seriesOk && (hn.epi || hn.serCat || (hn.min < 75 && (!hn.short || hn.hasSub)) || (!hn.short && hn.min < 130))
     // Ouvert depuis le guide : Retour y ramène.
     var backTo = ""
 
-    private fun search(ctx: android.content.Context, clean: String, q: String): LiveHit? {
+    private fun search(ctx: android.content.Context, hn: Hint): LiveHit? {
         val key = Tmdb.key(ctx)
-        if (key.isNotBlank()) {
+        val q = hn.q
+        val no = HashSet<String>()          // écartés après vérification : la recherche par titre seul ne les reprend pas
+        if (key.isNotBlank() && (hn.movieOk || hn.seriesOk)) {
             for (lang in listOf("fr-FR", "es-ES", "en-US")) {
-                val res = VodData.tmdbGet(key, "search/multi?language=$lang&query=" + URLEncoder.encode(clean, "UTF-8"))?.optJSONArray("results") ?: continue
+                val res = VodData.tmdbGet(key, "search/multi?language=$lang&query=" + URLEncoder.encode(hn.clean, "UTF-8"))?.optJSONArray("results") ?: continue
                 for (i in 0 until minOf(6, res.length())) {
                     val o = res.optJSONObject(i) ?: continue
                     val tv = o.optString("media_type") == "tv"
@@ -4860,14 +4909,27 @@ object LiveVod {
                     if (vnorm(t) != q && vnorm(orig) != q) continue
                     val y = (if (tv) o.optString("first_air_date") else o.optString("release_date")).take(4)
                     val kind = if (tv) "series" else "movie"
-                    lookup(kind, o.optString("id"), t, orig, y)?.let { return LiveHit(it, kind, o.optString("id"), t, orig, y) }
+                    val id = o.optString("id")
+                    val k = lookup(kind, id, t, orig, y) ?: continue
+                    if (k in no) continue
+                    val hit = LiveHit(k, kind, id, t, orig, y)
+                    // Le guide dit « documentaire » et TMDB dit autre chose (99 = documentaire ; 10763 / 10764 / 10767 = info, téléréalité, talk) : pas la même œuvre.
+                    val gs = o.optJSONArray("genre_ids")
+                    val notDoc = hn.doc && gs != null && gs.length() > 0 && (0 until gs.length()).none { gs.optInt(it).let { g -> g == 99 || (tv && (g == 10763 || g == 10764 || g == 10767)) } }
+                    val ok = when {
+                        notDoc -> false
+                        tv -> seriesSure(hn)
+                        !hn.movieOk -> false
+                        hn.year != null && y.toIntOrNull()?.let { kotlin.math.abs(it - hn.year) > 1 } == true -> false
+                        else -> hn.fits(VodData.tmdbGet(key, "movie/$id")?.optInt("runtime", 0) ?: 0)
+                    }
+                    if (ok) return hit
+                    no.add(k)
                 }
             }
         }
-        // Sans clé TMDB (ou rien trouvé) : titre exactement identique dans le catalogue.
-        lite["movie"]?.byT?.get(q)?.let { return LiveHit(it.substringBeforeLast('|'), "movie", title = clean) }
-        lite["series"]?.byT?.get(q)?.let { return LiveHit(it.substringBeforeLast('|'), "series", title = clean) }
-        return null
+        // Sans clé TMDB (ou rien trouvé) : titre exactement identique dans le catalogue, avec les mêmes vérifications.
+        return byTitle(hn, no)
     }
 
     // Ouvre la page du titre dans Films / Séries.

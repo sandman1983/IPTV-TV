@@ -1028,14 +1028,19 @@ fun EpgGrid(
     val vodCtx = androidx.compose.ui.platform.LocalContext.current
     var selHit by remember { mutableStateOf<LiveHit?>(null) }
     var selHitFor by remember { mutableStateOf<String?>(null) }
-    val selTitle = sel?.second?.title
-    LaunchedEffect(selTitle, LiveVod.ready) {
+    // Repéré par titre + heure : deux programmes du même nom peuvent être différents (film / épisode).
+    fun vk(p: Prog?): String? = p?.let { it.title + "@" + it.start }
+    fun around(c: Channel?): List<Prog>? = c?.let { epg.progs[it.epgId] }
+    val selKey = vk(sel?.second)
+    LaunchedEffect(selKey, LiveVod.ready) {
         selHit = null; selHitFor = null
-        if (selTitle.isNullOrBlank()) return@LaunchedEffect
-        LiveVod.quick(selTitle)?.let { selHit = it; selHitFor = selTitle }
+        val sp = sel?.second
+        val sa = around(sel?.first)
+        if (sp == null || sp.title.isBlank()) return@LaunchedEffect
+        LiveVod.quick(sp, sa)?.let { selHit = it; selHitFor = selKey }
         delay(300)
-        val h = try { LiveVod.find(vodCtx, selTitle) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null }
-        selHit = h; selHitFor = if (h != null) selTitle else null
+        val h = try { LiveVod.find(vodCtx, sp, sa) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null }
+        selHit = h; selHitFor = if (h != null) selKey else null
     }
 
     // Fond translucide comme avant : le direct reste visible derrière le guide
@@ -1174,7 +1179,7 @@ fun EpgGrid(
                             if (id != null && ev.key != Key.DirectionDown && ev.key != Key.DirectionUp) holdLast[0] = id
                         }
                         // Lecture ▶ (ou Lecture/Pause) sur un programme disponible dans le VOD : ouvre sa page (Retour revient au guide).
-                        if ((ev.key == Key.MediaPlay || ev.key == Key.MediaPlayPause) && selHit != null && selHitFor == sel?.second?.title) {
+                        if ((ev.key == Key.MediaPlay || ev.key == Key.MediaPlayPause) && selHit != null && selHitFor == vk(sel?.second)) {
                             if (ev.type == KeyEventType.KeyUp) { GuideState.cat = cat; LiveVod.epHint = LiveVod.hintOf(sel?.second); selHit?.let { onVod(it) } }
                             return@onPreviewKeyEvent true
                         }
@@ -1563,7 +1568,7 @@ fun EpgGrid(
                                                 },
                                                 {
                                                     // Programme en cours disponible dans le VOD : petit choix (chaîne / VOD) ; sinon la chaîne directement.
-                                                    val lh = if (live) (if (selHitFor == p.title) selHit else null) ?: LiveVod.quick(p.title) else null
+                                                    val lh = if (live) (if (selHitFor == vk(p)) selHit else null) ?: LiveVod.quick(p, around(ch)) else null
                                                     if (p.start > nowMs) {
                                                         dvrFor = Pair(ch, p)
                                                     } else if (lh != null) {
@@ -1608,7 +1613,7 @@ fun EpgGrid(
                                 }
                             ) {
                                 Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
-                                    DetailInline(shownP, nowMs, lw, open && selHit != null && shownP?.title == selHitFor)
+                                    DetailInline(shownP, nowMs, lw, open && selHit != null && vk(shownP) == selHitFor)
                                 }
                             }
                             }
@@ -1645,8 +1650,8 @@ fun EpgGrid(
     val d = dvrFor
     if (d != null) {
         // Déjà trouvé pendant le parcours (programme choisi) ; sinon recherche pendant l'ouverture du menu.
-        val dHit by produceState<LiveHit?>(if (selHitFor == d.second.title) selHit else null, d.second.title) {
-            if (value == null) value = try { LiveVod.find(vodCtx, d.second.title) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null }
+        val dHit by produceState<LiveHit?>(if (selHitFor == vk(d.second)) selHit else null, vk(d.second), LiveVod.ready) {
+            value = try { LiveVod.find(vodCtx, d.second, around(d.first)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null }
         }
         DvrMenu(
             d.first, d.second, recs, remOn, nowMs, onDvr,

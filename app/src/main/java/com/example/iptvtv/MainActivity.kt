@@ -2510,7 +2510,7 @@ fun PlayerScreen(
     LaunchedEffect(pendZap) { if (pendZap != null) { delay(400); pendFire() } }
     // Programme en cours aussi dans les films / séries ? (TMDB, gardé en mémoire par titre)
     val lvCtx = androidx.compose.ui.platform.LocalContext.current
-    val vodHit by produceState<LiveHit?>(null, p?.title, LiveVod.ready) { value = p?.title?.let { LiveVod.find(lvCtx, it) } }
+    val vodHit by produceState<LiveHit?>(null, c.id, p?.title, p?.start, LiveVod.ready) { value = LiveVod.find(lvCtx, p, epg.progs[c.epgId]) }
     var evIdx by remember { mutableStateOf(-1) }
     var dir by remember { mutableStateOf(1) }
     var show by remember { mutableStateOf(true) }
