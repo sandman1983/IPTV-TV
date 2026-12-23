@@ -29,8 +29,9 @@ import kotlin.math.exp
 
 // Glissement des barres de catégories / chaînes (guide, replay, liste horizontale) : le même que la barre des compétitions du
 // football (0,26 s). Compté en images affichées : une image lente juste après l'appui ne fait plus sauter la barre.
+// tapMs : durée du glissement pour un appui simple.
 // pair : liste où une ligne sur deux est un titre (rangées du football).
-class BarGlide(private val holdMs: Float = 200f, private val pair: Boolean = false) {
+class BarGlide(private val holdMs: Float = 200f, private val pair: Boolean = false, private val tapMs: Float = 260f) {
     val co = arrayOfNulls<LayoutCoordinates>(1)     // la barre, pour ownBarScroll
     private val sizes = HashMap<Int, Int>()         // largeur de chaque pastille déjà vue
     private var count = -1
@@ -168,7 +169,7 @@ class BarGlide(private val holdMs: Float = 200f, private val pair: Boolean = fal
                     } else null
                 right = d == null || d > 0
                 if (d == null) st.animateScrollToItem(t)
-                else if (d != 0) glide(st, d.toFloat(), 260f)
+                else if (d != 0) glide(st, d.toFloat(), tapMs)
             } catch (e: Exception) {
                 if (!me.isActive) throw e
             }
