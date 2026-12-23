@@ -462,61 +462,78 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
             }
         }
     }
-    // Glissement doux de toute la liste (pages LocalGlide), le même que le guide : compté en images affichées (17 ms au plus chacune),
-    // donc une image lente juste après l'appui ne « mange » plus le trajet. Les pas rapprochés s'additionnent, rien n'est perdu.
+    // Glissement doux de toute la liste (pages LocalGlide), le même que le guide : compté en images affichées (17 ms au plus chacune).
+    // Un seul mouvement : la liste suit la ligne choisie jusqu'à la 4e ligne, en regardant à chaque image où elle est vraiment.
+    // (Avant : on additionnait des distances ; lignes de hauteurs différentes = la sélection partait devant, touchait le bord,
+    // et le système faisait sauter la liste.) Le défilement du système est neutralisé (ownBarScroll).
     var glide = false
-    private var glideRemain = 0f
-    private var glideJob: kotlinx.coroutines.Job? = null
-    private var chasing = false
-    // Touche maintenue : une ligne toutes les 0,1 s (Android la répète toutes les 0,05 s).
+    val bar = BarGlide()                 // seulement pour ownBarScroll : la place de la liste
+    private var aimIdx = -1              // élément choisi, et place de la ligne dans cet élément
+    private var aimIn = 0f
+    private var held = false
     private var lastKey = 0L
-    fun tooSoon(time: Long, repeat: Boolean): Boolean {
-        if (repeat && time - lastKey < 70L) return true
+    private var ease = 1f                // appui simple : part du trajet qui reste (1 -> 0)
+    private var glideJob: kotlinx.coroutines.Job? = null
+    val gliding get() = glideJob?.isActive == true
+    // Distance entre la ligne choisie et la 4e ligne.
+    private fun dist(): Float {
+        val li = state.layoutInfo
+        val v = li.visibleItemsInfo.firstOrNull { it.index == aimIdx }
+            ?: return if (aimIdx < state.firstVisibleItemIndex) -2f * rowH else 2f * rowH
+        return v.offset - li.viewportStartOffset + aimIn - 3f * rowH
+    }
+    private fun atEnd(d: Float) = if (d > 0f) !state.canScrollForward else !state.canScrollBackward
+    // Touche Haut / Bas. Vrai = trop tôt : maintenue, la sélection avance d'une ligne toutes les 0,1 s et attend la liste.
+    fun wait(time: Long, repeat: Boolean): Boolean {
+        held = repeat
+        if (repeat) {
+            if (time - lastKey < 70L) return true
+            val d = dist()
+            if (gliding && kotlin.math.abs(d) > 1.3f * rowH && !atEnd(d)) return true
+        }
         lastKey = time
         return false
     }
-    // Glissement d'une ligne en cours (Haut / Bas sur la 4e ligne) : la correction après le focus ne s'en mêle pas.
-    val gliding get() = glideJob?.isActive == true
-    private fun atEnd() = if (glideRemain > 0f) !state.canScrollForward else !state.canScrollBackward
-    private fun move(px: Float) { state.dispatchRawDelta(px); glideRemain -= px }
-    fun glideBy(d: Float, repeat: Boolean) {
+    // Nouvelle ligne choisie ; y = sa place dans la liste.
+    fun aim(y: Float) {
         val sc = scope ?: return
-        glideRemain += d
-        if (repeat && chasing && gliding) return      // elle avance déjà : elle ira une ligne plus loin
-        glideJob?.cancel()
-        chasing = repeat
+        if (rowH <= 0f) return
+        val li = state.layoutInfo
+        val v = li.visibleItemsInfo.lastOrNull { it.offset - li.viewportStartOffset <= y + 1f } ?: li.visibleItemsInfo.firstOrNull() ?: return
+        aimIdx = v.index
+        aimIn = y - (v.offset - li.viewportStartOffset)
+        ease = 1f
+        if (gliding) return              // déjà en route : elle ira jusqu'à cette ligne
         glideJob = sc.launch {
             var last = androidx.compose.runtime.withFrameNanos { it }
-            if (!repeat) {
-                // Appui simple : 0,25 s, part tout de suite et ralentit à l'arrivée.
-                val total = glideRemain
-                var t = 0f
-                while (t < 250f && !atEnd()) {
-                    val n = androidx.compose.runtime.withFrameNanos { it }
-                    t += ((n - last) / 1_000_000f).coerceIn(0f, 17f)
-                    last = n
-                    val k = 1f - (t / 250f).coerceAtMost(1f)
-                    move(glideRemain - total * k * k)
+            var t = 0f
+            var v0 = 0f
+            while (true) {
+                val n = androidx.compose.runtime.withFrameNanos { it }
+                val ms = (n - last) / 1_000_000f
+                last = n
+                val d = dist()
+                val a = kotlin.math.abs(d)
+                if (a < 1f || atEnd(d)) break
+                if (held) {
+                    // Touche maintenue : vitesse constante, puis arrivée en douceur ; en retard, elle accélère un peu.
+                    val dt = ms.coerceIn(0f, 34f)
+                    val fast = rowH / 100f * maxOf(1f, a / (rowH * 1.1f))
+                    val want = minOf(fast, maxOf(a * 0.02f, 0.06f)) * (if (d > 0f) 1f else -1f)
+                    v0 += (want - v0) * (1f - kotlin.math.exp(-dt / 12f))
+                    val mv = v0 * dt
+                    state.dispatchRawDelta(if (mv * d > 0f && kotlin.math.abs(mv) > a) d else mv)
+                    ease = 1f
+                } else {
+                    // Appui simple : 0,25 s, part tout de suite et ralentit à l'arrivée.
+                    if (ease >= 1f) t = 0f
+                    t += ms.coerceIn(0f, 17f)
+                    val k = (1f - t / 250f).coerceAtLeast(0f)
+                    state.dispatchRawDelta(d * (1f - (k * k) / (ease * ease)))
+                    ease = if (k <= 0f) 1f else k
+                    v0 = 0f
                 }
-            } else {
-                // Touche maintenue : vitesse constante (celle de la sélection), puis arrivée en douceur.
-                val top = kotlin.math.abs(d) / 100f
-                var v = 0f
-                while (kotlin.math.abs(glideRemain) > 1f && !atEnd()) {
-                    val n = androidx.compose.runtime.withFrameNanos { it }
-                    val dt = ((n - last) / 1_000_000f).coerceIn(0f, 34f)
-                    last = n
-                    val a = kotlin.math.abs(glideRemain)
-                    // En retard : elle accélère un peu.
-                    val fast = top * maxOf(1f, a / (top * 160f))
-                    val want = minOf(fast, maxOf(a * 0.02f, 0.06f)) * (if (glideRemain > 0f) 1f else -1f)
-                    v += (want - v) * (1f - kotlin.math.exp(-dt / 12f))
-                    val mv = v * dt
-                    move(if (mv * glideRemain > 0f && kotlin.math.abs(mv) > a) glideRemain else mv)
-                }
-                if (!atEnd()) move(glideRemain)
             }
-            glideRemain = 0f
         }
     }
     // Écart (en px) entre la ligne actuelle et la suivante / précédente sélectionnable (titre de section sauté).
@@ -666,7 +683,7 @@ fun PanelShell(
                                 }
                             } else Modifier
                         )
-                        .onGloballyPositioned { val r = it.boundsInWindow(); pl.top = r.top; pl.bottom = r.bottom }
+                        .onGloballyPositioned { val r = it.boundsInWindow(); pl.top = r.top; pl.bottom = r.bottom; pl.bar.co[0] = it }
                         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                         .drawWithContent {
                             drawContent()
@@ -901,7 +918,8 @@ fun PItem(
         }
     }
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(9.dp))
+        // Pages qui glissent : c'est la liste qui se place (PanelList.aim), jamais le système.
+        (if (pl != null && pl.glide && !edge) ownBarScroll(pl.bar) else Modifier).fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(9.dp))
             .focusRequester(fr)
             // Fond uni du thème + fin liseré clair (sans dégradé)
             .background(Th.cell)
@@ -923,10 +941,12 @@ fun PItem(
                 // Dès qu'on est dans la liste, la sélection automatique d'ouverture est terminée : un premier élément
                 // qui revient à l'écran (après être sorti en défilant) ne reprend plus la sélection (saut tout en haut).
                 if (it.isFocused && pl != null) { pl.last = fr; pl.autoDone = true }
-                if (it.isFocused && pl != null) scope.launch {
+                if (it.isFocused && pl != null && pl.glide && !edge) {
+                    val c = co[0]
+                    if (c != null && c.isAttached) pl.aim(c.localToWindow(androidx.compose.ui.geometry.Offset.Zero).y - pl.top)
+                } else if (it.isFocused && pl != null) scope.launch {
                     // Garde l'élément sélectionné entièrement visible, loin du bord et du fondu.
                     delay(90)
-                    while (pl.gliding) delay(16)
                     val c = co[0]
                     if (c != null && c.isAttached) {
                         val r = c.boundsInWindow()
@@ -965,9 +985,9 @@ fun PItem(
                     if (c != null && c.isAttached) pl.edgeDown(c.boundsInWindow().top - pl.top)
                 }
                 if (pl != null && !edge && it.type == KeyEventType.KeyDown && (it.key == Key.DirectionDown || it.key == Key.DirectionUp)) {
-                    if (pl.glide && pl.tooSoon(it.nativeKeyEvent.eventTime, it.nativeKeyEvent.repeatCount > 0)) return@onPreviewKeyEvent true
+                    if (pl.glide && pl.wait(it.nativeKeyEvent.eventTime, it.nativeKeyEvent.repeatCount > 0)) return@onPreviewKeyEvent true
                     val c = co[0]
-                    if (c != null && c.isAttached) {
+                    if (!pl.glide && c != null && c.isAttached) {
                         val r = c.boundsInWindow()
                         val rowH = if (pl.rowH > 0f) pl.rowH else r.height + with(dens) { 6.dp.toPx() }
                         val line4 = pl.top + 3f * rowH
@@ -976,15 +996,7 @@ fun PItem(
                                      else r.top <= line4 + 2f && pl.state.canScrollBackward
                         if (atLine) {
                             val st = pl.stride(r.top - pl.top, if (down) 1 else -1)
-                            if (st != 0f && pl.glide) {
-                                // Toute la liste glisse (lignes, fonds, titres de section) : la ligne suivante monte jusqu'à la 4e ligne.
-                                val can = if (down) pl.state.canScrollForward else pl.state.canScrollBackward
-                                if (can) {
-                                    focusMgr.moveFocus(if (down) androidx.compose.ui.focus.FocusDirection.Down else androidx.compose.ui.focus.FocusDirection.Up)
-                                    pl.glideBy(st, it.nativeKeyEvent.repeatCount > 0)
-                                    return@onPreviewKeyEvent true
-                                }
-                            } else if (st != 0f) {
+                            if (st != 0f) {
                                 // Même image : la liste avance d'une ligne et la sélection passe à la suivante -> le cadre reste sur la 4e ligne.
                                 val used = pl.state.dispatchRawDelta(st)
                                 if (kotlin.math.abs(used) > 0.5f) {
