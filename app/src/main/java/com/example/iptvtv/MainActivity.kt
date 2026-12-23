@@ -1957,7 +1957,9 @@ fun Home(
         alpha = if (v == null || v.size == 0) 1f
             else if (rowDown[0]) {
                 val rest = if (hdr) vis.firstOrNull { it.index == ix - 1 }?.size ?: 0 else 0
-                if (ix >= lastRow) 1f else (1f - (rest - v.offset) / (v.size * 0.22f)).coerceIn(0f, 1f)
+                // Appui simple : la rangée quittée disparaît d'un coup dès la 1re image (son fondu en 2 ou 3 images, en bougeant, se voyait
+                // comme un éclair). Touche maintenue : fondu, les rangées passent en continu.
+                if (ix >= lastRow || v.offset >= rest) 1f else if (!colBar.holding) 0f else (1f - (rest - v.offset) / (v.size * 0.22f)).coerceIn(0f, 1f)
             }
             else if (v.offset >= 0) 1f
             else (1f + v.offset / (v.size * (if (colBar.holding) 0.9f else 0.35f))).coerceIn(0f, 1f)   // en montant : invisible tant que seul le bas de ses cartes dépasse
