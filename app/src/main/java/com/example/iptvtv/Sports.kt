@@ -1540,7 +1540,7 @@ private fun TeamLine(t: Team, col: Color, size: androidx.compose.ui.unit.TextUni
         Text(t.short, color = col, fontSize = size, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (score != null) {
             Box(Modifier.width(30.dp), contentAlignment = Alignment.CenterEnd) {
-                Text(score.toString(), color = scoreCol, fontSize = size, fontWeight = FontWeight.ExtraBold)
+                Text(score.toString(), color = scoreCol, fontSize = size, fontWeight = if (scoreCol == col) FontWeight.ExtraBold else FontWeight.Bold)
             }
         }
     }
@@ -1873,9 +1873,9 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
         val showSc = liveRow || (reair && !FootPrefs.hideRe)
         // Score au bout de la carte, un peu moins vif que les noms (toujours pareil, sélectionnée ou non) : quand la rangée glisse,
         // ces chiffres isolés attiraient l'œil entre les cartes.
-        TeamLine(fx.home, fg, 16.sp, 22.dp, if (showSc) fx.sh else null, scoreCol = fg.copy(alpha = 0.7f))
+        TeamLine(fx.home, fg, 16.sp, 22.dp, if (showSc) fx.sh else null, scoreCol = fg.copy(alpha = 0.55f))
         Spacer(Modifier.height(5.dp))
-        TeamLine(fx.away, fg, 16.sp, 22.dp, if (showSc) fx.sa else null, scoreCol = fg.copy(alpha = 0.7f))
+        TeamLine(fx.away, fg, 16.sp, 22.dp, if (showSc) fx.sa else null, scoreCol = fg.copy(alpha = 0.55f))
         Spacer(Modifier.height(4.dp))
         Spacer(Modifier.weight(1f))
         // Fine ligne entre les clubs et la date / les chaînes.
@@ -2433,8 +2433,8 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
     val ac = teamColor(fx.away) ?: Color.White.copy(alpha = 0.55f)
     val tileH = 54.dp
     val pillW = 270.dp
-    val sh = fitScorers(if (hide) emptyList() else scorers(fx.home), pillW - 60.dp)
-    val sa = fitScorers(if (hide) emptyList() else scorers(fx.away), pillW - 60.dp)
+    val sh = fitScorers(if (hide) emptyList() else scorers(fx.home), pillW - 26.dp)
+    val sa = fitScorers(if (hide) emptyList() else scorers(fx.away), pillW - 26.dp)
     val sideW = 84.dp
     val scoreW = 120.dp
     val gap = 3.dp
@@ -2446,12 +2446,11 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
     // Le bas de la barre est fixe : les buteurs sont au-dessus et prennent leur place vers le haut (une ou deux lignes),
     // chaque équipe de son côté ; la barre ne bouge jamais.
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        // Décalées de 4 dp : posées sur le bord des tuiles (la tuile du score est un peu plus haute que les autres).
-        Row(Modifier.width(totalW).height(40.dp).offset(y = 4.dp), verticalAlignment = Alignment.Bottom) {
+        Row(Modifier.width(totalW).height(40.dp), verticalAlignment = Alignment.Bottom) {
             Spacer(Modifier.width(sideW + gap))
-            Box(Modifier.width(pillW), contentAlignment = Alignment.BottomEnd) { if (sh.first.isNotEmpty()) ScorerChip(sh.first, sh.second) }
+            Box(Modifier.width(pillW), contentAlignment = Alignment.BottomEnd) { if (sh.first.isNotEmpty()) ScorerLine(sh.first, sh.second, home = true) }
             Spacer(Modifier.width(scoreW))
-            Box(Modifier.width(pillW), contentAlignment = Alignment.BottomStart) { if (sa.first.isNotEmpty()) ScorerChip(sa.first, sa.second) }
+            Box(Modifier.width(pillW), contentAlignment = Alignment.BottomStart) { if (sa.first.isNotEmpty()) ScorerLine(sa.first, sa.second, home = false) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Tuile compétition : le logo seul, centré dans la partie visible de la tuile (biseau à droite).
@@ -2513,7 +2512,7 @@ private fun surname(p: String): String = RX_INITIAL.replace(p.trim(), "").ifBlan
 @Composable
 private fun fitScorers(l: List<String>, w: androidx.compose.ui.unit.Dp): Pair<String, Boolean> {
     val tm = androidx.compose.ui.text.rememberTextMeasurer()
-    val st = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 12.sp)
+    val st = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)
     val dens = androidx.compose.ui.platform.LocalDensity.current
     return remember(l, w, st, dens) {
         // Le point reste avec le nom qui le précède : une ligne ne commence jamais par « · ».
@@ -2522,22 +2521,24 @@ private fun fitScorers(l: List<String>, w: androidx.compose.ui.unit.Dp): Pair<St
             t, style = st, maxLines = lines, constraints = androidx.compose.ui.unit.Constraints(maxWidth = with(dens) { wd.roundToPx() })
         ).hasVisualOverflow
         if (l.isEmpty()) Pair("", false)
-        else if (fits("\u26BD  " + join(l.size), w, 1)) Pair(join(l.size), false)
-        else Pair(join((l.size downTo 1).firstOrNull { fits(join(it), w - 22.dp, 2) } ?: 1), true)
+        else if (fits(join(l.size), w, 1)) Pair(join(l.size), false)
+        else Pair(join((l.size downTo 1).firstOrNull { fits(join(it), w, 2) } ?: 1), true)
     }
 }
 
 @Composable
-private fun ScorerChip(txt: String, two: Boolean) {
-    val shp = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)
-    val col = Th.text.copy(alpha = 0.85f)
-    val box = Modifier.padding(horizontal = 18.dp).clip(shp).background(BIG_TILE).border(1.dp, Color.White.copy(alpha = 0.12f), shp)
-        .padding(horizontal = 12.dp, vertical = 3.dp)
-    if (!two) Text("\u26BD  $txt", color = col, fontSize = 12.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = box)
-    else Row(box) {
-        Text("\u26BD", color = col, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(22.dp))
-        Text(txt, color = col, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
+private fun ScorerLine(txt: String, two: Boolean, home: Boolean) {
+    // Sans cadre ni ballon : deux cadres suivaient chacun leur texte et n'avaient jamais la même taille (et 3 - 0 laissait un côté vide).
+    // Penché vers le score, comme les noms des équipes ; ombre douce : lisible sur la pelouse.
+    Text(
+        txt, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, lineHeight = if (two) 16.sp else 20.sp, maxLines = if (two) 2 else 1,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = if (home) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start,
+        style = androidx.compose.material3.LocalTextStyle.current.copy(
+            shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.9f), androidx.compose.ui.geometry.Offset(0f, 1f), 8f)
+        ),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+    )
 }
 
 // Forme à bords biseautés (gauche et/ou droite) ; les angles droits sont légèrement arrondis.
