@@ -538,7 +538,7 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
         }
     }
     // ---- Ordre changé (Move up / Move down) : comme Google TV, l'élément déplacé ne quitte pas sa ligne et les autres glissent autour.
-    // On retient où chaque ligne était à l'écran ; après le changement, elle part de là et va à sa nouvelle place (0,18 s).
+    // On retient où chaque ligne était à l'écran ; après le changement, elle part de là et va à sa nouvelle place (0,13 s).
     private var phase by mutableStateOf(0)       // 0 = rien, 1 = nouvel ordre en attente (tout reste en place), 2 = en mouvement
     private var left by mutableStateOf(0f)       // part du trajet qui reste
     private val from = HashMap<Any, Float>()
@@ -583,11 +583,11 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
         phase = 2
         var t = 0f
         var done = 0f
-        while (t < 180f) {
+        while (t < 130f) {
             val n = androidx.compose.runtime.withFrameNanos { it }
             t += ((n - last) / 1_000_000f).coerceIn(0f, 25f)
             last = n
-            val k = (1f - t / 180f).coerceAtLeast(0f)
+            val k = (1f - t / 130f).coerceAtLeast(0f)
             val step = d * (1f - k * k) - done
             done += step
             state.dispatchRawDelta(step)
