@@ -1248,7 +1248,7 @@ fun SportsScreen(
                                     MatchCard(m, lv, clock, hasRem(m), hasRec(m), !re && preAir(m), fav(m), req(ck), { rowLast[rk] = ck; last[0] = ck; focJob[0]?.cancel(); focJob[0] = navScope.launch { delay(300); focusedKey = m.key; focusedRow = rk }; scrollTo(rk, ix) },
                                         // Appui long : choisir la chaîne (« Watch on »), les rappels, ou toutes les rediffusions.
                                         onLong = { watchOn = lv; pick = m }, reair = re, reNow = if (re) reNow(m) else null,
-                                        own = ownBarScroll(rowBar), ink = Modifier.inkFade(rowSt, ix, rowBar)) {
+                                        own = ownBarScroll(rowBar).sideFade(rowSt, ix, rowBar)) {
                                         // OK : en direct = plein écran sur la chaîne choisie ; à venir = rappels.
                                         // Rediffusion : à l'antenne = plein écran ; plus tard = rappels.
                                         val ch = if (re) reNow(m)?.first
@@ -1824,7 +1824,7 @@ private fun Scorers(fx: Fixture, t: Team, extra: List<Goal>? = null) {
 
 // Carte d'un match : écussons, équipes, score en direct. Sélectionnée = fond clair et texte foncé (luminosité).
 @Composable
-private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: Boolean, onAir: Boolean, fav: Boolean, req: FocusRequester, onFocus: () -> Unit, onLong: () -> Unit, reair: Boolean = false, reNow: Pair<Channel, Prog>? = null, own: Modifier = Modifier, ink: Modifier = Modifier, onClick: () -> Unit) {
+private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: Boolean, onAir: Boolean, fav: Boolean, req: FocusRequester, onFocus: () -> Unit, onLong: () -> Unit, reair: Boolean = false, reNow: Pair<Channel, Prog>? = null, own: Modifier = Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(false) }
     val none = m.chans.isEmpty()
@@ -1854,7 +1854,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
       // En direct : un peu de place en bas pour la barre du match, qui reste dans le cadre de sélection.
       // Lignes de texte plus serrées (18 sp au lieu de 24) : la carte était pleine et la fine ligne touchait l'écusson du bas.
       CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(lineHeight = 18.sp)) {
-      Column(ink.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = if (liveRow || reNow != null) 11.dp else 7.dp)) {
+      Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = if (liveRow || reNow != null) 11.dp else 7.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (fx.emblem.isNotBlank()) { LeagueLogo(fx.emblem, 15.dp); Spacer(Modifier.width(5.dp)) }
             Text((if (fav) "\u2605 " else "") + fx.comp, color = sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -1904,9 +1904,9 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
       }
       }
       // Match en direct : barre de progression du match, la même que sur les cartes de l'accueil (bord du bas).
-      if (liveRow) Bar(matchFrac(fx, now), Modifier.align(Alignment.BottomStart).then(ink).fillMaxWidth(), 5.dp)
+      if (liveRow) Bar(matchFrac(fx, now), Modifier.align(Alignment.BottomStart).fillMaxWidth(), 5.dp)
       // Rediffusion à l'antenne : avancement du programme (guide), même barre.
-      else if (reNow != null) Bar(fracOf(reNow.second, now), Modifier.align(Alignment.BottomStart).then(ink).fillMaxWidth(), 5.dp)
+      else if (reNow != null) Bar(fracOf(reNow.second, now), Modifier.align(Alignment.BottomStart).fillMaxWidth(), 5.dp)
     }
     }
 }
@@ -2305,28 +2305,28 @@ private fun Modifier.topFade(st: androidx.compose.foundation.lazy.LazyListState,
         else (1f + v.offset / (v.size * (if (bar?.holding == true) 0.9f else 0.35f))).coerceIn(0f, 1f)   // en montant : invisible tant que seul le bas de ses cartes dépasse
 }
 
-// Ce qui est écrit sur les cartes, au bord gauche (la carte elle-même continue de glisser) :
-// - carte quittée (avant la carte choisie) : effacé avant d'atteindre le bord, plus d'écusson qui passe près du menu ;
-// - carte qui arrive par la gauche : visible quand elle est presque entière, plus de score tout seul (il est à droite de la carte).
-// Au bout de la rangée (elle ne peut plus avancer), une carte coupée mais encore en grande partie visible garde son texte.
-private fun Modifier.inkFade(st: androidx.compose.foundation.lazy.LazyListState, ix: Int, bar: BarGlide): Modifier = this.graphicsLayer {
+// Cartes au bord gauche : même règle qu'en haut / en bas, la carte entière (jamais une carte vide, jamais un morceau de texte seul).
+// - appui simple à droite : la carte quittée disparaît dès la 1re image ;
+// - appui simple à gauche : la carte apparaît en fondu quand elle est presque à sa place (son score, à droite, ne passe plus avant elle) ;
+// - touche maintenue : fondus plus longs, avant que l'écusson touche le bord / quand la carte est à moitié entrée.
+// Au bout de la rangée (elle ne peut plus avancer), une carte coupée mais encore bien visible reste affichée.
+private fun Modifier.sideFade(st: androidx.compose.foundation.lazy.LazyListState, ix: Int, bar: BarGlide): Modifier = this.graphicsLayer {
     val li = st.layoutInfo
     val v = li.visibleItemsInfo.firstOrNull { it.index == ix }
-    val old = ix < bar.target
     alpha = if (v == null || v.size == 0) 1f
         else {
             val x = v.offset.toFloat() / v.size
             val base = when {
-                old && x >= 0f && !bar.holding -> 1f
-                old -> (x / 0.25f).coerceIn(0f, 1f)
-                else -> ((x + 0.45f) / 0.35f).coerceIn(0f, 1f)
+                ix < bar.target -> if (bar.holding) ((x + 0.15f) / 0.25f).coerceIn(0f, 1f) else if (x < 0f) 0f else 1f
+                bar.holding -> ((x + 0.6f) / 0.5f).coerceIn(0f, 1f)
+                else -> ((x + 0.22f) / 0.2f).coerceIn(0f, 1f)
             }
             if (base >= 1f) 1f
             else {
                 val end = li.visibleItemsInfo.last()
                 val atEnd = if (end.index != li.totalItemsCount - 1) 0f
                     else (1f - (end.offset + end.size + li.afterContentPadding - li.viewportEndOffset) / (v.size * 0.3f)).coerceIn(0f, 1f)
-                maxOf(base, atEnd * ((1f + x - 0.35f) / 0.3f).coerceIn(0f, 1f))
+                maxOf(base, atEnd * ((1f + x - 0.3f) / 0.15f).coerceIn(0f, 1f))
             }
         }
 }
