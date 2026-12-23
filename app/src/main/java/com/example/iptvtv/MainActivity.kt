@@ -2189,7 +2189,7 @@ fun CardRow(
     val bmp = remember { EdgeBump() }
     val bumpPx = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
     val curIdx = remember { intArrayOf(-1) }
-    val rowBar = remember { BarGlide() }   // glissement gauche / droite (le même que le football)
+    val rowBar = remember { BarGlide(150f) }   // glissement gauche / droite (le même que le football)
     fun reqAt(i: Int): FocusRequester = if (i == 0) firstReq else if (i == restoreK) restoreReq else cardReqs.getOrPut(i) { FocusRequester() }
     // Carte d'entrée : celle à restaurer (retour du lecteur), sinon celle gardée si elle est à l'écran, sinon la première.
     fun enterReq(): FocusRequester? = when {

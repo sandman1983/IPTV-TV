@@ -753,6 +753,9 @@ fun SportsScreen(
         .sortedWith(compareBy({ if (cfg.country.isNotEmpty() && countryOf(it.first.cat, cfg) == cfg.country) 0 else 1 }, { qRank(it.first) })).firstOrNull()
     var focusedKey by remember { mutableStateOf("") }
     var focusedRow by remember { mutableStateOf("") }
+    // Ligne d'info du match choisi : mise à jour quand on s'arrête 0,3 s sur une carte (comme l'accueil). Avant, tout l'écran était
+    // recalculé à chaque carte : des images sautaient quand on maintenait Gauche / Droite.
+    val focJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     val focused: Match? = if (focusedRow.startsWith("re_")) reair.firstOrNull { it.key == focusedKey } else allM.firstOrNull { it.key == focusedKey }
     var watchOn by remember { mutableStateOf(false) }   // vrai : la boîte du match sert à choisir la chaîne (appui long)
     // Mini téléviseur : la carte en direct sur laquelle on s'arrête (1 s) passe à l'écran ;
@@ -830,7 +833,7 @@ fun SportsScreen(
         val to = !reMode
         if (filter.isNotEmpty() && (if (to) reairAll else all).none { it.fx.comp == filter }) filter = ""
         val l0 = last[0]; last[0] = lastOther[0]; lastOther[0] = l0
-        focusedKey = ""; focusedRow = ""
+        focJob[0]?.cancel(); focusedKey = ""; focusedRow = ""
         userMode = to
         navScope.launch { try { lc.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
     }
@@ -1238,10 +1241,10 @@ fun SportsScreen(
                                     val ck = rk + m.key
                                     val lv = if (mixed) isLive(m.fx, clock) else liveRow
                                     val re = rk.startsWith("re_")
-                                    MatchCard(m, lv, clock, hasRem(m), hasRec(m), !re && preAir(m), fav(m), req(ck), { rowLast[rk] = ck; last[0] = ck; focusedKey = m.key; focusedRow = rk; scrollTo(rk, ix) },
+                                    MatchCard(m, lv, clock, hasRem(m), hasRec(m), !re && preAir(m), fav(m), req(ck), { rowLast[rk] = ck; last[0] = ck; focJob[0]?.cancel(); focJob[0] = navScope.launch { delay(300); focusedKey = m.key; focusedRow = rk }; scrollTo(rk, ix) },
                                         // Appui long : choisir la chaîne (« Watch on »), les rappels, ou toutes les rediffusions.
                                         onLong = { watchOn = lv; pick = m }, reair = re, reNow = if (re) reNow(m) else null,
-                                        own = ownBarScroll(rowBar), ink = Modifier.inkFade(rowSt, ix)) {
+                                        own = ownBarScroll(rowBar), ink = Modifier.inkFade(rowSt, ix, rowBar)) {
                                         // OK : en direct = plein écran sur la chaîne choisie ; à venir = rappels.
                                         // Rediffusion : à l'antenne = plein écran ; plus tard = rappels.
                                         val ch = if (re) reNow(m)?.first
@@ -2259,10 +2262,10 @@ private fun Modifier.topFade(st: androidx.compose.foundation.lazy.LazyListState,
 // Carte qui sort par la gauche : ce qui est écrit dessus s'efface dès qu'elle bouge, la carte elle-même continue de glisser. Le score
 // est tout à droite de la carte : il restait seul visible à côté de la nouvelle carte. En revenant à gauche : l'inverse.
 // Au bout de la rangée (elle ne peut plus avancer), une carte coupée mais encore en grande partie visible garde son texte.
-private fun Modifier.inkFade(st: androidx.compose.foundation.lazy.LazyListState, ix: Int): Modifier = this.graphicsLayer {
+private fun Modifier.inkFade(st: androidx.compose.foundation.lazy.LazyListState, ix: Int, bar: BarGlide): Modifier = this.graphicsLayer {
     val li = st.layoutInfo
     val v = li.visibleItemsInfo.firstOrNull { it.index == ix }
-    alpha = if (v == null || v.size == 0 || v.offset >= 0) 1f
+    alpha = if (v == null || v.size == 0 || v.offset >= 0 || bar.heldLeft) 1f   // Gauche maintenue : la carte choisie n'arrive plus vide
         else {
             val z = v.size * 0.3f
             val out = (1f + v.offset / z).coerceIn(0f, 1f)

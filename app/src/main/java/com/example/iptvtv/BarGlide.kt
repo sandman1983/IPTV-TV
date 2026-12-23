@@ -25,12 +25,11 @@ import androidx.compose.ui.input.key.type
 import kotlin.math.abs
 import kotlin.math.exp
 
-// Touche maintenue : une carte toutes les 0,2 s. (Android répète la touche toutes les 0,05 s : la sélection partait loin devant la rangée.)
-private const val HOLD_MS = 200f
+// Touche maintenue : une carte toutes les 0,2 s (football) ; rangées de cartes plus étroites : plus court, pour la même vitesse à l'écran. (Android répète la touche toutes les 0,05 s : la sélection partait loin devant la rangée.)
 
 // Glissement des barres de catégories / chaînes (guide, replay, liste horizontale) : le même que la barre des compétitions du
 // football (0,26 s). Compté en images affichées : une image lente juste après l'appui ne fait plus sauter la barre.
-class BarGlide {
+class BarGlide(private val holdMs: Float = 200f) {
     val co = arrayOfNulls<LayoutCoordinates>(1)     // la barre, pour ownBarScroll
     private val sizes = HashMap<Int, Int>()         // largeur de chaque pastille déjà vue
     private var count = -1
@@ -39,6 +38,8 @@ class BarGlide {
     private var goal = 0
     private var vel = 0f                            // vitesse en cours, en px par ms
     private var held = false
+    var heldLeft = false                            // Gauche maintenue (le texte des cartes qui arrivent reste visible)
+        private set
     private var bumped = false
     private var lastKey = 0L
 
@@ -65,13 +66,14 @@ class BarGlide {
         if (ev.type != KeyEventType.KeyDown || (!right && ev.key != Key.DirectionLeft)) return false
         val now = ev.nativeKeyEvent.eventTime
         held = ev.nativeKeyEvent.repeatCount > 0
+        heldLeft = held && !right
         if (!held) bumped = false
         if (right && ix >= 0 && ix >= end) {
             if (!bumped) { bumped = true; onEnd() }
             return true
         }
         if (!right && ix == 0 && held) return true
-        if (held && now - lastKey < HOLD_MS - 30f) return true
+        if (held && now - lastKey < holdMs - 30f) return true
         lastKey = now
         return false
     }
@@ -102,7 +104,7 @@ class BarGlide {
                     if (a <= 1f) { if (a > 0f) scrollBy(d); break }
                     val li = st.layoutInfo
                     val step = ((li.visibleItemsInfo.firstOrNull()?.size ?: 0) + li.mainAxisItemSpacing).coerceAtLeast(1).toFloat()
-                    val top = step / HOLD_MS * maxOf(1f, a / (step * 1.6f))     // en retard : elle accélère un peu
+                    val top = step / holdMs * maxOf(1f, a / (step * 1.6f))     // en retard : elle accélère un peu
                     val want = minOf(top, maxOf(a * 0.02f, 0.06f)) * (if (d > 0f) 1f else -1f)
                     vel += (want - vel) * (1f - exp(-dt / 12f))
                     val mv = vel * dt
