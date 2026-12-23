@@ -1943,9 +1943,25 @@ fun Home(
         heroJob[0] = homeScope.launch { delay(300); heroSel = c }
     }
     var lastRow by remember { mutableStateOf(-1) }
+    val rowDown = remember { BooleanArray(1) }   // sens du dernier déplacement entre rangées
+    // Comme le football : la rangée quittée vers le bas disparaît dès qu'elle bouge (on ne voit plus passer le bas de ses cartes
+    // sous les infos), et la rangée qui arrive par le haut apparaît en fondu. La rangée choisie n'est jamais effacée en descendant.
+    // hdr : la rangée a un grand titre au-dessus d'elle (sa place au repos est donc plus bas).
+    fun Modifier.homeFade(ix: Int, hdr: Boolean = false): Modifier = this.graphicsLayer {
+        val vis = listState.layoutInfo.visibleItemsInfo
+        val v = vis.firstOrNull { it.index == ix }
+        alpha = if (v == null || v.size == 0) 1f
+            else if (rowDown[0]) {
+                val rest = if (hdr) vis.firstOrNull { it.index == ix - 1 }?.size ?: 0 else 0
+                if (ix >= lastRow) 1f else (1f - (rest - v.offset) / (v.size * 0.22f)).coerceIn(0f, 1f)
+            }
+            else if (v.offset >= 0) 1f
+            else (1f + v.offset / (v.size * 0.5f)).coerceIn(0f, 1f)
+    }
     fun rowFocus(idx: Int) {
         val aligned = listState.firstVisibleItemIndex == idx && listState.firstVisibleItemScrollOffset == 0
         if (idx != lastRow || !aligned) {
+            if (idx != lastRow) rowDown[0] = idx > lastRow
             lastRow = idx
             homeScope.launch {
                 try {
@@ -2076,7 +2092,7 @@ fun Home(
                 }
                 if (recent.isNotEmpty()) {
                     item {
-                        Column(Modifier.heightIn(min = rowH)) {
+                        Column(Modifier.homeFade(baseIdx - 1).heightIn(min = rowH)) {
                             Text(
                                 "RECENT CHANNELS", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 2.dp)
@@ -2095,7 +2111,7 @@ fun Home(
                         )
                         Box(Modifier.fillMaxWidth().height(2.dp).background(Th.sel))
                     } else {
-                        Column(Modifier.heightIn(min = rowH)) {
+                        Column(Modifier.homeFade(baseIdx + ri, ri > 0 && rows[ri - 1].header).heightIn(min = rowH)) {
                             Text(
                                 r.title.uppercase(), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 2.dp)
