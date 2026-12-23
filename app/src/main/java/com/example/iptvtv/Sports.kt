@@ -1151,6 +1151,7 @@ fun SportsScreen(
             val rowSizes = remember { IntArray(2) }   // hauteur d'un titre, d'une rangée
             val goesDown = remember { BooleanArray(1) }   // sens du dernier déplacement entre rangées
             val rowBars = remember { HashMap<String, BarGlide>() }   // glissement gauche / droite de chaque rangée
+            val lastT = remember { intArrayOf(-1) }
             val colBar = remember { BarGlide(250f, pair = true) }   // Haut / Bas maintenus
             fun scrollTo(rk: String, ix: Int) {
                 val t = titleIdx[rk] ?: return
@@ -1158,6 +1159,8 @@ fun SportsScreen(
                 rowJob[0]?.cancel()
                 // (une carte voisine de la même rangée ne change pas le sens)
                 if (t != lc.firstVisibleItemIndex) goesDown[0] = t > lc.firstVisibleItemIndex
+                else if (t != lastT[0]) goesDown[0] = t > lastT[0]      // demi-tour pendant le glissement
+                lastT[0] = t
                 if (!colBar.follow(scope, lc, t)) rowJob[0] = scope.launch {
                     // En montant, la rangée du dessus vient d'être créée hors de l'écran : le système tente quand même un déplacement,
                     // qui annulait le nôtre (la liste ne bougeait plus, sélection invisible). On passe après lui, et on recommence si besoin.
@@ -1196,7 +1199,7 @@ fun SportsScreen(
                         if (l.isEmpty()) return
                         titleIdx[rk] = n; n += 2
                         item(key = "t$rk") {
-                            Row(Modifier.topFade(lc, "t$rk").padding(start = 28.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.topFade(lc, "t$rk", goesDown, null, colBar).padding(start = 28.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (liveRow) { LiveDot(9.dp); Spacer(Modifier.width(8.dp)) }
                                 Text(title, color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                 Text("  \u00b7  ${l.size}", color = Th.sub, fontSize = 14.sp)
@@ -2255,6 +2258,8 @@ private suspend fun androidx.compose.foundation.gestures.ScrollableState.glideBy
 private fun Modifier.topFade(st: androidx.compose.foundation.lazy.LazyListState, key: String, down: BooleanArray? = null, sizes: IntArray? = null, bar: BarGlide? = null): Modifier = this.graphicsLayer {
     val v = st.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
     alpha = if (v == null || v.size == 0) 1f
+        // Appui simple vers le bas : la rangée quittée (et son titre) disparaît dès la 1re image, comme l'accueil : plus d'éclair.
+        else if (down?.get(0) == true && bar?.holding != true) (if (v.offset < (sizes?.get(0) ?: 0)) 0f else 1f)
         else if (down?.get(0) == true && sizes != null) (1f - (sizes[0] - v.offset) / (v.size * 0.22f)).coerceIn(0f, 1f)
         else if (v.offset >= 0) 1f
         else (1f + v.offset / (v.size * (if (bar?.holding == true) 0.9f else 0.35f))).coerceIn(0f, 1f)   // en montant : invisible tant que seul le bas de ses cartes dépasse
