@@ -2256,7 +2256,7 @@ private fun Modifier.topFade(st: androidx.compose.foundation.lazy.LazyListState,
     alpha = if (v == null || v.size == 0) 1f
         else if (down?.get(0) == true && sizes != null) (1f - (sizes[0] - v.offset) / (v.size * 0.22f)).coerceIn(0f, 1f)
         else if (v.offset >= 0) 1f
-        else (1f + v.offset / (v.size * 0.5f)).coerceIn(0f, 1f)
+        else (1f + v.offset / (v.size * 0.35f)).coerceIn(0f, 1f)   // en montant : invisible tant que seul le bas de ses cartes dépasse
 }
 
 // Carte qui sort par la gauche : ce qui est écrit dessus s'efface dès qu'elle bouge, la carte elle-même continue de glisser. Le score

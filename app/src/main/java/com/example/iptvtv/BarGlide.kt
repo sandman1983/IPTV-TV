@@ -166,7 +166,7 @@ class BarGlide(private val holdMs: Float = 200f) {
 // Pastille d'une barre dont le défilement est géré par BarGlide : le système ne la fait plus défiler de son côté en même temps.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ownBarScroll(bar: BarGlide, keepY: Boolean = false): Modifier {
+fun ownBarScroll(bar: BarGlide): Modifier {
     val me = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val resp = remember(bar) {
         object : BringIntoViewResponder {
@@ -174,8 +174,7 @@ fun ownBarScroll(bar: BarGlide, keepY: Boolean = false): Modifier {
                 val a = me[0]; val b = bar.co[0]
                 if (a == null || b == null || !a.isAttached || !b.isAttached) return localRect
                 val o = a.localPositionOf(b, Offset(2f, 2f))
-                // keepY : seul le défilement gauche / droite est géré ici, le haut / bas reste au système (accueil).
-                return if (keepY) Rect(o.x, localRect.top, o.x + 1f, localRect.bottom) else Rect(o, Size(1f, 1f))
+                return Rect(o, Size(1f, 1f))
             }
             override suspend fun bringChildIntoView(localRect: () -> Rect?) {}
         }

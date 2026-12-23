@@ -1945,6 +1945,8 @@ fun Home(
         heroJob[0] = homeScope.launch { delay(300); heroSel = c }
     }
     var lastRow by remember { mutableStateOf(-1) }
+    val colBar = remember { BarGlide() }
+    val colJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     val rowDown = remember { BooleanArray(1) }   // sens du dernier déplacement entre rangées
     // Comme le football : la rangée quittée vers le bas disparaît dès qu'elle bouge (on ne voit plus passer le bas de ses cartes
     // sous les infos), et la rangée qui arrive par le haut apparaît en fondu. La rangée choisie n'est jamais effacée en descendant.
@@ -1958,20 +1960,21 @@ fun Home(
                 if (ix >= lastRow) 1f else (1f - (rest - v.offset) / (v.size * 0.22f)).coerceIn(0f, 1f)
             }
             else if (v.offset >= 0) 1f
-            else (1f + v.offset / (v.size * 0.5f)).coerceIn(0f, 1f)
+            else (1f + v.offset / (v.size * 0.35f)).coerceIn(0f, 1f)   // en montant : invisible tant que seul le bas de ses cartes dépasse
     }
     fun rowFocus(idx: Int) {
         val aligned = listState.firstVisibleItemIndex == idx && listState.firstVisibleItemScrollOffset == 0
         if (idx != lastRow || !aligned) {
             if (idx != lastRow) rowDown[0] = idx > lastRow
+            // Une autre carte de la même rangée pendant le glissement : on le laisse finir.
+            if (idx == lastRow && colJob[0]?.isActive == true) return
             lastRow = idx
-            homeScope.launch {
-                try {
-                    delay(70)
-                    listState.animateScrollToItem(idx.coerceAtLeast(0))
-                } catch (e: Exception) {
-                    if (e is kotlinx.coroutines.CancellationException) throw e
-                }
+            // Un seul glissement, comme le football (avant : le système déplaçait la liste un peu, petite pause, puis l'app finissait).
+            colJob[0]?.cancel()
+            colJob[0] = homeScope.launch {
+                val t = idx.coerceAtLeast(0)
+                colBar.run(this, listState, t)
+                if (listState.firstVisibleItemIndex != t || listState.firstVisibleItemScrollOffset != 0) listState.scrollToItem(t)
             }
         }
     }
@@ -2068,6 +2071,7 @@ fun Home(
             val rowH = maxHeight / 2.3f
             LazyColumn(
                 Modifier.fillMaxSize()
+                    .onPlaced { colBar.co[0] = it }
                     .onFocusChanged { homeFocus = it.hasFocus }
                     // Haut sur la première rangée : ne fait rien (n'ouvre plus le menu de gauche).
                     .focusProperties { exit = { if (it == androidx.compose.ui.focus.FocusDirection.Up) FocusRequester.Cancel else FocusRequester.Default } }
@@ -2094,7 +2098,7 @@ fun Home(
                 }
                 if (recent.isNotEmpty()) {
                     item {
-                        Column(Modifier.homeFade(baseIdx - 1).heightIn(min = rowH)) {
+                        Column(Modifier.homeFade(baseIdx - 1).then(ownBarScroll(colBar)).heightIn(min = rowH)) {
                             Text(
                                 "RECENT CHANNELS", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 2.dp)
@@ -2113,7 +2117,7 @@ fun Home(
                         )
                         Box(Modifier.fillMaxWidth().height(2.dp).background(Th.sel))
                     } else {
-                        Column(Modifier.homeFade(baseIdx + ri, ri > 0 && rows[ri - 1].header).heightIn(min = rowH)) {
+                        Column(Modifier.homeFade(baseIdx + ri, ri > 0 && rows[ri - 1].header).then(ownBarScroll(colBar)).heightIn(min = rowH)) {
                             Text(
                                 r.title.uppercase(), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 2.dp)
@@ -2242,7 +2246,7 @@ fun CardRow(
                 }
             }
             val myReq = reqAt(i)
-            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; HomeNav.stamp++; FavZap.on = rowTitle == Favs.CAT; onPlay(c) }, { onEdit(c) }, myReq, pv = if (pvId == c.id) pv else null, pvReady = pvReady, own = ownBarScroll(rowBar, keepY = true), onFocusState = { onCardFocus(c, it); if (it) { HomeNav.lastReq = myReq; curIdx[0] = i; if (rowTitle.isNotEmpty()) { HomeRowMem.ch[rowTitle] = c.id; HomeRowMem.lastRow = rowTitle } }; if (i == restoreK && restoreK >= 0) kFocused = it }) {
+            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; HomeNav.stamp++; FavZap.on = rowTitle == Favs.CAT; onPlay(c) }, { onEdit(c) }, myReq, pv = if (pvId == c.id) pv else null, pvReady = pvReady, own = ownBarScroll(rowBar), onFocusState = { onCardFocus(c, it); if (it) { HomeNav.lastReq = myReq; curIdx[0] = i; if (rowTitle.isNotEmpty()) { HomeRowMem.ch[rowTitle] = c.id; HomeRowMem.lastRow = rowTitle } }; if (i == restoreK && restoreK >= 0) kFocused = it }) {
                 onRowFocus()
                 // Défilement doux et régulier : la carte choisie se place toujours au même endroit,
                 // avec un bout de la carte précédente visible à gauche (sauf la première carte).
