@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -289,6 +290,7 @@ fun ReplayScreen(
     val chipJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     val coOff = if (countryName.isNotEmpty()) 1 else 0
     val chipState = rememberLazyListState(initialFirstVisibleItemIndex = (list.indexOfFirst { it.id == selId } - 1 + coOff).coerceAtLeast(0))
+    val chipBar = remember { BarGlide() }   // glissement de la barre (le même que le football)
     var ribbonFocus by remember { mutableStateOf(false) }
     var firstOpen by remember { mutableStateOf(true) }
 
@@ -383,7 +385,7 @@ fun ReplayScreen(
                 PillBar(Modifier.weight(1f), fadeStart = chipState.canScrollBackward, fadeEnd = chipState.canScrollForward) {
                 androidx.compose.foundation.lazy.LazyRow(
                     state = chipState,
-                    modifier = Modifier.fillMaxWidth().onFocusChanged { chipsFocus = it.hasFocus },
+                    modifier = Modifier.fillMaxWidth().onPlaced { chipBar.co[0] = it }.onFocusChanged { chipsFocus = it.hasFocus },
                     contentPadding = PaddingValues(start = 0.dp, end = 60.dp)
                 ) {
                     // Pays : un filtre, pas une chaîne → globe + séparateur (comme la liste horizontale et le guide).
@@ -404,12 +406,12 @@ fun ReplayScreen(
                         // Barre de verre (comme le guide) : la chaîne choisie est une pastille pleine de la couleur du thème.
                         var cf by remember { mutableStateOf(false) }
                         Box(
-                            Modifier.padding(horizontal = 2.dp)
+                            Modifier.then(ownBarScroll(chipBar)).padding(horizontal = 2.dp)
                                 .focusRequester(chipReqs[i])
                                 .onFocusChanged { fs ->
                                     val was = cf
                                     cf = fs.isFocused
-                                    if (fs.hasFocus) scope.launch { try { chipState.animateScrollToItem((i - 1 + coOff).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                    if (fs.hasFocus) chipBar.go(scope, chipState, (i - 1 + coOff).coerceAtLeast(0))
                                     // Comme le guide : la chaîne s'ouvre quand on s'arrête 0,3 s dessus (sans OK) ; le pays reste sur OK.
                                     if (fs.isFocused && selId != c.id) {
                                         chipJob[0]?.cancel()

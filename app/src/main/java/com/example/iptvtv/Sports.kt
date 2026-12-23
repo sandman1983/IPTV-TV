@@ -1146,10 +1146,13 @@ fun SportsScreen(
             val scope = rememberCoroutineScope()
             val rowJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
             val rowSizes = remember { IntArray(2) }   // hauteur d'un titre, d'une rangée
+            val goesDown = remember { BooleanArray(1) }   // sens du dernier déplacement entre rangées
             fun scrollTo(rk: String, ix: Int) {
                 val t = titleIdx[rk] ?: return
                 // D'un seul mouvement (le système ne déplace plus la liste de son côté : voir ownScroll).
                 rowJob[0]?.cancel()
+                // (une carte voisine de la même rangée ne change pas le sens)
+                if (t != lc.firstVisibleItemIndex) goesDown[0] = t > lc.firstVisibleItemIndex
                 rowJob[0] = scope.launch {
                     // En montant, la rangée du dessus vient d'être créée hors de l'écran : le système tente quand même un déplacement,
                     // qui annulait le nôtre (la liste ne bougeait plus, sélection invisible). On passe après lui, et on recommence si besoin.
@@ -1203,7 +1206,7 @@ fun SportsScreen(
                                 state = rowSt,
                                 // En entrant dans la rangée : la carte quittée. Si elle n'est plus à l'écran (la rangée a changé ou défilé),
                                 // on la ramène d'abord, puis on pose la sélection (avant : la touche ne faisait rien).
-                                modifier = Modifier.topFade(lc, "r$rk").ownScroll(colCo).focusProperties { enter = {
+                                modifier = Modifier.topFade(lc, "r$rk", goesDown, rowSizes).ownScroll(colCo).focusProperties { enter = {
                                     val want = rowLast[rk]
                                     val at = if (want == null) -1 else l.indexOfFirst { rk + it.key == want }
                                     val rq = if (at >= 0) reqs[want!!] else null
@@ -2236,9 +2239,14 @@ private suspend fun androidx.compose.foundation.gestures.ScrollableState.glideBy
 
 // Rangée qui sort par le haut (ou qui en arrive) : elle se fond au lieu de défiler coupée. On ne voit plus passer le bas de
 // l'ancienne carte (heure, chaînes) entre le grand match et la nouvelle rangée.
-private fun Modifier.topFade(st: androidx.compose.foundation.lazy.LazyListState, key: String): Modifier = this.graphicsLayer {
+// En descendant (down) : la rangée quittée disparaît dès qu'elle commence à bouger (en 2 ou 3 images), sinon sa dernière ligne
+// (nom de la chaîne) restait visible en passant ; sizes[0] = hauteur du titre, donc la place d'une rangée au repos.
+private fun Modifier.topFade(st: androidx.compose.foundation.lazy.LazyListState, key: String, down: BooleanArray? = null, sizes: IntArray? = null): Modifier = this.graphicsLayer {
     val v = st.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
-    alpha = if (v == null || v.offset >= 0 || v.size == 0) 1f else (1f + v.offset / (v.size * 0.5f)).coerceIn(0f, 1f)
+    alpha = if (v == null || v.size == 0) 1f
+        else if (down?.get(0) == true && sizes != null) (1f - (sizes[0] - v.offset) / (v.size * 0.22f)).coerceIn(0f, 1f)
+        else if (v.offset >= 0) 1f
+        else (1f + v.offset / (v.size * 0.5f)).coerceIn(0f, 1f)
 }
 
 // Liste dont le défilement est géré par l'app : quand une carte est choisie, le système faisait d'abord défiler la liste

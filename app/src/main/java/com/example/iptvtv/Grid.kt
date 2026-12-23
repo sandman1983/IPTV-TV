@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -368,11 +369,12 @@ private val ACCENT: Color get() = Th.sel
 private val G_GOLD: Color get() = Th.sel
 
 @Composable
-private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null, req: FocusRequester? = null, onFocused: () -> Unit = {}, active: Boolean = true, onBlur: () -> Unit = {}, onClick: () -> Unit) {
+private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null, req: FocusRequester? = null, onFocused: () -> Unit = {}, active: Boolean = true, onBlur: () -> Unit = {}, bar: BarGlide? = null, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
     Box(
         Modifier.zIndex(if (f) 1f else 0f)
+            .then(if (bar != null) ownBarScroll(bar) else Modifier)
             .onFocusChanged { val was = f; f = it.isFocused; if (it.isFocused) onFocused() else if (was) onBlur() }
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onPreviewKeyEvent { if (onLong == null) false else okLong(it, fired, onClick, onLong) }
@@ -784,6 +786,7 @@ fun EpgGrid(
     // Choix de la tuile d'arrivée de chaque ligne affichée (Haut / Bas gérés par le guide lui-même).
     val rowPick = remember { HashMap<Int, (Float) -> FocusRequester>() }
     val chipState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val chipBar = remember { BarGlide() }   // glissement de la barre (le même que le football)
     // La barre des catégories a-t-elle le focus ? (sinon la catégorie choisie n'est qu'un contour)
     var chipsFocus by remember { mutableStateOf(false) }
     val chipReq = remember { FocusRequester() }
@@ -1057,7 +1060,7 @@ fun EpgGrid(
             PillBar(Modifier.weight(1f), fadeStart = chipState.canScrollBackward, fadeEnd = chipState.canScrollForward) {
             LazyRow(
                 // Bas depuis les catégories : toujours vers la grille (jamais vers le menu de gauche).
-                modifier = Modifier.fillMaxWidth().onFocusChanged { chipsFocus = it.hasFocus }.onPreviewKeyEvent { ev ->
+                modifier = Modifier.fillMaxWidth().onPlaced { chipBar.co[0] = it }.onFocusChanged { chipsFocus = it.hasFocus }.onPreviewKeyEvent { ev ->
                     if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && rows.isNotEmpty()) {
                         val tid = sel?.first?.id?.takeIf { id -> rows.any { it.id == id } } ?: rows.first().id
                         wrapProg = sel?.second?.start
@@ -1077,8 +1080,8 @@ fun EpgGrid(
                 if (countryName.isNotEmpty()) item { GCountry(countryName, onCountry) }
                 // La catégorie qui a le focus reste en 3e position : jamais collée au bord (ni dans le fondu).
                 // Catégorie ouverte en s'y posant (0,3 s, comme Google TV) ; le pays reste sur OK (il ouvre un choix).
-                item { GChip("All", cat.isEmpty(), null, if (cat.isEmpty()) chipReq else null, { chipGo(""); scope.launch { try { chipState.animateScrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }, chipsFocus, onBlur = { chipJob[0]?.cancel() }) { cat = "" } }
-                itemsIndexed(cats) { ci, c2 -> GChip(c2, cat == c2, { if (c2 != Favs.CAT) onEditCat(c2) }, if (cat == c2) chipReq else null, { chipGo(c2); scope.launch { try { chipState.animateScrollToItem((ci + 1 + (if (countryName.isNotEmpty()) 1 else 0) - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }, chipsFocus, onBlur = { chipJob[0]?.cancel() }) { cat = c2 } }
+                item { GChip("All", cat.isEmpty(), null, if (cat.isEmpty()) chipReq else null, { chipGo(""); chipBar.go(scope, chipState, 0) }, chipsFocus, onBlur = { chipJob[0]?.cancel() }, bar = chipBar) { cat = "" } }
+                itemsIndexed(cats) { ci, c2 -> GChip(c2, cat == c2, { if (c2 != Favs.CAT) onEditCat(c2) }, if (cat == c2) chipReq else null, { chipGo(c2); chipBar.go(scope, chipState, (ci + 1 + (if (countryName.isNotEmpty()) 1 else 0) - 2).coerceAtLeast(0)) }, chipsFocus, onBlur = { chipJob[0]?.cancel() }, bar = chipBar) { cat = c2 } }
             }
             }
         }

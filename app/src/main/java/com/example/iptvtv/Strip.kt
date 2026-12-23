@@ -105,6 +105,7 @@ fun ChannelStrip(
 
     val ls = rememberLazyListState(initialFirstVisibleItemIndex = (selIdx - 2).coerceAtLeast(0))
     val cs = rememberLazyListState()
+    val chipBar = remember { BarGlide() }   // glissement de la barre (le même que le football)
     // Sélection « Sky Glass » : un seul cadre qui glisse d'une carte à l'autre. La carte choisie est centrée
     // (cartes coupées de la même largeur à gauche et à droite) ; près du début / de la fin de la liste,
     // la rangée ne peut plus défiler et c'est le cadre qui avance. Rangée et cadre glissent ensemble (même durée).
@@ -181,7 +182,7 @@ fun ChannelStrip(
             val it0 = li.visibleItemsInfo.firstOrNull { it.index == chipIdx }
             if (it0 != null && it0.offset >= li.viewportStartOffset && it0.offset + it0.size <= li.viewportEndOffset) return@LaunchedEffect
         }
-        try { cs.animateScrollToItem((chipIdx - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+        chipBar.run(this, cs, (chipIdx - 2).coerceAtLeast(0))
     }
     // Catégorie choisie : la chaîne en cours si elle en fait partie (comme Sky / TiviMate), sinon la première.
     fun startOf(c: String): Int = listFor(c).let { l -> if (l.any { it.id == current.id }) current.id else l.firstOrNull()?.id ?: Int.MIN_VALUE }
