@@ -95,6 +95,10 @@ fun ChannelStrip(
         selIdx = list.indexOfFirst { it.id == selId }.coerceAtLeast(0)
     }
     if (selIdx >= 0) prevList[0] = list
+    // Infos en haut à gauche : celles de la chaîne choisie ; touche maintenue, elles attendent qu'on s'arrête (0,3 s).
+    var heroId by remember { mutableStateOf(selId) }
+    val heldLR = remember { booleanArrayOf(false) }
+    LaunchedEffect(selId) { if (heldLR[0]) delay(300); heldLR[0] = false; heroId = selId }
 
     // Barre du bas : [pays] (s'il y en a plusieurs), All, catégories.
     val hasCo = coList.size > 1
@@ -244,11 +248,13 @@ fun ChannelStrip(
                 }
                 !down -> false
                 k == Key.DirectionLeft -> {
+                    heldLR[0] = ev.nativeKeyEvent.repeatCount > 0
                     if (inCats) chipIdx = (chipIdx - 1).coerceAtLeast(0)
                     else if (list.isNotEmpty()) selId = list[(selIdx - 1 + list.size) % list.size].id
                     true
                 }
                 k == Key.DirectionRight -> {
+                    heldLR[0] = ev.nativeKeyEvent.repeatCount > 0
                     if (inCats) chipIdx = (chipIdx + 1).coerceAtMost(chips.size - 1)
                     else if (list.isNotEmpty()) selId = list[(selIdx + 1) % list.size].id
                     true
@@ -277,7 +283,7 @@ fun ChannelStrip(
         })
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.30f), 0.20f to Color.Transparent, 0.46f to base.copy(alpha = 0.22f), 0.60f to base.copy(alpha = 0.68f), 0.75f to base.copy(alpha = 0.88f), 1f to base.copy(alpha = 0.96f))))
         // Infos de la chaîne choisie en haut à gauche (même place que dans le Replay).
-        list.getOrNull(selIdx)?.let { sc ->
+        (list.firstOrNull { it.id == heroId } ?: list.getOrNull(selIdx))?.let { sc ->
             Column(Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 42.dp).width(400.dp)) {
                 StripHero(sc, epg.now(sc.epgId), numOf[sc.id] ?: 0, showNums, sc.id == current.id, nowMs, epg.upcoming(sc.epgId, 1).firstOrNull())
             }
