@@ -8,7 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1065,7 +1064,7 @@ fun SportsScreen(
                                     } else null
                                 right = d == null || d > 0
                                 if (d == null) pillState.animateScrollToItem(t)
-                                else if (d != 0) pillState.animateScrollBy(d.toFloat(), androidx.compose.animation.core.tween(250, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+                                else if (d != 0) pillState.glideBy(d.toFloat(), 260f)
                             } catch (e: Exception) {
                                 if (coroutineContext[kotlinx.coroutines.Job]?.isActive != true) throw e
                             }
@@ -1113,7 +1112,7 @@ fun SportsScreen(
                             ) {
                                 val lg = compLogo[k].orEmpty()
                                 PillTab(if (k.isEmpty()) "All" else k, filter == k, pf, hPad = 12.dp,
-                                    leading = if (lg.isBlank()) null else ({ LeagueLogo(lg, 16.dp, ink = if (pf) pillInk() else null) }))
+                                    leading = if (lg.isBlank()) null else ({ LeagueLogo(lg, 16.dp, dark = pf && Th.solidFocus) }))
                             }
                         }
                     }
@@ -1165,7 +1164,7 @@ fun SportsScreen(
                             if (th > 0 && rh > 0) {
                                 fun pos(i: Int) = ((i + 1) / 2) * th + (i / 2) * rh
                                 val d = pos(t) - pos(lc.firstVisibleItemIndex) - lc.firstVisibleItemScrollOffset
-                                if (d != 0) lc.animateScrollBy(d.toFloat(), androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+                                if (d != 0) lc.glideBy(d.toFloat(), 300f)
                             } else lc.animateScrollToItem(t)
                         } catch (e: Exception) {
                             // Une autre rangée a été choisie entre-temps : c'est elle qui défile.
@@ -1190,7 +1189,7 @@ fun SportsScreen(
                         if (l.isEmpty()) return
                         titleIdx[rk] = n; n += 2
                         item(key = "t$rk") {
-                            Row(Modifier.padding(start = 28.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.topFade(lc, "t$rk").padding(start = 28.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (liveRow) { LiveDot(9.dp); Spacer(Modifier.width(8.dp)) }
                                 Text(title, color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                 Text("  \u00b7  ${l.size}", color = Th.sub, fontSize = 14.sp)
@@ -1204,7 +1203,7 @@ fun SportsScreen(
                                 state = rowSt,
                                 // En entrant dans la rangée : la carte quittée. Si elle n'est plus à l'écran (la rangée a changé ou défilé),
                                 // on la ramène d'abord, puis on pose la sélection (avant : la touche ne faisait rien).
-                                modifier = Modifier.ownScroll(colCo).focusProperties { enter = {
+                                modifier = Modifier.topFade(lc, "r$rk").ownScroll(colCo).focusProperties { enter = {
                                     val want = rowLast[rk]
                                     val at = if (want == null) -1 else l.indexOfFirst { rk + it.key == want }
                                     val rq = if (at >= 0) reqs[want!!] else null
@@ -2217,6 +2216,31 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
     }
 }
 
+// Glissement régulier : chaque image affichée compte pour 1/60 s au plus. Avec l'animation du système, une image lente (juste
+// après l'appui, quand les cartes sont redessinées) « mangeait » presque tout le trajet : 2 ou 3 images, donc un saut.
+// Ne dépend pas non plus de la vitesse des animations réglée dans les options pour développeurs.
+private suspend fun androidx.compose.foundation.gestures.ScrollableState.glideBy(dist: Float, ms: Float) = scroll {
+    var last = withFrameNanos { it }
+    var t = 0f
+    var done = 0f
+    while (t < ms) {
+        val n = withFrameNanos { it }
+        t += ((n - last) / 1_000_000f).coerceIn(0f, 17f)
+        last = n
+        val x = (t / ms).coerceAtMost(1f)
+        val at = dist * (1f - (1f - x) * (1f - x))   // part tout de suite, ralentit à l'arrivée
+        scrollBy(at - done)
+        done = at
+    }
+}
+
+// Rangée qui sort par le haut (ou qui en arrive) : elle se fond au lieu de défiler coupée. On ne voit plus passer le bas de
+// l'ancienne carte (heure, chaînes) entre le grand match et la nouvelle rangée.
+private fun Modifier.topFade(st: androidx.compose.foundation.lazy.LazyListState, key: String): Modifier = this.graphicsLayer {
+    val v = st.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+    alpha = if (v == null || v.offset >= 0 || v.size == 0) 1f else (1f + v.offset / (v.size * 0.5f)).coerceIn(0f, 1f)
+}
+
 // Liste dont le défilement est géré par l'app : quand une carte est choisie, le système faisait d'abord défiler la liste
 // juste assez pour la montrer (sans le titre de sa rangée), puis l'app la mettait à sa place : deux mouvements.
 // Ici on lui répond que la carte est déjà visible (un point en haut de la liste) : seul le défilement de l'app reste.
@@ -2469,11 +2493,9 @@ private class Bevel(val left: Boolean = false, val right: Boolean = false) : and
 // Logo d'une compétition : version « dark » d'ESPN telle quelle ; logo normal (« #w ») dessiné en blanc.
 // dark = sur une pastille claire (thème Contraste élevé, pastille du focus) : logo en sombre.
 @Composable
-fun LeagueLogo(url: String, size: androidx.compose.ui.unit.Dp, dark: Boolean = false, ink: Color? = null) {
+fun LeagueLogo(url: String, size: androidx.compose.ui.unit.Dp, dark: Boolean = false) {
     val w = url.endsWith("#w")
-    // ink : couleur du texte de la pastille choisie (un logo blanc y était invisible).
-    val cf = if (ink != null) androidx.compose.ui.graphics.ColorFilter.tint(ink)
-        else if (dark) androidx.compose.ui.graphics.ColorFilter.tint(Th.focusText)
+    val cf = if (dark) androidx.compose.ui.graphics.ColorFilter.tint(Th.focusText)
         else if (w) androidx.compose.ui.graphics.ColorFilter.tint(Color.White) else null
     AsyncImage(model = url.removeSuffix("#w"), contentDescription = null, colorFilter = cf, modifier = Modifier.size(size), contentScale = ContentScale.Fit)
 }
