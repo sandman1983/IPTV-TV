@@ -1180,7 +1180,7 @@ fun SportsScreen(
                     lc.scrollToItem(t)
                 }
                 // Gauche / Droite : le même glissement que la barre des compétitions, sans attente.
-                rowStates[rk]?.let { st -> rowBars.getOrPut(rk) { BarGlide() }.go(scope, st, ix) }
+                rowStates[rk]?.let { st -> rowBars.getOrPut(rk) { BarGlide() }.go(scope, st, ix, cards = true) }
             }
             // Marge du bas : même la dernière rangée peut remonter tout en haut (sinon la liste s'arrête avant).
             val listH = maxHeight - SPORT_TOP - miniH - 4.dp
@@ -1203,11 +1203,16 @@ fun SportsScreen(
                         item(key = "r$rk") {
                             val rowSt = rowStates.getOrPut(rk) { androidx.compose.foundation.lazy.LazyListState() }
                             val rowBar = rowBars.getOrPut(rk) { BarGlide() }
+                            val rowBmp = remember { EdgeBump() }
+                            val bmpPx = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
                             LazyRow(
                                 state = rowSt,
                                 // En entrant dans la rangée : la carte quittée. Si elle n'est plus à l'écran (la rangée a changé ou défilé),
                                 // on la ramène d'abord, puis on pose la sélection (avant : la touche ne faisait rien).
-                                modifier = Modifier.topFade(lc, "r$rk", goesDown, rowSizes).ownScroll(colCo).onPlaced { rowBar.co[0] = it }.focusProperties { enter = {
+                                modifier = Modifier.topFade(lc, "r$rk", goesDown, rowSizes).ownScroll(colCo).onPlaced { rowBar.co[0] = it }.bump(rowBmp)
+                                    // Bout de la rangée : petit rebond (avant : la sélection montait sur les réglages Football).
+                                    .onPreviewKeyEvent { ev -> rowBar.key(ev, l.indexOfFirst { rk + it.key == rowLast[rk] }, l.lastIndex) { rowBmp.hit(scope, bmpPx) } }
+                                    .focusProperties { enter = {
                                     val want = rowLast[rk]
                                     val at = if (want == null) -1 else l.indexOfFirst { rk + it.key == want }
                                     val rq = if (at >= 0) reqs[want!!] else null

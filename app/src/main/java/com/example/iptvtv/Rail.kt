@@ -58,6 +58,8 @@ object RailNav {
     var focusItem: ((String) -> Unit)? = null
     // Dernier appui Haut / Bas dans le guide : juste après, le menu ne prend pas la sélection (seul Gauche l'ouvre).
     var vKeyAt = 0L
+    // Gauche maintenue : on s'arrête au début de la rangée, le menu ne s'ouvre que sur un nouvel appui.
+    var leftHeld = false
     // En quittant le menu (Droite / Retour) : l'écran remet la sélection où elle était (vrai si c'est fait).
     var returnFocus: (() -> Boolean)? = null
     // Le menu a la sélection (l'accueil ne doit pas la lui reprendre).
@@ -143,7 +145,7 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
     val act = if (top.any { it.key == active } || bottom.any { it.key == active }) active else "home"
 
     DisposableEffect(act) {
-        val f = { try { req(act).requestFocus() } catch (e: Exception) { } ; Unit }
+        val f = { if (!RailNav.leftHeld) try { req(act).requestFocus() } catch (e: Exception) { } ; Unit }
         RailNav.focusMenu = f
         val fi: (String) -> Unit = { k -> try { req(k).requestFocus() } catch (e: Exception) { } }
         RailNav.focusItem = fi
@@ -189,7 +191,8 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
                 // En entrant dans le menu : la sélection va sur l'écran en cours (Accueil sur l'accueil), pas sur l'élément le plus proche ;
                 // au retour de Recherche / Réglages / Multiview : sur leur icône (sinon cette règle renvoyait la sélection sur Accueil).
                 .focusProperties { enter = { d ->
-                    if (d != FocusDirection.Left && System.currentTimeMillis() - RailNav.vKeyAt < 700) FocusRequester.Cancel
+                    if (d == FocusDirection.Left && RailNav.leftHeld) FocusRequester.Cancel
+                    else if (d != FocusDirection.Left && System.currentTimeMillis() - RailNav.vKeyAt < 700) FocusRequester.Cancel
                     else reqs[RailNav.back.takeIf { it.isNotEmpty() && it != active && (top.any { t -> t.key == it } || bottom.any { t -> t.key == it }) } ?: act] ?: FocusRequester.Default
                 } }
                 // Sans groupe de focus, la règle "enter" n'était pas appliquée : Gauche allait sur l'élément à la même hauteur (Recherche).

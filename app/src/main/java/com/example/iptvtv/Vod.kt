@@ -1620,10 +1620,22 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     // Change de rangée : la rangée cible repart du début, monte en haut de la zone (la suivante dépasse en bas), puis reçoit la sélection.
     // Chaque rangée garde l'affiche où on l'a laissée (comme Netflix / Google TV) ; -1 = la tuile « See all ».
     val rowIdx = remember { HashMap<String, Int>() }
+    val colGlide = remember { BarGlide() }        // le même glissement que le football
+    val rowWay = remember { intArrayOf(0, 0) }    // 1 = dernier déplacement vers le bas ; rangée visée
+    // Comme le football et l'accueil : la rangée quittée vers le bas disparaît dès qu'elle bouge (on ne voit plus passer le bas de ses
+    // affiches), et celle qui arrive par le haut apparaît en fondu.
+    fun Modifier.vodFade(ix: Int): Modifier = this.graphicsLayer {
+        val v = colState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == ix }
+        alpha = if (v == null || v.size == 0 || v.offset >= 0) 1f
+            else if (rowWay[0] == 1) { if (ix >= rowWay[1]) 1f else (1f + v.offset / (v.size * 0.22f)).coerceIn(0f, 1f) }
+            else (1f + v.offset / (v.size * 0.5f)).coerceIn(0f, 1f)
+    }
     fun goRow(t: Int) {
         val r = rows.getOrNull(t) ?: return
         if (moving) return
         moving = true
+        rowWay[0] = if (t > colState.firstVisibleItemIndex) 1 else 0
+        rowWay[1] = t
         scope.launch {
             try {
                 focRowKey = r.key
@@ -1633,7 +1645,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 val rs = rowStates[r.key]
                 val li = if (ix < 0) r.films.size else ix
                 if (rs != null && rs.layoutInfo.visibleItemsInfo.none { it.index == li }) { try { rs.scrollToItem(li) } catch (e: Exception) { } }
-                try { colState.animateScrollToItem(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                colGlide.run(this, colState, t)
                 delay(16)
                 try { reqFor(k).requestFocus() } catch (e: Exception) { try { reqFor("${r.key}#0").requestFocus() } catch (e2: Exception) { } }
             } finally { moving = false }
@@ -2087,7 +2099,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 ) {
                     itemsIndexed(rows, key = { _, r -> r.key }) { ri, row ->
                         // Haut / Bas : la rangée voisine monte en haut de la zone et repart de sa 1re affiche.
-                        Column(Modifier.onPreviewKeyEvent {
+                        Column(Modifier.vodFade(ri).onPreviewKeyEvent {
                             if (it.type != KeyEventType.KeyDown) false
                             else when (it.key) {
                                 Key.DirectionDown -> { if (ri < rows.lastIndex) goRow(ri + 1); true }

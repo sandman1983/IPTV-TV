@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -561,6 +562,7 @@ class MainActivity : ComponentActivity() {
     // Ignore that single key press instead of closing the app.
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         LiveVod.lastKey = System.currentTimeMillis()
+        RailNav.leftHeld = event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT && event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount > 0
         return try {
             super.dispatchKeyEvent(event)
         } catch (e: IllegalStateException) {
@@ -2187,6 +2189,7 @@ fun CardRow(
     val bmp = remember { EdgeBump() }
     val bumpPx = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
     val curIdx = remember { intArrayOf(-1) }
+    val rowBar = remember { BarGlide() }   // glissement gauche / droite (le même que le football)
     fun reqAt(i: Int): FocusRequester = if (i == 0) firstReq else if (i == restoreK) restoreReq else cardReqs.getOrPut(i) { FocusRequester() }
     // Carte d'entrée : celle à restaurer (retour du lecteur), sinon celle gardée si elle est à l'écran, sinon la première.
     fun enterReq(): FocusRequester? = when {
@@ -2205,6 +2208,7 @@ fun CardRow(
         state = st,
         modifier = Modifier
             .bump(bmp)
+            .onPlaced { rowBar.co[0] = it }
             .fadeEnd(st)
             .focusProperties { enter = { enterReq() ?: FocusRequester.Default } }
             .focusGroup()
@@ -2212,10 +2216,7 @@ fun CardRow(
                 // Bas : la carte gardée par la rangée suivante (sa première la 1re fois), jamais un saut vers la droite.
                 val nxt = rowIdx + 1
                 if (ev.type == KeyEventType.KeyDown) userMoved = true
-                if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionRight && list.isNotEmpty() && curIdx[0] == list.lastIndex) {
-                    bmp.hit(sc, bumpPx)
-                    return@onPreviewKeyEvent true
-                }
+                if (list.isNotEmpty() && rowBar.key(ev, curIdx[0], list.lastIndex) { bmp.hit(sc, bumpPx) }) return@onPreviewKeyEvent true
                 if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && reqs != null && rowIdx >= 0 &&
                     nxt < reqs.size && ready != null && ready.getOrElse(nxt) { false }
                 ) {
@@ -2241,21 +2242,12 @@ fun CardRow(
                 }
             }
             val myReq = reqAt(i)
-            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; HomeNav.stamp++; FavZap.on = rowTitle == Favs.CAT; onPlay(c) }, { onEdit(c) }, myReq, pv = if (pvId == c.id) pv else null, pvReady = pvReady, onFocusState = { onCardFocus(c, it); if (it) { HomeNav.lastReq = myReq; curIdx[0] = i; if (rowTitle.isNotEmpty()) { HomeRowMem.ch[rowTitle] = c.id; HomeRowMem.lastRow = rowTitle } }; if (i == restoreK && restoreK >= 0) kFocused = it }) {
+            ChannelCard(c, epg, { HomeNav.cardId = c.id; HomeNav.cardRow = rowIdx; HomeNav.cardRowTitle = rowTitle; HomeNav.stamp++; FavZap.on = rowTitle == Favs.CAT; onPlay(c) }, { onEdit(c) }, myReq, pv = if (pvId == c.id) pv else null, pvReady = pvReady, own = ownBarScroll(rowBar, keepY = true), onFocusState = { onCardFocus(c, it); if (it) { HomeNav.lastReq = myReq; curIdx[0] = i; if (rowTitle.isNotEmpty()) { HomeRowMem.ch[rowTitle] = c.id; HomeRowMem.lastRow = rowTitle } }; if (i == restoreK && restoreK >= 0) kFocused = it }) {
                 onRowFocus()
                 // Défilement doux et régulier : la carte choisie se place toujours au même endroit,
                 // avec un bout de la carte précédente visible à gauche (sauf la première carte).
-                sc.launch {
-                    try {
-                        val it0 = st.layoutInfo.visibleItemsInfo.firstOrNull { v -> v.index == i }
-                        // Comme YouTube : la carte choisie se cale à gauche, l'aperçu des suivantes reste à droite.
-                        val target = 0f
-                        if (it0 != null) {
-                            val d = it0.offset - target
-                            if (kotlin.math.abs(d) > 1f) st.animateScrollBy(d, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-                        } else st.animateScrollToItem(i)
-                    } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
-                }
+                // Comme YouTube : elle se cale à gauche, l'aperçu des suivantes reste à droite. Même glissement que le football.
+                rowBar.go(sc, st, i, cards = true)
             }
         }
     }
@@ -2336,7 +2328,7 @@ private object CornerLogo : coil.transform.Transformation {
 @Composable
 fun ChannelCard(
     c: Channel, epg: Epg, onClick: () -> Unit, onLong: () -> Unit, req: FocusRequester? = null,
-    pv: ExoPlayer? = null, pvReady: Boolean = false, onFocusState: (Boolean) -> Unit = {}, onFocus: () -> Unit = {}
+    pv: ExoPlayer? = null, pvReady: Boolean = false, own: Modifier = Modifier, onFocusState: (Boolean) -> Unit = {}, onFocus: () -> Unit = {}
 ) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
@@ -2349,7 +2341,7 @@ fun ChannelCard(
     val outer = RoundedCornerShape(12.dp)
     val inner = RoundedCornerShape(9.dp)
     Column(
-        Modifier.width(176.dp)
+        own.width(176.dp)
             .zIndex(if (f) 1f else 0f)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
