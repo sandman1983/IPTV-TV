@@ -1919,7 +1919,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
 // Haut / Bas : bandeau du match. OK : « Watch on » (chaînes et versions qui le diffusent).
 // Gauche : autres matchs en direct. Retour : ferme ce qui est ouvert, sinon revient à Football sur la carte du match.
 @Composable
-fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) -> Unit, onGuide: () -> Unit, onCfg: (Cfg) -> Unit = {}, onBack: () -> Unit) {
+fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) -> Unit, onGuide: () -> Unit, onCfg: (Cfg) -> Unit = {}, onBack: () -> Unit) {
     DarkZone()
     val ctx = LocalContext.current
     var clock by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -1944,6 +1944,13 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
     // Rediffusion d'un match terminé (pas un match fini pendant qu'on le regardait).
     val isRe = fx != null && !live && !wasLive[0] && isGone(fx, clock)
     val hideSc = isRe && FootPrefs.hideRe
+    // Pause et retour en arrière (MatchShift.kt). En retard sur le direct : score et buteurs cachés, pas d'annonce de but.
+    val shift = rememberMatchShift(exo, cur, all.firstOrNull { it.id == cur.id }?.url ?: cur.url, cfg)
+    var tNow by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(shift.engaged) { while (shift.engaged) { tNow = System.currentTimeMillis(); delay(500) } }
+    val tPos = if (shift.engaged) { tNow; shift.cur() } else 0L
+    val late = shift.engaged && tPos < System.currentTimeMillis() - 25000L
+    val noSpoil = (late || shift.paused) && !isRe
     // Buteurs : ceux du tableau, sinon la feuille de match.
     var extra by remember { mutableStateOf<Pair<Long, List<Goal>>?>(null) }
     val total = (fx?.sh ?: 0) + (fx?.sa ?: 0)
@@ -1959,14 +1966,17 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
     var sel by remember { mutableStateOf(0) }
     var bar by remember { mutableStateOf(true) }
     var barTick by remember { mutableStateOf(0) }
-    LaunchedEffect(barTick, panel) { if (panel.isEmpty()) { delay(6000); bar = false } }
+    // En pause : la barre reste affichée.
+    LaunchedEffect(barTick, panel, shift.paused) { if (panel.isEmpty() && !shift.paused) { delay(6000); bar = false } }
     // But marqué : le bandeau s'affiche quelques secondes (comme Sky / DAZN).
     val lastTotal = remember { intArrayOf(-1) }
     LaunchedEffect(fx?.id, total) {
-        if (lastTotal[0] >= 0 && total > lastTotal[0] && panel.isEmpty()) { bar = true; barTick++ }
+        if (lastTotal[0] >= 0 && total > lastTotal[0] && panel.isEmpty() && !noSpoil) { bar = true; barTick++ }
         lastTotal[0] = total
     }
     fun showBar() { bar = true; barTick++ }
+    // Timeshift prêt : la barre se montre avec sa ligne.
+    LaunchedEffect(Tshift.on) { if (Tshift.on && panel.isEmpty()) showBar() }
 
     fun qRank(c: Channel): Int = when (Versions.quality(c.name)) { "UHD", "4K" -> 0; "FHD" -> 1; "HD" -> 2; "" -> 3; else -> 4 }
     fun inCountry(c: Channel) = cfg.country.isNotEmpty() && countryOf(c.cat, cfg) == cfg.country
@@ -2013,7 +2023,9 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
     }
     val verFlat = vers.flatMap { it.second }
     val verCount = verFlat.size
-    val watchRows = opts.size + (if (verCount > 0) 1 else 0)   // dernière ligne = « Other versions »
+    // Après les chaînes : « Other versions », puis « Start timeshift » (seulement si la chaîne regardée n'a pas de replay).
+    val tsRow = if (ready && !shift.replay) opts.size + (if (verCount > 0) 1 else 0) else -1
+    val watchRows = opts.size + (if (verCount > 0) 1 else 0) + (if (tsRow >= 0) 1 else 0)
     fun parentOfCur(): Int? = vers.firstOrNull { g -> g.second.any { it.id == cur.id } }?.first?.id
     // Autres matchs en direct : ceux qui passent sur vos chaînes (compétitions affichées ou vos clubs), + celui regardé.
     fun fav(x: Match) = FootPrefs.isClub(x.fx.home.id) || FootPrefs.isClub(x.fx.away.id)
@@ -2047,6 +2059,7 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
     fun choose() {
         when (panel) {
             "watch" -> {
+                if (sel == tsRow) { panel = ""; if (Tshift.active) shift.end() else shift.start(); return }
                 if (sel == opts.size && verCount > 0) {
                     // Page « Other versions » : sélection sur la version regardée, sinon la première.
                     sel = verFlat.indexOfFirst { it.id == cur.id }.coerceAtLeast(0); panel = "vers"; return
@@ -2131,7 +2144,27 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                             code in android.view.KeyEvent.KEYCODE_NUMPAD_0..android.view.KeyEvent.KEYCODE_NUMPAD_9 ||
                             code == android.view.KeyEvent.KEYCODE_CHANNEL_UP || code == android.view.KeyEvent.KEYCODE_CHANNEL_DOWN -> true
                         // Touche réglée sur « Guide » (Settings › Remote control) : ouvre le guide (quitte le lecteur du match).
-                        else -> KeyMap.handle(ctx, ev, { a, _ -> if (a == "guide") onGuide() }, { }, okFired) ?: false
+                        else -> KeyMap.handle(ctx, ev, { a, r -> when (a) {
+                            "guide" -> onGuide()
+                            "pause" -> if (panel.isEmpty()) { shift.toggle(); showBar() }
+                            "seek_back", "seek_fwd" -> if (panel.isEmpty()) { shift.key(if (a == "seek_back") -1 else 1, r); showBar() }
+                            else -> {}
+                        } }, { }, okFired) ?: when (ev.key) {
+                            // ⏯ : pause / lecture ; ⏪ ⏩ : retour en arrière, avance.
+                            Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> {
+                                if (down && ev.nativeKeyEvent.repeatCount == 0 && panel.isEmpty()) {
+                                    val act = when (ev.key) { Key.MediaPlay -> shift.paused; Key.MediaPause -> !shift.paused; else -> true }
+                                    if (act) shift.toggle()
+                                    showBar()
+                                }
+                                true
+                            }
+                            Key.MediaRewind, Key.MediaFastForward -> {
+                                if (down && panel.isEmpty()) { shift.key(if (ev.key == Key.MediaRewind) -1 else 1, ev.nativeKeyEvent.repeatCount); showBar() }
+                                true
+                            }
+                            else -> false
+                        }
                     }
                 }
             }
@@ -2143,8 +2176,19 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
             modifier = Modifier.align(Alignment.BottomCenter),
             enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()
         ) {
-            if (fx != null) MatchBar(fx, live, clock, if (hideSc) emptyList() else goals, cur, hideSc)
+            if (fx != null) {
+                // La ligne prend la place des buteurs : la barre ne bouge pas.
+                val lineOn = shift.msg || shift.paused || late || (shift.engaged && tNow - shift.touch < 6000L)
+                val pr = (m?.chans.orEmpty() + SportsMem.reairs.firstOrNull { it.key == m?.key }?.chans.orEmpty())
+                    .filter { it.first.id == cur.id }.map { it.second }.firstOrNull { it.start <= tNow && tNow < it.stop }
+                val from = if (shift.local) Tshift.first() else if (shift.replay) minOf(pr?.start ?: (tNow - 7200000L), if (tPos > 0L) tPos else tNow) else 0L
+                val to = if (shift.local) tNow else if (shift.replay) (pr?.stop ?: tNow) else 0L
+                val ln: @Composable (Modifier) -> Unit = { md -> MatchLine(from, to, tNow, if (tPos > 0L) tPos else tNow, shift.paused, shift.msg, md) }
+                MatchBar(fx, live, clock, if (hideSc || noSpoil) emptyList() else goals, cur, hideSc, noSpoil, if (lineOn) ln else null)
+            }
         }
+        // Barre cachée : la pastille rappelle la pause ou le retard.
+        if ((late || shift.paused) && !(bar && panel.isEmpty() && fx != null)) MatchShiftPill(tNow - tPos, shift.paused, Modifier.align(Alignment.TopEnd))
         // Panneaux : même style que « Recent » du lecteur (fondu noir sur le côté, liste dans une carte arrondie qui glisse).
         val leftP = remember { androidx.compose.animation.core.Animatable(0f) }
         val rightP = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -2186,6 +2230,14 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                                     Text("Other providers and qualities", color = Color.White.copy(alpha = if (sel == opts.size) 0.8f else 0.6f), fontSize = 12.sp, maxLines = 1)
                                 }
                                 Text("\u203A", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    if (tsRow >= 0) item(key = "#shift") {
+                        PlayerRow(sel == tsRow) {
+                            Column(Modifier.padding(vertical = 3.dp)) {
+                                Text(if (Tshift.active) "Stop timeshift" else "Start timeshift", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text(if (Tshift.active) "Back to normal live" else "Pause and go back from now on", color = Color.White.copy(alpha = if (sel == tsRow) 0.8f else 0.6f), fontSize = 12.sp, maxLines = 1)
                             }
                         }
                     }
@@ -2240,7 +2292,7 @@ fun MatchPlayer(cur: Channel, all: List<Channel>, cfg: Cfg, onSwitch: (Channel) 
                 itemsIndexed(leftL, key = { _, x -> x.key }) { i, x ->
                     val xl = isLive(x.fx, clock)
                     // Rediffusion : « FT », score final (caché si « Hide scores of re-airings ») et la chaîne qui la passe.
-                    val showSc = xl || (isRe && !FootPrefs.hideRe)
+                    val showSc = (xl && !(noSpoil && x.key == m?.key)) || (isRe && !FootPrefs.hideRe)   // match regardé en retard : pas de score
                     // Lignes de texte plus serrées (16 sp au lieu de 24) : la rangée débordait, le bas (chaîne, barre) était coupé.
                     CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(lineHeight = 16.sp)) {
                     PlayerRow(i == sel, leftRowH) {
@@ -2408,16 +2460,16 @@ private fun PlayerRow(on: Boolean, fixedH: androidx.compose.ui.unit.Dp? = null, 
 
 // Bandeau du match : compétition, minute, écussons, score, buteurs, chaîne regardée.
 @Composable
-private fun MatchBar(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, ch: Channel, hide: Boolean = false) {
+private fun MatchBar(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, ch: Channel, hide: Boolean = false, wait: Boolean = false, line: (@Composable (Modifier) -> Unit)? = null) {
     Column(
         Modifier.fillMaxWidth()
             .background(Fade.bottom())
             .padding(top = 140.dp)
-    ) { MatchTile(fx, live, now, goals, ch, hide) }
+    ) { MatchTile(fx, live, now, goals, ch, hide, wait, line) }
 }
 
 @Composable
-private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, ch: Channel, hide: Boolean = false) {
+private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, ch: Channel, hide: Boolean = false, wait: Boolean = false, line: (@Composable (Modifier) -> Unit)? = null) {
     // Une entrée par buteur : « Barnes 34', 51' ». Nom de famille seul (l'initiale reste si deux buteurs portent le même nom) ;
     // espaces insécables : un nom n'est jamais séparé de sa minute.
     fun scorers(t: Team): List<String> {
@@ -2446,7 +2498,9 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
     // Le bas de la barre est fixe : les buteurs sont au-dessus et prennent leur place vers le haut (une ou deux lignes),
     // chaque équipe de son côté ; la barre ne bouge jamais.
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.width(totalW).height(40.dp), verticalAlignment = Alignment.Bottom) {
+        // Pause ou retard : la ligne de temps remplace les buteurs, à la même hauteur.
+        if (line != null) line(Modifier.width(pillW * 2 + scoreW))
+        else Row(Modifier.width(totalW).height(40.dp), verticalAlignment = Alignment.Bottom) {
             Spacer(Modifier.width(sideW + gap))
             Box(Modifier.width(pillW), contentAlignment = Alignment.BottomEnd) { if (sh.first.isNotEmpty()) ScorerLine(sh.first, sh.second, home = true) }
             Spacer(Modifier.width(scoreW))
@@ -2476,7 +2530,7 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
                     .background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to hc.copy(alpha = 0.22f), 0.5f to Color.Transparent, 1f to ac.copy(alpha = 0.22f))),
                 contentAlignment = Alignment.Center
             ) {
-                if (hide || !played) Text(if (hide) "FT" else "vs", color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                if (hide || !played || wait) Text(if (hide) "FT" else if (played) "\u2013" else "vs", color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                 else Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${fx.sh ?: 0}", color = Th.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
                     Text("  /  ", color = Color.White.copy(alpha = 0.35f), fontSize = 22.sp)

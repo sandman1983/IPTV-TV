@@ -1479,7 +1479,7 @@ fun App() {
                     screen = ""
                 }
                 // Match lancé depuis Football : lecteur du match (pas de zapping ; Retour revient à Football sur sa carte).
-                cur != null && full && fromSports -> MatchPlayer(cur, all, cfg, { play(it) },
+                cur != null && full && fromSports -> MatchPlayer(exo, cur, all, cfg, { play(it) },
                     { fromSports = false; guideFromMini = true; screen = "guide" }, onCfg = { cfg = it; saveCfg(ctx, it) }) {
                     fromSports = false; full = false; RailNav.back = ""; screen = "sports"
                 }
@@ -3416,7 +3416,7 @@ fun HeaderClock() {
 
 // Petites icônes : 0 début, 1 pause, 4 direct, autre = lecture.
 @Composable
-private fun TsGlyph(kind: Int, col: Color, modifier: Modifier) {
+fun TsGlyph(kind: Int, col: Color, modifier: Modifier) {
     androidx.compose.foundation.Canvas(modifier) {
         val w = size.width; val h = size.height
         fun tri(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) {
