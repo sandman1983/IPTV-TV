@@ -439,6 +439,10 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
     // Le focus automatique (chaîne en cours, élément mémorisé) ne se fait qu'une fois, à l'ouverture de la page.
     // Avant : un élément qui revenait à l'écran en défilant (ou une chaîne supprimée du même nom) reprenait le focus.
     var autoDone = false
+    // Sélection sur les outils (Move up, Move down…), page déjà ouverte : une ligne qui revient à l'écran ne la prend jamais.
+    // (Avant : en remontant une chaîne, la ligne de départ réapparaissait et volait la sélection ; l'appui suivant la cochait.)
+    var opened = false
+    var onTools = false
     // Hauteur d'une ligne normale (la plus petite vue) : la règle de la 4e ligne ne change pas sur une ligne plus haute
     // (ex. chaînes supprimées, sur deux lignes) -> plus de petit retour en arrière de la liste.
     var rowH = 0f
@@ -717,6 +721,7 @@ fun PanelShell(
                         // Outils : Haut / Bas restent dans la colonne, Droite revient à la liste.
                         Column(
                             Modifier.weight(1f).fillMaxWidth()
+                                .onFocusChanged { pl.onTools = it.hasFocus }
                                 .focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up || d == androidx.compose.ui.focus.FocusDirection.Down || d == androidx.compose.ui.focus.FocusDirection.Left) FocusRequester.Cancel else FocusRequester.Default } }
                                 .focusGroup()
                                 .verticalScroll(androidx.compose.foundation.rememberScrollState())
@@ -987,7 +992,7 @@ fun PItem(
     if (autoFocus) {
         LaunchedEffect(Unit) {
             delay(120)
-            if (pl != null && (pl.autoDone || pl.last != null)) return@LaunchedEffect
+            if (pl != null && (pl.autoDone || pl.last != null || (pl.opened && pl.onTools))) return@LaunchedEffect
             try { fr.requestFocus(); if (pl != null) pl.autoDone = true } catch (ex: Exception) { }
         }
     }
@@ -1014,7 +1019,7 @@ fun PItem(
                 if (it.isFocused) onFocus()
                 // Dès qu'on est dans la liste, la sélection automatique d'ouverture est terminée : un premier élément
                 // qui revient à l'écran (après être sorti en défilant) ne reprend plus la sélection (saut tout en haut).
-                if (it.isFocused && pl != null) { pl.last = fr; pl.autoDone = true }
+                if (it.isFocused && pl != null) { pl.last = fr; pl.autoDone = true; pl.opened = true }
                 if (it.isFocused && pl != null && pl.glide && !edge) {
                     val c = co[0]
                     if (c != null && c.isAttached) pl.aim(c.localToWindow(androidx.compose.ui.geometry.Offset.Zero).y - pl.top)
