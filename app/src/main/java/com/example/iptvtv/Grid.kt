@@ -1480,12 +1480,12 @@ fun EpgGrid(
                                                         val long = cx1 - cx0 > vw - 44
                                                         if (long && ev.key == Key.DirectionRight && cx1 > v + vw - 40) {
                                                             val t = minOf(v + step, cx1 - (vw * 0.8f).toInt()).coerceAtLeast(v + 1)
-                                                            scope.launch { try { hs.animateScrollTo(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                                            scope.launch { try { hGlide.slide(hs, t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                                                             return@onPreviewKeyEvent true
                                                         }
                                                         if ((long || ci0 <= tgt) && ev.key == Key.DirectionLeft && cx0 < v && v > 0) {
                                                             val t = maxOf(v - step, (cx0 - vw / 5).coerceAtLeast(0), 0)
-                                                            scope.launch { try { hs.animateScrollTo(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                                                            scope.launch { try { hGlide.slide(hs, t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                                                             return@onPreviewKeyEvent true
                                                         }
                                                     }
@@ -1504,7 +1504,7 @@ fun EpgGrid(
                                                 // Tuile suivante déjà créée (dans la zone préparée) : déplacement normal ; sinon on fait défiler d'abord.
                                                 if (nxPx <= hiPx - 40) return@onPreviewKeyEvent false
                                                 scope.launch {
-                                                    try { hs.animateScrollTo((nxPx - vw / 5).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                                                    try { hGlide.slide(hs, (nxPx - vw / 5).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                                                     delay(60)
                                                     horizAt[0] = android.os.SystemClock.uptimeMillis()
                                                     try { preqs[ni].requestFocus() } catch (e: Exception) { }
@@ -1597,6 +1597,7 @@ fun EpgGrid(
                                                     // Une seconde vérification corrige le défilement automatique d'Android qui pouvait s'arrêter avant.
                                                     // Droite / Gauche sur un programme qui tient à l'écran : on le montre en entier tout de suite
                                                     // (avant, il fallait une touche de plus, qui ne faisait que glisser la grille). Haut / Bas : rien ne change.
+                                                    val byLR = horizAt[0] > 0L && android.os.SystemClock.uptimeMillis() - horizAt[0] < 300L
                                                     val whole = !useReq && ePx - xPx <= vw - 44 && horizAt[0] > 0L && android.os.SystemClock.uptimeMillis() - horizAt[0] < 300L
                                                     horizAt[0] = 0L
                                                     val tgtX = if (useReq) 0 else maxOf(xPx - vw / 5, if (whole) ePx - vw + 44 else 0, 0)
@@ -1604,7 +1605,8 @@ fun EpgGrid(
                                                     if (hHold) Unit
                                                     else if ((whole && ePx > vs + vw - 40) || useReq || xPx < vs || xPx > vs + (vw * 0.7f).toInt() || ePx < vs + 80) {
                                                         scope.launch {
-                                                            try { hs.animateScrollTo(tgtX) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                                                            // Droite / Gauche : vrai glissement (avant : 2 h parcourues en 2 ou 3 images). Haut / Bas : comme avant.
+                                                            try { if (byLR) hGlide.slide(hs, tgtX) else hs.animateScrollTo(tgtX) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                                                             delay(40)
                                                             if (kotlin.math.abs(hs.value - tgtX) > 2) try { hs.scrollTo(tgtX) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                                                         }
@@ -2088,6 +2090,27 @@ private class HourGlide {
     private var job: kotlinx.coroutines.Job? = null
     fun busy(px: Float) = job?.isActive == true && left > px
     fun stop() { job?.cancel() }
+    // Appui simple : un seul glissement d'un tiers de seconde, compté en images affichées (comme l'accueil).
+    // Un nouvel appui repart de l'endroit où la grille se trouve, sans attendre la fin.
+    suspend fun slide(hs: androidx.compose.foundation.ScrollState, x: Int, ms: Float = 340f) {
+        val from = hs.value
+        val dist = (x.coerceIn(0, hs.maxValue) - from).toFloat()
+        if (dist == 0f) return
+        hs.scroll {
+            var last = androidx.compose.runtime.withFrameNanos { it }
+            var t = 0f
+            var done = 0f
+            while (t < ms) {
+                val n = androidx.compose.runtime.withFrameNanos { it }
+                t += ((n - last) / 1_000_000f).coerceIn(0f, 17f)
+                last = n
+                val k = (t / ms).coerceAtMost(1f)
+                val at = dist * (1f - (1f - k) * (1f - k))      // part tout de suite, ralentit à l'arrivée
+                scrollBy(at - done)
+                done = at
+            }
+        }
+    }
     fun to(scope: kotlinx.coroutines.CoroutineScope, hs: androidx.compose.foundation.ScrollState, x: Int, speed: Float) {
         goal = x.coerceIn(0, hs.maxValue)
         left = kotlin.math.abs(goal - hs.value).toFloat()
