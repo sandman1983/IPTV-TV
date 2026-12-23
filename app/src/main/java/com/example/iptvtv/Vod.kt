@@ -2513,6 +2513,14 @@ private fun DetailPage(
     val epRs = epRsMap.getOrPut(season) { androidx.compose.foundation.lazy.LazyListState() }
     val seasonRs = androidx.compose.foundation.lazy.rememberLazyListState()
     val epIdx = remember(v) { HashMap<Int, Int>() }
+    // Glissement gauche / droite des épisodes et des titres similaires : le même que l'accueil.
+    val epBar = remember(v, season) { BarGlide(200f) }
+    val simBar = remember(v) { BarGlide(100f) }
+    val epBump = remember { EdgeBump() }
+    val simBump = remember { EdgeBump() }
+    val dBumpPx = with(rDens) { 14.dp.toPx() }
+    val epHas = remember { booleanArrayOf(false) }
+    val epJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     var sTick by remember(v) { mutableStateOf(0) }
     // Appui long sur un épisode : petit menu (Lire / Lire depuis le début / Marquer vu ou non vu).
     var epMenu by remember(v) { mutableStateOf<Ep?>(null) }
@@ -2816,9 +2824,10 @@ private fun DetailPage(
                             l.isEmpty() -> Text("None of the similar titles are available from your provider.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
                             else -> Box(Modifier.fillMaxWidth()) {
                                 LazyRow(state = simRs, contentPadding = PaddingValues(start = 8.dp, end = 200.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                    modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->
+                                    modifier = Modifier.padding(start = 40.dp).onPlaced { simBar.co[0] = it }.bump(simBump).onPreviewKeyEvent { ev ->
                                         // Haut : la dernière photo choisie dans la distribution (pas celle juste au-dessus).
-                                        if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && !cast.isNullOrEmpty()) { goRow("cast#${lastIn[0]}", true); true }
+                                        if (simBar.key(ev, lastIn[1], l.lastIndex) { simBump.hit(scope, dBumpPx) }) true
+                                        else if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && !cast.isNullOrEmpty()) { goRow("cast#${lastIn[0]}", true); true }
                                         else if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown) true
                                         else false
                                     }) {
@@ -2826,8 +2835,8 @@ private fun DetailPage(
                                         val x = l[si]
                                         VCard(x, null, rq("sim#$si"), {}, {
                                             lastIn[1] = si
-                                            scope.launch { try { rowTo(simRs, si, rDens) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
-                                        }) { DetailBack.forKey = vodKey(v); DetailBack.simIdx = si; onOpen(x) }
+                                            simBar.go(scope, simRs, rowTarget(simRs, si, rDens), cards = true)
+                                        }, own = ownBarScroll(simBar)) { DetailBack.forKey = vodKey(v); DetailBack.simIdx = si; onOpen(x) }
                                     }
                                 }
                                 EdgeFade(Modifier.matchParentSize(), base)
@@ -2998,8 +3007,9 @@ private fun DetailPage(
                     Box(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                         if (d == null) Box(Modifier.padding(start = 48.dp, top = 30.dp)) { VLoading("") }
                         else LazyRow(state = epRs, contentPadding = PaddingValues(start = 8.dp, end = 200.dp, top = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp),
-                            modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->
+                            modifier = Modifier.padding(start = 40.dp).onPlaced { epBar.co[0] = it }.onFocusChanged { epHas[0] = it.hasFocus }.bump(epBump).onPreviewKeyEvent { ev ->
                                 if (ev.type != KeyEventType.KeyDown) false
+                                else if (epBar.key(ev, epIdx[season] ?: defIdx(season), eps.lastIndex) { epBump.hit(scope, dBumpPx) }) true
                                 else if (ev.key == Key.DirectionUp) { goSeason(); true }
                                 else if (ev.key == Key.DirectionDown && !cast.isNullOrEmpty()) { go("cast#${lastIn[0]}", 3); true }
                                 else if (ev.key == Key.DirectionDown && !sims.isNullOrEmpty()) { go("sim#${lastIn[1]}", 3); true }
@@ -3011,10 +3021,15 @@ private fun DetailPage(
                                 val m = metaAl[season]?.get(e.num)
                                 EpCard(e, m?.name?.ifBlank { null } ?: e.title, m?.still?.ifBlank { null } ?: sharpImg(e.img), x, rq("sep#$ei"),
                                     onFocused = {
-                                        focEp = e; epIdx[season] = ei; deep = true
+                                        epIdx[season] = ei; deep = true
+                                        // Touche maintenue : les détails de l'épisode attendent l'arrêt (sinon ceux de chaque épisode défilaient).
+                                        epJob[0]?.cancel()
+                                        if (epBar.holding) epJob[0] = scope.launch { delay(300); if (epHas[0]) focEp = e }
+                                        else focEp = e
                                         if (ls.firstVisibleItemIndex != 0) scope.launch { try { ls.scrollToItem(0) } catch (ex: Exception) { } }
-                                        scope.launch { try { rowTo(epRs, ei, rDens, gapDp = 20.dp) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex } }
+                                        epBar.go(scope, epRs, rowTarget(epRs, ei, rDens, 20.dp), cards = true)
                                     },
+                                    own = ownBarScroll(epBar),
                                     onLong = { epMenuIdx = ei; epMenu = e },
                                     isNew = isRecentAir(m?.air)) { EpBack.forKey = vodKey(v); EpBack.epId = e.id; onPlayEp(v, e, !part(x)) }
                             }
@@ -3061,8 +3076,9 @@ private fun DetailPage(
                             l.isEmpty() -> Text("None of the similar series are available from your provider.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
                             else -> Box(Modifier.fillMaxWidth()) {
                                 LazyRow(state = simRs, contentPadding = PaddingValues(start = 8.dp, end = 200.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                    modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->
+                                    modifier = Modifier.padding(start = 40.dp).onPlaced { simBar.co[0] = it }.bump(simBump).onPreviewKeyEvent { ev ->
                                         if (ev.type != KeyEventType.KeyDown) false
+                                        else if (simBar.key(ev, lastIn[1], l.lastIndex) { simBump.hit(scope, dBumpPx) }) true
                                         else if (ev.key == Key.DirectionUp && !cast.isNullOrEmpty()) { go("cast#${lastIn[0]}", 3); true }
                                         else if (ev.key == Key.DirectionUp && eps.isNotEmpty()) { goEp(); true }
                                         else ev.key == Key.DirectionDown
@@ -3071,8 +3087,8 @@ private fun DetailPage(
                                         val x = l[si]
                                         VCard(x, null, rq("sim#$si"), {}, {
                                             lastIn[1] = si; focEp = null
-                                            scope.launch { try { rowTo(simRs, si, rDens) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
-                                        }) { DetailBack.forKey = vodKey(v); DetailBack.simIdx = si; onOpen(x) }
+                                            simBar.go(scope, simRs, rowTarget(simRs, si, rDens), cards = true)
+                                        }, own = ownBarScroll(simBar)) { DetailBack.forKey = vodKey(v); DetailBack.simIdx = si; onOpen(x) }
                                     }
                                 }
                                 EdgeFade(Modifier.matchParentSize(), base)
@@ -3295,7 +3311,7 @@ private fun DIcon(kind: String, col: Color) {
 // Épisode (comme la maquette) : image 16:9, badge « E5 » en haut à gauche, ✓ en haut à droite si vu,
 // titre sur l'image (dégradé sombre en bas) et barre de progression dorée.
 @Composable
-private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long>?, req: FocusRequester, onFocused: () -> Unit, onLong: () -> Unit, isNew: Boolean = false, onClick: () -> Unit) {
+private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long>?, req: FocusRequester, onFocused: () -> Unit, onLong: () -> Unit, isNew: Boolean = false, own: Modifier = Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
     // Agrandissement depuis le bas au centre, et 20 dp entre les cartes : la carte choisie ne touche plus ses voisines.
@@ -3303,7 +3319,7 @@ private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long
     val sh = RoundedCornerShape(10.dp)
     val done = w != null && w.second > 0L && w.first >= w.second * 0.95
     Box(
-        Modifier.width(216.dp).aspectRatio(16f / 9f)
+        own.width(216.dp).aspectRatio(16f / 9f)
             .graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
             .onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
             .focusRequester(req)
