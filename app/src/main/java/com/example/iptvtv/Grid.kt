@@ -772,6 +772,9 @@ fun EpgGrid(
     val mids = remember { floatArrayOf(-1f, -1f, 0f) }
     // Heure de la dernière touche Droite / Gauche qui change de programme (0 = non) : la tuile choisie est alors montrée en entier.
     val horizAt = remember { longArrayOf(0L) }
+    val hGlide = remember { HourGlide() }          // Gauche / Droite maintenues : la grille glisse d'un mouvement continu
+    var hHold by remember { mutableStateOf(false) }
+    val hEnd = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     LaunchedEffect(cat) {
         if (catFirst) { catFirst = false; return@LaunchedEffect }
         // Nouvelle catégorie : le panneau de détails ne s'ouvre que sur la chaîne en cours de lecture si elle en fait partie ;
@@ -1424,6 +1427,45 @@ fun EpgGrid(
                                             // Long programme qui dépasse l'écran (comme TiviMate) : Droite / Gauche font d'abord défiler la grille
                                             // d'une heure en gardant la sélection ; on passe au programme voisin quand son bord est visible.
                                             // Seulement s'il est plus long que l'écran : sinon une touche = un programme (la grille le montre en entier dès qu'il est choisi).
+                                            // Touche maintenue : programme par programme, au rythme de la grille, dans les deux sens. (Avant, Gauche allait plus vite que la
+                                            // grille : le programme voisin n'existait pas encore et la sélection sautait d'un coup au programme en cours.)
+                                            if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionRight || ev.key == Key.DirectionLeft)) {
+                                                val sp = sel
+                                                val sg = sp?.second
+                                                val c0i = if (sp != null && sp.first.id == ch.id && sg != null) progs.indexOfFirst { it.start == sg.start } else -1
+                                                if (ev.nativeKeyEvent.repeatCount > 0 && c0i >= 0) {
+                                                    hHold = true
+                                                    hEnd[0]?.cancel()
+                                                    hEnd[0] = scope.launch { delay(300); hHold = false; hGlide.pend = -1 }
+                                                    if (hGlide.busy(with(density) { 110.dp.toPx() })) return@onPreviewKeyEvent true
+                                                    fun px0(i: Int) = with(density) { ((if (i == 0 && progs[i].start <= nowMs) 0L else maxOf(progs[i].start, winStart) - winStart) / 60000f * DPM).dp.toPx() }.toInt()
+                                                    fun px1(i: Int) = with(density) { ((minOf(progs[i].stop, winEnd) - winStart) / 60000f * DPM).dp.toPx() }.toInt()
+                                                    val right = ev.key == Key.DirectionRight
+                                                    val ci = if (hGlide.pendCh == ch.id && hGlide.pend in progs.indices) hGlide.pend else c0i
+                                                    val spd = with(density) { 1.3.dp.toPx() }
+                                                    val v = hs.value
+                                                    // Programme plus large que l'écran : on le parcourt d'abord jusqu'au bout.
+                                                    val long = px1(ci) - px0(ci) > vw - 44
+                                                    if (long && right && px1(ci) > v + vw - 40) { hGlide.to(scope, hs, px1(ci) - (vw * 0.8f).toInt(), spd); return@onPreviewKeyEvent true }
+                                                    if (long && !right && ci > tgt && px0(ci) < v) { hGlide.to(scope, hs, maxOf(px0(ci) - vw / 5, 0), spd); return@onPreviewKeyEvent true }
+                                                    val ni = if (right) ci + 1 else ci - 1
+                                                    // Début (programme en cours) : la grille revient tout à gauche et on s'arrête ; un nouvel appui ouvre le menu.
+                                                    if (!right && ni < tgt) { hGlide.to(scope, hs, 0, spd); return@onPreviewKeyEvent true }
+                                                    if (ni !in progs.indices) return@onPreviewKeyEvent true
+                                                    val fits = px1(ni) - px0(ni) <= vw - 44
+                                                    hGlide.to(scope, hs, if (ni == tgt) 0 else maxOf(px0(ni) - vw / 5, if (fits) px1(ni) - vw + 44 else 0, 0), spd)
+                                                    hGlide.pendCh = ch.id; hGlide.pend = ni
+                                                    scope.launch {
+                                                        for (k in 0 until 40) {
+                                                            if (hGlide.pend != ni || hGlide.pendCh != ch.id) break
+                                                            if (try { (if (ni == tgt) rr else preqs[ni]).requestFocus(); true } catch (e: Exception) { false }) break
+                                                            androidx.compose.runtime.withFrameNanos { }
+                                                        }
+                                                    }
+                                                    return@onPreviewKeyEvent true
+                                                }
+                                                hHold = false; hGlide.pend = -1; hGlide.stop()
+                                            }
                                             if (ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionRight || ev.key == Key.DirectionLeft)) {
                                                 val sp = sel
                                                 if (sp != null && sp.first.id == ch.id && sp.second != null) {
@@ -1558,7 +1600,9 @@ fun EpgGrid(
                                                     val whole = !useReq && ePx - xPx <= vw - 44 && horizAt[0] > 0L && android.os.SystemClock.uptimeMillis() - horizAt[0] < 300L
                                                     horizAt[0] = 0L
                                                     val tgtX = if (useReq) 0 else maxOf(xPx - vw / 5, if (whole) ePx - vw + 44 else 0, 0)
-                                                    if ((whole && ePx > vs + vw - 40) || useReq || xPx < vs || xPx > vs + (vw * 0.7f).toInt() || ePx < vs + 80) {
+                                                    // Touche maintenue : la grille est déjà en route.
+                                                    if (hHold) Unit
+                                                    else if ((whole && ePx > vs + vw - 40) || useReq || xPx < vs || xPx > vs + (vw * 0.7f).toInt() || ePx < vs + 80) {
                                                         scope.launch {
                                                             try { hs.animateScrollTo(tgtX) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                                                             delay(40)
@@ -1600,7 +1644,8 @@ fun EpgGrid(
                             val open = sp != null && sp.first.id == ch.id
                             val closing = !open && panelFrom == ch.id
                             var shownP by remember { mutableStateOf<Prog?>(null) }
-                            if (open) shownP = sp?.second
+                            // Gauche / Droite maintenues : les détails attendent l'arrêt (sinon l'image et le texte de chaque programme défilaient).
+                            if (open && (!hHold || shownP == null)) shownP = sp?.second
                             // Touche maintenue : panneau replié (ni image ni texte à préparer pour chaque ligne).
                             if ((open || closing) && holdF > 0.01f) Box(
                                 Modifier.fillMaxWidth().clipToBounds().layout { m, c ->
@@ -2031,5 +2076,40 @@ private fun LabelBtn(kind: Int, label: String, selected: Boolean, onClick: () ->
             fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
             modifier = Modifier.padding(top = 4.dp).wrapContentWidth(unbounded = true)
         )
+    }
+}
+
+// Glissement horizontal de la grille, touche maintenue : vitesse constante (une heure en 0,2 s), arrivée en douceur.
+// Compté en images affichées : une image lente ne fait pas sauter la grille.
+private class HourGlide {
+    var pend = -1; var pendCh = 0      // programme déjà demandé (sa tuile n'est peut-être pas encore créée) et sa chaîne
+    private var goal = 0
+    private var left = 0f
+    private var job: kotlinx.coroutines.Job? = null
+    fun busy(px: Float) = job?.isActive == true && left > px
+    fun stop() { job?.cancel() }
+    fun to(scope: kotlinx.coroutines.CoroutineScope, hs: androidx.compose.foundation.ScrollState, x: Int, speed: Float) {
+        goal = x.coerceIn(0, hs.maxValue)
+        left = kotlin.math.abs(goal - hs.value).toFloat()
+        if (job?.isActive == true) return
+        job = scope.launch {
+            hs.scroll {
+                var last = androidx.compose.runtime.withFrameNanos { it }
+                var vel = 0f
+                while (true) {
+                    val n = androidx.compose.runtime.withFrameNanos { it }
+                    val dt = ((n - last) / 1_000_000f).coerceIn(0f, 34f)
+                    last = n
+                    val d = (goal - hs.value).toFloat()
+                    val a = kotlin.math.abs(d)
+                    left = a
+                    if (a <= 1f) { scrollBy(d); break }
+                    val want = minOf(speed, maxOf(a * 0.02f, 0.06f)) * (if (d > 0f) 1f else -1f)
+                    vel += (want - vel) * (1f - kotlin.math.exp(-dt / 12f))
+                    val mv = vel * dt
+                    scrollBy(if (mv * d > 0f && kotlin.math.abs(mv) > a) d else mv)
+                }
+            }
+        }
     }
 }
