@@ -984,18 +984,6 @@ fun SportsScreen(
         // (quelle que soit la compétition choisie : le grand match ne disparaît pas tant que sa chaîne joue).
         val fmRe = if (fm0 != null) null else playing?.let { p -> reairOn.firstOrNull { m -> m.chans.any { it.first.id == p.id && it.second.start <= clock && clock < it.second.stop } } }
         val fm = fm0 ?: fmRe
-        // Aide pour la carte sélectionnée.
-        // Aide : sur le match du mini téléviseur, ce que fait OK ; sur une autre carte, on nomme ce match (sinon l'aide semblait parler du grand match).
-        val hint = focused?.let { f ->
-            if (focusedRow.startsWith("re_")) {
-                val nowOn = f.chans.any { it.second.start <= clock && clock < it.second.stop }
-                return@let "${f.fx.home.short} \u2013 ${f.fx.away.short} \u00b7 played ${whenPlayed(f.fx.kick, clock)} \u00b7 " +
-                    (if (nowOn) "OK watch" else "OK: record or remind") + " \u00b7 Hold OK: all airings"
-            }
-            val act = when { isLive(f.fx, clock) && f.chans.isNotEmpty() -> "OK full screen \u00b7 Hold OK: watch on\u2026"; preAir(f) -> "On air now \u00b7 OK full screen"; f.chans.isEmpty() -> "Not on your channels"; else -> "OK: record or remind" }
-            if (fm != null && f.key == fm.key) act
-            else "${f.fx.home.short} \u2013 ${f.fx.away.short} \u00b7 " + (if (isLive(f.fx, clock)) minuteLabel(f.fx, clock) else whenLabel(f.fx.kick, clock)) + " \u00b7 " + act
-        }.orEmpty()
         // Buteurs absents du tableau des scores : fiche du match (seulement le match du haut, en direct, s'il y a des buts).
         var extraGoals by remember { mutableStateOf<Pair<Long, List<Goal>>?>(null) }
         val needGoals = fm != null && (isLive(fm.fx, clock) || fmRe != null) && fm.fx.goals.isEmpty() && ((fm.fx.sh ?: 0) + (fm.fx.sa ?: 0)) > 0
@@ -1026,14 +1014,12 @@ fun SportsScreen(
             else Modifier)) {
             if (fm != null) {
                 val eg = extraGoals?.takeIf { it.first == fm.fx.id && fm.fx.goals.isEmpty() }?.second
-                MatchInfo(fm, isLive(fm.fx, clock), clock, chosen(fm), cfg, eg, if (heroF) "OK full screen" else hint, reair = fmRe != null)
+                MatchInfo(fm, isLive(fm.fx, clock), clock, chosen(fm), cfg, eg, if (heroF) "OK full screen" else "", reair = fmRe != null)
             } else Column(Modifier.fillMaxSize().padding(top = 4.dp)) {
                 // Rien ou une chaîne ordinaire dans le mini téléviseur.
                 if (playing != null) Text(niceName(playing.name), color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(6.dp))
                 Text("Select a live match to watch it here", color = Th.sub, fontSize = 15.sp)
-                Spacer(Modifier.weight(1f))
-                if (hint.isNotEmpty()) Text(hint, color = Th.text, fontSize = 13.sp, maxLines = 1)
             }
         }
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
@@ -1613,7 +1599,7 @@ object Stadium {
     private var loaded = false
     // Dernière recherche (affichée dans Football › Customize pour vérifier) .
     var status by androidx.compose.runtime.mutableStateOf("")
-    private fun file(c: Context) = java.io.File(c.filesDir, "stadiums2.json")
+    private fun file(c: Context) = java.io.File(c.filesDir, "stadiums3.json")
     @Synchronized private fun load(c: Context) {
         if (loaded) return; loaded = true
         try { val o = JSONObject(file(c).readText()); for (k in o.keys()) map[k] = o.optString(k) } catch (e: Exception) { }
@@ -1659,24 +1645,31 @@ object Stadium {
             if (lastCode in 200..299) JSONObject(con.inputStream.bufferedReader().use { it.readText() }) else null
         } finally { con.disconnect() }
     } catch (e: Exception) { lastCode = -1; null }
+    // L'article parle-t-il d'un stade ? D'après sa courte description (« Football stadium in Spain ») ou son titre.
+    // Sans cette vérification, le stade sans photo laissait la place à l'article suivant : un entraîneur, un club…
+    private val RX_PLACE = Regex("stadium|stadion|\\bstade\\b|est[a\u00e1]dio|\\barena\\b|football ground|sports ground|sports venue|velodrome", RegexOption.IGNORE_CASE)
+    private fun isPlace(o: JSONObject?): Boolean {
+        val t = o?.optString("title").orEmpty()
+        val d = o?.optString("description").orEmpty()
+        return !t.startsWith("List of", true) && RX_PLACE.containsMatchIn(d.ifBlank { t })
+    }
     private fun okPic(u: String?): String? = u?.takeIf { it.isNotBlank() && !it.contains(".svg", true) }
     fun find(c: Context, venue: String): String {
         cached(c, venue)?.let { if (it.isNotEmpty()) status = "$venue \u00b7 photo ready"; return it }
         // « stadium » ajouté si le nom ne le dit pas (ex. « Stamford Bridge » : le stade, pas la bataille).
         val term = if (Regex("stad|arena|estadio|stadion", RegexOption.IGNORE_CASE).containsMatchIn(venue)) venue else "$venue stadium"
         val q = java.net.URLEncoder.encode(term, "UTF-8")
-        // 1) Recherche avec l'image principale des 3 premiers articles.
-        val j = wiki("https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrsearch=$q&gsrlimit=3" +
-            "&prop=pageimages&piprop=thumbnail&pithumbsize=1280")
+        // 1) Recherche avec l'image principale des 6 premiers articles (seulement ceux qui parlent d'un stade).
+        val j = wiki("https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrsearch=$q&gsrlimit=6" +
+            "&prop=pageimages%7Cdescription&pilimit=6&piprop=thumbnail&pithumbsize=1280")
         var answered = j != null
         val pages = j?.optJSONObject("query")?.optJSONObject("pages")
         val list = pages?.keys()?.asSequence()?.mapNotNull { pages.optJSONObject(it) }?.sortedBy { it.optInt("index", 99) }?.toList().orEmpty()
-        var url = list.firstNotNullOfOrNull { okPic(it.optJSONObject("thumbnail")?.optString("source")) }.orEmpty()
+        var url = list.filter { isPlace(it) }.firstNotNullOfOrNull { okPic(it.optJSONObject("thumbnail")?.optString("source")) }.orEmpty()
         // 2) Sinon : la fiche résumée de l'article au nom exact du stade.
         if (url.isEmpty()) {
             val t = java.net.URLEncoder.encode(venue.replace(' ', '_'), "UTF-8").replace("+", "%20")
-            val r = wiki("https://en.wikipedia.org/api/rest_v1/page/summary/$t")
-            if (r != null) answered = true
+            val r = wiki("https://en.wikipedia.org/api/rest_v1/page/summary/$t")?.also { answered = true }?.takeIf { isPlace(it) }
             url = okPic(r?.optJSONObject("originalimage")?.optString("source")) ?: okPic(r?.optJSONObject("thumbnail")?.optString("source")).orEmpty()
         }
         if (!answered) { status = "$venue \u00b7 Wikipedia didn't answer" + (if (lastCode > 0) " (HTTP $lastCode)" else " (no connection)"); return "" }   // on réessaiera
@@ -2103,6 +2096,9 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
     val fr = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(50); try { fr.requestFocus() } catch (e: Exception) { } }
     val okFired = remember { booleanArrayOf(true) }
+    // Ligne de temps à l'écran (pause, retard, ou juste après ⏯ ⏪ ⏩) : Gauche / Droite la parcourent, comme Netflix / DAZN.
+    val lineOn = shift.paused || late || (shift.engaged && tNow - shift.touch < 6000L)
+    val onLine = lineOn && shift.can && bar && panel.isEmpty() && fx != null
 
     Box(
         Modifier.fillMaxSize().focusRequester(fr)
@@ -2121,12 +2117,15 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                         if (down && ev.nativeKeyEvent.repeatCount == 0) {
                             // Comme le bandeau d'info en TV en direct : OK montre la barre du match ; OK sur la barre ouvre « Watch on ».
-                            if (panel.isEmpty()) { if (bar && m != null) { opts = emptyList(); vers = emptyList(); ready = false; panel = "watch" } else showBar() } else choose()
+                            // En pause : OK reprend la lecture.
+                            if (panel.isEmpty() && shift.paused) { shift.toggle(); showBar() }
+                            else if (panel.isEmpty()) { if (bar && m != null) { opts = emptyList(); vers = emptyList(); ready = false; panel = "watch" } else showBar() } else choose()
                         }
                         true
                     }
                     Key.DirectionLeft -> {
-                        if (down && ev.nativeKeyEvent.repeatCount == 0) when (panel) {
+                        if (onLine) { if (down) { shift.key(-1, ev.nativeKeyEvent.repeatCount); showBar() } }
+                        else if (down && ev.nativeKeyEvent.repeatCount == 0) when (panel) {
                             // Rediffusion : pas de « Live now » (ça n'a pas de sens pendant un match déjà joué).
                             "" -> { sel = leftL.indexOfFirst { it.key == m?.key }.coerceAtLeast(0); panel = "live" }
                             "watch" -> { panel = ""; showBar() }
@@ -2135,7 +2134,8 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
                         true
                     }
                     Key.DirectionRight -> {
-                        if (down && panel == "live") { panel = ""; showBar() }
+                        if (onLine) { if (down) { shift.key(1, ev.nativeKeyEvent.repeatCount); showBar() } }
+                        else if (down && panel == "live") { panel = ""; showBar() }
                         true
                     }
                     else -> when {
@@ -2178,13 +2178,12 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
         ) {
             if (fx != null) {
                 // La ligne prend la place des buteurs : la barre ne bouge pas.
-                val lineOn = shift.msg || shift.paused || late || (shift.engaged && tNow - shift.touch < 6000L)
                 val pr = (m?.chans.orEmpty() + SportsMem.reairs.firstOrNull { it.key == m?.key }?.chans.orEmpty())
                     .filter { it.first.id == cur.id }.map { it.second }.firstOrNull { it.start <= tNow && tNow < it.stop }
                 val from = if (shift.local) Tshift.first() else if (shift.replay) minOf(pr?.start ?: (tNow - 7200000L), if (tPos > 0L) tPos else tNow) else 0L
                 val to = if (shift.local) tNow else if (shift.replay) (pr?.stop ?: tNow) else 0L
                 val ln: @Composable (Modifier) -> Unit = { md -> MatchLine(from, to, tNow, if (tPos > 0L) tPos else tNow, shift.paused, shift.msg, md) }
-                MatchBar(fx, live, clock, if (hideSc || noSpoil) emptyList() else goals, cur, hideSc, noSpoil, if (lineOn) ln else null)
+                MatchBar(fx, live, clock, if (hideSc || noSpoil) emptyList() else goals, cur, hideSc, noSpoil, if (lineOn || shift.msg) ln else null)
             }
         }
         // Barre cachée : la pastille rappelle la pause ou le retard.
