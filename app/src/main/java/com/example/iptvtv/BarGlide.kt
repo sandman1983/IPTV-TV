@@ -29,7 +29,8 @@ import kotlin.math.exp
 
 // Glissement des barres de catégories / chaînes (guide, replay, liste horizontale) : le même que la barre des compétitions du
 // football (0,26 s). Compté en images affichées : une image lente juste après l'appui ne fait plus sauter la barre.
-class BarGlide(private val holdMs: Float = 200f) {
+// pair : liste où une ligne sur deux est un titre (rangées du football).
+class BarGlide(private val holdMs: Float = 200f, private val pair: Boolean = false) {
     val co = arrayOfNulls<LayoutCoordinates>(1)     // la barre, pour ownBarScroll
     private val sizes = HashMap<Int, Int>()         // largeur de chaque pastille déjà vue
     private var count = -1
@@ -78,6 +79,37 @@ class BarGlide(private val holdMs: Float = 200f) {
         return false
     }
 
+    // Haut / Bas maintenus entre des rangées : on ne passe à la rangée suivante que quand la page a presque fini de bouger.
+    // (Avant : la sélection changeait 20 fois par seconde et relançait le glissement à chaque fois : la page restait bloquée, puis sautait.)
+    private var left = 0f                           // ce qu'il reste à parcourir, en rangées
+    val holding get() = held
+    val chasing get() = chaseJob?.isActive == true
+    fun keyV(ev: KeyEvent): Boolean {
+        if (ev.type != KeyEventType.KeyDown || (ev.key != Key.DirectionUp && ev.key != Key.DirectionDown)) return false
+        held = ev.nativeKeyEvent.repeatCount > 0
+        if (held && chasing && left > 0.55f) return true
+        left = 1.5f
+        return false
+    }
+
+    // Touche maintenue : la page suit la sélection d'un mouvement continu. Faux = appui simple, au glissement habituel de le faire.
+    fun follow(scope: CoroutineScope, st: LazyListState, t: Int): Boolean {
+        if (!held && !chasing) return false
+        goal = t
+        if (chasing) return true
+        chaseJob = scope.launch {
+            for (k in 0 until 8) {      // en montant, le système tente parfois son propre déplacement, qui arrête le nôtre : on reprend
+                chase(this, st)
+                if (st.firstVisibleItemIndex == goal && st.firstVisibleItemScrollOffset == 0) return@launch
+                withFrameNanos { }
+            }
+            st.scrollToItem(goal)
+        }
+        return true
+    }
+
+    private fun sizeOf(i: Int, avg: Int): Int = sizes[i] ?: (if (pair) sizes.entries.firstOrNull { (it.key - i) % 2 == 0 }?.value else null) ?: avg
+
     // Distance jusqu'à la carte t (d'après les largeurs connues si elle n'est pas à l'écran).
     private fun dist(st: LazyListState, t: Int): Int {
         val li = st.layoutInfo
@@ -86,7 +118,7 @@ class BarGlide(private val holdMs: Float = 200f) {
         li.visibleItemsInfo.firstOrNull { it.index == t }?.let { return it.offset }
         val avg = if (sizes.isEmpty()) 0 else sizes.values.sum() / sizes.size
         val f = st.firstVisibleItemIndex
-        val len = (minOf(t, f) until maxOf(t, f)).sumOf { i -> (sizes[i] ?: avg) + li.mainAxisItemSpacing }
+        val len = (minOf(t, f) until maxOf(t, f)).sumOf { i -> sizeOf(i, avg) + li.mainAxisItemSpacing }
         return (if (t > f) len else -len) - st.firstVisibleItemScrollOffset
     }
 
@@ -103,7 +135,9 @@ class BarGlide(private val holdMs: Float = 200f) {
                     val a = abs(d)
                     if (a <= 1f) { if (a > 0f) scrollBy(d); break }
                     val li = st.layoutInfo
-                    val step = ((li.visibleItemsInfo.firstOrNull()?.size ?: 0) + li.mainAxisItemSpacing).coerceAtLeast(1).toFloat()
+                    val one = if (pair) sizeOf(0, 0) + sizeOf(1, 0) else li.visibleItemsInfo.maxOfOrNull { it.size } ?: 0
+                    val step = (one + li.mainAxisItemSpacing).coerceAtLeast(1).toFloat()
+                    left = a / step
                     val top = step / holdMs * maxOf(1f, a / (step * 1.6f))     // en retard : elle accélère un peu
                     val want = minOf(top, maxOf(a * 0.02f, 0.06f)) * (if (d > 0f) 1f else -1f)
                     vel += (want - vel) * (1f - exp(-dt / 12f))

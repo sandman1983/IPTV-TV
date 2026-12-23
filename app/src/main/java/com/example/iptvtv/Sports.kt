@@ -1151,13 +1151,14 @@ fun SportsScreen(
             val rowSizes = remember { IntArray(2) }   // hauteur d'un titre, d'une rangée
             val goesDown = remember { BooleanArray(1) }   // sens du dernier déplacement entre rangées
             val rowBars = remember { HashMap<String, BarGlide>() }   // glissement gauche / droite de chaque rangée
+            val colBar = remember { BarGlide(250f, pair = true) }   // Haut / Bas maintenus
             fun scrollTo(rk: String, ix: Int) {
                 val t = titleIdx[rk] ?: return
                 // D'un seul mouvement (le système ne déplace plus la liste de son côté : voir ownScroll).
                 rowJob[0]?.cancel()
                 // (une carte voisine de la même rangée ne change pas le sens)
                 if (t != lc.firstVisibleItemIndex) goesDown[0] = t > lc.firstVisibleItemIndex
-                rowJob[0] = scope.launch {
+                if (!colBar.follow(scope, lc, t)) rowJob[0] = scope.launch {
                     // En montant, la rangée du dessus vient d'être créée hors de l'écran : le système tente quand même un déplacement,
                     // qui annulait le nôtre (la liste ne bougeait plus, sélection invisible). On passe après lui, et on recommence si besoin.
                     for (k in 0 until 6) {
@@ -1183,7 +1184,7 @@ fun SportsScreen(
                     lc.scrollToItem(t)
                 }
                 // Gauche / Droite : le même glissement que la barre des compétitions, sans attente.
-                rowStates[rk]?.let { st -> rowBars.getOrPut(rk) { BarGlide() }.go(scope, st, ix, cards = true) }
+                rowStates[rk]?.let { st -> rowBars.getOrPut(rk) { BarGlide(250f) }.go(scope, st, ix, cards = true) }
             }
             // Marge du bas : même la dernière rangée peut remonter tout en haut (sinon la liste s'arrête avant).
             val listH = maxHeight - SPORT_TOP - miniH - 4.dp
@@ -1205,16 +1206,16 @@ fun SportsScreen(
                         }
                         item(key = "r$rk") {
                             val rowSt = rowStates.getOrPut(rk) { androidx.compose.foundation.lazy.LazyListState() }
-                            val rowBar = rowBars.getOrPut(rk) { BarGlide() }
+                            val rowBar = rowBars.getOrPut(rk) { BarGlide(250f) }
                             val rowBmp = remember { EdgeBump() }
                             val bmpPx = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
                             LazyRow(
                                 state = rowSt,
                                 // En entrant dans la rangée : la carte quittée. Si elle n'est plus à l'écran (la rangée a changé ou défilé),
                                 // on la ramène d'abord, puis on pose la sélection (avant : la touche ne faisait rien).
-                                modifier = Modifier.topFade(lc, "r$rk", goesDown, rowSizes).ownScroll(colCo).onPlaced { rowBar.co[0] = it }.bump(rowBmp)
+                                modifier = Modifier.topFade(lc, "r$rk", goesDown, rowSizes, colBar).ownScroll(colCo).onPlaced { rowBar.co[0] = it }.bump(rowBmp)
                                     // Bout de la rangée : petit rebond (avant : la sélection montait sur les réglages Football).
-                                    .onPreviewKeyEvent { ev -> rowBar.key(ev, l.indexOfFirst { rk + it.key == rowLast[rk] }, l.lastIndex) { rowBmp.hit(scope, bmpPx) } }
+                                    .onPreviewKeyEvent { ev -> colBar.keyV(ev) || rowBar.key(ev, l.indexOfFirst { rk + it.key == rowLast[rk] }, l.lastIndex) { rowBmp.hit(scope, bmpPx) } }
                                     .focusProperties { enter = {
                                     val want = rowLast[rk]
                                     val at = if (want == null) -1 else l.indexOfFirst { rk + it.key == want }
@@ -2251,12 +2252,12 @@ private suspend fun androidx.compose.foundation.gestures.ScrollableState.glideBy
 // l'ancienne carte (heure, chaînes) entre le grand match et la nouvelle rangée.
 // En descendant (down) : la rangée quittée disparaît dès qu'elle commence à bouger (en 2 ou 3 images), sinon sa dernière ligne
 // (nom de la chaîne) restait visible en passant ; sizes[0] = hauteur du titre, donc la place d'une rangée au repos.
-private fun Modifier.topFade(st: androidx.compose.foundation.lazy.LazyListState, key: String, down: BooleanArray? = null, sizes: IntArray? = null): Modifier = this.graphicsLayer {
+private fun Modifier.topFade(st: androidx.compose.foundation.lazy.LazyListState, key: String, down: BooleanArray? = null, sizes: IntArray? = null, bar: BarGlide? = null): Modifier = this.graphicsLayer {
     val v = st.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
     alpha = if (v == null || v.size == 0) 1f
         else if (down?.get(0) == true && sizes != null) (1f - (sizes[0] - v.offset) / (v.size * 0.22f)).coerceIn(0f, 1f)
         else if (v.offset >= 0) 1f
-        else (1f + v.offset / (v.size * 0.35f)).coerceIn(0f, 1f)   // en montant : invisible tant que seul le bas de ses cartes dépasse
+        else (1f + v.offset / (v.size * (if (bar?.holding == true) 0.9f else 0.35f))).coerceIn(0f, 1f)   // en montant : invisible tant que seul le bas de ses cartes dépasse
 }
 
 // Carte qui sort par la gauche : ce qui est écrit dessus s'efface dès qu'elle bouge, la carte elle-même continue de glisser. Le score

@@ -1960,15 +1960,16 @@ fun Home(
                 if (ix >= lastRow) 1f else (1f - (rest - v.offset) / (v.size * 0.22f)).coerceIn(0f, 1f)
             }
             else if (v.offset >= 0) 1f
-            else (1f + v.offset / (v.size * 0.35f)).coerceIn(0f, 1f)   // en montant : invisible tant que seul le bas de ses cartes dépasse
+            else (1f + v.offset / (v.size * (if (colBar.holding) 0.9f else 0.35f))).coerceIn(0f, 1f)   // en montant : invisible tant que seul le bas de ses cartes dépasse
     }
     fun rowFocus(idx: Int) {
         val aligned = listState.firstVisibleItemIndex == idx && listState.firstVisibleItemScrollOffset == 0
         if (idx != lastRow || !aligned) {
             if (idx != lastRow) rowDown[0] = idx > lastRow
             // Une autre carte de la même rangée pendant le glissement : on le laisse finir.
-            if (idx == lastRow && colJob[0]?.isActive == true) return
+            if (idx == lastRow && (colJob[0]?.isActive == true || colBar.chasing)) return
             lastRow = idx
+            if (colBar.follow(homeScope, listState, idx.coerceAtLeast(0))) { colJob[0]?.cancel(); return }
             // Un seul glissement, comme le football (avant : le système déplaçait la liste un peu, petite pause, puis l'app finissait).
             colJob[0]?.cancel()
             colJob[0] = homeScope.launch {
@@ -2104,7 +2105,7 @@ fun Home(
                                 modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 2.dp)
                             )
                             key(recent.map { it.id }) {
-                                CardRow(recent, epg, onPlay, { cardMenu(it, true) }, { rowFocus(baseIdx - 1) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = 0, reqs = rowReqs, ready = rowReady, rowTitle = "#recent") { c, fo -> pvc.focus(c.id, fo); if (fo) heroFocus(c) }
+                                CardRow(recent, epg, onPlay, { cardMenu(it, true) }, { rowFocus(baseIdx - 1) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = 0, reqs = rowReqs, ready = rowReady, rowTitle = "#recent", colBar = colBar) { c, fo -> pvc.focus(c.id, fo); if (fo) heroFocus(c) }
                             }
                         }
                     }
@@ -2122,7 +2123,7 @@ fun Home(
                                 r.title.uppercase(), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 2.dp)
                             )
-                            CardRow(r.chans, epg, onPlay, { cardMenu(it, false) }, { rowFocus(baseIdx + ri - (if (ri > 0 && rows[ri - 1].header) 1 else 0)) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = rowNums.getOrElse(ri) { -1 }, reqs = rowReqs, ready = rowReady, rowTitle = r.title) { c, fo -> pvc.focus(c.id, fo); if (fo) heroFocus(c) }
+                            CardRow(r.chans, epg, onPlay, { cardMenu(it, false) }, { rowFocus(baseIdx + ri - (if (ri > 0 && rows[ri - 1].header) 1 else 0)) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = rowNums.getOrElse(ri) { -1 }, reqs = rowReqs, ready = rowReady, rowTitle = r.title, colBar = colBar) { c, fo -> pvc.focus(c.id, fo); if (fo) heroFocus(c) }
                         }
                     }
                 }
@@ -2140,7 +2141,7 @@ fun Home(
 fun CardRow(
     list: List<Channel>, epg: Epg, onPlay: (Channel) -> Unit, onEdit: (Channel) -> Unit, onRowFocus: () -> Unit,
     pv: ExoPlayer? = null, pvId: Int? = null, pvReady: Boolean = false,
-    rowIdx: Int = -1, reqs: List<FocusRequester>? = null, ready: BooleanArray? = null, rowTitle: String = "",
+    rowIdx: Int = -1, reqs: List<FocusRequester>? = null, ready: BooleanArray? = null, rowTitle: String = "", colBar: BarGlide? = null,
     onCardFocus: (Channel, Boolean) -> Unit = { _, _ -> }
 ) {
     val restoreId = remember { if (rowTitle.isNotEmpty() && rowTitle == HomeNav.cardRowTitle) HomeNav.cardId else HomeNav.NONE }
@@ -2220,6 +2221,7 @@ fun CardRow(
                 // Bas : la carte gardée par la rangée suivante (sa première la 1re fois), jamais un saut vers la droite.
                 val nxt = rowIdx + 1
                 if (ev.type == KeyEventType.KeyDown) userMoved = true
+                if (colBar?.keyV(ev) == true) return@onPreviewKeyEvent true
                 if (list.isNotEmpty() && rowBar.key(ev, curIdx[0], list.lastIndex) { bmp.hit(sc, bumpPx) }) return@onPreviewKeyEvent true
                 if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && reqs != null && rowIdx >= 0 &&
                     nxt < reqs.size && ready != null && ready.getOrElse(nxt) { false }
