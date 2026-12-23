@@ -1762,7 +1762,7 @@ fun ProgTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsPos: Lo
             )
         } else if (noTsMsg) {
             Text(
-                "Time-shift not available on this channel", color = Th.text.copy(alpha = 0.85f), fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+                "Timeshift is off · start it in Settings", color = Th.text.copy(alpha = 0.85f), fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
                 modifier = Modifier.align(Alignment.TopCenter).below(4.dp)
             )
         }
@@ -2041,7 +2041,7 @@ private fun PbTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsP
                     )
                 } else if (noTsMsg) {
                     Text(
-                        "Time-shift not available on this channel", color = Th.text.copy(alpha = 0.85f), fontSize = 10.sp, lineHeight = 13.sp,
+                        "Timeshift is off · start it in Settings", color = Th.text.copy(alpha = 0.85f), fontSize = 10.sp, lineHeight = 13.sp,
                         maxLines = 1, softWrap = false, modifier = Modifier.align(Alignment.Center)
                     )
                 }

@@ -788,7 +788,8 @@ fun App() {
             } else frozenMs = 0
             lastPos = pos
             if (okMs >= 20000) attempts = 0
-            if ((stuckMs >= 5000 || frozenMs >= 5000) && attempts < 3) {
+            // Timeshift : le lecteur lit nos fichiers, la reconnexion au fournisseur se fait dans Tshift.
+            if ((stuckMs >= 5000 || frozenMs >= 5000) && attempts < 3 && !Tshift.active) {
                 attempts++
                 stuckMs = 0
                 frozenMs = 0
@@ -979,7 +980,7 @@ fun App() {
                     
     }
 
-    LaunchedEffect(Unit) { Dvr.cleanup(ctx) }
+    LaunchedEffect(Unit) { Dvr.cleanup(ctx); Tshift.cleanup(ctx) }
     LaunchedEffect(Unit) { Favs.load(ctx) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -1036,6 +1037,7 @@ fun App() {
                 // Arrêt complet (pas seulement pause) : la connexion au serveur est fermée.
                 // Beaucoup de fournisseurs n'acceptent qu'une connexion : une ancienne restée ouverte bloquait le flux au retour.
                 try { exo.stop() } catch (e: Exception) { }
+                Tshift.stop()
                 stopped[0] = true
             } else if (event == Lifecycle.Event.ON_START && stopped[0]) {
                 stopped[0] = false
@@ -1062,8 +1064,10 @@ fun App() {
     LaunchedEffect(bg?.id) { bg?.let { AudioSync.use(ctx, "ch_${it.id}") } }
     // Clé : le flux de la chaîne en cours (changer de version relance la lecture, renommer ne la relance pas).
     val bgUrl = bg?.let { b -> all.firstOrNull { it.id == b.id }?.url ?: b.url }
-    LaunchedEffect(bg?.id, resumeTick, bgUrl) {
+    LaunchedEffect(bg?.id, resumeTick, bgUrl, Tshift.back) {
         ranBg[0] = bg?.id
+        // Timeshift lancé : sa connexion est fermée avant d'ouvrir la chaîne (une seule connexion). Sinon, ne fait rien.
+        Tshift.stopWait()
         // Pas de chaîne en direct pendant les enregistrements (ex. retour de l'écran d'accueil Android)
         val c = if (liveOff(liveScreen, cfg.bgSound)) null else bg
         if (c != null) {
@@ -2556,7 +2560,10 @@ fun PlayerScreen(
 
     // Replay pendant le direct (chaînes avec archive) : retour en arrière par minutes, début du programme, retour au direct.
     // Chaque saut redemande le flux au serveur à la bonne heure (1 à 2 s de chargement).
-    val canTs = Catchup.liveOk(c)
+    // Timeshift lancé à la main sur cette chaîne (Tshift.kt) : mêmes commandes que le replay, mais lues dans nos fichiers.
+    val shiftOn = Tshift.on && Tshift.chId == c.id
+    val canTs = Catchup.liveOk(c) || shiftOn
+    var tsLocal by remember { mutableStateOf(false) }      // tsT0 vient du timeshift (et non du replay du fournisseur)
     var tsT0 by remember { mutableStateOf(0L) }            // heure de début du flux en replay (0 = direct)
     var tsPend by remember { mutableStateOf<Long?>(null) } // heure demandée, chargée après une courte pause
     var tsUi by remember { mutableStateOf(0) }
@@ -2566,9 +2573,49 @@ fun PlayerScreen(
     // Pause du direct : heure de la pause (0 = pas en pause). À la reprise, le flux repart de là (replay).
     var livePauseAt by remember { mutableStateOf(0L) }
     val cNow by rememberUpdatedState(c)
-    fun tsCur(): Long = tsPend ?: if (tsT0 == 0L) (if (livePauseAt != 0L) livePauseAt else System.currentTimeMillis()) else tsT0 + exo.currentPosition.coerceAtLeast(0L)
+    fun tsCur(): Long = tsPend ?: if (tsT0 == 0L) (if (livePauseAt != 0L) livePauseAt else System.currentTimeMillis()) else (tsT0 + exo.currentPosition.coerceAtLeast(0L)).let { if (tsLocal) it.coerceAtMost(System.currentTimeMillis()) else it }
     fun progAt(t: Long): Prog? = epg.progs[c.epgId]?.lastOrNull { it.start <= t && t < it.stop }
+    // Lit le timeshift à partir du morceau donné.
+    fun shiftLoad(x: Pair<androidx.media3.exoplayer.source.MediaSource, Long>) {
+        try {
+            exo.setMediaSource(x.first)
+            exo.prepare()
+            exo.playWhenReady = true
+        } catch (e: Exception) { }
+        tsT0 = x.second; tsLocal = true; tsPend = null; tsPaused = false; livePauseAt = 0L
+    }
+    // Fin du timeshift : retour au direct normal (le lecteur principal recharge la chaîne).
+    fun shiftEnd() {
+        tsT0 = 0L; tsPend = null; tsPaused = false; tsShow = false; livePauseAt = 0L; tsLocal = false
+        try { exo.stop() } catch (e: Exception) { }
+        Tshift.stop()
+        Tshift.back++
+    }
+    fun shiftStart() {
+        if (Tshift.active) return
+        val id = cNow.id
+        tsPend = null; tsT0 = 0L; tsPaused = false; livePauseAt = 0L
+        try { exo.stop() } catch (e: Exception) { }
+        Toast.makeText(lvCtx, "Starting timeshift…", Toast.LENGTH_SHORT).show()
+        miniScope.launch {
+            val err = Tshift.start(lvCtx, cfg, id, all.firstOrNull { it.id == id }?.url ?: cNow.url)
+            // Chaîne changée ou lecteur quitté pendant le démarrage : rien à faire ici.
+            if (cNow.id != id || err == "") return@launch
+            val x = if (err == null) Tshift.at(0L) else null
+            if (x != null) { shiftLoad(x); tsShow = true; tsUi++ }
+            else {
+                Toast.makeText(lvCtx, err ?: "Timeshift could not start", Toast.LENGTH_LONG).show()
+                shiftEnd()
+            }
+        }
+    }
     fun goLive() {
+        if (tsLocal && Tshift.on) {
+            // « Direct » du timeshift : le bord des fichiers (6 s de réserve). Déjà au bord : rien à recharger.
+            if (tsPend == null && tsCur() >= System.currentTimeMillis() - 20000L) { tsPaused = false; exo.playWhenReady = true }
+            else Tshift.at(System.currentTimeMillis() - 6000L)?.let { shiftLoad(it) }
+            return
+        }
         val was = tsT0 != 0L
         tsPend = null; tsT0 = 0L; tsPaused = false; tsShow = false; livePauseAt = 0L
         if (was) try {
@@ -2593,13 +2640,19 @@ fun PlayerScreen(
                 return
             }
         }
-        tsPend = t.coerceAtLeast(now - c.arch * 86400000L + 60000L)
+        tsPend = if (tsLocal) t.coerceAtLeast(Tshift.first()) else t.coerceAtLeast(now - c.arch * 86400000L + 60000L)
         show = false
         tsShow = true
         tsUi++
     }
     LaunchedEffect(tsPend) {
         val t = tsPend ?: return@LaunchedEffect
+        if (tsLocal) {
+            delay(400)
+            val x = Tshift.at(t)
+            if (x != null) shiftLoad(x) else tsPend = null
+            return@LaunchedEffect
+        }
         delay(700)
         val t0 = (t / 60000L) * 60000L
         val behind = (System.currentTimeMillis() - t0) / 60000L
@@ -2613,6 +2666,10 @@ fun PlayerScreen(
         tsT0 = t0
         tsPaused = false
         tsPend = null
+    }
+    // Timeshift arrêté ailleurs (bouton Home, autre version de la chaîne) : l'affichage revient au direct.
+    LaunchedEffect(Tshift.on) {
+        if (!Tshift.on && tsLocal) { tsT0 = 0L; tsPend = null; tsPaused = false; tsShow = false; livePauseAt = 0L; tsLocal = false }
     }
     LaunchedEffect(tsUi) { delay(6000); if (!tsPaused) tsShow = false }
     // Touches ⏪ ⏩ (mini lecteur ouvert) : 1 min, maintenu 5 min ; ⏩ s'arrête au direct.
@@ -2641,7 +2698,19 @@ fun PlayerScreen(
     // Fin du flux d'archive (rattrapé le direct) : retour au direct.
     DisposableEffect(exo) {
         val l = object : Player.Listener {
-            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED && tsT0 != 0L) goLive() }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state != Player.STATE_ENDED || tsT0 == 0L) return
+                if (!tsLocal) { goLive(); return }
+                // Timeshift : morceau fini (coupure du flux, ou trop vieux et effacé), on passe au suivant ; plus rien : direct normal.
+                if (!Tshift.on) return
+                val x = Tshift.after()
+                if (x != null) shiftLoad(x)
+                else { Toast.makeText(lvCtx, "Timeshift stopped", Toast.LENGTH_LONG).show(); shiftEnd() }
+            }
+            // Passage abîmé dans les fichiers : on reprend 2 s plus loin.
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                if (tsLocal && Tshift.on) tsPend = tsCur() + 2000L
+            }
         }
         exo.addListener(l)
         onDispose { exo.removeListener(l) }
@@ -2649,7 +2718,8 @@ fun PlayerScreen(
     // En quittant le lecteur pendant un replay : la chaîne repart en direct.
     DisposableEffect(Unit) {
         onDispose {
-            if (tsT0 != 0L) goLive()
+            if (Tshift.active) shiftEnd()
+            else if (tsT0 != 0L) goLive()
             else if (livePauseAt != 0L) {
                 // Sortie pendant une pause du direct : la chaîne repart au direct.
                 livePauseAt = 0L; tsPaused = false
@@ -2663,7 +2733,7 @@ fun PlayerScreen(
         // Nouvelle chaîne : badges (HD/FHD, SUB, fps…) vidés jusqu'à ce que le nouveau flux donne les siens.
         if (!firstC[0]) { res = ""; quality = ""; vFps = 0; fpsM.reset(); tracks = Tracks.EMPTY }
         // Autre chaîne : le replay s'arrête (la nouvelle chaîne démarre en direct).
-        tsT0 = 0L; tsPend = null; tsPaused = false; tsShow = false
+        tsT0 = 0L; tsPend = null; tsPaused = false; tsShow = false; tsLocal = false
         if (livePauseAt != 0L) { livePauseAt = 0L; exo.playWhenReady = true }
         if (firstC[0]) {
             firstC[0] = false
@@ -2908,7 +2978,8 @@ fun PlayerScreen(
                 Text(target?.name ?: "No channel", color = if (target != null) Th.sub else Th.sub.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
             }
         }
-        if (tsOn || livePauseAt != 0L) {
+        // Timeshift au bord du direct : pastille seulement quelques secondes au lancement (rien sur l'image ensuite).
+        if ((tsOn && (!tsLocal || tsPaused || tsShow || tsCur() < nowMs - 30000L)) || livePauseAt != 0L) {
             val cur = tsCur()
             val bm = ((nowMs - cur) / 60000L).coerceAtLeast(0L)
             val bTxt = if (bm >= 60) "−${bm / 60} h ${bm % 60} min" else "−$bm min"
@@ -2921,7 +2992,7 @@ fun PlayerScreen(
             ) {
                 if (tsPaused) TsGlyph(1, Th.sel, Modifier.padding(end = 8.dp).size(12.dp))
                 else ReplayIcon(Th.sel, 14.dp, Modifier.padding(end = 8.dp))
-                Text((if (tsPaused) "Paused · " else "") + bTxt, color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(if (tsLocal && !tsPaused && cur >= nowMs - 30000L) "Timeshift on" else (if (tsPaused) "Paused · " else "") + bTxt, color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         }
         // Bandeau -> mini lecteur (OK) : même mise en page, il "grandit" sur place, sans transition (comme Apple TV / Google TV).
@@ -3112,7 +3183,10 @@ fun PlayerScreen(
         DelayPillView(Modifier.align(Alignment.BottomCenter).padding(bottom = 170.dp))
         if (tracksOpen) {
             val pctx = LocalContext.current
-            TracksDialog(tracks, exo, PicMode.main, { m -> PicMode.setMain(pctx, c.id, m) }) { tracksOpen = false }
+            TracksDialog(tracks, exo, PicMode.main, { m -> PicMode.setMain(pctx, c.id, m) },
+                // Chaîne avec replay : pas de section Timeshift (la pause et le retour en arrière y sont déjà).
+                shift = if (Catchup.liveOk(c)) -1 else if (shiftOn) 1 else 0,
+                onShift = { if (Tshift.active) shiftEnd() else shiftStart() }) { tracksOpen = false }
         }
         val ecp = editCatP
         if (ecp != null) CategoryEditor(ecp, all, cfg, onCfg) { editCatP = null; refocus++ }

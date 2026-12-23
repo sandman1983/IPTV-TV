@@ -319,6 +319,11 @@ object Dvr {
         }
     }
 
+    // Timeshift (Tshift.kt) d'une chaîne HLS : même lecture que l'enregistrement, sans heure de fin.
+    suspend fun hlsTo(url: String, h: Map<String, String>, out: OutputStream) {
+        kotlinx.coroutines.withContext(recHdr.asContextElement(h)) { recordHls(url, out, Long.MAX_VALUE, Counter()) }
+    }
+
     private suspend fun recordHls(url: String, out: OutputStream, endAt: Long, cnt: Counter) {
         var mediaUrl = url
         var txt = httpText(mediaUrl)

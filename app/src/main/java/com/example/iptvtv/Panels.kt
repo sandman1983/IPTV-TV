@@ -124,6 +124,11 @@ private fun SNavIcon(id: String, col: Color) {
                 ln(0.2f, 0.34f, 0.36f, 0.34f); ln(0.2f, 0.34f, 0.2f, 0.46f)
                 ln(0.8f, 0.66f, 0.64f, 0.66f); ln(0.8f, 0.66f, 0.8f, 0.54f)
             }
+            // Timeshift : pause et retour en arrière.
+            "shift" -> {
+                drawCircle(col, w * 0.42f, c0, style = st)
+                ln(0.41f, 0.34f, 0.41f, 0.66f); ln(0.59f, 0.34f, 0.59f, 0.66f)
+            }
             "style" -> {
                 ln(0.08f, 0.84f, 0.32f, 0.16f); ln(0.32f, 0.16f, 0.56f, 0.84f); ln(0.18f, 0.58f, 0.46f, 0.58f)
                 ln(0.62f, 0.38f, 0.94f, 0.38f); ln(0.78f, 0.38f, 0.78f, 0.84f)
@@ -1234,7 +1239,7 @@ object PicMode {
 
 @OptIn(UnstableApi::class)
 @Composable
-fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> Unit = {}, onPicked: (Int, Tracks.Group?) -> Unit = { _, _ -> }, online: OnlineSubs? = null, onClose: () -> Unit) {
+fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> Unit = {}, onPicked: (Int, Tracks.Group?) -> Unit = { _, _ -> }, online: OnlineSubs? = null, shift: Int = -1, onShift: () -> Unit = {}, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val osScope = rememberCoroutineScope()
     LaunchedEffect(Unit) { SubStyle.load(ctx) }
@@ -1269,6 +1274,8 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
         add("audio" to "Audio"); add("subs" to "Subtitles")
         add("style" to "Subtitle style")
         if (pic >= 0) add("pic" to "Aspect ratio")
+        // Direct sans replay seulement : 0 = arrêté, 1 = lancé (-1 = pas de section).
+        if (shift >= 0) add("shift" to "Timeshift")
     }
     // Sous-page ouverte dans une section : liste des pistes audio ("alist"), des sous-titres ("slist"), recherche en ligne ("os").
     var sub by remember { mutableStateOf("") }
@@ -1405,6 +1412,16 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                         listOf("Fit", "Zoom", "Fill").forEachIndexed { i, l ->
                             item { PRadio(l, subs[i], pic == i, { onPic(i) }, autoFocus = pic == i) }
                         }
+                    }
+                    sec == "shift" -> PanelShell("Timeshift", onClose, false) {
+                        item {
+                            PItem(
+                                if (shift == 1) "Stop timeshift" else "Start timeshift",
+                                if (shift == 1) "Back to normal live" else "Pause and go back from now on",
+                                { onShift(); onClose() }, autoFocus = true
+                            )
+                        }
+                        item { PInfo("It stops when you change channel or leave the player.") }
                     }
                     else -> PanelShell("Subtitle style", onClose, false) {
                         item { PSwitch("Large subtitles", "", SubStyle.size == 2, { SubStyle.size = if (SubStyle.size == 2) 1 else 2; SubStyle.save(ctx) }, autoFocus = true) }
