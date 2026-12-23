@@ -39,8 +39,7 @@ class BarGlide(private val holdMs: Float = 200f, private val pair: Boolean = fal
     private var goal = 0
     private var vel = 0f                            // vitesse en cours, en px par ms
     private var held = false
-    var heldLeft = false                            // Gauche maintenue (le texte des cartes qui arrivent reste visible)
-        private set
+    val target get() = goal                         // carte choisie
     private var bumped = false
     private var lastKey = 0L
 
@@ -67,7 +66,6 @@ class BarGlide(private val holdMs: Float = 200f, private val pair: Boolean = fal
         if (ev.type != KeyEventType.KeyDown || (!right && ev.key != Key.DirectionLeft)) return false
         val now = ev.nativeKeyEvent.eventTime
         held = ev.nativeKeyEvent.repeatCount > 0
-        heldLeft = held && !right
         if (!held) bumped = false
         if (right && ix >= 0 && ix >= end) {
             if (!bumped) { bumped = true; onEnd() }

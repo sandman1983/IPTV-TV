@@ -1535,7 +1535,7 @@ private fun whenLabel(t: Long, now: Long): String {
 @Composable
 private fun TeamLine(t: Team, col: Color, size: androidx.compose.ui.unit.TextUnit, crest: androidx.compose.ui.unit.Dp, score: Int? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Crest(t.crest, Modifier.size(crest))
+        SmallCrest(t.crest, crest)
         Spacer(Modifier.width(10.dp))
         Text(t.short, color = col, fontSize = size, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (score != null) {
@@ -1720,6 +1720,46 @@ fun Crest(url: String, modifier: Modifier, edge: androidx.compose.ui.unit.Dp = 1
         if (painter.state is coil.compose.AsyncImagePainter.State.Success) for ((dx, dy) in EDGE_DIRS)
             androidx.compose.foundation.Image(painter, null, Modifier.fillMaxSize().offset(edge * dx, edge * dy), contentScale = ContentScale.Fit, colorFilter = EDGE_TINT)
         androidx.compose.foundation.Image(painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+    }
+}
+
+// Petit écusson des cartes : contour clair déjà dessiné dans l'image, à la bonne taille. (Avant : 9 grandes images superposées par
+// écusson, 18 par carte, redessinées à chaque image : les cartes du football glissaient moins bien que celles de l'accueil.)
+@Composable
+private fun SmallCrest(url: String, size: androidx.compose.ui.unit.Dp) {
+    if (url.isBlank()) { Box(Modifier.size(size)); return }
+    var model by remember(url) { mutableStateOf(darkCrest(url) ?: url) }
+    val ctx = LocalContext.current
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    val req = remember(model, size) {
+        coil.request.ImageRequest.Builder(ctx).data(model).size(coil.size.Size.ORIGINAL)
+            .transformations(CrestTrim, CrestEdge(with(d) { size.roundToPx() }, with(d) { 1.dp.roundToPx() }.coerceAtLeast(1))).build()
+    }
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        AsyncImage(model = req, contentDescription = null, modifier = Modifier.requiredSize(size + 2.dp), contentScale = ContentScale.Fit,
+            // Pas de version « dark » pour ce club : l'écusson normal (et on ne la redemande plus).
+            onError = { if (model != url) { darkMiss.add(url); model = url } })
+    }
+}
+
+private class CrestEdge(private val px: Int, private val e: Int) : coil.transform.Transformation {
+    override val cacheKey = "crestEdge1_${px}_$e"
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
+        val k = px.toFloat() / maxOf(input.width, input.height, 1)
+        val w = (input.width * k).toInt().coerceAtLeast(1); val h = (input.height * k).toInt().coerceAtLeast(1)
+        // Réduit par moitiés : image nette (une seule grande réduction la rend dentelée).
+        var b = input
+        while (b.width >= w * 2 && b.height >= h * 2) b = android.graphics.Bitmap.createScaledBitmap(b, (b.width / 2).coerceAtLeast(1), (b.height / 2).coerceAtLeast(1), true)
+        val s = android.graphics.Bitmap.createScaledBitmap(b, w, h, true)
+        val out = android.graphics.Bitmap.createBitmap(px + 2 * e, px + 2 * e, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(out)
+        val x = e + (px - w) / 2f; val y = e + (px - h) / 2f
+        val p = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+        p.colorFilter = android.graphics.PorterDuffColorFilter(android.graphics.Color.argb(41, 255, 255, 255), android.graphics.PorterDuff.Mode.SRC_IN)
+        for ((dx, dy) in EDGE_DIRS) c.drawBitmap(s, x + dx * e, y + dy * e, p)
+        p.colorFilter = null
+        c.drawBitmap(s, x, y, p)
+        return out
     }
 }
 
@@ -2265,21 +2305,29 @@ private fun Modifier.topFade(st: androidx.compose.foundation.lazy.LazyListState,
         else (1f + v.offset / (v.size * (if (bar?.holding == true) 0.9f else 0.35f))).coerceIn(0f, 1f)   // en montant : invisible tant que seul le bas de ses cartes dépasse
 }
 
-// Carte qui sort par la gauche : ce qui est écrit dessus s'efface dès qu'elle bouge, la carte elle-même continue de glisser. Le score
-// est tout à droite de la carte : il restait seul visible à côté de la nouvelle carte. En revenant à gauche : l'inverse.
+// Ce qui est écrit sur les cartes, au bord gauche (la carte elle-même continue de glisser) :
+// - carte quittée (avant la carte choisie) : effacé avant d'atteindre le bord, plus d'écusson qui passe près du menu ;
+// - carte qui arrive par la gauche : visible quand elle est presque entière, plus de score tout seul (il est à droite de la carte).
 // Au bout de la rangée (elle ne peut plus avancer), une carte coupée mais encore en grande partie visible garde son texte.
 private fun Modifier.inkFade(st: androidx.compose.foundation.lazy.LazyListState, ix: Int, bar: BarGlide): Modifier = this.graphicsLayer {
     val li = st.layoutInfo
     val v = li.visibleItemsInfo.firstOrNull { it.index == ix }
-    alpha = if (v == null || v.size == 0 || v.offset >= 0 || bar.heldLeft) 1f   // Gauche maintenue : la carte choisie n'arrive plus vide
+    val old = ix < bar.target
+    alpha = if (v == null || v.size == 0) 1f
         else {
-            val z = v.size * 0.3f
-            val out = (1f + v.offset / z).coerceIn(0f, 1f)
-            val end = li.visibleItemsInfo.last()
-            val atEnd = if (end.index != li.totalItemsCount - 1) 0f
-                else (1f - (end.offset + end.size + li.afterContentPadding - li.viewportEndOffset) / z).coerceIn(0f, 1f)
-            val shown = (v.size + v.offset).toFloat() / v.size
-            maxOf(out, atEnd * ((shown - 0.35f) / 0.3f).coerceIn(0f, 1f))
+            val x = v.offset.toFloat() / v.size
+            val base = when {
+                old && x >= 0f && !bar.holding -> 1f
+                old -> (x / 0.25f).coerceIn(0f, 1f)
+                else -> ((x + 0.45f) / 0.35f).coerceIn(0f, 1f)
+            }
+            if (base >= 1f) 1f
+            else {
+                val end = li.visibleItemsInfo.last()
+                val atEnd = if (end.index != li.totalItemsCount - 1) 0f
+                    else (1f - (end.offset + end.size + li.afterContentPadding - li.viewportEndOffset) / (v.size * 0.3f)).coerceIn(0f, 1f)
+                maxOf(base, atEnd * ((1f + x - 0.35f) / 0.3f).coerceIn(0f, 1f))
+            }
         }
 }
 
