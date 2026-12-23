@@ -538,7 +538,7 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
         }
     }
     // ---- Ordre changé (Move up / Move down) : comme Google TV, l'élément déplacé ne quitte pas sa ligne et les autres glissent autour.
-    // On retient où chaque ligne était à l'écran ; après le changement, elle part de là et va à sa nouvelle place (0,25 s).
+    // On retient où chaque ligne était à l'écran ; après le changement, elle part de là et va à sa nouvelle place (0,18 s).
     private var phase by mutableStateOf(0)       // 0 = rien, 1 = nouvel ordre en attente (tout reste en place), 2 = en mouvement
     private var left by mutableStateOf(0f)       // part du trajet qui reste
     private val from = HashMap<Any, Float>()
@@ -566,7 +566,7 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
     fun flipEnd() { phase = 0 }
     // target = élément à mettre en haut de la liste. Faux : trop loin (To top / To bottom), au défilement habituel de le faire.
     suspend fun flipRun(target: Int): Boolean {
-        androidx.compose.runtime.withFrameNanos { }      // le nouvel ordre est en place
+        var last = androidx.compose.runtime.withFrameNanos { it }      // le nouvel ordre est en place
         val li = state.layoutInfo
         val vis = li.visibleItemsInfo
         val first = vis.firstOrNull()
@@ -581,14 +581,13 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
         for (v in vis) { val f = from[v.key] ?: continue; if (kotlin.math.abs(f - v.offset) > 0.5f) dest[v.key] = v.offset - d }
         left = 1f
         phase = 2
-        var last = androidx.compose.runtime.withFrameNanos { it }
         var t = 0f
         var done = 0f
-        while (t < 250f) {
+        while (t < 180f) {
             val n = androidx.compose.runtime.withFrameNanos { it }
-            t += ((n - last) / 1_000_000f).coerceIn(0f, 17f)
+            t += ((n - last) / 1_000_000f).coerceIn(0f, 25f)
             last = n
-            val k = (1f - t / 250f).coerceAtLeast(0f)
+            val k = (1f - t / 180f).coerceAtLeast(0f)
             val step = d * (1f - k * k) - done
             done += step
             state.dispatchRawDelta(step)
@@ -1627,6 +1626,19 @@ fun ChannelEditor(
     startPage: String = "",  // "ver" : ouvert sur « Other version » (bouton Versions du mini lecteur) ; Retour ferme
     onClose: () -> Unit
 ) {
+    // Déplacements (Move up / Move down) : appliqués ici tout de suite, et à toute l'app 0,8 s après le dernier appui. Avant, chaque
+    // appui refaisait la liste complète des chaînes et tous les écrans derrière : le glissement saccadait.
+    var draft by remember { mutableStateOf<List<Channel>?>(null) }
+    val all = draft ?: all
+    val cfg = remember(cfg, draft) { draft?.let { d -> cfg.copy(order = d.map { it.id }) } ?: cfg }
+    val send = onCfg
+    val close = onClose
+    val onCfg: (Cfg) -> Unit = { g -> draft = null; send(g) }
+    val commit by rememberUpdatedState<() -> Unit>({ if (draft != null) onCfg(cfg) })
+    val onClose: () -> Unit = { commit(); close() }
+    LaunchedEffect(draft) { if (draft != null) { delay(800); commit() } }
+    DisposableEffect(Unit) { onDispose { commit() } }
+    fun setDraft(order: List<Int>) { val by = all.associateBy { it.id }; draft = order.mapNotNull { by[it] } }
     val e = all.firstOrNull { it.id == id } ?: return
     // Menu rapide (comme TiviMate / Google TV) : les actions courantes d'abord, la configuration derrière « Edit channel ».
     val recRemove = remember { ChQuick.remove }
@@ -1725,7 +1737,7 @@ fun ChannelEditor(
             if (j !in order.indices || order[j] in sel) continue
             val t = order[i]; order[i] = order[j]; order[j] = t
         }
-        onCfg(cfg.copy(order = order))
+        setDraft(order)
     }
     fun placeAfter(targetId: Int?) {
         val sel = picked.toSet()
@@ -2027,6 +2039,19 @@ fun CategoryEditor(
     cat: String, all: List<Channel>, cfg: Cfg,
     onCfg: (Cfg) -> Unit, onClose: () -> Unit
 ) {
+    // Déplacements (Move up / Move down) : appliqués ici tout de suite, et à toute l'app 0,8 s après le dernier appui. Avant, chaque
+    // appui refaisait la liste complète des chaînes et tous les écrans derrière : le glissement saccadait.
+    var draft by remember { mutableStateOf<List<Channel>?>(null) }
+    val all = draft ?: all
+    val cfg = remember(cfg, draft) { draft?.let { d -> cfg.copy(order = d.map { it.id }) } ?: cfg }
+    val send = onCfg
+    val close = onClose
+    val onCfg: (Cfg) -> Unit = { g -> draft = null; send(g) }
+    val commit by rememberUpdatedState<() -> Unit>({ if (draft != null) onCfg(cfg) })
+    val onClose: () -> Unit = { commit(); close() }
+    LaunchedEffect(draft) { if (draft != null) { delay(800); commit() } }
+    DisposableEffect(Unit) { onDispose { commit() } }
+    fun setDraft(order: List<Int>) { val by = all.associateBy { it.id }; draft = order.mapNotNull { by[it] } }
     // Sections dans la colonne de gauche (comme les réglages) ; on s'ouvre sur "Edit category".
     var page by remember { mutableStateOf("edit") }
     val navFocus = remember { booleanArrayOf(true) }
@@ -2199,8 +2224,8 @@ fun CategoryEditor(
                 sideTools = true,
                 actions = {
                     PButton("Place under…", { if (picked.isEmpty()) picked.add(cur); catPlacing = true })
-                    PButton("Move up", { onCfg(moveCats(cfg, all, picked.toSet(), -1)) })
-                    PButton("Move down", { onCfg(moveCats(cfg, all, picked.toSet(), 1)) })
+                    PButton("Move up", { setDraft(moveCats(cfg, all, picked.toSet(), -1).order) })
+                    PButton("Move down", { setDraft(moveCats(cfg, all, picked.toSet(), 1).order) })
                     PButton("To top", { onCfg(moveCatsEdge(cfg, all, picked.toSet(), true)) })
                     PButton("To bottom", { onCfg(moveCatsEdge(cfg, all, picked.toSet(), false)) })
                 }

@@ -1940,7 +1940,9 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
     // Pause et retour en arrière (MatchShift.kt). En retard sur le direct : score et buteurs cachés, pas d'annonce de but.
     val shift = rememberMatchShift(exo, cur, all.firstOrNull { it.id == cur.id }?.url ?: cur.url, cfg)
     var tNow by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(shift.engaged) { while (shift.engaged) { tNow = System.currentTimeMillis(); delay(500) } }
+    // Ligne de temps demandée avec Haut / Bas (au direct, elle prend la place des buteurs).
+    var wantLine by remember { mutableStateOf(false) }
+    LaunchedEffect(shift.engaged, wantLine) { while (shift.engaged || wantLine) { tNow = System.currentTimeMillis(); delay(500) } }
     val tPos = if (shift.engaged) { tNow; shift.cur() } else 0L
     val late = shift.engaged && tPos < System.currentTimeMillis() - 25000L
     val noSpoil = (late || shift.paused) && !isRe
@@ -1964,10 +1966,12 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
     // But marqué : le bandeau s'affiche quelques secondes (comme Sky / DAZN).
     val lastTotal = remember { intArrayOf(-1) }
     LaunchedEffect(fx?.id, total) {
-        if (lastTotal[0] >= 0 && total > lastTotal[0] && panel.isEmpty() && !noSpoil) { bar = true; barTick++ }
+        if (lastTotal[0] >= 0 && total > lastTotal[0] && panel.isEmpty() && !noSpoil) { wantLine = false; shift.touch = 0L; bar = true; barTick++ }
         lastTotal[0] = total
     }
     fun showBar() { bar = true; barTick++ }
+    // Barre ouverte avec Haut / Bas / OK : avec la ligne si le timeshift est lancé, sinon avec les buteurs.
+    fun openBar() { if (!bar) wantLine = shift.local && shift.can; showBar() }
     // Timeshift prêt : la barre se montre avec sa ligne.
     LaunchedEffect(Tshift.on) { if (Tshift.on && panel.isEmpty()) showBar() }
 
@@ -2097,7 +2101,7 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
     LaunchedEffect(Unit) { delay(50); try { fr.requestFocus() } catch (e: Exception) { } }
     val okFired = remember { booleanArrayOf(true) }
     // Ligne de temps à l'écran (pause, retard, ou juste après ⏯ ⏪ ⏩) : Gauche / Droite la parcourent, comme Netflix / DAZN.
-    val lineOn = shift.paused || late || (shift.engaged && tNow - shift.touch < 6000L)
+    val lineOn = shift.paused || late || (shift.engaged && tNow - shift.touch < 6000L) || (wantLine && shift.can)
     val onLine = lineOn && shift.can && bar && panel.isEmpty() && fx != null
 
     Box(
@@ -2109,7 +2113,11 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
                     Key.DirectionUp, Key.DirectionDown -> {
                         if (down) {
                             val n = when (panel) { "watch" -> watchRows; "vers" -> verCount; "live" -> leftL.size; else -> 0 }
-                            if (panel.isEmpty()) showBar()
+                            // Barre déjà là : Haut / Bas passent des buteurs à la ligne de temps, et retour (si la chaîne permet de reculer).
+                            if (panel.isEmpty()) {
+                                if (bar && shift.can && !shift.paused && !late && ev.nativeKeyEvent.repeatCount == 0) { wantLine = !lineOn; shift.touch = 0L }
+                                openBar()
+                            }
                             else if (n > 0) sel = (sel + if (ev.key == Key.DirectionDown) 1 else -1).coerceIn(0, n - 1)
                         }
                         true
@@ -2119,7 +2127,7 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
                             // Comme le bandeau d'info en TV en direct : OK montre la barre du match ; OK sur la barre ouvre « Watch on ».
                             // En pause : OK reprend la lecture.
                             if (panel.isEmpty() && shift.paused) { shift.toggle(); showBar() }
-                            else if (panel.isEmpty()) { if (bar && m != null) { opts = emptyList(); vers = emptyList(); ready = false; panel = "watch" } else showBar() } else choose()
+                            else if (panel.isEmpty()) { if (bar && m != null) { opts = emptyList(); vers = emptyList(); ready = false; panel = "watch" } else openBar() } else choose()
                         }
                         true
                     }
