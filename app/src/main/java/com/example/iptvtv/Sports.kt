@@ -1147,6 +1147,7 @@ fun SportsScreen(
             val rowJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
             val rowSizes = remember { IntArray(2) }   // hauteur d'un titre, d'une rangée
             val goesDown = remember { BooleanArray(1) }   // sens du dernier déplacement entre rangées
+            val rowBars = remember { HashMap<String, BarGlide>() }   // glissement gauche / droite de chaque rangée
             fun scrollTo(rk: String, ix: Int) {
                 val t = titleIdx[rk] ?: return
                 // D'un seul mouvement (le système ne déplace plus la liste de son côté : voir ownScroll).
@@ -1178,9 +1179,8 @@ fun SportsScreen(
                     // Dernier recours : la rangée choisie est toujours à l'écran.
                     lc.scrollToItem(t)
                 }
-                scope.launch {
-                    try { delay(90); rowStates[rk]?.animateScrollToItem(ix) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
-                }
+                // Gauche / Droite : le même glissement que la barre des compétitions, sans attente.
+                rowStates[rk]?.let { st -> rowBars.getOrPut(rk) { BarGlide() }.go(scope, st, ix) }
             }
             // Marge du bas : même la dernière rangée peut remonter tout en haut (sinon la liste s'arrête avant).
             val listH = maxHeight - SPORT_TOP - miniH - 4.dp
@@ -1202,11 +1202,12 @@ fun SportsScreen(
                         }
                         item(key = "r$rk") {
                             val rowSt = rowStates.getOrPut(rk) { androidx.compose.foundation.lazy.LazyListState() }
+                            val rowBar = rowBars.getOrPut(rk) { BarGlide() }
                             LazyRow(
                                 state = rowSt,
                                 // En entrant dans la rangée : la carte quittée. Si elle n'est plus à l'écran (la rangée a changé ou défilé),
                                 // on la ramène d'abord, puis on pose la sélection (avant : la touche ne faisait rien).
-                                modifier = Modifier.topFade(lc, "r$rk", goesDown, rowSizes).ownScroll(colCo).focusProperties { enter = {
+                                modifier = Modifier.topFade(lc, "r$rk", goesDown, rowSizes).ownScroll(colCo).onPlaced { rowBar.co[0] = it }.focusProperties { enter = {
                                     val want = rowLast[rk]
                                     val at = if (want == null) -1 else l.indexOfFirst { rk + it.key == want }
                                     val rq = if (at >= 0) reqs[want!!] else null
@@ -1234,7 +1235,8 @@ fun SportsScreen(
                                     val re = rk.startsWith("re_")
                                     MatchCard(m, lv, clock, hasRem(m), hasRec(m), !re && preAir(m), fav(m), req(ck), { rowLast[rk] = ck; last[0] = ck; focusedKey = m.key; focusedRow = rk; scrollTo(rk, ix) },
                                         // Appui long : choisir la chaîne (« Watch on »), les rappels, ou toutes les rediffusions.
-                                        onLong = { watchOn = lv; pick = m }, reair = re, reNow = if (re) reNow(m) else null) {
+                                        onLong = { watchOn = lv; pick = m }, reair = re, reNow = if (re) reNow(m) else null,
+                                        own = ownBarScroll(rowBar), ink = Modifier.inkFade(rowSt, ix)) {
                                         // OK : en direct = plein écran sur la chaîne choisie ; à venir = rappels.
                                         // Rediffusion : à l'antenne = plein écran ; plus tard = rappels.
                                         val ch = if (re) reNow(m)?.first
@@ -1770,7 +1772,7 @@ private fun Scorers(fx: Fixture, t: Team, extra: List<Goal>? = null) {
 
 // Carte d'un match : écussons, équipes, score en direct. Sélectionnée = fond clair et texte foncé (luminosité).
 @Composable
-private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: Boolean, onAir: Boolean, fav: Boolean, req: FocusRequester, onFocus: () -> Unit, onLong: () -> Unit, reair: Boolean = false, reNow: Pair<Channel, Prog>? = null, onClick: () -> Unit) {
+private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: Boolean, onAir: Boolean, fav: Boolean, req: FocusRequester, onFocus: () -> Unit, onLong: () -> Unit, reair: Boolean = false, reNow: Pair<Channel, Prog>? = null, own: Modifier = Modifier, ink: Modifier = Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(false) }
     val none = m.chans.isEmpty()
@@ -1782,7 +1784,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
     // Comme les cartes de l'accueil : le cadre de sélection est autour de la carte (petit espace), jamais dessus ;
     // la barre du match reste au bord du bas de la carte.
     Box(
-        Modifier.width(262.dp).height(132.dp)
+        own.width(262.dp).height(132.dp)
             .focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
             .onPreviewKeyEvent { ev -> okLong(ev, fired, onClick, onLong) }
@@ -1800,7 +1802,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
       // En direct : un peu de place en bas pour la barre du match, qui reste dans le cadre de sélection.
       // Lignes de texte plus serrées (18 sp au lieu de 24) : la carte était pleine et la fine ligne touchait l'écusson du bas.
       CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(lineHeight = 18.sp)) {
-      Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = if (liveRow || reNow != null) 11.dp else 7.dp)) {
+      Column(ink.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = if (liveRow || reNow != null) 11.dp else 7.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (fx.emblem.isNotBlank()) { LeagueLogo(fx.emblem, 15.dp); Spacer(Modifier.width(5.dp)) }
             Text((if (fav) "\u2605 " else "") + fx.comp, color = sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -1850,9 +1852,9 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
       }
       }
       // Match en direct : barre de progression du match, la même que sur les cartes de l'accueil (bord du bas).
-      if (liveRow) Bar(matchFrac(fx, now), Modifier.align(Alignment.BottomStart).fillMaxWidth(), 5.dp)
+      if (liveRow) Bar(matchFrac(fx, now), Modifier.align(Alignment.BottomStart).then(ink).fillMaxWidth(), 5.dp)
       // Rediffusion à l'antenne : avancement du programme (guide), même barre.
-      else if (reNow != null) Bar(fracOf(reNow.second, now), Modifier.align(Alignment.BottomStart).fillMaxWidth(), 5.dp)
+      else if (reNow != null) Bar(fracOf(reNow.second, now), Modifier.align(Alignment.BottomStart).then(ink).fillMaxWidth(), 5.dp)
     }
     }
 }
@@ -2247,6 +2249,24 @@ private fun Modifier.topFade(st: androidx.compose.foundation.lazy.LazyListState,
         else if (down?.get(0) == true && sizes != null) (1f - (sizes[0] - v.offset) / (v.size * 0.22f)).coerceIn(0f, 1f)
         else if (v.offset >= 0) 1f
         else (1f + v.offset / (v.size * 0.5f)).coerceIn(0f, 1f)
+}
+
+// Carte qui sort par la gauche : ce qui est écrit dessus s'efface dès qu'elle bouge, la carte elle-même continue de glisser. Le score
+// est tout à droite de la carte : il restait seul visible à côté de la nouvelle carte. En revenant à gauche : l'inverse.
+// Au bout de la rangée (elle ne peut plus avancer), une carte coupée mais encore en grande partie visible garde son texte.
+private fun Modifier.inkFade(st: androidx.compose.foundation.lazy.LazyListState, ix: Int): Modifier = this.graphicsLayer {
+    val li = st.layoutInfo
+    val v = li.visibleItemsInfo.firstOrNull { it.index == ix }
+    alpha = if (v == null || v.size == 0 || v.offset >= 0) 1f
+        else {
+            val z = v.size * 0.3f
+            val out = (1f + v.offset / z).coerceIn(0f, 1f)
+            val end = li.visibleItemsInfo.last()
+            val atEnd = if (end.index != li.totalItemsCount - 1) 0f
+                else (1f - (end.offset + end.size + li.afterContentPadding - li.viewportEndOffset) / z).coerceIn(0f, 1f)
+            val shown = (v.size + v.offset).toFloat() / v.size
+            maxOf(out, atEnd * ((shown - 0.35f) / 0.3f).coerceIn(0f, 1f))
+        }
 }
 
 // Liste dont le défilement est géré par l'app : quand une carte est choisie, le système faisait d'abord défiler la liste
