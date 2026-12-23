@@ -30,6 +30,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -536,6 +537,68 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
             }
         }
     }
+    // ---- Ordre changé (Move up / Move down) : comme Google TV, l'élément déplacé ne quitte pas sa ligne et les autres glissent autour.
+    // On retient où chaque ligne était à l'écran ; après le changement, elle part de là et va à sa nouvelle place (0,25 s).
+    private var phase by mutableStateOf(0)       // 0 = rien, 1 = nouvel ordre en attente (tout reste en place), 2 = en mouvement
+    private var left by mutableStateOf(0f)       // part du trajet qui reste
+    private val from = HashMap<Any, Float>()
+    private val dest = HashMap<Any, Float>()
+    // Décalage à donner à une ligne pour qu'elle soit dessinée au bon endroit.
+    fun shift(key: Any): Float {
+        val p = phase
+        if (p == 0) return 0f
+        val f = from[key] ?: return 0f
+        val now = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.offset ?: return 0f
+        if (p == 1) return f - now
+        val t = dest[key] ?: return 0f
+        return f + (t - f) * (1f - left) - now
+    }
+    // Ligne croisée par l'élément déplacé : elle s'efface en passant derrière lui (les deux noms ne se mélangent plus).
+    fun fade(key: Any): Float = if (phase == 2 && dest.containsKey(key)) kotlin.math.abs(2f * left - 1f) else 1f
+    fun flipStart() {
+        val l = state.layoutInfo.visibleItemsInfo.map { it.key to it.offset + shift(it.key) }
+        from.clear()
+        from.putAll(l)
+        phase = 1
+    }
+    // Touche maintenue : la place suivante seulement quand le mouvement en cours est presque fini.
+    val settled get() = phase == 0 || (phase == 2 && left < 0.25f)
+    fun flipEnd() { phase = 0 }
+    // target = élément à mettre en haut de la liste. Faux : trop loin (To top / To bottom), au défilement habituel de le faire.
+    suspend fun flipRun(target: Int): Boolean {
+        androidx.compose.runtime.withFrameNanos { }      // le nouvel ordre est en place
+        val li = state.layoutInfo
+        val vis = li.visibleItemsInfo
+        val first = vis.firstOrNull()
+        if (first == null || kotlin.math.abs(target - first.index) > 3) { phase = 0; return false }
+        var d = vis.firstOrNull { it.index == target }?.offset?.toFloat()
+            ?: (first.offset - (first.index - target) * vis.last().size).toFloat()
+        // Début ou fin de la liste : elle ne va pas plus loin.
+        val end = vis.last()
+        if (end.index == li.totalItemsCount - 1) d = minOf(d, (end.offset + end.size - (li.viewportEndOffset - li.afterContentPadding)).coerceAtLeast(0).toFloat())
+        if (first.index == 0) d = maxOf(d, first.offset.toFloat())
+        dest.clear()
+        for (v in vis) { val f = from[v.key] ?: continue; if (kotlin.math.abs(f - v.offset) > 0.5f) dest[v.key] = v.offset - d }
+        left = 1f
+        phase = 2
+        var last = androidx.compose.runtime.withFrameNanos { it }
+        var t = 0f
+        var done = 0f
+        while (t < 250f) {
+            val n = androidx.compose.runtime.withFrameNanos { it }
+            t += ((n - last) / 1_000_000f).coerceIn(0f, 17f)
+            last = n
+            val k = (1f - t / 250f).coerceAtLeast(0f)
+            val step = d * (1f - k * k) - done
+            done += step
+            state.dispatchRawDelta(step)
+            left = k * k
+        }
+        phase = 0
+        if (state.firstVisibleItemIndex != target || state.firstVisibleItemScrollOffset != 0) state.scrollToItem(target)
+        return true
+    }
+
     // Écart (en px) entre la ligne actuelle et la suivante / précédente sélectionnable (titre de section sauté).
     fun stride(curTopInList: Float, dir: Int): Float {
         val vis = state.layoutInfo.visibleItemsInfo
@@ -560,6 +623,12 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
         state.dispatchRawDelta(target.offset.toFloat())
     }
 }
+// Ligne d'une liste qu'on peut réordonner (voir PanelList.flipRun) ; moved = l'élément déplacé, dessiné au-dessus des autres.
+fun Modifier.flip(pl: PanelList?, key: Any, moved: Boolean): Modifier =
+    if (pl == null) this else this.zIndex(if (moved) 1f else 0f).graphicsLayer {
+        translationY = pl.shift(key)
+        alpha = if (moved) 1f else pl.fade(key)
+    }
 val LocalPanelList = androidx.compose.runtime.compositionLocalOf<PanelList?> { null }
 // Champ de texte en train de prendre la sélection (ouverture d'une page « Rename », « EPG ID »…) : la colonne de gauche attend.
 object PInputHold { @Volatile var on = false }
@@ -598,20 +667,26 @@ fun PanelShell(
     if (pmem != null && pmKey != null) DisposableEffect(Unit) {
         onDispose { pmem.pos[pmKey] = lstate.firstVisibleItemIndex to lstate.firstVisibleItemScrollOffset }
     }
+    val pl = remember { PanelList(lstate) }
+    // L'ordre vient de changer : on note où sont les lignes avant qu'elles ne soient replacées.
+    val order0 = remember { arrayOf(follow) }
+    if (order0[0] != follow) {
+        order0[0] = follow
+        if (followIndex >= 0) androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { pl.flipStart() }
+    }
     // Après "Move up / To top"... : la liste défile pour que l'élément déplacé reste à l'écran.
     var followFirst by remember { mutableStateOf(true) }
     LaunchedEffect(follow) {
         if (followFirst) { followFirst = false; return@LaunchedEffect }
-        if (followIndex < 0) return@LaunchedEffect
+        if (followIndex < 0) { pl.flipEnd(); return@LaunchedEffect }
         // Comme Google TV (réorganiser les applis) : l'élément déplacé reste sur la 4e ligne et c'est la liste
         // qui glisse d'une ligne à chaque appui (animation douce) ; près du début / de la fin, il va jusqu'au bord.
         try {
             val target = (followIndex - 3).coerceAtLeast(0)
-            if (lstate.firstVisibleItemIndex != target || lstate.firstVisibleItemScrollOffset != 0)
+            if (!pl.flipRun(target) && (lstate.firstVisibleItemIndex != target || lstate.firstVisibleItemScrollOffset != 0))
                 lstate.animateScrollToItem(target)
         } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
     }
-    val pl = remember { PanelList(lstate) }
     pl.scope = rememberCoroutineScope()
     val edgeMode = LocalEdgeScroll.current
     pl.glide = LocalGlide.current
@@ -1781,11 +1856,13 @@ fun ChannelEditor(
                 ) {
                     item { PInfo("OK = tick (${picked.size} ticked) · Left = tools") }
                     items(list, key = { it.id }) { c ->
-                        PSwitch(
-                            niceName(c.name), if (c.hidden) "Hidden" else "", c.id in picked,
-                            { if (c.id in picked) picked.remove(c.id) else picked.add(c.id) },
-                            autoFocus = c.id == e.id
-                        )
+                        Box(Modifier.flip(LocalPanelList.current, c.id, c.id in picked || (picked.isEmpty() && c.id == e.id))) {
+                            PSwitch(
+                                niceName(c.name), if (c.hidden) "Hidden" else "", c.id in picked,
+                                { if (c.id in picked) picked.remove(c.id) else picked.add(c.id) },
+                                autoFocus = c.id == e.id
+                            )
+                        }
                     }
                 }
                 }
@@ -2130,11 +2207,13 @@ fun CategoryEditor(
             ) {
                 item { PInfo("OK = tick (${picked.size} ticked) · Left = tools") }
                 items(visCats, key = { it }) { c ->
-                    PSwitch(
-                        c, "", c in picked,
-                        { if (c in picked) picked.remove(c) else picked.add(c) },
-                        autoFocus = c == cur
-                    )
+                    Box(Modifier.flip(LocalPanelList.current, c, c in picked || (picked.isEmpty() && c == cur))) {
+                        PSwitch(
+                            c, "", c in picked,
+                            { if (c in picked) picked.remove(c) else picked.add(c) },
+                            autoFocus = c == cur
+                        )
+                    }
                 }
             }
             "vis" -> {
@@ -3231,11 +3310,12 @@ fun SettingsHub(
                 val mv = moving == k
                 // armed : le relâchement de l'appui long qui lance le déplacement ne doit pas le terminer.
                 val armed = remember(k) { booleanArrayOf(false) }
-                Box(Modifier.onPreviewKeyEvent {
+                val mpl = LocalPanelList.current
+                Box(Modifier.flip(mpl, k, mv).onPreviewKeyEvent {
                     if (!mv) { armed[0] = false; false }
                     else when (it.key) {
-                        Key.DirectionUp -> { if (it.type == KeyEventType.KeyDown) RailPrefs.move(ctx, k, -1); true }
-                        Key.DirectionDown -> { if (it.type == KeyEventType.KeyDown) RailPrefs.move(ctx, k, 1); true }
+                        Key.DirectionUp -> { if (it.type == KeyEventType.KeyDown && (it.nativeKeyEvent.repeatCount == 0 || mpl?.settled != false)) RailPrefs.move(ctx, k, -1); true }
+                        Key.DirectionDown -> { if (it.type == KeyEventType.KeyDown && (it.nativeKeyEvent.repeatCount == 0 || mpl?.settled != false)) RailPrefs.move(ctx, k, 1); true }
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                             // Seulement un vrai nouvel appui (pas les répétitions de l'appui long qui vient de lancer le déplacement) :
                             // sinon, relâcher OK terminait aussitôt le déplacement (il fallait garder OK enfoncé).
