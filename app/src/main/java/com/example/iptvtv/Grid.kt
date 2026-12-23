@@ -926,7 +926,21 @@ fun EpgGrid(
             a.snapTo(1f)
             return@LaunchedEffect
         }
-        val spec = androidx.compose.animation.core.tween<Float>(PANEL_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+        // Un vrai glissement, compté en images affichées. (Avant : l'image lente juste après l'appui, quand les détails sont préparés,
+        // mangeait presque toute l'animation : tout changeait en 1 ou 2 images.)
+        suspend fun paced(each: (Float) -> Unit) {
+            val v0 = a.value
+            var last = androidx.compose.runtime.withFrameNanos { it }
+            var t = 0f
+            while (t < PANEL_MS) {
+                val n = androidx.compose.runtime.withFrameNanos { it }
+                t += ((n - last) / 1_000_000f).coerceIn(0f, 17f)
+                last = n
+                val k = (t / PANEL_MS).coerceAtMost(1f)
+                a.snapTo(v0 + (1f - v0) * (1f - (1f - k) * (1f - k)))
+                each(a.value)
+            }
+        }
         // Le panneau grandit sous la chaîne choisie : s'il dépasse le bas de l'écran (bas de liste), la liste remonte
         // d'autant, image par image, en même temps qu'il s'ouvre (jamais de panneau coupé).
         fun keepIn() {
@@ -946,15 +960,15 @@ fun EpgGrid(
             val rowPx = ls.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }?.size ?: 0
             if (idx >= 0 && target > first && !ls.canScrollForward) {
                 // Bas de liste atteint : la liste ne bouge plus, seule la sélection descend (panneau animé normalement).
-                a.animateTo(1f, spec) { keepIn() }
-            } else if (idx >= 0 && kotlin.math.abs(target - first) <= 1 && rowPx > 0) {
+                paced { keepIn() }
+            } else if (idx >= 0 && kotlin.math.abs(target - first) <= 3 && rowPx > 0) {     // jusqu'à 3 : appuis rapides pendant un glissement
                 val d = ((target - first) * rowPx - ls.firstVisibleItemScrollOffset).toFloat()
                 if (d != 0f) {
                     // Défilement appliqué directement à chaque image de l'animation (rien ne peut l'interrompre ni le
                     // remplacer par un saut, pas même le défilement automatique d'Android vers la tuile choisie).
                     var prev = 0f
-                    a.animateTo(1f, spec) { val cur = value * d; ls.dispatchRawDelta(cur - prev); prev = cur; keepIn() }
-                } else a.animateTo(1f, spec) { keepIn() }
+                    paced { v -> val cur = v * d; ls.dispatchRawDelta(cur - prev); prev = cur; keepIn() }
+                } else paced { keepIn() }
             } else {
                 if (idx >= 0 && target != first) ls.scrollToItem(target)
                 a.snapTo(1f)
@@ -1760,7 +1774,7 @@ private val PANEL_H = 112.dp
 // Portée de recomposition à part : ce qui est lu dedans (sélection, panneau) ne fait recomposer que ce bloc.
 @Composable
 private fun RowScopeOnly(content: @Composable () -> Unit) { content() }
-private const val PANEL_MS = 160
+private const val PANEL_MS = 250
 
 // Détails du programme choisi, ouverts sous sa ligne (TiviMate / Sparkle) : vignette 16:9 à gauche, puis titre,
 // épisode, horaire et 2 lignes de description (sans défilement).
