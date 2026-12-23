@@ -445,8 +445,6 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
     val tops = HashMap<FocusRequester, Float>()
     fun entry(): FocusRequester? = last ?: auto ?: tops.entries.filter { it.value >= top - 2f }.minByOrNull { it.value }?.key
     var fadePx = 0f
-    // Glissement d'une ligne en cours (Haut / Bas sur la 4e ligne) : la correction après le focus ne s'en mêle pas.
-    var gliding = false
     // Cadre fixe (comme Sky / TiviMate) : sur la 4e ligne, la liste avance d'une ligne d'un coup avec la sélection
     // (le cadre ne bouge pas), puis seuls les textes glissent dans leurs lignes jusqu'à leur place.
     val slide = androidx.compose.animation.core.Animatable(0f)
@@ -464,28 +462,61 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
             }
         }
     }
-    // Glissement doux de toute la liste (pages LocalGlide) : les pas rapprochés s'additionnent, rien n'est perdu.
+    // Glissement doux de toute la liste (pages LocalGlide), le même que le guide : compté en images affichées (17 ms au plus chacune),
+    // donc une image lente juste après l'appui ne « mange » plus le trajet. Les pas rapprochés s'additionnent, rien n'est perdu.
     var glide = false
     private var glideRemain = 0f
     private var glideJob: kotlinx.coroutines.Job? = null
+    private var chasing = false
+    // Touche maintenue : une ligne toutes les 0,1 s (Android la répète toutes les 0,05 s).
+    private var lastKey = 0L
+    fun tooSoon(time: Long, repeat: Boolean): Boolean {
+        if (repeat && time - lastKey < 70L) return true
+        lastKey = time
+        return false
+    }
+    // Glissement d'une ligne en cours (Haut / Bas sur la 4e ligne) : la correction après le focus ne s'en mêle pas.
+    val gliding get() = glideJob?.isActive == true
+    private fun atEnd() = if (glideRemain > 0f) !state.canScrollForward else !state.canScrollBackward
+    private fun move(px: Float) { state.dispatchRawDelta(px); glideRemain -= px }
     fun glideBy(d: Float, repeat: Boolean) {
         val sc = scope ?: return
         glideRemain += d
+        if (repeat && chasing && gliding) return      // elle avance déjà : elle ira une ligne plus loin
         glideJob?.cancel()
+        chasing = repeat
         glideJob = sc.launch {
-            gliding = true
-            try {
+            var last = androidx.compose.runtime.withFrameNanos { it }
+            if (!repeat) {
+                // Appui simple : 0,25 s, part tout de suite et ralentit à l'arrivée.
                 val total = glideRemain
-                var done = 0f
-                val a = androidx.compose.animation.core.Animatable(0f)
-                a.animateTo(total, androidx.compose.animation.core.tween(if (repeat) 110 else 180, easing = androidx.compose.animation.core.FastOutSlowInEasing)) {
-                    val step = value - done
-                    state.dispatchRawDelta(step)
-                    done += step
-                    glideRemain -= step
+                var t = 0f
+                while (t < 250f && !atEnd()) {
+                    val n = androidx.compose.runtime.withFrameNanos { it }
+                    t += ((n - last) / 1_000_000f).coerceIn(0f, 17f)
+                    last = n
+                    val k = 1f - (t / 250f).coerceAtMost(1f)
+                    move(glideRemain - total * k * k)
                 }
-                glideRemain = 0f
-            } finally { gliding = false }
+            } else {
+                // Touche maintenue : vitesse constante (celle de la sélection), puis arrivée en douceur.
+                val top = kotlin.math.abs(d) / 100f
+                var v = 0f
+                while (kotlin.math.abs(glideRemain) > 1f && !atEnd()) {
+                    val n = androidx.compose.runtime.withFrameNanos { it }
+                    val dt = ((n - last) / 1_000_000f).coerceIn(0f, 34f)
+                    last = n
+                    val a = kotlin.math.abs(glideRemain)
+                    // En retard : elle accélère un peu.
+                    val fast = top * maxOf(1f, a / (top * 160f))
+                    val want = minOf(fast, maxOf(a * 0.02f, 0.06f)) * (if (glideRemain > 0f) 1f else -1f)
+                    v += (want - v) * (1f - kotlin.math.exp(-dt / 12f))
+                    val mv = v * dt
+                    move(if (mv * glideRemain > 0f && kotlin.math.abs(mv) > a) glideRemain else mv)
+                }
+                if (!atEnd()) move(glideRemain)
+            }
+            glideRemain = 0f
         }
     }
     // Écart (en px) entre la ligne actuelle et la suivante / précédente sélectionnable (titre de section sauté).
@@ -934,6 +965,7 @@ fun PItem(
                     if (c != null && c.isAttached) pl.edgeDown(c.boundsInWindow().top - pl.top)
                 }
                 if (pl != null && !edge && it.type == KeyEventType.KeyDown && (it.key == Key.DirectionDown || it.key == Key.DirectionUp)) {
+                    if (pl.glide && pl.tooSoon(it.nativeKeyEvent.eventTime, it.nativeKeyEvent.repeatCount > 0)) return@onPreviewKeyEvent true
                     val c = co[0]
                     if (c != null && c.isAttached) {
                         val r = c.boundsInWindow()
