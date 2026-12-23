@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -1211,6 +1212,18 @@ fun SportsScreen(
                             val rowSt = rowStates.getOrPut(rk) { androidx.compose.foundation.lazy.LazyListState() }
                             val rowBar = rowBars.getOrPut(rk) { BarGlide(250f) }
                             val rowBmp = remember { EdgeBump() }
+                            // Scores cachés pendant que la rangée glisse, puis de retour en douceur à l'arrêt : ces chiffres blancs, seuls au bout
+                            // de chaque carte, traversaient l'écran et semblaient clignoter entre les cartes. Rien ne change si la rangée ne bouge pas.
+                            val scoreA = remember { androidx.compose.animation.core.Animatable(1f) }
+                            LaunchedEffect(rowSt) {
+                                var first = true
+                                androidx.compose.runtime.snapshotFlow { rowSt.firstVisibleItemIndex * 100000L + rowSt.firstVisibleItemScrollOffset }.collectLatest {
+                                    if (first) { first = false; return@collectLatest }
+                                    scoreA.snapTo(0f)
+                                    delay(50)
+                                    scoreA.animateTo(1f, androidx.compose.animation.core.tween(140))
+                                }
+                            }
                             val bmpPx = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
                             LazyRow(
                                 state = rowSt,
@@ -1248,7 +1261,7 @@ fun SportsScreen(
                                     MatchCard(m, lv, clock, hasRem(m), hasRec(m), !re && preAir(m), fav(m), req(ck), { rowLast[rk] = ck; last[0] = ck; focJob[0]?.cancel(); focJob[0] = navScope.launch { delay(300); focusedKey = m.key; focusedRow = rk }; scrollTo(rk, ix) },
                                         // Appui long : choisir la chaîne (« Watch on »), les rappels, ou toutes les rediffusions.
                                         onLong = { watchOn = lv; pick = m }, reair = re, reNow = if (re) reNow(m) else null,
-                                        own = ownBarScroll(rowBar).sideFade(rowSt, ix, rowBar)) {
+                                        own = ownBarScroll(rowBar).sideFade(rowSt, ix, rowBar), scoreA = { scoreA.value }) {
                                         // OK : en direct = plein écran sur la chaîne choisie ; à venir = rappels.
                                         // Rediffusion : à l'antenne = plein écran ; plus tard = rappels.
                                         val ch = if (re) reNow(m)?.first
@@ -1533,13 +1546,13 @@ private fun whenLabel(t: Long, now: Long): String {
 
 
 @Composable
-private fun TeamLine(t: Team, col: Color, size: androidx.compose.ui.unit.TextUnit, crest: androidx.compose.ui.unit.Dp, score: Int? = null) {
+private fun TeamLine(t: Team, col: Color, size: androidx.compose.ui.unit.TextUnit, crest: androidx.compose.ui.unit.Dp, score: Int? = null, scoreA: () -> Float = { 1f }) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         SmallCrest(t.crest, crest)
         Spacer(Modifier.width(10.dp))
         Text(t.short, color = col, fontSize = size, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (score != null) {
-            Box(Modifier.width(30.dp), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.width(30.dp).graphicsLayer { alpha = scoreA() }, contentAlignment = Alignment.CenterEnd) {
                 Text(score.toString(), color = col, fontSize = size, fontWeight = FontWeight.ExtraBold)
             }
         }
@@ -1824,7 +1837,7 @@ private fun Scorers(fx: Fixture, t: Team, extra: List<Goal>? = null) {
 
 // Carte d'un match : écussons, équipes, score en direct. Sélectionnée = fond clair et texte foncé (luminosité).
 @Composable
-private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: Boolean, onAir: Boolean, fav: Boolean, req: FocusRequester, onFocus: () -> Unit, onLong: () -> Unit, reair: Boolean = false, reNow: Pair<Channel, Prog>? = null, own: Modifier = Modifier, onClick: () -> Unit) {
+private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: Boolean, onAir: Boolean, fav: Boolean, req: FocusRequester, onFocus: () -> Unit, onLong: () -> Unit, reair: Boolean = false, reNow: Pair<Channel, Prog>? = null, own: Modifier = Modifier, scoreA: () -> Float = { 1f }, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(false) }
     val none = m.chans.isEmpty()
@@ -1871,9 +1884,9 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
         Spacer(Modifier.height(6.dp))
         // Rediffusion : score final (caché si « Hide scores of re-airings »).
         val showSc = liveRow || (reair && !FootPrefs.hideRe)
-        TeamLine(fx.home, fg, 16.sp, 22.dp, if (showSc) fx.sh else null)
+        TeamLine(fx.home, fg, 16.sp, 22.dp, if (showSc) fx.sh else null, scoreA)
         Spacer(Modifier.height(5.dp))
-        TeamLine(fx.away, fg, 16.sp, 22.dp, if (showSc) fx.sa else null)
+        TeamLine(fx.away, fg, 16.sp, 22.dp, if (showSc) fx.sa else null, scoreA)
         Spacer(Modifier.height(4.dp))
         Spacer(Modifier.weight(1f))
         // Fine ligne entre les clubs et la date / les chaînes.
@@ -2309,7 +2322,7 @@ private fun Modifier.topFade(st: androidx.compose.foundation.lazy.LazyListState,
 // - appui simple à droite : la carte quittée disparaît dès la 1re image ;
 // - appui simple à gauche : la carte apparaît en fondu quand elle est presque à sa place (son score, à droite, ne passe plus avant elle) ;
 // - touche maintenue : fondus plus longs, avant que l'écusson touche le bord / quand la carte est à moitié entrée.
-// Au bout de la rangée (elle ne peut plus avancer), une carte coupée mais encore bien visible reste affichée.
+// Au bout de la rangée (elle ne peut plus avancer), la carte coupée reste affichée.
 private fun Modifier.sideFade(st: androidx.compose.foundation.lazy.LazyListState, ix: Int, bar: BarGlide): Modifier = this.graphicsLayer {
     val li = st.layoutInfo
     val v = li.visibleItemsInfo.firstOrNull { it.index == ix }
@@ -2326,7 +2339,10 @@ private fun Modifier.sideFade(st: androidx.compose.foundation.lazy.LazyListState
                 val end = li.visibleItemsInfo.last()
                 val atEnd = if (end.index != li.totalItemsCount - 1) 0f
                     else (1f - (end.offset + end.size + li.afterContentPadding - li.viewportEndOffset) / (v.size * 0.3f)).coerceIn(0f, 1f)
-                maxOf(base, atEnd * ((1f + x - 0.3f) / 0.15f).coerceIn(0f, 1f))
+                // Au repos : le bord de la carte précédente reste visible (il montre qu'il y a encore des cartes à gauche).
+                val tv = li.visibleItemsInfo.firstOrNull { it.index == bar.target }
+                val peek = if (tv == null || x > -0.9f) 0f else (1f - kotlin.math.abs(tv.offset.toFloat()) / (v.size * 0.1f)).coerceIn(0f, 1f)
+                maxOf(base, atEnd, peek)
             }
         }
 }
