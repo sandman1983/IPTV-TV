@@ -603,7 +603,7 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
     }
 }
 
-// « ≡ Info » : petite touche dessinée, à droite de la ligne de l'heure.
+// « ≡ Info » : petite touche dessinée, dans le coin du panneau.
 @Composable
 private fun InfoHint(modifier: Modifier = Modifier) {
     val c = Th.text.copy(alpha = 0.75f)
@@ -625,9 +625,9 @@ private fun InfoCard(ch: Channel, pr: Prog, nowMs: Long, st: androidx.compose.fo
     val desc = remember(pr.desc) { dropCredits(pr.desc) }
     val credits = remember(pr.desc) { creditsOf(pr.desc) }
     val shape = RoundedCornerShape(18.dp)
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xB3000000)), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.width(640.dp).heightIn(max = maxHeight - 72.dp).clip(shape).background(Th.guideBg.copy(alpha = 0.97f))
+            Modifier.width(640.dp).heightIn(max = maxHeight - 72.dp).clip(shape).background(Th.guideBg.copy(alpha = 1f))
                 .border(1.dp, Th.text.copy(alpha = 0.16f), shape).padding(20.dp)
         ) {
             Row {
@@ -1887,6 +1887,9 @@ private const val PANEL_MS = 250
 // épisode, horaire et 2 lignes de description (sans défilement).
 @Composable
 private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp, inVod: Boolean = false) {
+    Box {
+    // Rappel de la touche, dans le coin en haut à droite : ≡ (Menu) ou Info ouvre la carte avec toute la description.
+    if (pr != null) InfoHint(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 36.dp))
     Row(Modifier.fillMaxWidth().height(PANEL_H)) {
         Spacer(Modifier.width(lw))
         Row(
@@ -1900,7 +1903,7 @@ private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp, inVod: Boolean = false)
             }
             // Marge à droite : la description s'arrête avant le fondu du bord droit.
             Column(Modifier.weight(1f).padding(start = 14.dp, end = 44.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(end = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         pr?.title ?: "No information", color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
@@ -1915,15 +1918,12 @@ private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp, inVod: Boolean = false)
                     }
                 }
                 if (pr != null) {
-                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${dayHm(pr.start)} - ${hm(pr.stop)}", color = G_GOLD, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         if (pr.start <= nowMs && nowMs < pr.stop) Bar(fracOf(pr, nowMs), Modifier.padding(start = 10.dp).width(90.dp), 4.dp)
-                        Text(
-                            if (pr.cat.isNotBlank()) "   " + pr.cat else "", color = Th.text.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                        if (pr.cat.isNotBlank()) Text(
+                            "   " + pr.cat, color = Th.text.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
-                        // Rappel de la touche : ≡ (Menu) ou Info ouvre la carte avec toute la description.
-                        InfoHint(Modifier.padding(start = 12.dp))
                     }
                     val d = remember(pr.desc) { dropCredits(pr.desc).replace('\n', ' ') }
                     if (d.isNotBlank()) Text(
@@ -1933,6 +1933,7 @@ private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp, inVod: Boolean = false)
                 }
             }
         }
+    }
     }
 }
 
