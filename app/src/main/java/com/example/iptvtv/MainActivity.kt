@@ -2046,11 +2046,7 @@ fun Home(
                     if (cur != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (cur.icon.isNotBlank()) {
-                                AsyncImage(
-                                    model = cur.icon, contentDescription = null, colorFilter = invFilter(cur.invert),
-                                    modifier = Modifier.padding(end = 10.dp).size(56.dp, 30.dp).logoPlate(),
-                                    contentScale = ContentScale.Fit
-                                )
+                                EvenLogo(cur.icon, cur.invert, 56.dp, 30.dp, Modifier.padding(end = 10.dp), ay = 0.5f)
                             }
                             Text(niceName(cur.name), color = Th.sub, fontSize = 16.sp)
                         }
@@ -2354,19 +2350,25 @@ private class EvenLogoFit(private val bw: Int, private val bh: Int, private val 
     } catch (e: Throwable) { input }
 }
 
+// Le logo préparé pour une place de w x h (une seule fois, puis gardé en mémoire).
+@Composable
+fun evenLogoReq(url: String, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp, ax: Float = 0.5f, ay: Float = 0.5f): coil.request.ImageRequest {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    return remember(url, w, h, ax, ay, d) {
+        val bw = with(d) { w.roundToPx() }.coerceAtLeast(1); val bh = with(d) { h.roundToPx() }.coerceAtLeast(1)
+        // Fichier lu trois fois plus grand que sa place : assez de détails après la coupe du bord, sans charger d'énormes images.
+        val read = (maxOf(bw, bh) * 3).coerceIn(160, 480)
+        coil.request.ImageRequest.Builder(ctx).data(url).size(read, read).precision(coil.size.Precision.INEXACT)
+            .transformations(EvenLogoFit(bw, bh, ax, ay)).build()
+    }
+}
+
 // Logo de chaîne à taille égale, dans une place de w x h.
 @Composable
 fun EvenLogo(url: String, invert: Boolean, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, ax: Float = 0f, ay: Float = 1f) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val d = androidx.compose.ui.platform.LocalDensity.current
-    val req = remember(url, w, h, d) {
-        val bw = with(d) { w.roundToPx() }; val bh = with(d) { h.roundToPx() }
-        // Fichier lu assez grand : après la coupe du bord, le dessin a encore assez de détails.
-        coil.request.ImageRequest.Builder(ctx).data(url).size(480, 480).precision(coil.size.Precision.INEXACT)
-            .transformations(EvenLogoFit(bw, bh, ax, ay)).build()
-    }
     AsyncImage(
-        model = req, contentDescription = null, colorFilter = invFilter(invert), modifier = modifier.size(w, h),
+        model = evenLogoReq(url, w, h, ax, ay), contentDescription = null, colorFilter = invFilter(invert), modifier = modifier.size(w, h),
         contentScale = ContentScale.Fit
     )
 }
@@ -3141,20 +3143,14 @@ fun PlayerScreen(
                                     if (pr != null && pr.icon.isNotBlank()) {
                                         ProgPic(pr.icon, Modifier.fillMaxSize())
                                     } else if (ch.icon.isNotBlank()) {
-                                        AsyncImage(
-                                            model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                                            modifier = Modifier.fillMaxSize().padding(8.dp).logoPlate(), contentScale = ContentScale.Fit
-                                        )
+                                        EvenLogo(ch.icon, ch.invert, 52.dp, 22.dp, Modifier.align(Alignment.Center), ax = 0.5f, ay = 0.5f)
                                     }
                                 }
                                 Column(Modifier.padding(start = 10.dp).weight(1f)) {
                                     // Logo de la chaîne à la place du numéro (comme Sky / Apple TV) ; le numéro si la chaîne n'a pas de logo.
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         if (ch.icon.isNotBlank()) {
-                                            AsyncImage(
-                                                model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                                                modifier = Modifier.size(48.dp, 22.dp).logoPlate(), contentScale = ContentScale.Fit, alignment = Alignment.CenterStart
-                                            )
+                                            EvenLogo(ch.icon, ch.invert, 48.dp, 22.dp, ay = 0.5f)
                                             Spacer(Modifier.width(8.dp))
                                         }
                                         Text(

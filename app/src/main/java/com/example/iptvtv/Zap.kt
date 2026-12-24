@@ -582,10 +582,11 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                     }
                 }
                 Spacer(Modifier.width(14.dp))
-                // Lignes rapprochées : nom, titre sur deux lignes au plus, heure, puis la barre (en cours) ou l'aide OK (à venir).
+                // Chaque ligne a sa place fixe, titre court ou long : nom, titre (toujours la place de deux lignes), heure,
+                // puis la barre (en cours) ou l'aide OK (à venir), dans la même hauteur. Rien ne monte ni ne descend en changeant de chaîne.
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     // Nom de la chaîne discret : le logo le dit déjà, le titre du programme est l'essentiel.
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.height(18.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (showNums) Text("$num  ", color = acc, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
                         Text(niceName(ch.name), color = inkSub, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (ch.arch > 0) ReplayIcon(acc, 11.dp, Modifier.padding(start = 6.dp))
@@ -594,21 +595,24 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                     // Titre immobile (il défilait : on arrivait toujours au milieu d'un mot).
                     Text(
                         p?.title ?: "No guide information", color = ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis
+                        minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
-                    if (p != null) {
-                        Text(
-                            "${hm(p.start)} – ${hm(p.stop)}  ·  " + (if (live) zDur(p.stop - nowMs) + " left" else "in " + zDur(p.start - nowMs)),
-                            color = Th.desc, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                        if (live) Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Th.w(0x2E))) {
-                            Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(acc))
+                    Text(
+                        if (p == null) "" else "${hm(p.start)} – ${hm(p.stop)}  ·  " + (if (live) zDur(p.stop - nowMs) + " left" else "in " + zDur(p.start - nowMs)),
+                        color = Th.desc, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                    Box(Modifier.fillMaxWidth().height(18.dp), contentAlignment = Alignment.CenterStart) {
+                        if (p != null && live) {
+                            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Th.w(0x2E))) {
+                                Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(acc))
+                            }
+                        } else if (p != null) {
+                            // Rappel ou enregistrement déjà prévu : on le voit ici, à la place de l'aide.
+                            Text(
+                                mark.ifEmpty { hint }, color = if (mark.isEmpty()) inkSub else ink, fontSize = 12.sp, lineHeight = 16.sp,
+                                fontWeight = if (mark.isEmpty()) FontWeight.Normal else FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        // Rappel ou enregistrement déjà prévu : on le voit ici, à la place de l'aide.
-                        else Text(
-                            mark.ifEmpty { hint }, color = if (mark.isEmpty()) inkSub else ink, fontSize = 12.sp, lineHeight = 16.sp,
-                            fontWeight = if (mark.isEmpty()) FontWeight.Normal else FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
             }
@@ -650,10 +654,8 @@ fun LogoCircle(ch: Channel, s: Dp, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center
     ) {
         if (ch.icon.isNotBlank()) {
-            AsyncImage(
-                ch.icon, null, colorFilter = invFilter(ch.invert), contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(s * 0.18f)
-            )
+            // Même place qu'avant (64 % du rond), tous les logos de la même taille à l'œil.
+            EvenLogo(ch.icon, ch.invert, s * 0.64f, s * 0.64f, ax = 0.5f, ay = 0.5f)
         } else {
             Text(niceName(ch.name).take(3), color = Th.text, fontSize = (s.value * 0.28f).sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }

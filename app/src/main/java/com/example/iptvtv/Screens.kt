@@ -816,7 +816,7 @@ fun ChannelPanel(
                                 }
                                 // Contraste élevé : fin contour d'ombre autour du logo (ligne choisie blanche : les logos blancs restent visibles).
                                 Box(Modifier.size(66.dp, 44.dp).padding(horizontal = 6.dp, vertical = 5.dp)) {
-                                    if (c.icon.isNotBlank()) ShadowLogo(c.icon, c.invert, Modifier.fillMaxSize(), halo = Th.solidFocus)
+                                    if (c.icon.isNotBlank()) ShadowLogo(c.icon, c.invert, Modifier.fillMaxSize(), halo = Th.solidFocus, w = 54.dp, h = 34.dp)
                                     // Favori : petite étoile dans le coin du logo.
                                     if (c.id in Favs.ids) Text("\u2605", color = Th.sel, fontSize = 10.sp, lineHeight = 10.sp, modifier = Modifier.align(Alignment.TopStart).offset(x = (-5).dp, y = (-4).dp))
                                 }

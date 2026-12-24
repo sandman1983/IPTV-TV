@@ -1106,7 +1106,7 @@ fun PItem(
         }
         if (icon.isNotBlank()) {
             // High Contrast : ligne choisie blanche -> fin contour d'ombre autour du logo (sinon un logo blanc disparaît).
-            ShadowLogo(icon, false, Modifier.size(44.dp, 28.dp), halo = f && Th.paleFocus)
+            ShadowLogo(icon, false, Modifier.size(44.dp, 28.dp), halo = f && Th.paleFocus, w = 44.dp, h = 28.dp)
             Spacer(Modifier.width(14.dp))
         }
         Column(Modifier.weight(1f)) {

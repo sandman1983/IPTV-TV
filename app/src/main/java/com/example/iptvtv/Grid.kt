@@ -1468,10 +1468,8 @@ fun EpgGrid(
                                             Modifier.size(if (gm == 2) 58.dp else 54.dp, if (gm == 2) 44.dp else 38.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            AsyncImage(
-                                                model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                                                modifier = Modifier.fillMaxSize().logoPlate(), contentScale = ContentScale.Fit, alignment = Alignment.Center
-                                            )
+                                            // Même taille à l'œil pour tous, quelle que soit la source du logo (bord transparent retiré).
+                                            EvenLogo(ch.icon, ch.invert, if (gm == 2) 58.dp else 54.dp, if (gm == 2) 44.dp else 38.dp, ax = 0.5f, ay = 0.5f)
                                             // Favori : petite étoile dans le coin du logo.
                                             if (ch.id in Favs.ids) Text("\u2605", color = Th.sel, fontSize = 10.sp, lineHeight = 10.sp, modifier = Modifier.align(Alignment.TopStart).offset(x = (-4).dp, y = (-3).dp))
                                         }

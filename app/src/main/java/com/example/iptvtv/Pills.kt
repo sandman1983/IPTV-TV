@@ -112,20 +112,23 @@ fun PillBar(modifier: Modifier = Modifier, fadeStart: Boolean = false, fadeEnd: 
 // Logo avec un fin contour d'ombre autour de sa forme (pas de bloc) : copies sombres décalées tout autour, puis le logo.
 // Fonctionne sur toutes les versions d'Android (le flou n'existe qu'à partir d'Android 12).
 @Composable
-fun ShadowLogo(url: String, invert: Boolean, modifier: Modifier, halo: Boolean) {
+fun ShadowLogo(url: String, invert: Boolean, modifier: Modifier, halo: Boolean,
+    // Place du logo, si elle est connue : tous les logos y ont la même taille à l'œil (voir EvenLogo).
+    w: androidx.compose.ui.unit.Dp = 0.dp, h: androidx.compose.ui.unit.Dp = 0.dp) {
+    val img: Any = if (w > 0.dp && h > 0.dp) evenLogoReq(url, w, h) else url
     Box(modifier.logoPlate()) {
         if (halo && !Th.white) {
             val d = 1.3.dp
             val shade = androidx.compose.ui.graphics.ColorFilter.tint(Color(0xB30E1116))
             for ((dx, dy) in listOf(-1f to 0f, 1f to 0f, 0f to -1f, 0f to 1f, -0.7f to -0.7f, 0.7f to 0.7f, -0.7f to 0.7f, 0.7f to -0.7f)) {
                 coil.compose.AsyncImage(
-                    model = url, contentDescription = null, colorFilter = shade,
+                    model = img, contentDescription = null, colorFilter = shade,
                     modifier = Modifier.fillMaxSize().offset(d * dx, d * dy), contentScale = androidx.compose.ui.layout.ContentScale.Fit
                 )
             }
         }
         coil.compose.AsyncImage(
-            model = url, contentDescription = null, colorFilter = invFilter(invert),
+            model = img, contentDescription = null, colorFilter = invFilter(invert),
             modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit
         )
     }
@@ -169,7 +172,7 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
                 // Petit logo de la chaîne (Replay).
                 if (icon.isNotBlank()) {
                     // Contraste élevé : la pastille du focus est blanche, le logo reçoit un fin contour d'ombre (sinon un logo blanc disparaît).
-                    ShadowLogo(icon, invert, Modifier.size(28.dp, 17.dp), halo = focused && Th.paleFocus)
+                    ShadowLogo(icon, invert, Modifier.size(28.dp, 17.dp), halo = focused && Th.paleFocus, w = 28.dp, h = 17.dp)
                     Spacer(Modifier.width(7.dp))
                 }
                 Text(
