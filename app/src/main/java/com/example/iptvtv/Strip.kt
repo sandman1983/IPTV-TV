@@ -375,10 +375,7 @@ fun ChannelStrip(
 private fun StripHero(ch: Channel, p: Prog?, num: Int, showNums: Boolean, playing: Boolean, nowMs: Long, next: Prog? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (ch.icon.isNotBlank()) {
-            AsyncImage(
-                model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                modifier = Modifier.padding(end = 10.dp).size(56.dp, 30.dp), contentScale = ContentScale.Fit
-            )
+            EvenLogo(ch.icon, ch.invert, 56.dp, 30.dp, Modifier.padding(end = 10.dp), ay = 0.5f)
         }
         OutlinedName(niceName(ch.name), 16.sp, Modifier.weight(1f, fill = false))
         if (ch.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 8.dp))
@@ -487,17 +484,10 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
                 ProgPic(req, Modifier.fillMaxSize())
                 if (ch.icon.isNotBlank()) {
                     CornerShade()
-                    AsyncImage(
-                        model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                        modifier = Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = 5.dp).size(36.dp, 20.dp),
-                        contentScale = ContentScale.Fit, alignment = Alignment.BottomStart
-                    )
+                    EvenLogo(ch.icon, ch.invert, 36.dp, 20.dp, Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = 5.dp))
                 }
             } else if (ch.icon.isNotBlank()) {
-                AsyncImage(
-                    model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp).logoPlate(), contentScale = ContentScale.Fit
-                )
+                EvenLogo(ch.icon, ch.invert, STRIP_W - 32.dp, STRIP_W * 9f / 16f - 24.dp, Modifier.align(Alignment.Center), ax = 0.5f, ay = 0.5f)
             } else {
                 Text(niceName(ch.name), color = Th.sub, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.Center).padding(8.dp))

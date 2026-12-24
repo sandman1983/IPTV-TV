@@ -2321,29 +2321,54 @@ fun OnTag(modifier: Modifier = Modifier) {
     }
 }
 
-// Logo posé dans le coin en bas à gauche de son image : la marge transparente du fichier passe en haut et à droite.
-// Même taille d'image et même échelle : le logo ne grandit pas, il descend seulement.
-private object CornerLogo : coil.transform.Transformation {
-    override val cacheKey = "corner_logo_1"
+// Logos de chaînes tous de la même taille à l'œil, quelle que soit leur source : le bord transparent du fichier est retiré,
+// puis chaque logo occupe à peu près la même surface (un logo carré est donc moins large, un logo long moins haut).
+// Il ne dépasse jamais la place prévue (bw x bh, en pixels). ax, ay : 0 = calé à gauche / en haut, 1 = à droite / en bas.
+private class EvenLogoFit(private val bw: Int, private val bh: Int, private val ax: Float, private val ay: Float) : coil.transform.Transformation {
+    override val cacheKey = "evenLogo1_${bw}x${bh}_${ax}_$ay"
     override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap = try {
         val w = input.width; val h = input.height
         val src = if (input.config == android.graphics.Bitmap.Config.ARGB_8888) input else input.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
         val px = IntArray(w * h)
         src.getPixels(px, 0, w, 0, 0, w, h)
-        var left = w; var bottom = -1
-        for (y in 0 until h) for (x in 0 until w) if ((px[y * w + x] ushr 24) > 24) {
-            if (x < left) left = x
-            if (y > bottom) bottom = y
-        }
-        val down = h - 1 - bottom
-        // Rien à déplacer (pas de marge, ou image vide).
-        if (bottom < 0 || (left == 0 && down == 0)) input
+        var l = w; var t = h; var r = -1; var b = -1
+        for (y in 0 until h) { val o = y * w; for (x in 0 until w) if ((px[o + x] ushr 24) > 24) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y } }
+        if (r < 0) input      // image vide
         else {
-            val out = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
-            android.graphics.Canvas(out).drawBitmap(src, -left.toFloat(), down.toFloat(), null)
+            val cw = r - l + 1; val ch = b - t + 1
+            val area = bw.toFloat() * bh * 0.62f
+            val k = minOf(kotlin.math.sqrt(area / (cw.toFloat() * ch)), bw.toFloat() / cw, bh * 0.88f / ch)
+            val dw = (cw * k).coerceAtLeast(1f); val dh = (ch * k).coerceAtLeast(1f)
+            // Réduction par moitiés : un grand logo reste net et lisse une fois petit.
+            var cut = android.graphics.Bitmap.createBitmap(src, l, t, cw, ch)
+            while (cut.width > dw * 2f && cut.height > dh * 2f && cut.width > 3 && cut.height > 3)
+                cut = android.graphics.Bitmap.createScaledBitmap(cut, cut.width / 2, cut.height / 2, true)
+            val out = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
+            val x0 = (bw - dw) * ax; val y0 = (bh - dh) * ay
+            android.graphics.Canvas(out).drawBitmap(
+                cut, null, android.graphics.RectF(x0, y0, x0 + dw, y0 + dh),
+                android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG)
+            )
             out
         }
     } catch (e: Throwable) { input }
+}
+
+// Logo de chaîne à taille égale, dans une place de w x h.
+@Composable
+fun EvenLogo(url: String, invert: Boolean, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, ax: Float = 0f, ay: Float = 1f) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    val req = remember(url, w, h, d) {
+        val bw = with(d) { w.roundToPx() }; val bh = with(d) { h.roundToPx() }
+        // Fichier lu assez grand : après la coupe du bord, le dessin a encore assez de détails.
+        coil.request.ImageRequest.Builder(ctx).data(url).size(480, 480).precision(coil.size.Precision.INEXACT)
+            .transformations(EvenLogoFit(bw, bh, ax, ay)).build()
+    }
+    AsyncImage(
+        model = req, contentDescription = null, colorFilter = invFilter(invert), modifier = modifier.size(w, h),
+        contentScale = ContentScale.Fit
+    )
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -2422,18 +2447,8 @@ fun ChannelCard(
                 if (c.id == HomeNow.id) OnTag(Modifier.align(Alignment.TopStart).padding(6.dp))
                 if (c.icon.isNotBlank()) {
                     CornerShade()
-                    // Tous les logos posés sur la même ligne, en bas à gauche (avant : centrés dans leur zone, les logos larges
-                    // semblaient flotter trop haut). Leur taille ne change pas.
-                    val logoCtx = androidx.compose.ui.platform.LocalContext.current
-                    val logoReq = remember(c.icon) {
-                        coil.request.ImageRequest.Builder(logoCtx).data(c.icon).transformations(CornerLogo).build()
-                    }
-                    AsyncImage(
-                        model = logoReq, contentDescription = null, colorFilter = invFilter(c.invert),
-                        modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 12.dp)
-                            .size(48.dp, 26.dp),
-                        contentScale = ContentScale.Fit, alignment = Alignment.BottomStart
-                    )
+                    // Tous les logos de la même taille, posés sur la même ligne en bas à gauche.
+                    EvenLogo(c.icon, c.invert, 48.dp, 26.dp, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 12.dp))
                 }
                 if (p != null) {
                     Bar(
