@@ -2057,7 +2057,7 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
         val t = when { sel < first -> sel; sel >= first + visL -> sel - visL + 1; else -> first }
         if (t != first || listState.firstVisibleItemScrollOffset != 0) listState.animateScrollToItem(t)
     } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
-    // Channels / Other versions : cartes sous le score, à la place des boutons ; la rangée glisse comme celles de l'accueil.
+    // Channels / Other versions : dans la même barre de verre que les boutons ; elle glisse comme celle du guide.
     val strip = panel == "watch" || panel == "vers"
     val chanSt = androidx.compose.foundation.lazy.rememberLazyListState()
     val verSt = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -2070,7 +2070,10 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
         stripWas[0] = panel
         if (!strip) return@LaunchedEffect
         val st = if (panel == "vers") verSt else chanSt
-        val t = (sel - 2).coerceAtLeast(0)
+        // Deux noms avant le choisi (comme le guide) ; un seul si ces noms sont longs : le choisi est toujours entier.
+        val names = (if (panel == "vers") verFlat else opts).map { niceName(it.name).length }
+        val wide = (sel - 2..sel).sumOf { (names.getOrNull(it) ?: 14) * 9 + 60 } > 760
+        val t = (sel - if (wide) 1 else 2).coerceAtLeast(0)
         if (opened) st.scrollToItem(t) else (if (panel == "vers") verBar else chanBar).go(stripScope, st, t, true)
     }
 
@@ -2117,7 +2120,7 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
     // Simple pause (⏯ sans timeshift) : Play prend la place du milieu, le temps de reprendre.
     val midB = if (shift.paused && !shift.replay && !tsAct) pauseB else if (m != null) "chan" to "Channels" else null
     val leftB = listOfNotNull(if (tsAct) pauseB else null, "others" to "Other matches")
-    val rightB = if (tsAct) listOf("now" to "Now \u203A", "ts" to "Stop timeshift")
+    val rightB = if (tsAct) listOf("now" to "Now \u203A", "ts" to "Stop")
         else if (shift.replay) listOfNotNull(pauseB, if (late) "now" to "Now \u203A" else null)
         else listOf("ts" to "Timeshift")
     val btns = leftB + listOfNotNull(midB) + rightB
@@ -2247,21 +2250,16 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
             val foot: @Composable () -> Unit = {
                 // Boutons, chaînes ou versions : au même endroit, avec un court fondu.
                 androidx.compose.animation.Crossfade(if (strip) panel else "", animationSpec = androidx.compose.animation.core.tween(150), label = "foot") { p ->
-                    if (p.isEmpty()) MatchButtons(leftB, midB, rightB, if (ctl && !onLine) lit else "", ctl)
-                    else CardStrip(if (p == "vers") verSt else chanSt) {
+                    if (p.isEmpty()) MatchButtons(btns, if (ctl && !onLine) lit else "", ctl)
+                    else PillStrip(if (p == "vers") verSt else chanSt) {
                         if (p == "watch") {
-                            if (!ready) item(key = "#wait") { Text("Searching\u2026", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp) }
+                            if (!ready) item(key = "#wait") { Text("Searching\u2026", color = Th.text.copy(alpha = 0.72f), fontSize = 15.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) }
                             val pc = parentOfCur()
                             itemsIndexed(opts, key = { _, c -> c.id }) { i, c ->
                                 val playing = c.id == cur.id || pc == c.id
-                                MatchCard(c, niceName(c.name), listOfNotNull(
-                                    if (playing) "\u25B6 Playing" else null,
-                                    // Pays inconnu (« Other ») : rien, ça n'apprend rien.
-                                    countryOf(c.cat, cfg).takeIf { it.isNotEmpty() && it != "OTHER" }?.let { countryLabel(it) },
-                                    qualityBit(c.name)
-                                ), i == sel)
+                                StripTab(c, niceName(c.name), playing, i == sel)
                             }
-                            if (verCount > 0) item(key = "#vers") { MatchCard(null, "Other versions", listOf("$verCount \u203A"), sel == opts.size) }
+                            if (verCount > 0) item(key = "#vers") { StripTab(null, "Other versions", false, sel == opts.size, "$verCount \u203A") }
                         } else {
                             var k = 0
                             for ((parent, vl) in vers) for (v in vl) {
@@ -2271,11 +2269,10 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
                                     val orig = v.id == parent.id
                                     val used = cfg.ov[parent.id]?.src ?: 0
                                     val playing = if (orig) false else (cur.id == parent.id && used == v.id) || v.id == cur.id
-                                    MatchCard(v, niceName(if (orig) parent.name else v.name), listOfNotNull(
-                                        if (playing) "\u25B6 Playing" else null,
-                                        if (orig) "Original version" else qualityBit(v.name),
-                                        if (orig) null else v.cat.replace(RX_EU, "").takeIf { it.isNotBlank() }
-                                    ), idx == sel)
+                                    val nm = niceName(if (orig) parent.name else v.name)
+                                    // Un complément seulement pour le flux d'origine, ou si deux versions portent exactement le même nom.
+                                    val more = if (orig) "Original" else if (verFlat.count { niceName(it.name) == nm } > 1) v.cat.replace(RX_EU, "") else ""
+                                    StripTab(v, nm, playing, idx == sel, more)
                                 }
                             }
                         }
@@ -2473,89 +2470,51 @@ private fun MatchBar(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, c
     ) { MatchTile(fx, live, now, goals, ch, hide, wait, line); foot() }
 }
 
-// Boutons sous la barre du match. Leur place est toujours gardée : la barre ne bouge pas quand ils apparaissent.
+// Barre de verre sous le score (celle du guide et du replay), sur un fond sombre : elle est posée sur la vidéo.
+// Hauteur toujours réservée : la barre du match ne bouge pas.
 @Composable
-private fun MatchButtons(left: List<Pair<String, String>>, mid: Pair<String, String>?, right: List<Pair<String, String>>, lit: String, show: Boolean) {
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 16.dp).height(30.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (show) {
-            // Même largeur de chaque côté : le bouton du milieu reste exactement sous le score.
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) { for (b in left) MatchButton(b.second, b.first == lit, 130.dp) }
-            if (mid != null) MatchButton(mid.second, mid.first == lit, 110.dp)
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Start) { for (b in right) MatchButton(b.second, b.first == lit, 130.dp) }
+private fun FootPill(fadeStart: Boolean = false, fadeEnd: Boolean = false, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth().height(56.dp).padding(top = 6.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+        PillBar(Modifier.widthIn(max = 850.dp).clip(RoundedCornerShape(13.dp)).background(BIG_TILE), fadeStart, fadeEnd, content)
+    }
+}
+
+// Boutons : tous de la même largeur, donc « Channels » est juste sous le score (autant de boutons de chaque côté).
+@Composable
+private fun MatchButtons(list: List<Pair<String, String>>, lit: String, show: Boolean) {
+    if (!show) Spacer(Modifier.fillMaxWidth().height(56.dp))
+    else FootPill {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            for (b in list) PillTab(b.second, false, b.first == lit, Modifier.width(126.dp), hPad = 6.dp, follows = false)
         }
     }
 }
 
-// Rangée de cartes sous la barre du match : même hauteur que les boutons (la barre ne bouge pas), centrée sous le score.
+// Chaînes ou versions dans la même barre : elle glisse, avec un fondu au bord quand il en reste à voir.
 @Composable
-private fun CardStrip(st: androidx.compose.foundation.lazy.LazyListState, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    Box(Modifier.fillMaxWidth().height(56.dp).padding(top = 6.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
-        androidx.compose.foundation.lazy.LazyRow(
-            state = st, modifier = Modifier.widthIn(max = 850.dp), contentPadding = PaddingValues(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = content
-        )
+private fun PillStrip(st: androidx.compose.foundation.lazy.LazyListState, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    FootPill(st.canScrollBackward, st.canScrollForward) {
+        LazyRow(state = st, verticalAlignment = Alignment.CenterVertically, content = content)
     }
 }
-
-// Qualité sous le nom, seulement si le nom affiché ne la dit pas déjà (« Canal+ Foot SD » : pas de deuxième SD).
-private fun qualityBit(name: String): String? =
-    Versions.quality(name).takeIf { it.isNotEmpty() && !niceName(name).contains(it, ignoreCase = true) }
 
 // « EU- DE SKY SPORTS » -> « DE SKY SPORTS » : le pays suffit (seulement devant un séparateur : « Eurosport » ne change pas).
 private val RX_EU = Regex("^\\s*EU\\s*[-|:/\u2013]+\\s*", RegexOption.IGNORE_CASE)
 
-// Chaîne ou version : petit logo, nom en gras (l'essentiel), et dessous « Playing », le pays, la qualité.
-// Même largeur pour toutes : la rangée est vraiment centrée sous le score (3 cartes : celle du milieu juste dessous ;
-// 5 cartes : la largeur de la barre du match).
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+// Une chaîne : son logo et son nom entier. Trait doré = celle qui joue ; pastille pleine = la choisie.
+// Largeur calculée avec le nom en gras : la rangée, centrée, ne tremble pas quand la sélection avance.
 @Composable
-private fun MatchCard(c: Channel?, name: String, bits: List<String>, on: Boolean) {
-    val fc = if (Th.solidFocus) Color.White else Th.sel
-    val shape = RoundedCornerShape(12.dp)
-    Row(
-        Modifier.litFrame(on, fc, 12.dp).size(160.dp, 42.dp).clip(shape).background(BIG_TILE).background(if (on) fc.copy(alpha = 0.14f) else Color.Transparent)
-            .border(if (on) 2.dp else 1.dp, if (on) fc else Color.White.copy(alpha = 0.16f), shape).padding(horizontal = 9.dp),
-        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (c != null && c.icon.isNotBlank()) {
-            AsyncImage(model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert), contentScale = ContentScale.Fit, modifier = Modifier.size(30.dp, 22.dp))
-            Spacer(Modifier.width(8.dp))
-        }
-        Column(Modifier.weight(1f, fill = false)) {
-            Text(name, color = Color.White, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                // Nom trop long : il défile sur la carte choisie (« … » sur les autres).
-                modifier = if (on) Modifier.basicMarquee() else Modifier)
-            if (bits.isNotEmpty()) Text(bits.joinToString(" \u00b7 "), color = Color.White.copy(alpha = if (on) 0.8f else 0.6f), fontSize = 10.5.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = if (on) Modifier.basicMarquee() else Modifier)
-        }
+private fun StripTab(c: Channel?, name: String, playing: Boolean, on: Boolean, more: String = "") {
+    val tm = androidx.compose.ui.text.rememberTextMeasurer()
+    val base = androidx.compose.material3.LocalTextStyle.current
+    val px = remember(name, more, base) {
+        val a = tm.measure(name, base.merge(androidx.compose.ui.text.TextStyle(fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)), softWrap = false, maxLines = 1).size.width
+        val b = if (more.isEmpty()) 0 else tm.measure("  $more", base.merge(androidx.compose.ui.text.TextStyle(fontSize = 14.sp)), softWrap = false, maxLines = 1).size.width
+        a + b
     }
-}
-
-// Cadre lumineux de l'élément choisi (même lueur que les lignes des panneaux).
-private fun Modifier.litFrame(on: Boolean, fc: Color, round: androidx.compose.ui.unit.Dp): Modifier = if (!on) this else drawBehind {
-    for (k in 1..5) {
-        val d = k * 1.3.dp.toPx()
-        drawRoundRect(
-            fc.copy(alpha = 0.16f * (1f - k / 6f)),
-            topLeft = androidx.compose.ui.geometry.Offset(-d, -d),
-            size = androidx.compose.ui.geometry.Size(size.width + 2 * d, size.height + 2 * d),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(round.toPx() + d),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(1.3.dp.toPx())
-        )
-    }
-}
-
-@Composable
-private fun MatchButton(name: String, on: Boolean, w: androidx.compose.ui.unit.Dp) {
-    val fc = if (Th.solidFocus) Color.White else Th.sel
-    val shape = RoundedCornerShape(15.dp)
-    Box(
-        Modifier.padding(horizontal = 5.dp)
-            .litFrame(on, fc, 15.dp)
-            .size(w, 30.dp).clip(shape).background(BIG_TILE).background(if (on) fc.copy(alpha = 0.14f) else Color.Transparent)
-            .border(if (on) 2.dp else 1.dp, if (on) fc else Color.White.copy(alpha = 0.16f), shape),
-        contentAlignment = Alignment.Center
-    ) { Text(name, color = Color.White.copy(alpha = if (on) 1f else 0.75f), fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false) }
+    val icon = c?.icon.orEmpty()
+    val w = with(androidx.compose.ui.platform.LocalDensity.current) { px.toDp() } + 26.dp + (if (icon.isNotBlank()) 35.dp else 0.dp)
+    PillTab(name, playing, on, Modifier.width(w), icon = icon, invert = c?.invert == true, hPad = 12.dp, suffix = more, follows = false)
 }
 
 @Composable
