@@ -37,7 +37,7 @@ fun androidx.compose.ui.Modifier.infoFadeSame(): androidx.compose.ui.Modifier = 
 
 // Grande tuile flottante (liste "Zapping", bandeau d'info, mini lecteur) : même noir que les tuiles des listes,
 // en un peu plus sombre (88 %), fin liseré "verre", coins arrondis. Utilisée quand le style "Zapping list" est choisi.
-val BIG_TILE = Color(0xEB000000)   // 92 %
+val BIG_TILE: Color get() = Th.night(0xEB)   // 92 %
 // Bandeau d'info et mini lecteur toujours dans la tuile flottante, quel que soit le style de la liste des chaînes.
 val bigTileOn: Boolean get() = true
 // Bandeau d'info et mini lecteur dans la tuile : même haut (8 dp), même rangée (vignette, numéro, textes),
@@ -76,7 +76,7 @@ fun OutlinedName(
     }
 }
 
-// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast (seuls Original et High Contrast sont proposés)
+// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, 11 Graphite (seuls Original, Graphite et High Contrast sont proposés)
 // Tous les écrans lisent ces couleurs ; quand le thème change, ils se redessinent tout seuls.
 object Th {
     var mode by mutableStateOf(0)
@@ -143,6 +143,11 @@ object Th {
     val light: Boolean get() = eff == 1
     // Thème "High Contrast" : la sélection est un bloc blanc plein, texte noir.
     val solidFocus: Boolean get() = eff == 7
+    // Pastille du focus presque blanche (High Contrast, Graphite) : un logo blanc posé dessus reçoit un contour ou devient sombre.
+    val paleFocus: Boolean get() = eff == 7 || eff == 11
+    val graphite: Boolean get() = eff == 11
+    // Fond des tuiles flottantes et des voiles posés sur la vidéo : noir, ou anthracite avec Graphite. a = opacité, de 0 à 255.
+    fun night(a: Int): Color = (if (eff == 11) Color(0xFF1B1E23) else Color.Black).copy(alpha = a / 255f)
     // Couleur des noms de chaînes : l'accent du thème ; en High Contrast un bleu clair, pour les distinguer des programmes (blancs).
     val chanName: Color get() = if (eff == 7) Color(0xFF8CC8FF) else sel
     val black: Boolean get() = mode == 2
@@ -158,8 +163,9 @@ object Th {
         niceNames = true
         listGrow = false
         mode = when (ctx.getSharedPreferences("iptv_player", 0).getString("theme", "black")) {
-            // Deux thèmes : Original (ex-Black) et High Contrast. Les anciens choix (Dark, Midnight Teal…) reviennent à Original.
+            // Trois thèmes : Original (ex-Black), Graphite et High Contrast. Les anciens choix (Dark, Midnight Teal…) reviennent à Original.
             "contrast" -> 7
+            "graphite" -> 11
             // Frost, Cinema et Nebula retirés : reviennent à Original.
             else -> 2
         }
@@ -168,7 +174,7 @@ object Th {
     fun set(ctx: Context, m: Int) {
         mode = m
         ctx.getSharedPreferences("iptv_player", 0).edit()
-            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; 9 -> "midnight"; 10 -> "aurora"; else -> "dark" }).apply()
+            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; 9 -> "midnight"; 10 -> "aurora"; 11 -> "graphite"; else -> "dark" }).apply()
     }
 
     // 5 = Midnight Teal, 6 = Amber Noir : couleurs dans TEAL / AMBER ci-dessous (sinon reprend Slate / Black).
@@ -372,6 +378,54 @@ object Th {
         "mvCell" to 0xFF09080EL,
         "nowLine" to 0xFF67D4F5L
     )
+    // Graphite : anthracite neutre (pas de noir pur), tuiles un peu plus claires que le fond, sélection blanc glacé :
+    // c'est l'élément le plus lumineux de l'écran, on le trouve par sa clarté et non par sa couleur.
+    private val GRAPHITE: Map<String, Long> = mapOf(
+        "text" to 0xFFF4F6F9L,
+        "sub" to 0xFFA7AEBAL,
+        "accent" to 0xFFD3EBFFL,
+        "accentSoft" to 0xFFE3F2FFL,
+        "lime" to 0xFFE3F2FFL,
+        "gradTop" to 0x991B1E23L,
+        "gradMid" to 0x661B1E23L,
+        "scrim" to 0xB314161AL,
+        "focusBg" to 0xFFF4F6F9L,
+        "focusText" to 0xFF10151BL,
+        "focusSub" to 0xFF4A525EL,
+        "tile" to 0xE6292D34L,
+        "tileCur" to 0xFF4A5361L,
+        "panel" to 0xF51B1E23L,
+        "panel2" to 0xF51F2228L,
+        "panel3" to 0xF5181B1FL,
+        "header" to 0xF014161AL,
+        "headerBox" to 0xCC282C33L,
+        "bgBottom" to 0xFF1B1E23L,
+        "bgMid" to 0xF21B1E23L,
+        "barTrack" to 0x33FFFFFFL,
+        "barFill" to 0xFFD3EBFFL,
+        "selTint" to 0x2ED3EBFFL,
+        "selLine" to 0x55D3EBFFL,
+        "sel" to 0xFFD3EBFFL,
+        "cardBg" to 0xFF24282EL,
+        "iconBg" to 0xFF2C3138L,
+        "desc" to 0xFFDFE3EAL,
+        "time" to 0xFFD3EBFFL,
+        "gold" to 0xFFE3F2FFL,
+        "goldSoft" to 0xFFC9D8E6L,
+        "popup" to 0xF21F2228L,
+        "cell" to 0xFF292D34L,
+        "cellLive" to 0xFF323842L,
+        "chip" to 0xFF282C33L,
+        "guideBg" to 0xEB1B1E23L,
+        "logoA" to 0xFF3D444FL,
+        "logoB" to 0xFF292D34L,
+        "divider" to 0xFF363B44L,
+        "ovMid" to 0xE61B1E23L,
+        "ovEnd" to 0xF514161AL,
+        "ovTop" to 0xEE14161AL,
+        "mvCell" to 0xFF14161AL,
+        "nowLine" to 0xFFD3EBFFL
+    )
     private fun pk(name: String, dark: Long, light: Long, black: Long, slate: Long = dark, sky: Long = slate): Color =
         when (eff) {
             5 -> TEAL[name]?.let { Color(it) } ?: Color(slate)
@@ -379,6 +433,7 @@ object Th {
             7 -> CONTRAST[name]?.let { Color(it) } ?: Color(dark)
             9 -> MIDNIGHT[name]?.let { Color(it) } ?: Color(black)
             10 -> AURORA[name]?.let { Color(it) } ?: Color(black)
+            11 -> GRAPHITE[name]?.let { Color(it) } ?: Color(black)
             else -> pick(dark, light, black, slate, sky)
         }
 
@@ -569,15 +624,16 @@ fun androidx.compose.ui.Modifier.glassEdge(shape: androidx.compose.ui.graphics.S
 // Fondus derrière la barre d'info, le mini lecteur et les listes latérales (Recent, Zapping, lecteur d'un match) :
 // longue pente douce, moins sombre, sans bord visible sur la vidéo.
 object Fade {
-    private val V = arrayOf(
-        0f to Color.Transparent, 0.18f to Color(0x12000000), 0.38f to Color(0x40000000),
-        0.6f to Color(0x85000000), 0.8f to Color(0xBD000000), 1f to Color(0xE0000000)
+    // Couleurs lues à chaque appel : elles suivent le thème (noir, ou anthracite avec Graphite).
+    private fun v() = arrayOf(
+        0f to Color.Transparent, 0.18f to Th.night(0x12), 0.38f to Th.night(0x40),
+        0.6f to Th.night(0x85), 0.8f to Th.night(0xBD), 1f to Th.night(0xE0)
     )
-    private val S = arrayOf(
-        0f to Color.Black.copy(alpha = 0.82f), 0.3f to Color.Black.copy(alpha = 0.72f), 0.5f to Color.Black.copy(alpha = 0.52f),
-        0.68f to Color.Black.copy(alpha = 0.30f), 0.84f to Color.Black.copy(alpha = 0.12f), 1f to Color.Transparent
+    private fun s() = arrayOf(
+        0f to Th.night(209), 0.3f to Th.night(184), 0.5f to Th.night(133),
+        0.68f to Th.night(77), 0.84f to Th.night(31), 1f to Color.Transparent
     )
-    fun bottom(): androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(*V)
-    fun left(): androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.horizontalGradient(*S)
-    fun right(): androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.horizontalGradient(*S.map { (1f - it.first) to it.second }.reversed().toTypedArray())
+    fun bottom(): androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(*v())
+    fun left(): androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.horizontalGradient(*s())
+    fun right(): androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.horizontalGradient(*s().map { (1f - it.first) to it.second }.reversed().toTypedArray())
 }

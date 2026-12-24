@@ -197,8 +197,8 @@ fun HeroGuide(
         }.focusRequester(rootFr).focusable()
     ) {
         // Voiles sombres : à gauche pour le texte, en bas pour la grille ; la vidéo reste visible au-dessus.
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color.Transparent, 0.62f to Color(0x99000000), 1f to Color(0xE6000000))))
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0x99000000), 0.45f to Color(0x33000000), 0.7f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color.Transparent, 0.62f to Th.night(0x99), 1f to Th.night(0xE6))))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Th.night(0x99), 0.45f to Th.night(0x33), 0.7f to Color.Transparent)))
 
         Row(
             Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 36.dp, end = 28.dp, bottom = 26.dp),

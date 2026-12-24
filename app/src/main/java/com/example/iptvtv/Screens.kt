@@ -86,7 +86,8 @@ fun fcolor(normal: Color, focused: Color = Color(0xFF14213D)): Color =
     }
 
 // Tuile au repos des listes en verre (liste des chaînes, catégories, Up next) : noire, assez transparente pour laisser voir la vidéo.
-val TILE_DARK = Color(0xD1000000)   // 82 %
+// Graphite : un peu plus claire que le fond, au lieu de plus sombre.
+val TILE_DARK: Color get() = if (Th.graphite) Color(0xE0292D34) else Color(0xD1000000)   // 82 %
 // Fond de la liste des chaînes : plus léger que les autres panneaux, la vidéo reste bien visible derrière.
 val CH_BG: Color get() = if (Th.perf) Th.guideBgP else Th.guideBg.copy(alpha = 0.82f)
 // Côté infos : le sombre de la liste s'efface vers la droite (vers la vignette du programme), la vidéo y reste bien visible.
@@ -537,7 +538,7 @@ fun ChannelPanel(
             // Coin en haut à droite (logo, heure, titre) : un voile sombre qui s'efface vers le milieu de l'écran.
             .then(if (Th.perf) Modifier else Modifier.drawBehind {
                 drawRect(Brush.radialGradient(
-                    0f to Color.Black.copy(alpha = 0.6f), 0.45f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent,
+                    0f to Th.night(153), 0.45f to Th.night(77), 1f to Color.Transparent,
                     center = androidx.compose.ui.geometry.Offset(size.width, 0f), radius = size.width * 0.55f
                 ))
             })

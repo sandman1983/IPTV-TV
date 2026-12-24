@@ -169,7 +169,7 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
                 // Petit logo de la chaîne (Replay).
                 if (icon.isNotBlank()) {
                     // Contraste élevé : la pastille du focus est blanche, le logo reçoit un fin contour d'ombre (sinon un logo blanc disparaît).
-                    ShadowLogo(icon, invert, Modifier.size(28.dp, 17.dp), halo = focused && Th.solidFocus)
+                    ShadowLogo(icon, invert, Modifier.size(28.dp, 17.dp), halo = focused && Th.paleFocus)
                     Spacer(Modifier.width(7.dp))
                 }
                 Text(

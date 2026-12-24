@@ -3088,7 +3088,7 @@ fun PlayerScreen(
                         .graphicsLayer { translationX = -(1f - recP.value) * 480.dp.toPx() }
                         .width(330.dp)
                         .clip(RoundedCornerShape(22.dp))
-                        .background(Color.Black.copy(alpha = 0.94f))
+                        .background(Th.night(240))
                         .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(22.dp))
                         .edgeLight(RoundedCornerShape(22.dp))
                         .padding(top = 14.dp, start = 12.dp, end = 12.dp, bottom = 10.dp)

@@ -543,7 +543,7 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
         Box(
             Modifier.fillMaxSize().clip(shape)
                 // High Contrast : verre gris clair (88 %) comme la tuile choisie des listes, texte sombre ; cadre "verre" du thème.
-                .background(Color.Black.copy(alpha = 0.92f))
+                .background(Th.night(235))
                 // Cadre : petit éclat de verre (réglage "Selection shine") ; sinon l'ancien cadre.
                 // Cadre du thème (comme avant) ; le petit éclat est ajouté par-dessus si "Selection shine" est activé.
                 .background(fc.copy(alpha = 0.14f))

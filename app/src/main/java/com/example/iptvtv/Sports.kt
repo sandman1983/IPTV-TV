@@ -1102,7 +1102,7 @@ fun SportsScreen(
                             ) {
                                 val lg = compLogo[k].orEmpty()
                                 PillTab(if (k.isEmpty()) "All" else k, filter == k, pf, hPad = 12.dp,
-                                    leading = if (lg.isBlank()) null else ({ LeagueLogo(lg, 16.dp, dark = pf && Th.solidFocus) }))
+                                    leading = if (lg.isBlank()) null else ({ LeagueLogo(lg, 16.dp, dark = pf && Th.paleFocus) }))
                             }
                         }
                     }
@@ -1561,7 +1561,7 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
             AsyncImage(model = java.io.File(photo), contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.55f,
                 onError = { picOk = false; Stadium.status = "${fx.venue} \u00b7 photo can't be shown" }, modifier = Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = 0.35f), 0.6f to Color.Black.copy(alpha = 0.45f), 1f to Color.Black.copy(alpha = 0.80f))))
+                0f to Th.night(89), 0.6f to Th.night(115), 1f to Th.night(204))))
         }
         if (photo == null && fx.home.crest.isNotBlank()) AsyncImage(model = fx.home.crest, contentDescription = null, alpha = 0.22f, colorFilter = LIFTED_GREY,
             contentScale = ContentScale.Fit, modifier = Modifier.size(wm).align(Alignment.CenterStart).offset(x = -wm / 2))
@@ -2408,7 +2408,7 @@ private fun SidePanel(p: Float, right: Boolean, content: @Composable ColumnScope
                 .graphicsLayer { translationX = sgn * (1f - p) * 480.dp.toPx() }
                 .width(340.dp).heightIn(max = maxHeight - 64.dp)
                 .clip(RoundedCornerShape(22.dp))
-                .background(Color.Black.copy(alpha = 0.80f))
+                .background(Th.night(204))
                 .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(22.dp))
                 // Éclat du bord comme la barre du match : coin haut gauche, et plus discret en bas à droite (réglage « Selection shine »).
                 .then(if (Th.shine) Modifier.shine(RoundedCornerShape(22.dp), 1f, width = 1.5.dp, glow = false).drawWithContent {

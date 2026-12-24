@@ -463,7 +463,7 @@ private fun GBlock(
             .glassEdge(RoundedCornerShape(9.dp), if (f) 1f else 0f)
             .then(if (live) Modifier.background(G_GOLD.copy(alpha = 0.13f)) else Modifier)
             // Trois niveaux de clarté : à venir sombre, en cours moyen, choisi nettement plus clair (pas seulement le cadre doré).
-            .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else Color(0x5CFFFFFF)) else Modifier)
+            .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else if (Th.graphite) Color(0x38FFFFFF) else Color(0x5CFFFFFF)) else Modifier)
             // Tuile choisie : même cadre "verre" que la carte choisie de la liste horizontale (reflet en haut + cadre fin en dégradé).
             .then(if (f) Modifier.background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f), 0.45f to Color.Transparent)) else Modifier)
             .then(
@@ -1166,7 +1166,7 @@ fun EpgGrid(
                 }
             }
             // Voile sombre uni sur toute la vidéo (sans dégradé, donc sans séparation visible).
-            .background(Color(0xE6000000))
+            .background(Th.night(0xE6))
     ) {
     // Menu vertical à gauche : le guide commence après lui ; en haut, le titre et les catégories.
     // Menu de gauche ouvert (plus large) : tout le guide glisse vers la droite, au même rythme que le menu (comme TiviMate).
@@ -1240,7 +1240,7 @@ fun EpgGrid(
             }
         }
         // Voile plus sombre derrière la grille (chaînes + tuiles) : la vidéo ne se voit presque plus entre les lignes.
-        Row(Modifier.weight(1f).fillMaxWidth().background(Brush.verticalGradient(0f to Color(0x59000000), 0.12f to Color(0x8C000000), 1f to Color(0x8C000000)))) {
+        Row(Modifier.weight(1f).fillMaxWidth().background(Brush.verticalGradient(0f to Th.night(0x59), 0.12f to Th.night(0x8C), 1f to Th.night(0x8C)))) {
             // Bord droit de la grille : les tuiles s'effacent en fondu au lieu d'être coupées net.
             Column(
                 Modifier.weight(1f).fillMaxHeight()
