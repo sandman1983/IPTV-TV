@@ -3402,7 +3402,7 @@ fun SettingsHub(
             BackHandler { leave() }
             val opts = listOf(
                 Triple(2, "Original", "Pure black background, theme-coloured selections"),
-                Triple(13, "Dusk", "Very dark blue, warm apricot selections"),
+                Triple(13, "Dusk", "Very dark blue, bright candle-cream selections"),
                 Triple(7, "High Contrast", "Near-black, solid white selections")
             )
             PanelShell("Theme", { leave() }, false) {

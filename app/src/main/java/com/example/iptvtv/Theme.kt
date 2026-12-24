@@ -147,10 +147,10 @@ object Th {
     val light: Boolean get() = eff == 1
     // Thème « White » essayé puis retiré (les fondus de l'app ne vont pas sur un fond clair) : toujours faux.
     val white: Boolean get() = false
-    // Thème « Dusk » : bleu nuit presque noir, texte blanc chaud, sélection abricot clair.
+    // Thème « Dusk » : bleu nuit presque noir, texte blanc chaud adouci, sélection crème très claire.
     val dusk: Boolean get() = eff == 13
     // Textes, traits et reflets blancs des thèmes sombres : encre sombre dans White.
-    val w: Color get() = if (white) INK else if (dusk) Color(0xFFFBF3E8) else Color.White
+    val w: Color get() = if (white) INK else if (dusk) Color(0xFFE4DFD9) else Color.White
     fun w(a: Int): Color = w.copy(alpha = a / 255f)
     // Fin liseré « verre » : deux fois plus discret en sombre sur blanc.
     fun edge(a: Float): Color = if (white) INK.copy(alpha = a * 0.5f) else Color.White.copy(alpha = a)
@@ -400,17 +400,17 @@ object Th {
     )
     private val INK = Color(0xFF14181D)
     // Dusk : ciel juste après le coucher du soleil. Bleu nuit presque noir (les fondus restent beaux), lumière chaude dessus :
-    // la sélection abricot est plus claire que l'or d'Original, on la trouve par sa clarté.
+    // la sélection crème est l'élément le plus lumineux de l'écran.
     private val DUSK: Map<String, Long> = mapOf(
-        "text" to 0xFFFBF3E8L,
+        "text" to 0xFFE4DFD9L,
         "sub" to 0xFFA9B1C6L,
-        "accent" to 0xFFFFC091L,
-        "accentSoft" to 0xFFFFDCC2L,
-        "lime" to 0xFFFFDCC2L,
+        "accent" to 0xFFFFEED6L,
+        "accentSoft" to 0xFFFFF4E4L,
+        "lime" to 0xFFFFF4E4L,
         "gradTop" to 0x990A1122L,
         "gradMid" to 0x660A1122L,
         "scrim" to 0xB30A1122L,
-        "focusBg" to 0xFFFBF3E8L,
+        "focusBg" to 0xFFFFEED6L,
         "focusText" to 0xFF1B1420L,
         "focusSub" to 0xFF5A5568L,
         "tile" to 0xE6141E37L,
@@ -423,16 +423,16 @@ object Th {
         "bgBottom" to 0xFF0A1122L,
         "bgMid" to 0xF20A1122L,
         "barTrack" to 0x33FFFFFFL,
-        "barFill" to 0xFFFFC091L,
-        "selTint" to 0x33FFC091L,
-        "selLine" to 0x55FFC091L,
-        "sel" to 0xFFFFC091L,
+        "barFill" to 0xFFFFEED6L,
+        "selTint" to 0x33FFEED6L,
+        "selLine" to 0x55FFEED6L,
+        "sel" to 0xFFFFEED6L,
         "cardBg" to 0xFF111A30L,
         "iconBg" to 0xFF18233FL,
-        "desc" to 0xFFE6E0DAL,
-        "time" to 0xFFFFD3B0L,
-        "gold" to 0xFFFFDCC2L,
-        "goldSoft" to 0xFFE8CDB8L,
+        "desc" to 0xFFCFCBC9L,
+        "time" to 0xFFFFEED6L,
+        "gold" to 0xFFFFF4E4L,
+        "goldSoft" to 0xFFDDD0BEL,
         "popup" to 0xF20E162BL,
         "cell" to 0xFF141E37L,
         "cellLive" to 0xFF26355AL,
@@ -445,7 +445,7 @@ object Th {
         "ovEnd" to 0xF5070C19L,
         "ovTop" to 0xEE070C19L,
         "mvCell" to 0xFF070C19L,
-        "nowLine" to 0xFFFFC091L
+        "nowLine" to 0xFFFFEED6L
     )
     private fun pk(name: String, dark: Long, light: Long, black: Long, slate: Long = dark, sky: Long = slate): Color =
         when (eff) {
