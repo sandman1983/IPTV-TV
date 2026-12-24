@@ -76,7 +76,7 @@ fun OutlinedName(
     }
 }
 
-// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, 12 White (seuls Original, White et High Contrast sont proposés)
+// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, 13 Dusk (seuls Original, Dusk et High Contrast sont proposés)
 // Tous les écrans lisent ces couleurs ; quand le thème change, ils se redessinent tout seuls.
 object Th {
     var mode by mutableStateOf(0)
@@ -142,13 +142,15 @@ object Th {
     fun leaveHard() { if (hard > 0) hard-- }
     fun enterDark() { zones++ }
     fun leaveDark() { if (zones > 0) zones-- }
-    private val eff: Int get() = if (mode == 1 && zones > 0) 0 else if (mode == 12 && hard > 0) 2 else mode
+    private val eff: Int get() = if (mode == 1 && zones > 0) 0 else mode
 
-    val light: Boolean get() = eff == 1 || eff == 12
-    // Thème « White » : fond blanc doux, tuiles blanches, texte et sélection sombres.
-    val white: Boolean get() = eff == 12
+    val light: Boolean get() = eff == 1
+    // Thème « White » essayé puis retiré (les fondus de l'app ne vont pas sur un fond clair) : toujours faux.
+    val white: Boolean get() = false
+    // Thème « Dusk » : bleu nuit presque noir, texte blanc chaud, sélection abricot clair.
+    val dusk: Boolean get() = eff == 13
     // Textes, traits et reflets blancs des thèmes sombres : encre sombre dans White.
-    val w: Color get() = if (white) INK else Color.White
+    val w: Color get() = if (white) INK else if (dusk) Color(0xFFFBF3E8) else Color.White
     fun w(a: Int): Color = w.copy(alpha = a / 255f)
     // Fin liseré « verre » : deux fois plus discret en sombre sur blanc.
     fun edge(a: Float): Color = if (white) INK.copy(alpha = a * 0.5f) else Color.White.copy(alpha = a)
@@ -161,13 +163,11 @@ object Th {
     val onFocus: Color get() = if (white) Color.White else Color(0xFF0E1116)
     val onSel: Color get() = if (white) Color.White else Color(0xFF0A0A0C)
     // Thème "High Contrast" : la sélection est un bloc blanc plein, texte noir.
-    // White : même principe, bloc sombre plein et texte blanc.
-    val solidFocus: Boolean get() = eff == 7 || eff == 12
-    // Pastille du focus presque blanche (High Contrast) : un logo blanc posé dessus reçoit un contour ou devient sombre.
-    val paleFocus: Boolean get() = eff == 7
-    // Fond des tuiles flottantes et des voiles posés sur la vidéo : noir (blanc doux dans White). a = opacité, de 0 à 255.
-    // White : blanc doux, un peu plus couvrant (le texte sombre doit rester lisible sur une image sombre).
-    fun night(a: Int): Color = if (white) Color(0xFFE9ECF0).copy(alpha = (a * 1.2f).coerceAtMost(255f) / 255f) else Color(a shl 24)
+    val solidFocus: Boolean get() = eff == 7
+    // Pastille du focus presque blanche (High Contrast, Dusk) : un logo blanc posé dessus reçoit un contour ou devient sombre.
+    val paleFocus: Boolean get() = eff == 7 || eff == 13
+    // Fond des tuiles flottantes et des voiles posés sur la vidéo : noir (bleu nuit dans Dusk). a = opacité, de 0 à 255.
+    fun night(a: Int): Color = if (dusk) Color(0xFF0A1122).copy(alpha = a / 255f) else Color(a shl 24)
     // Couleur des noms de chaînes : l'accent du thème ; en High Contrast un bleu clair, pour les distinguer des programmes (blancs).
     val chanName: Color get() = if (eff == 7) Color(0xFF8CC8FF) else sel
     val black: Boolean get() = mode == 2
@@ -183,9 +183,9 @@ object Th {
         niceNames = true
         listGrow = false
         mode = when (ctx.getSharedPreferences("iptv_player", 0).getString("theme", "black")) {
-            // Trois thèmes : Original (ex-Black), White et High Contrast. Les anciens choix (Dark, Midnight Teal…) reviennent à Original.
+            // Trois thèmes : Original (ex-Black), Dusk et High Contrast. Les anciens choix (Dark, Midnight Teal…) reviennent à Original.
             "contrast" -> 7
-            "white" -> 12
+            "dusk" -> 13
             // Frost, Cinema et Nebula retirés : reviennent à Original.
             else -> 2
         }
@@ -194,7 +194,7 @@ object Th {
     fun set(ctx: Context, m: Int) {
         mode = m
         ctx.getSharedPreferences("iptv_player", 0).edit()
-            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; 9 -> "midnight"; 10 -> "aurora"; 12 -> "white"; else -> "dark" }).apply()
+            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; 9 -> "midnight"; 10 -> "aurora"; 13 -> "dusk"; else -> "dark" }).apply()
     }
 
     // 5 = Midnight Teal, 6 = Amber Noir : couleurs dans TEAL / AMBER ci-dessous (sinon reprend Slate / Black).
@@ -398,54 +398,54 @@ object Th {
         "mvCell" to 0xFF09080EL,
         "nowLine" to 0xFF67D4F5L
     )
-    // White : blanc doux (pas de blanc pur en fond : trop éblouissant sur 55 pouces), ambre foncé pour l'heure et le direct.
     private val INK = Color(0xFF14181D)
-    private val WHITE: Map<String, Long> = mapOf(
-        "text" to 0xFF14181DL,
-        "sub" to 0xFF56606CL,
-        "accent" to 0xFF1F5C8AL,
-        "accentSoft" to 0xFF2A6FB0L,
-        "lime" to 0xFF4C6400L,
-        "gradTop" to 0x99E9ECF0L,
-        "gradMid" to 0x66E9ECF0L,
-        "scrim" to 0x80E9ECF0L,
-        "focusBg" to 0xFF14181DL,
-        "focusText" to 0xFFFFFFFFL,
-        "focusSub" to 0xFFC9CFD8L,
-        "tile" to 0xF2FFFFFFL,
-        "tileCur" to 0xFFD5DAE1L,
-        "panel" to 0xFAE9ECF0L,
-        "panel2" to 0xFAEEF1F4L,
-        "panel3" to 0xFAE4E8EDL,
-        "header" to 0xF7F8F9FBL,
-        "headerBox" to 0xF2FFFFFFL,
-        "bgBottom" to 0xFFE9ECF0L,
-        "bgMid" to 0xF7E9ECF0L,
-        "barTrack" to 0x3314181DL,
-        "barFill" to 0xFF8A5A00L,
-        "selTint" to 0x298A5A00L,
-        "selLine" to 0x558A5A00L,
-        "sel" to 0xFF8A5A00L,
-        "cardBg" to 0xFFD5DAE1L,
-        "iconBg" to 0xFFD5DAE1L,
-        "desc" to 0xFF323A44L,
-        "time" to 0xFF1F5C8AL,
-        "gold" to 0xFF8A5A00L,
-        "goldSoft" to 0xFF6F5420L,
-        "popup" to 0xFAF4F6F8L,
-        "cell" to 0xFFFFFFFFL,
-        "cellLive" to 0xFFFFFFFFL,
-        "chip" to 0xFFFFFFFFL,
-        "guideBg" to 0xF5E9ECF0L,
-        "logoA" to 0xFF3A424DL,
-        "logoB" to 0xFF2A3038L,
-        "divider" to 0xFFCBD1D9L,
-        "ovMid" to 0xE6E9ECF0L,
-        "ovEnd" to 0xF7E9ECF0L,
-        "ovTop" to 0xEEE9ECF0L,
-        "ovCtl" to 0x2214181DL,
-        "mvCell" to 0xFFDDE1E7L,
-        "nowLine" to 0xFF8A5A00L
+    // Dusk : ciel juste après le coucher du soleil. Bleu nuit presque noir (les fondus restent beaux), lumière chaude dessus :
+    // la sélection abricot est plus claire que l'or d'Original, on la trouve par sa clarté.
+    private val DUSK: Map<String, Long> = mapOf(
+        "text" to 0xFFFBF3E8L,
+        "sub" to 0xFFA9B1C6L,
+        "accent" to 0xFFFFC091L,
+        "accentSoft" to 0xFFFFDCC2L,
+        "lime" to 0xFFFFDCC2L,
+        "gradTop" to 0x990A1122L,
+        "gradMid" to 0x660A1122L,
+        "scrim" to 0xB30A1122L,
+        "focusBg" to 0xFFFBF3E8L,
+        "focusText" to 0xFF1B1420L,
+        "focusSub" to 0xFF5A5568L,
+        "tile" to 0xE6141E37L,
+        "tileCur" to 0xFF33446FL,
+        "panel" to 0xF50A1122L,
+        "panel2" to 0xF50E162BL,
+        "panel3" to 0xF5080E1DL,
+        "header" to 0xF2070C19L,
+        "headerBox" to 0xCC131D35L,
+        "bgBottom" to 0xFF0A1122L,
+        "bgMid" to 0xF20A1122L,
+        "barTrack" to 0x33FFFFFFL,
+        "barFill" to 0xFFFFC091L,
+        "selTint" to 0x33FFC091L,
+        "selLine" to 0x55FFC091L,
+        "sel" to 0xFFFFC091L,
+        "cardBg" to 0xFF111A30L,
+        "iconBg" to 0xFF18233FL,
+        "desc" to 0xFFE6E0DAL,
+        "time" to 0xFFFFD3B0L,
+        "gold" to 0xFFFFDCC2L,
+        "goldSoft" to 0xFFE8CDB8L,
+        "popup" to 0xF20E162BL,
+        "cell" to 0xFF141E37L,
+        "cellLive" to 0xFF26355AL,
+        "chip" to 0xFF18233FL,
+        "guideBg" to 0xE60A1122L,
+        "logoA" to 0xFF26355AL,
+        "logoB" to 0xFF18233FL,
+        "divider" to 0xFF24304FL,
+        "ovMid" to 0xE60A1122L,
+        "ovEnd" to 0xF5070C19L,
+        "ovTop" to 0xEE070C19L,
+        "mvCell" to 0xFF070C19L,
+        "nowLine" to 0xFFFFC091L
     )
     private fun pk(name: String, dark: Long, light: Long, black: Long, slate: Long = dark, sky: Long = slate): Color =
         when (eff) {
@@ -454,7 +454,7 @@ object Th {
             7 -> CONTRAST[name]?.let { Color(it) } ?: Color(dark)
             9 -> MIDNIGHT[name]?.let { Color(it) } ?: Color(black)
             10 -> AURORA[name]?.let { Color(it) } ?: Color(black)
-            12 -> WHITE[name]?.let { Color(it) } ?: Color(light)
+            13 -> DUSK[name]?.let { Color(it) } ?: Color(black)
             else -> pick(dark, light, black, slate, sky)
         }
 

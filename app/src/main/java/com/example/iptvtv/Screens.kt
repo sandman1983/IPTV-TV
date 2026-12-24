@@ -86,7 +86,7 @@ fun fcolor(normal: Color, focused: Color = Color(0xFF14213D)): Color =
     }
 
 // Tuile au repos des listes en verre (liste des chaînes, catégories, Up next) : noire, assez transparente pour laisser voir la vidéo.
-val TILE_DARK: Color get() = if (Th.white) Color(0xF2FFFFFF) else Color(0xD1000000)   // 82 %
+val TILE_DARK: Color get() = if (Th.dusk) Color(0xE0141E37) else Color(0xD1000000)   // 82 %
 // Fond de la liste des chaînes : plus léger que les autres panneaux, la vidéo reste bien visible derrière.
 val CH_BG: Color get() = if (Th.perf) Th.guideBgP else Th.guideBg.copy(alpha = 0.82f)
 // Côté infos : le sombre de la liste s'efface vers la droite (vers la vignette du programme), la vidéo y reste bien visible.
