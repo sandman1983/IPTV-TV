@@ -1101,10 +1101,8 @@ fun PItem(
             Spacer(Modifier.width(14.dp))
         }
         if (icon.isNotBlank()) {
-            AsyncImage(
-                model = icon, contentDescription = null,
-                modifier = Modifier.size(44.dp, 28.dp), contentScale = ContentScale.Fit
-            )
+            // High Contrast : ligne choisie blanche -> fin contour d'ombre autour du logo (sinon un logo blanc disparaît).
+            ShadowLogo(icon, false, Modifier.size(44.dp, 28.dp), halo = f && Th.paleFocus)
             Spacer(Modifier.width(14.dp))
         }
         Column(Modifier.weight(1f)) {
@@ -2678,7 +2676,7 @@ fun SettingsHub(
                     { onSources(sources.map { if (it.id == s.id) it.copy(enabled = !it.enabled) else it }) },
                     onLong = { selSrc = s; page = "src_menu" },
                     leading = { f ->
-                        val c = if (f) P_DARK else Th.text
+                        val c = if (f && Th.solidFocus) Th.focusText else Th.text
                         Box(
                             Modifier.size(20.dp).border(2.dp, c, RoundedCornerShape(3.dp)),
                             contentAlignment = Alignment.Center
@@ -3297,7 +3295,7 @@ fun SettingsHub(
         "display" -> PanelShell("Display", { back() }, actions = { PButton("Done", { back() }) }) {
             item {
                 PItem(
-                    "Theme", when (Th.mode) { 7 -> "High Contrast"; 13 -> "Dusk"; else -> "Original" },
+                    "Theme", when (Th.mode) { 7 -> "High Contrast"; else -> "Original" },
                     { page = "theme" }, autoFocus = true
                 )
             }
@@ -3402,7 +3400,6 @@ fun SettingsHub(
             BackHandler { leave() }
             val opts = listOf(
                 Triple(2, "Original", "Pure black background, theme-coloured selections"),
-                Triple(13, "Dusk", "Very dark blue, bright candle-cream selections"),
                 Triple(7, "High Contrast", "Near-black, solid white selections")
             )
             PanelShell("Theme", { leave() }, false) {

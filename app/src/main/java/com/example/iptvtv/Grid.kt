@@ -461,9 +461,9 @@ private fun GBlock(
             // Fond uni aux couleurs du thème + fin liseré clair du style "verre".
             .background(if (live) Th.cellLive.copy(alpha = 0.97f) else (if (Th.white) Color(0xFFDDE1E7) else Th.cell).copy(alpha = 0.96f))
             .glassEdge(RoundedCornerShape(9.dp), if (f) 1f else 0f)
-            .then(if (live) Modifier.background(G_GOLD.copy(alpha = if (Th.dusk) 0.04f else 0.13f)) else Modifier)
+            .then(if (live) Modifier.background(G_GOLD.copy(alpha = 0.13f)) else Modifier)
             // Trois niveaux de clarté : à venir sombre, en cours moyen, choisi nettement plus clair (pas seulement le cadre doré).
-            .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else if (Th.dusk) Color(0x40FFFFFF) else Color(0x5CFFFFFF)) else Modifier)
+            .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else Color(0x5CFFFFFF)) else Modifier)
             // Tuile choisie : même cadre "verre" que la carte choisie de la liste horizontale (reflet en haut + cadre fin en dégradé).
             .then(if (f) Modifier.background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f), 0.45f to Color.Transparent)) else Modifier)
             .then(
@@ -1950,7 +1950,7 @@ private fun LightBlock(p: Prog?, x: Dp, w: Dp, nowMs: Long, mark: String, scroll
             .clip(RoundedCornerShape(9.dp))
             .background(if (live) Th.cellLive.copy(alpha = 0.97f) else (if (Th.white) Color(0xFFDDE1E7) else Th.cell).copy(alpha = 0.96f))
             .glassEdge(RoundedCornerShape(9.dp), 0f)
-            .then(if (live) Modifier.background(G_GOLD.copy(alpha = if (Th.dusk) 0.04f else 0.13f)) else Modifier)
+            .then(if (live) Modifier.background(G_GOLD.copy(alpha = 0.13f)) else Modifier)
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.CenterStart
     ) {

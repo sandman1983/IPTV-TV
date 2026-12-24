@@ -76,7 +76,7 @@ fun OutlinedName(
     }
 }
 
-// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, 13 Dusk (seuls Original, Dusk et High Contrast sont proposés)
+// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, (seuls Original et High Contrast sont proposés)
 // Tous les écrans lisent ces couleurs ; quand le thème change, ils se redessinent tout seuls.
 object Th {
     var mode by mutableStateOf(0)
@@ -145,12 +145,10 @@ object Th {
     private val eff: Int get() = if (mode == 1 && zones > 0) 0 else mode
 
     val light: Boolean get() = eff == 1
-    // Thème « White » essayé puis retiré (les fondus de l'app ne vont pas sur un fond clair) : toujours faux.
+    // Thème clair essayé puis retiré (les fondus de l'app ne vont pas sur un fond clair) : toujours faux.
     val white: Boolean get() = false
-    // Thème « Dusk » : bleu nuit presque noir, texte blanc chaud adouci, sélection crème très claire.
-    val dusk: Boolean get() = eff == 13
     // Textes, traits et reflets blancs des thèmes sombres : encre sombre dans White.
-    val w: Color get() = if (white) INK else if (dusk) Color(0xFFE4DFD9) else Color.White
+    val w: Color get() = if (white) INK else Color.White
     fun w(a: Int): Color = w.copy(alpha = a / 255f)
     // Fin liseré « verre » : deux fois plus discret en sombre sur blanc.
     fun edge(a: Float): Color = if (white) INK.copy(alpha = a * 0.5f) else Color.White.copy(alpha = a)
@@ -164,10 +162,10 @@ object Th {
     val onSel: Color get() = if (white) Color.White else Color(0xFF0A0A0C)
     // Thème "High Contrast" : la sélection est un bloc blanc plein, texte noir.
     val solidFocus: Boolean get() = eff == 7
-    // Pastille du focus presque blanche (High Contrast, Dusk) : un logo blanc posé dessus reçoit un contour ou devient sombre.
-    val paleFocus: Boolean get() = eff == 7 || eff == 13
-    // Fond des tuiles flottantes et des voiles posés sur la vidéo : noir (bleu nuit dans Dusk). a = opacité, de 0 à 255.
-    fun night(a: Int): Color = if (dusk) Color(0xFF0A1122).copy(alpha = a / 255f) else Color(a shl 24)
+    // Pastille du focus presque blanche (High Contrast) : un logo blanc posé dessus reçoit un contour ou devient sombre.
+    val paleFocus: Boolean get() = eff == 7
+    // Fond des tuiles flottantes et des voiles posés sur la vidéo : noir. a = opacité, de 0 à 255.
+    fun night(a: Int): Color = Color(a shl 24)
     // Couleur des noms de chaînes : l'accent du thème ; en High Contrast un bleu clair, pour les distinguer des programmes (blancs).
     val chanName: Color get() = if (eff == 7) Color(0xFF8CC8FF) else sel
     val black: Boolean get() = mode == 2
@@ -183,9 +181,8 @@ object Th {
         niceNames = true
         listGrow = false
         mode = when (ctx.getSharedPreferences("iptv_player", 0).getString("theme", "black")) {
-            // Trois thèmes : Original (ex-Black), Dusk et High Contrast. Les anciens choix (Dark, Midnight Teal…) reviennent à Original.
+            // Deux thèmes : Original (ex-Black) et High Contrast. Les anciens choix (Dark, Midnight Teal…) reviennent à Original.
             "contrast" -> 7
-            "dusk" -> 13
             // Frost, Cinema et Nebula retirés : reviennent à Original.
             else -> 2
         }
@@ -194,7 +191,7 @@ object Th {
     fun set(ctx: Context, m: Int) {
         mode = m
         ctx.getSharedPreferences("iptv_player", 0).edit()
-            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; 9 -> "midnight"; 10 -> "aurora"; 13 -> "dusk"; else -> "dark" }).apply()
+            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; 9 -> "midnight"; 10 -> "aurora"; else -> "dark" }).apply()
     }
 
     // 5 = Midnight Teal, 6 = Amber Noir : couleurs dans TEAL / AMBER ci-dessous (sinon reprend Slate / Black).
@@ -399,54 +396,6 @@ object Th {
         "nowLine" to 0xFF67D4F5L
     )
     private val INK = Color(0xFF14181D)
-    // Dusk : ciel juste après le coucher du soleil. Bleu nuit presque noir (les fondus restent beaux), lumière chaude dessus :
-    // la sélection crème est l'élément le plus lumineux de l'écran.
-    private val DUSK: Map<String, Long> = mapOf(
-        "text" to 0xFFE4DFD9L,
-        "sub" to 0xFFA9B1C6L,
-        "accent" to 0xFFFFEED6L,
-        "accentSoft" to 0xFFFFF4E4L,
-        "lime" to 0xFFFFF4E4L,
-        "gradTop" to 0x990A1122L,
-        "gradMid" to 0x660A1122L,
-        "scrim" to 0xB30A1122L,
-        "focusBg" to 0xFFFFEED6L,
-        "focusText" to 0xFF1B1420L,
-        "focusSub" to 0xFF5A5568L,
-        "tile" to 0xE6141E37L,
-        "tileCur" to 0xFF33446FL,
-        "panel" to 0xF50A1122L,
-        "panel2" to 0xF50E162BL,
-        "panel3" to 0xF5080E1DL,
-        "header" to 0xF2070C19L,
-        "headerBox" to 0xCC131D35L,
-        "bgBottom" to 0xFF0A1122L,
-        "bgMid" to 0xF20A1122L,
-        "barTrack" to 0x33FFFFFFL,
-        "barFill" to 0xFFFFEED6L,
-        "selTint" to 0x33FFEED6L,
-        "selLine" to 0x55FFEED6L,
-        "sel" to 0xFFFFEED6L,
-        "cardBg" to 0xFF111A30L,
-        "iconBg" to 0xFF18233FL,
-        "desc" to 0xFFCFCBC9L,
-        "time" to 0xFFFFEED6L,
-        "gold" to 0xFFFFF4E4L,
-        "goldSoft" to 0xFFDDD0BEL,
-        "popup" to 0xF20E162BL,
-        "cell" to 0xFF141E37L,
-        "cellLive" to 0xFF26355AL,
-        "chip" to 0xFF18233FL,
-        "guideBg" to 0xE60A1122L,
-        "logoA" to 0xFF26355AL,
-        "logoB" to 0xFF18233FL,
-        "divider" to 0xFF24304FL,
-        "ovMid" to 0xE60A1122L,
-        "ovEnd" to 0xF5070C19L,
-        "ovTop" to 0xEE070C19L,
-        "mvCell" to 0xFF070C19L,
-        "nowLine" to 0xFFFFEED6L
-    )
     private fun pk(name: String, dark: Long, light: Long, black: Long, slate: Long = dark, sky: Long = slate): Color =
         when (eff) {
             5 -> TEAL[name]?.let { Color(it) } ?: Color(slate)
@@ -454,7 +403,6 @@ object Th {
             7 -> CONTRAST[name]?.let { Color(it) } ?: Color(dark)
             9 -> MIDNIGHT[name]?.let { Color(it) } ?: Color(black)
             10 -> AURORA[name]?.let { Color(it) } ?: Color(black)
-            13 -> DUSK[name]?.let { Color(it) } ?: Color(black)
             else -> pick(dark, light, black, slate, sky)
         }
 
