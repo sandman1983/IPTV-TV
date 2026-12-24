@@ -2257,7 +2257,7 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
                                     if (playing) "\u25B6 Playing" else null,
                                     // Pays inconnu (« Other ») : rien, ça n'apprend rien.
                                     countryOf(c.cat, cfg).takeIf { it.isNotEmpty() && it != "OTHER" }?.let { countryLabel(it) },
-                                    Versions.quality(c.name).takeIf { it.isNotEmpty() }
+                                    qualityBit(c.name)
                                 ), i == sel)
                             }
                             if (verCount > 0) item(key = "#vers") { MatchCard(null, "Other versions", listOf("$verCount \u203A"), sel == opts.size) }
@@ -2272,8 +2272,8 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
                                     val playing = if (orig) false else (cur.id == parent.id && used == v.id) || v.id == cur.id
                                     MatchCard(v, niceName(if (orig) parent.name else v.name), listOfNotNull(
                                         if (playing) "\u25B6 Playing" else null,
-                                        if (orig) "Original version" else Versions.quality(v.name).takeIf { it.isNotEmpty() },
-                                        if (orig) null else v.cat.takeIf { it.isNotBlank() }
+                                        if (orig) "Original version" else qualityBit(v.name),
+                                        if (orig) null else v.cat.replace(RX_EU, "").takeIf { it.isNotBlank() }
                                     ), idx == sel)
                                 }
                             }
@@ -2496,21 +2496,30 @@ private fun CardStrip(st: androidx.compose.foundation.lazy.LazyListState, conten
     }
 }
 
+// Qualité sous le nom, seulement si le nom affiché ne la dit pas déjà (« Canal+ Foot SD » : pas de deuxième SD).
+private fun qualityBit(name: String): String? =
+    Versions.quality(name).takeIf { it.isNotEmpty() && !niceName(name).contains(it, ignoreCase = true) }
+
+// « EU- DE SKY SPORTS » -> « DE SKY SPORTS » : le pays suffit (seulement devant un séparateur : « Eurosport » ne change pas).
+private val RX_EU = Regex("^\\s*EU\\s*[-|:/\u2013]+\\s*", RegexOption.IGNORE_CASE)
+
 // Chaîne ou version : petit logo, nom en gras (l'essentiel), et dessous « Playing », le pays, la qualité.
+// Même largeur pour toutes : la rangée est vraiment centrée sous le score (3 cartes : celle du milieu juste dessous ;
+// 4 cartes : la largeur de la barre du match).
 @Composable
 private fun MatchCard(c: Channel?, name: String, bits: List<String>, on: Boolean) {
     val fc = if (Th.solidFocus) Color.White else Th.sel
     val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.litFrame(on, fc, 12.dp).height(42.dp).widthIn(min = 120.dp).clip(shape).background(BIG_TILE).background(if (on) fc.copy(alpha = 0.14f) else Color.Transparent)
-            .border(if (on) 2.dp else 1.dp, if (on) fc else Color.White.copy(alpha = 0.16f), shape).padding(horizontal = 12.dp),
+        Modifier.litFrame(on, fc, 12.dp).size(200.dp, 42.dp).clip(shape).background(BIG_TILE).background(if (on) fc.copy(alpha = 0.14f) else Color.Transparent)
+            .border(if (on) 2.dp else 1.dp, if (on) fc else Color.White.copy(alpha = 0.16f), shape).padding(horizontal = 9.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
     ) {
         if (c != null && c.icon.isNotBlank()) {
-            AsyncImage(model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert), contentScale = ContentScale.Fit, modifier = Modifier.size(34.dp, 22.dp))
-            Spacer(Modifier.width(9.dp))
+            AsyncImage(model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert), contentScale = ContentScale.Fit, modifier = Modifier.size(30.dp, 22.dp))
+            Spacer(Modifier.width(8.dp))
         }
-        Column(Modifier.widthIn(max = 170.dp)) {
+        Column(Modifier.weight(1f, fill = false)) {
             Text(name, color = Color.White, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (bits.isNotEmpty()) Text(bits.joinToString(" \u00b7 "), color = Color.White.copy(alpha = if (on) 0.8f else 0.6f), fontSize = 10.5.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
