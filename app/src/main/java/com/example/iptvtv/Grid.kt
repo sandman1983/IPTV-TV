@@ -603,6 +603,73 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
     }
 }
 
+// « ≡ Info » : petite touche dessinée, à droite de la ligne de l'heure.
+@Composable
+private fun InfoHint(modifier: Modifier = Modifier) {
+    val c = Th.text.copy(alpha = 0.75f)
+    Row(
+        modifier.border(1.dp, Th.text.copy(alpha = 0.28f), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.width(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            for (i in 0 until 3) Box(Modifier.fillMaxWidth().height(1.5.dp).background(c))
+        }
+        Text("Info", color = c, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
+// Tous les détails d'un programme, au milieu du guide assombri (comme la touche i de Sky). La carte prend la hauteur du texte ;
+// un texte très long défile avec Haut / Bas.
+@Composable
+private fun InfoCard(ch: Channel, pr: Prog, nowMs: Long, st: androidx.compose.foundation.ScrollState) {
+    val desc = remember(pr.desc) { dropCredits(pr.desc) }
+    val credits = remember(pr.desc) { creditsOf(pr.desc) }
+    val shape = RoundedCornerShape(18.dp)
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.width(640.dp).heightIn(max = maxHeight - 72.dp).clip(shape).background(Th.guideBg.copy(alpha = 0.97f))
+                .border(1.dp, Th.text.copy(alpha = 0.16f), shape).padding(20.dp)
+        ) {
+            Row {
+                Box(Modifier.size(192.dp, 108.dp).clip(RoundedCornerShape(10.dp))) {
+                    ArtBg()
+                    if (pr.icon.isNotBlank()) ProgPic(pr.icon, Modifier.fillMaxSize())
+                }
+                Column(Modifier.padding(start = 18.dp).weight(1f)) {
+                    Text(pr.title, color = Th.text, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (pr.sub.isNotBlank() && pr.sub != pr.desc)
+                        Text(pr.sub, color = Th.text.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(niceName(ch.name), color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${dayHm(pr.start)} - ${hm(pr.stop)}", color = G_GOLD, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        if (pr.start <= nowMs && nowMs < pr.stop) {
+                            Bar(fracOf(pr, nowMs), Modifier.padding(horizontal = 10.dp).width(110.dp), 6.dp)
+                            Text("+${((pr.stop - nowMs) / 60000L).coerceAtLeast(0L)} min", color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1, softWrap = false)
+                        }
+                    }
+                    val min = (pr.stop - pr.start) / 60000L
+                    val dur = if (min >= 60L) "${min / 60} h" + (if (min % 60L > 0L) " ${min % 60} min" else "") else "$min min"
+                    Text(listOf(pr.cat, dur).filter { it.isNotBlank() }.joinToString(" \u00b7 "), color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (desc.isNotBlank() || credits.isNotEmpty()) Column(Modifier.padding(top = 14.dp).weight(1f, fill = false).verticalScroll(st, enabled = false)) {
+                if (desc.isNotBlank()) Text(desc, color = Th.text.copy(alpha = 0.92f), fontSize = 14.sp, lineHeight = 20.sp)
+                if (credits.isNotEmpty()) {
+                    if (desc.isNotBlank()) Box(Modifier.padding(top = 12.dp, bottom = 8.dp).fillMaxWidth().height(1.dp).background(Th.text.copy(alpha = 0.14f)))
+                    for ((k, v) in credits) Text(
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)); append(k); pop()
+                            append("  $v")
+                        },
+                        color = Th.text.copy(alpha = 0.85f), fontSize = 13.sp, lineHeight = 19.sp
+                    )
+                }
+            }
+            if (st.maxValue in 1 until Int.MAX_VALUE) Text("Up / Down to read more", color = Th.text.copy(alpha = 0.55f), fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+}
+
 // Description : autant de lignes entières que la place le permet (3 en général), jamais de ligne coupée.
 // Si le texte est plus long, il défile très lentement (pause au début et à la fin) ; s'il tient, il ne bouge pas du tout.
 @Composable
@@ -1060,12 +1127,44 @@ fun EpgGrid(
         selHit = h; selHitFor = if (h != null) selKey else null
     }
 
+    // Carte d'information (≡ ou Info) : la sélection reste sur la tuile, dessous.
+    var infoFor by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
+    val infoSt = rememberScrollState()
+    LaunchedEffect(infoFor) { if (infoFor != null) infoSt.scrollTo(0) }
+    BackHandler(enabled = infoFor != null) { infoFor = null }
+
     // Fond translucide comme avant : le direct reste visible derrière le guide
     // Fond : la vidéo en cours reste visible, avec un voile sombre qui s'épaissit vers le bas et vers la gauche
     // (comme le guide compact) au lieu d'un fond gris uniforme.
     Box(
         Modifier.fillMaxSize()
-            .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) userKey[0] = true; false }
+            .onPreviewKeyEvent {
+                if (it.type == KeyEventType.KeyDown) userKey[0] = true
+                val down = it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0
+                val info = it.key == Key.Menu || it.key == Key.Info
+                if (infoFor == null) {
+                    // ≡ (Menu) ou Info sur un programme : carte avec tous les détails.
+                    val s = sel
+                    val p = s?.second
+                    if (info && down && gridFocus && s != null && p != null) infoFor = s.first to p
+                    info
+                } else {
+                    // Carte ouverte : le guide ne bouge pas. Retour passe au BackHandler ; OK ferme au relâchement (la tuile ne le voit pas).
+                    when {
+                        it.key == Key.Back -> false
+                        info -> { if (down) infoFor = null; true }
+                        it.key == Key.DirectionUp || it.key == Key.DirectionDown -> {
+                            if (it.type == KeyEventType.KeyDown) {
+                                val step = with(density) { 76.dp.roundToPx() } * (if (it.key == Key.DirectionDown) 1 else -1)
+                                scope.launch { infoSt.animateScrollTo((infoSt.value + step).coerceIn(0, infoSt.maxValue)) }
+                            }
+                            true
+                        }
+                        it.key == Key.DirectionCenter || it.key == Key.Enter || it.key == Key.NumPadEnter -> { if (it.type == KeyEventType.KeyUp) infoFor = null; true }
+                        else -> true
+                    }
+                }
+            }
             // Voile sombre uni sur toute la vidéo (sans dégradé, donc sans séparation visible).
             .background(Color(0xE6000000))
     ) {
@@ -1685,6 +1784,14 @@ fun EpgGrid(
         }
     }
     SideRail("guide")
+    // Gardée pendant le fondu de fermeture.
+    val infoLast = remember { arrayOfNulls<Pair<Channel, Prog>>(1) }
+    infoFor?.let { infoLast[0] = it }
+    androidx.compose.animation.AnimatedVisibility(
+        visible = infoFor != null, modifier = Modifier.fillMaxSize(),
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(150)),
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150))
+    ) { infoLast[0]?.let { InfoCard(it.first, it.second, nowMs, infoSt) } }
     }
     val tt = toast
     if (tt != null) {
@@ -1808,12 +1915,15 @@ private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp, inVod: Boolean = false)
                     }
                 }
                 if (pr != null) {
-                    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${dayHm(pr.start)} - ${hm(pr.stop)}", color = G_GOLD, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         if (pr.start <= nowMs && nowMs < pr.stop) Bar(fracOf(pr, nowMs), Modifier.padding(start = 10.dp).width(90.dp), 4.dp)
-                        if (pr.cat.isNotBlank()) Text(
-                            "   " + pr.cat, color = Th.text.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        Text(
+                            if (pr.cat.isNotBlank()) "   " + pr.cat else "", color = Th.text.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
+                        // Rappel de la touche : ≡ (Menu) ou Info ouvre la carte avec toute la description.
+                        InfoHint(Modifier.padding(start = 12.dp))
                     }
                     val d = remember(pr.desc) { dropCredits(pr.desc).replace('\n', ' ') }
                     if (d.isNotBlank()) Text(

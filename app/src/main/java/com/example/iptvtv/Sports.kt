@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -2491,7 +2492,7 @@ private fun CardStrip(st: androidx.compose.foundation.lazy.LazyListState, conten
     Box(Modifier.fillMaxWidth().height(56.dp).padding(top = 6.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.lazy.LazyRow(
             state = st, modifier = Modifier.widthIn(max = 850.dp), contentPadding = PaddingValues(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically, content = content
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = content
         )
     }
 }
@@ -2505,13 +2506,14 @@ private val RX_EU = Regex("^\\s*EU\\s*[-|:/\u2013]+\\s*", RegexOption.IGNORE_CAS
 
 // Chaîne ou version : petit logo, nom en gras (l'essentiel), et dessous « Playing », le pays, la qualité.
 // Même largeur pour toutes : la rangée est vraiment centrée sous le score (3 cartes : celle du milieu juste dessous ;
-// 4 cartes : la largeur de la barre du match).
+// 5 cartes : la largeur de la barre du match).
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun MatchCard(c: Channel?, name: String, bits: List<String>, on: Boolean) {
     val fc = if (Th.solidFocus) Color.White else Th.sel
     val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.litFrame(on, fc, 12.dp).size(200.dp, 42.dp).clip(shape).background(BIG_TILE).background(if (on) fc.copy(alpha = 0.14f) else Color.Transparent)
+        Modifier.litFrame(on, fc, 12.dp).size(160.dp, 42.dp).clip(shape).background(BIG_TILE).background(if (on) fc.copy(alpha = 0.14f) else Color.Transparent)
             .border(if (on) 2.dp else 1.dp, if (on) fc else Color.White.copy(alpha = 0.16f), shape).padding(horizontal = 9.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
     ) {
@@ -2520,8 +2522,11 @@ private fun MatchCard(c: Channel?, name: String, bits: List<String>, on: Boolean
             Spacer(Modifier.width(8.dp))
         }
         Column(Modifier.weight(1f, fill = false)) {
-            Text(name, color = Color.White, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (bits.isNotEmpty()) Text(bits.joinToString(" \u00b7 "), color = Color.White.copy(alpha = if (on) 0.8f else 0.6f), fontSize = 10.5.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, color = Color.White, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                // Nom trop long : il défile sur la carte choisie (« … » sur les autres).
+                modifier = if (on) Modifier.basicMarquee() else Modifier)
+            if (bits.isNotEmpty()) Text(bits.joinToString(" \u00b7 "), color = Color.White.copy(alpha = if (on) 0.8f else 0.6f), fontSize = 10.5.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = if (on) Modifier.basicMarquee() else Modifier)
         }
     }
 }

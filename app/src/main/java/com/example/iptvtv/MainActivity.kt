@@ -338,6 +338,16 @@ fun dropCredits(d: String): String {
     return t.replace(Regex("""\n{2,}"""), "\n").trim()
 }
 
+// Les mêmes fiches, pour la carte d'information du guide : (« Dirección », « … »), dans l'ordre du guide.
+fun creditsOf(d: String): List<Pair<String, String>> =
+    (CREDIT_BULLET_RX.findAll(d) + CREDIT_LINE_RX.findAll(d)).sortedBy { it.range.first }.mapNotNull { m ->
+        val t = m.value.trim().trimStart('·', '•').trim()
+        val i = t.indexOf(':')
+        val k = t.take(i.coerceAtLeast(0)).trim()
+        val v = t.drop(i + 1).trim().trimEnd('.', ',')
+        if (i <= 0 || v.isEmpty()) null else k.replaceFirstChar { it.uppercase() } to v
+    }.distinct().take(8).toList()
+
 fun dropGenre(d: String, cat: String): String {
     if (cat.isBlank() || d.indexOf('(') < 0) return d
     fun k(x: String) = x.filter { !it.isWhitespace() }.lowercase()
