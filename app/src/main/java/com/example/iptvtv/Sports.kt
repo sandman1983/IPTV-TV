@@ -2097,24 +2097,27 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
             }
         }
     }
-    // Boutons : seulement ceux qui servent maintenant.
-    val btns = buildList {
-        add("pause" to (if (shift.paused) "Play" else "Pause"))
-        if (m != null) add("chan" to "Channels")
-        add("others" to "Other matches")
-        if (late && shift.can) add("now" to "Now \u203A")
-        if (!shift.replay) add("ts" to (if (Tshift.active) "Stop timeshift" else "Timeshift"))
-    }
-    // Bouton disparu (Now, une fois rattrapé…) : le premier.
-    val lit = if (btns.any { it.first == btn }) btn else "pause"
+    // Boutons : « Channels » juste sous le score, les autres de chaque côté (à gauche, au milieu, à droite).
+    // Pause seulement si elle tient (timeshift lancé ou chaîne avec replay) ; « Stop timeshift » au bout, loin du pouce.
+    val tsAct = !shift.replay && Tshift.active
+    val pauseB = "pause" to (if (shift.paused) "Play" else "Pause")
+    // Simple pause (⏯ sans timeshift) : Play prend la place du milieu, le temps de reprendre.
+    val midB = if (shift.paused && !shift.replay && !tsAct) pauseB else if (m != null) "chan" to "Channels" else null
+    val leftB = listOfNotNull(if (tsAct) pauseB else null, "others" to "Other matches")
+    val rightB = if (tsAct) listOf("now" to "Now \u203A", "ts" to "Stop timeshift")
+        else if (shift.replay) listOfNotNull(pauseB, if (late) "now" to "Now \u203A" else null)
+        else listOf("ts" to "Timeshift")
+    val btns = leftB + listOfNotNull(midB) + rightB
+    // Bouton disparu : celui du milieu.
+    val lit = if (btns.any { it.first == btn }) btn else (midB ?: btns.first()).first
     fun press() {
         when (lit) {
             "pause" -> { shift.toggle(); showBar() }
             "chan" -> { opts = emptyList(); vers = emptyList(); ready = false; panel = "watch" }
             "others" -> { sel = leftL.indexOfFirst { it.key == m?.key }.coerceAtLeast(0); panel = "live" }
-            "now" -> { btn = "pause"; shift.goLive(); shift.touch = System.currentTimeMillis(); showBar() }
-            // Le bouton éclairé devient Pause : un deuxième OK n'arrête pas le timeshift qu'on vient de lancer.
-            "ts" -> { btn = "pause"; if (Tshift.active) shift.end() else shift.start(); showBar() }
+            "now" -> { shift.goLive(); shift.touch = System.currentTimeMillis(); showBar() }
+            // Le bouton éclairé devient Channels : un deuxième OK n'arrête pas le timeshift qu'on vient de lancer.
+            "ts" -> { btn = "chan"; if (Tshift.active) shift.end() else shift.start(); showBar() }
         }
     }
     BackHandler {
@@ -2224,7 +2227,7 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
             modifier = Modifier.align(Alignment.BottomCenter),
             enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()
         ) {
-            val foot: @Composable () -> Unit = { MatchButtons(btns, if (ctl && !onLine) lit else "", ctl) }
+            val foot: @Composable () -> Unit = { MatchButtons(leftB, midB, rightB, if (ctl && !onLine) lit else "", ctl) }
             // Pas de match trouvé pour cette chaîne : les boutons seuls.
             if (fx == null) Box(Modifier.fillMaxWidth().background(Fade.bottom()).padding(top = 100.dp), contentAlignment = Alignment.Center) { foot() }
             else {
@@ -2512,34 +2515,40 @@ private fun MatchBar(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, c
 
 // Boutons sous la barre du match. Leur place est toujours gardée : la barre ne bouge pas quand ils apparaissent.
 @Composable
-private fun MatchButtons(l: List<Pair<String, String>>, lit: String, show: Boolean) {
-    val fc = if (Th.solidFocus) Color.White else Th.sel
-    val shape = RoundedCornerShape(15.dp)
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 16.dp).height(30.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        if (show) for ((id, name) in l) {
-            val on = id == lit
-            Box(
-                Modifier.padding(horizontal = 5.dp)
-                    // Même cadre lumineux que les lignes des panneaux.
-                    .then(if (on) Modifier.drawBehind {
-                        for (k in 1..5) {
-                            val d = k * 1.3.dp.toPx()
-                            drawRoundRect(
-                                fc.copy(alpha = 0.16f * (1f - k / 6f)),
-                                topLeft = androidx.compose.ui.geometry.Offset(-d, -d),
-                                size = androidx.compose.ui.geometry.Size(size.width + 2 * d, size.height + 2 * d),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(15.dp.toPx() + d),
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(1.3.dp.toPx())
-                            )
-                        }
-                    } else Modifier)
-                    .height(30.dp).clip(shape).background(BIG_TILE).background(if (on) fc.copy(alpha = 0.14f) else Color.Transparent)
-                    .border(if (on) 2.dp else 1.dp, if (on) fc else Color.White.copy(alpha = 0.16f), shape)
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center
-            ) { Text(name, color = Color.White.copy(alpha = if (on) 1f else 0.75f), fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false) }
+private fun MatchButtons(left: List<Pair<String, String>>, mid: Pair<String, String>?, right: List<Pair<String, String>>, lit: String, show: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 16.dp).height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (show) {
+            // Même largeur de chaque côté : le bouton du milieu reste exactement sous le score.
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) { for (b in left) MatchButton(b.second, b.first == lit, 130.dp) }
+            if (mid != null) MatchButton(mid.second, mid.first == lit, 110.dp)
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Start) { for (b in right) MatchButton(b.second, b.first == lit, 130.dp) }
         }
     }
+}
+
+@Composable
+private fun MatchButton(name: String, on: Boolean, w: androidx.compose.ui.unit.Dp) {
+    val fc = if (Th.solidFocus) Color.White else Th.sel
+    val shape = RoundedCornerShape(15.dp)
+    Box(
+        Modifier.padding(horizontal = 5.dp)
+            // Même cadre lumineux que les lignes des panneaux.
+            .then(if (on) Modifier.drawBehind {
+                for (k in 1..5) {
+                    val d = k * 1.3.dp.toPx()
+                    drawRoundRect(
+                        fc.copy(alpha = 0.16f * (1f - k / 6f)),
+                        topLeft = androidx.compose.ui.geometry.Offset(-d, -d),
+                        size = androidx.compose.ui.geometry.Size(size.width + 2 * d, size.height + 2 * d),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(15.dp.toPx() + d),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.3.dp.toPx())
+                    )
+                }
+            } else Modifier)
+            .size(w, 30.dp).clip(shape).background(BIG_TILE).background(if (on) fc.copy(alpha = 0.14f) else Color.Transparent)
+            .border(if (on) 2.dp else 1.dp, if (on) fc else Color.White.copy(alpha = 0.16f), shape),
+        contentAlignment = Alignment.Center
+    ) { Text(name, color = Color.White.copy(alpha = if (on) 1f else 0.75f), fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false) }
 }
 
 @Composable
