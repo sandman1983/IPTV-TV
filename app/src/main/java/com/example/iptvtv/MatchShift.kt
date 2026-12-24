@@ -28,7 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // Pause et retour en arrière dans le lecteur d'un match (Football) : mêmes règles que le lecteur normal.
-// Chaîne avec replay : tout de suite, avec le replay du fournisseur. Sans replay : timeshift lancé à la main (« Watch on »),
+// Chaîne avec replay : tout de suite, avec le replay du fournisseur. Sans replay : timeshift lancé à la main (bouton « Timeshift »),
 // sinon simple pause (plus de 5 s : retour au direct).
 class MatchShift(private val ctx: Context, private val exo: ExoPlayer, private val scope: CoroutineScope, first: Channel) {
     // Chaîne regardée et son flux, tenus à jour à chaque affichage.
@@ -229,11 +229,11 @@ private fun behindTxt(ms: Long): String {
 // Ligne au-dessus de la barre du match, à la place des buteurs : point = où l'on est, partie claire = jusqu'où va le direct.
 // from / to à 0 : simple pause, sans ligne.
 @Composable
-fun MatchLine(from: Long, to: Long, now: Long, pos: Long, paused: Boolean, off: Boolean, modifier: Modifier = Modifier) {
+fun MatchLine(from: Long, to: Long, now: Long, pos: Long, paused: Boolean, off: Boolean, modifier: Modifier = Modifier, focus: Boolean = false) {
     val behind = pos < now - 25000L
     if (off || to <= from) {
         Box(modifier.height(40.dp), contentAlignment = Alignment.Center) {
-            if (off) Text("Timeshift is off · start it in Watch on", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            if (off) Text("Timeshift is off · press Timeshift below", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             else Row(verticalAlignment = Alignment.CenterVertically) {
                 TsGlyph(1, Color.White, Modifier.padding(end = 6.dp).size(10.dp))
                 Text("Paused", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -255,14 +255,17 @@ fun MatchLine(from: Long, to: Long, now: Long, pos: Long, paused: Boolean, off: 
                     Text(if (behind) behindTxt(now - pos) else "NOW ›", color = Color.White, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             }
-            Box(Modifier.fillMaxWidth().height(12.dp)) {
-                val sh = RoundedCornerShape(2.dp)
-                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(4.dp).clip(sh).background(Color(0x55FFFFFF)))
-                if (behind) Box(Modifier.align(Alignment.CenterStart).width(w * fLive).height(4.dp).clip(sh).background(Color(0x80FFFFFF)))
-                Box(Modifier.align(Alignment.CenterStart).width(w * fPos).height(4.dp).clip(sh).background(Th.sel))
+            Box(Modifier.fillMaxWidth().height(18.dp)) {
+                // Ligne choisie (Haut) : plus épaisse, avec un gros point.
+                val lh = if (focus) 6.dp else 4.dp
+                val dot = if (focus) 18.dp else 12.dp
+                val sh = RoundedCornerShape(3.dp)
+                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(lh).clip(sh).background(Color(0x55FFFFFF)))
+                if (behind) Box(Modifier.align(Alignment.CenterStart).width(w * fLive).height(lh).clip(sh).background(Color(0x80FFFFFF)))
+                Box(Modifier.align(Alignment.CenterStart).width(w * fPos).height(lh).clip(sh).background(Th.sel))
                 Box(
-                    Modifier.align(Alignment.CenterStart).offset(x = (w * fPos - 6.dp).coerceIn(0.dp, w - 12.dp)).size(12.dp).clip(CircleShape)
-                        .background(Th.sel).border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                    Modifier.align(Alignment.CenterStart).offset(x = (w * fPos - dot / 2).coerceIn(0.dp, w - dot)).size(dot).clip(CircleShape)
+                        .background(Th.sel).border(if (focus) 3.dp else 2.dp, Color.White.copy(alpha = if (focus) 1f else 0.85f), CircleShape)
                 )
             }
         }
