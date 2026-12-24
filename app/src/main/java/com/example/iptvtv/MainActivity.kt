@@ -2397,7 +2397,9 @@ fun ChannelCard(
             .clickable { onClick() }
     ) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+            // Comme la carte de la liste horizontale : image 16:9 entière (166 x 93,4 dp, rien de coupé), puis la barre dessous (4 dp) ;
+            // 5 dp tout autour pour le cadre de sélection.
+            Modifier.fillMaxWidth().height(166.dp * 9f / 16f + 14.dp)
                 .drawBehind {
                     if (fa > 0.01f) {
                         val r = 12.dp.toPx()
@@ -2425,6 +2427,8 @@ fun ChannelCard(
                 .padding(5.dp)
         ) {
             Box(Modifier.fillMaxSize().clip(inner).glass(inner, 0f)) {
+                // L'image et ce qui est posé dessus ; sans programme : toute la carte.
+                Box(if (p != null) Modifier.fillMaxWidth().aspectRatio(16f / 9f) else Modifier.fillMaxSize()) {
                 if (p != null && p.icon.isNotBlank()) {
                     // Vignette décodée à 480 x 270 : nette sur la carte (même agrandie), mais légère en mémoire.
                     val cardCtx = androidx.compose.ui.platform.LocalContext.current
@@ -2447,16 +2451,12 @@ fun ChannelCard(
                 if (c.id == HomeNow.id) OnTag(Modifier.align(Alignment.TopStart).padding(6.dp))
                 if (c.icon.isNotBlank()) {
                     CornerShade()
-                    // Tous les logos de la même taille, posés sur la même ligne en bas à gauche.
-                    EvenLogo(c.icon, c.invert, 48.dp, 26.dp, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 12.dp))
+                    // Tous les logos de la même taille (celle de la liste horizontale), posés en bas à gauche.
+                    EvenLogo(c.icon, c.invert, 36.dp, 20.dp, Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = 5.dp))
                 }
-                if (p != null) {
-                    Bar(
-                        fracOf(p, System.currentTimeMillis()),
-                        // Carte choisie : la barre se pose juste sur le bord intérieur du cadre verre (collée, mais pas cachée).
-                        Modifier.align(Alignment.BottomStart).fillMaxWidth(),
-                        6.dp, pic = true
-                    )
+                }
+                if (p != null) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Th.w(0x33))) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, System.currentTimeMillis())).background(Th.sel))
                 }
             }
         }
