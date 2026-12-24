@@ -311,7 +311,7 @@ fun LensGuide(
                             }
                             if (nowX > 0.dp) {
                                 // Ce qui est déjà passé est assombri
-                                Box(Modifier.width(nowX.coerceAtMost(schedW)).fillMaxHeight().background(Color(0x73000000)))
+                                Box(Modifier.width(nowX.coerceAtMost(schedW)).fillMaxHeight().background(Th.night(0x73)))
                             }
                             if (nowIn) {
                                 // Ligne dorée avec un léger halo
@@ -376,7 +376,7 @@ fun LensGuide(
     }
 }
 
-private val L_GOLD = Color(0xFFF5B544)
+private val L_GOLD: Color get() = if (Th.white) Th.sel else Color(0xFFF5B544)
 
 @Composable
 private fun LensLabel(ch: Channel, num: Int, showNums: Boolean, level: Int, h: Dp) {
@@ -387,7 +387,7 @@ private fun LensLabel(ch: Channel, num: Int, showNums: Boolean, level: Int, h: D
                 if (ch.icon.isNotBlank()) {
                     AsyncImage(
                         model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                        modifier = Modifier.padding(vertical = 4.dp).size(84.dp, 40.dp), contentScale = ContentScale.Fit, alignment = Alignment.CenterStart
+                        modifier = Modifier.padding(vertical = 4.dp).size(84.dp, 40.dp).logoPlate(), contentScale = ContentScale.Fit, alignment = Alignment.CenterStart
                     )
                 }
                 Text(niceName(ch.name), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -396,7 +396,7 @@ private fun LensLabel(ch: Channel, num: Int, showNums: Boolean, level: Int, h: D
                 if (ch.icon.isNotBlank()) {
                     AsyncImage(
                         model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                        modifier = Modifier.padding(end = 6.dp).size(36.dp, 22.dp), contentScale = ContentScale.Fit
+                        modifier = Modifier.padding(end = 6.dp).size(36.dp, 22.dp).logoPlate(), contentScale = ContentScale.Fit
                     )
                 }
                 Text(niceName(ch.name), color = Th.sub, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -442,23 +442,23 @@ private fun LensCard(p: Prog, level: Int, sel: Boolean, rec: Boolean, nowMs: Lon
                         Text(ds, color = Color(0xFFCCCCCC), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
                     }
                 }
-                if (live) Bar(fracOf(p, nowMs), Modifier.align(Alignment.BottomStart).fillMaxWidth(), 4.dp)
+                if (live) Bar(fracOf(p, nowMs), Modifier.align(Alignment.BottomStart).fillMaxWidth(), 4.dp, true)
             }
         }
         1 -> Column(
-            modifier.clip(shape).background(if (live) Color(0x3DFFFFFF) else Color(0x24FFFFFF))
+            modifier.clip(shape).background(if (live) Th.w(0x3D) else Th.w(0x24))
                 .padding(start = 8.dp + padStart, end = 6.dp, top = 6.dp),
         ) {
             Text(title, color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${hm(p.start)} - ${hm(p.stop)}", color = Th.sub, fontSize = 11.sp, maxLines = 1, softWrap = false)
         }
         2 -> Box(
-            modifier.clip(shape).background(if (live) Color(0x33FFFFFF) else Color(0x1FFFFFFF)).padding(start = 6.dp + padStart, end = 4.dp),
+            modifier.clip(shape).background(if (live) Th.w(0x33) else Th.w(0x1F)).padding(start = 6.dp + padStart, end = 4.dp),
             contentAlignment = Alignment.CenterStart
         ) {
             Text(title, color = Th.sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        else -> Box(modifier.clip(shape).background(if (live) Color(0x40FFFFFF) else Color(0x1AFFFFFF)))
+        else -> Box(modifier.clip(shape).background(if (live) Th.w(0x40) else Th.w(0x1A)))
     }
 }
 

@@ -3369,13 +3369,13 @@ private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long
         )
         // « NEW » : épisode diffusé ces 7 derniers jours et pas encore vu (comme Apple TV).
         if (isNew && !done) Text(
-            "NEW", color = Color(0xFF111418), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp,
+            "NEW", color = if (Th.white) Color.White else Color(0xFF111418), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp,
             modifier = Modifier.align(Alignment.TopEnd).padding(7.dp).clip(RoundedCornerShape(5.dp)).background(Th.sel).padding(horizontal = 7.dp, vertical = 2.dp)
         )
         if (done) Box(
             Modifier.align(Alignment.TopEnd).padding(7.dp).size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0x99000000)),
             contentAlignment = Alignment.Center
-        ) { Text("\u2713", color = Th.sel, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+        ) { Text("\u2713", color = Th.selPic, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
         val showBar = w != null && w.second > 0L && w.first > 5000L && !done
         Text(
             title.ifBlank { "Episode ${e.num}" }, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
@@ -3387,7 +3387,7 @@ private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long
         if (showBar) {
             Box(Modifier.align(Alignment.BottomStart).then(if (f) Modifier.padding(start = 2.5.dp, end = 2.5.dp, bottom = 2.5.dp) else Modifier)
                 .fillMaxWidth().height(4.dp).background(Color(0x88000000))) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth((w!!.first.toFloat() / w.second).coerceIn(0f, 1f)).background(Th.sel))
+                Box(Modifier.fillMaxHeight().fillMaxWidth((w!!.first.toFloat() / w.second).coerceIn(0f, 1f)).background(Th.selPic))
             }
         }
     }
@@ -3524,7 +3524,7 @@ private fun KeyBtn(label: String, w: androidx.compose.ui.unit.Dp, req: FocusRequ
     val fired = remember { booleanArrayOf(true) }
     val sh = RoundedCornerShape(7.dp)
     // Micro en écoute : touche dorée.
-    val ink = if (active) Color(0xFF0A0A0C) else btnInk(f)
+    val ink = if (active) Th.onSel else btnInk(f)
     Box(
         Modifier.width(w).height(28.dp)
             .then(if (onLong != null) Modifier.onPreviewKeyEvent { okLong(it, fired, onClick, onLong) } else Modifier)
@@ -4276,7 +4276,7 @@ private fun VCard(v: Vod, w: Triple<Long, Long, Long>?, req: FocusRequester, onL
             if (w != null && w.second > 0L && w.first > 0L && vodKey(v) !in VodPrefs.watched) {
                 Box(Modifier.align(Alignment.BottomStart).then(if (f) Modifier.padding(start = 2.5.dp, end = 2.5.dp, bottom = 2.5.dp) else Modifier)
                     .fillMaxWidth().height(4.dp).background(Color(0x88000000))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth((w.first.toFloat() / w.second).coerceIn(0f, 1f)).background(Th.sel))
+                    Box(Modifier.fillMaxHeight().fillMaxWidth((w.first.toFloat() / w.second).coerceIn(0f, 1f)).background(Th.selPic))
                 }
             }
             // Vu : petit œil en haut à droite
@@ -4508,7 +4508,7 @@ private fun HBtn(label: String, icon: String, req: FocusRequester?, prog: Float 
             Text(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             if (badge.isNotEmpty()) {
                 Spacer(Modifier.width(8.dp))
-                Text(badge, color = Color(0xFF0A0A0C), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                Text(badge, color = Th.onSel, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(Th.sel).padding(horizontal = 7.dp, vertical = 1.dp))
             }
         }
@@ -4543,7 +4543,7 @@ private fun IconBtn(label: String, icon: String, req: FocusRequester? = null, ba
             }
             if (badge.isNotEmpty()) {
                 Spacer(Modifier.width(6.dp))
-                Text(badge, color = Color(0xFF0A0A0C), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                Text(badge, color = Th.onSel, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(Th.sel).padding(horizontal = 6.dp, vertical = 1.dp))
             }
         }
@@ -4586,7 +4586,7 @@ private fun CreditCard(c: PCredit, avail: Boolean, req: FocusRequester, onFocuse
             Text(c.title, color = Th.text.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 3, modifier = Modifier.align(Alignment.Center).padding(6.dp))
             if (c.poster.isNotBlank()) AsyncImage(model = c.poster, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             if (avail) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Th.sel), contentAlignment = Alignment.Center) {
-                DIcon("play", Color(0xFF0A0A0C))
+                DIcon("play", Th.onSel)
             }
         }
         Text(c.title, color = if (f) Th.text else Th.text.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))

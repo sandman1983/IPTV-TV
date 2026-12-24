@@ -89,7 +89,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.zip.GZIPInputStream
 
-private val MUTED = Color(0xFFB0B8C8)
+private val MUTED: Color get() = Th.dark(Color(0xFFB0B8C8))
 
 data class Channel(
     val id: Int, val name: String, val icon: String, val epgId: String, val cat: String,
@@ -616,8 +616,8 @@ fun ReminderBox(r: Rec, modifier: Modifier, onWatch: () -> Unit, onClose: () -> 
         Text(r.title, color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(r.chName + " · " + hm(r.start), color = MUTED, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FocusRow(onWatch, Modifier.width(140.dp).focusRequester(fr), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text("Watch", color = fcolor(Color.White), fontSize = 16.sp) }
-            FocusRow(onClose, Modifier.width(140.dp), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text("Dismiss", color = fcolor(Color.White), fontSize = 16.sp) }
+            FocusRow(onWatch, Modifier.width(140.dp).focusRequester(fr), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text("Watch", color = fcolor(Th.w), fontSize = 16.sp) }
+            FocusRow(onClose, Modifier.width(140.dp), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text("Dismiss", color = fcolor(Th.w), fontSize = 16.sp) }
         }
     }
 }
@@ -1606,12 +1606,12 @@ fun App() {
                     Modifier.align(Alignment.Center).width(760.dp).clip(RoundedCornerShape(12.dp))
                         .background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(18.dp)
                 ) {
-                    Text("The app closed unexpectedly last time", color = Color(0xFFFFB4A9), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("The app closed unexpectedly last time", color = Th.err, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Text("Please take a photo of this and send it to Claude:", color = MUTED, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
                     Text(cr.take(1400), color = Th.text, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 28, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(10.dp))
                     FocusRow({ crash = null }, Modifier.width(160.dp).focusRequester(fr2), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) {
-                        Text("Close", color = fcolor(Color.White), fontSize = 16.sp)
+                        Text("Close", color = fcolor(Th.w), fontSize = 16.sp)
                     }
                 }
             }
@@ -2048,7 +2048,7 @@ fun Home(
                             if (cur.icon.isNotBlank()) {
                                 AsyncImage(
                                     model = cur.icon, contentDescription = null, colorFilter = invFilter(cur.invert),
-                                    modifier = Modifier.padding(end = 10.dp).size(56.dp, 30.dp),
+                                    modifier = Modifier.padding(end = 10.dp).size(56.dp, 30.dp).logoPlate(),
                                     contentScale = ContentScale.Fit
                                 )
                             }
@@ -2076,7 +2076,7 @@ fun Home(
                             // 3e ligne : le programme suivant, en gris discret (toujours la même place).
                             val nx = epg.upcoming(cur.epgId, 1).firstOrNull()
                             Text(
-                                if (nx != null) "Next ${hm(nx.start)} · ${nx.title}" else "", color = Color(0xFFB4B4B4).copy(alpha = 0.75f), fontSize = 12.sp,
+                                if (nx != null) "Next ${hm(nx.start)} · ${nx.title}" else "", color = Th.dark(Color(0xFFB4B4B4)).copy(alpha = 0.75f), fontSize = 12.sp,
                                 maxLines = 1, minLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(380.dp).padding(top = 10.dp)
                             )
                         }
@@ -2111,13 +2111,13 @@ fun Home(
                 contentPadding = PaddingValues(start = 32.dp, end = 0.dp, top = 4.dp, bottom = maxHeight)
             ) {
                 if (status.isNotBlank()) {
-                    item { Text(status, color = Color(0xFFFFB4A9), fontSize = 13.sp) }
+                    item { Text(status, color = Th.err, fontSize = 13.sp) }
                 }
                 if (recent.isNotEmpty()) {
                     item {
                         Column(Modifier.homeFade(baseIdx - 1).then(ownBarScroll(colBar)).heightIn(min = rowH)) {
                             Text(
-                                "RECENT CHANNELS", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                "RECENT CHANNELS", color = Th.w, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 2.dp)
                             )
                             key(recent.map { it.id }) {
@@ -2358,7 +2358,7 @@ fun ChannelCard(
     val fa by animateFloatAsState(if (f) 1f else 0f, tween(160), label = "cardFrame")
     val scale by animateFloatAsState(if (f) 1.06f else 1f, label = "cardScale")
     // Couleur du cadre : celle du thème (blanc seulement pour les thèmes à sélection blanche).
-    val fc = if (Th.solidFocus) Color.White else Th.sel
+    val fc = if (Th.solidFocus) Th.focusBg else Th.sel
     val p = epg.now(c.epgId)
     val outer = RoundedCornerShape(12.dp)
     val inner = RoundedCornerShape(9.dp)
@@ -2440,7 +2440,7 @@ fun ChannelCard(
                         fracOf(p, System.currentTimeMillis()),
                         // Carte choisie : la barre se pose juste sur le bord intérieur du cadre verre (collée, mais pas cachée).
                         Modifier.align(Alignment.BottomStart).fillMaxWidth(),
-                        6.dp
+                        6.dp, pic = true
                     )
                 }
             }
@@ -3073,7 +3073,7 @@ fun PlayerScreen(
             recP.animateTo(if (recentOpen) 1f else 0f, tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         }
         if (recentOpen || recP.value > 0.01f) {
-            val fc = if (Th.solidFocus) Color.White else Th.sel
+            val fc = if (Th.solidFocus) Th.focusBg else Th.sel
             Box(Modifier.fillMaxSize()) {
                 // Fond en fondu comme la barre d'info : noir presque plein derrière la liste, qui s'efface vers la droite (pas de bord net).
                 Box(
@@ -3089,13 +3089,13 @@ fun PlayerScreen(
                         .width(330.dp)
                         .clip(RoundedCornerShape(22.dp))
                         .background(Th.night(240))
-                        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(22.dp))
+                        .border(1.dp, Th.edge(0.10f), RoundedCornerShape(22.dp))
                         .edgeLight(RoundedCornerShape(22.dp))
                         .padding(top = 14.dp, start = 12.dp, end = 12.dp, bottom = 10.dp)
                 ) {
                     Row(Modifier.padding(start = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         ReplayIcon(fc, 18.dp, Modifier.padding(end = 10.dp))
-                        Text("Recent", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("Recent", color = Th.w, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     }
                     recent.forEachIndexed { i, ch ->
                         val sel = i == recSel
@@ -3128,7 +3128,7 @@ fun PlayerScreen(
                                     } else if (ch.icon.isNotBlank()) {
                                         AsyncImage(
                                             model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                                            modifier = Modifier.fillMaxSize().padding(8.dp), contentScale = ContentScale.Fit
+                                            modifier = Modifier.fillMaxSize().padding(8.dp).logoPlate(), contentScale = ContentScale.Fit
                                         )
                                     }
                                 }
@@ -3138,16 +3138,16 @@ fun PlayerScreen(
                                         if (ch.icon.isNotBlank()) {
                                             AsyncImage(
                                                 model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                                                modifier = Modifier.size(48.dp, 22.dp), contentScale = ContentScale.Fit, alignment = Alignment.CenterStart
+                                                modifier = Modifier.size(48.dp, 22.dp).logoPlate(), contentScale = ContentScale.Fit, alignment = Alignment.CenterStart
                                             )
                                             Spacer(Modifier.width(8.dp))
                                         }
                                         Text(
-                                            (if (ch.icon.isBlank() && n > 0) "%03d · ".format(n) else "") + niceName(ch.name), color = Color.White, fontSize = 13.sp,
+                                            (if (ch.icon.isBlank() && n > 0) "%03d · ".format(n) else "") + niceName(ch.name), color = Th.w, fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    Text(pr?.title ?: "No guide information", color = Color.White.copy(alpha = if (sel) 0.8f else 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(pr?.title ?: "No guide information", color = Th.w.copy(alpha = if (sel) 0.8f else 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (pr != null) Bar(fracOf(pr, nowMs), Modifier.padding(top = 4.dp).fillMaxWidth(), 3.dp)
                                 }
                             }

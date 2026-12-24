@@ -633,7 +633,7 @@ private fun RCard(c: Channel, p: Prog, live: Boolean, dayLabel: String, w: Tripl
             if (!f) Box(Modifier.fillMaxSize().background(Color(0x33000000)))
             if (w != null && w.second > 0L && w.first > 0L) {
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66000000))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth((w.first.toFloat() / w.second).coerceIn(0f, 1f)).background(Th.sel))
+                    Box(Modifier.fillMaxHeight().fillMaxWidth((w.first.toFloat() / w.second).coerceIn(0f, 1f)).background(Th.selPic))
                 }
             }
         }

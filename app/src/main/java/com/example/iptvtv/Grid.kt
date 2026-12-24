@@ -405,7 +405,7 @@ private fun GCountry(label: String, onClick: () -> Unit) {
 @Composable
 fun ReplayBadge(modifier: Modifier = Modifier) {
     Box(modifier.size(20.dp).clip(CircleShape).background(Color(0xA6000000)), contentAlignment = Alignment.Center) {
-        ReplayIcon(Th.sel, 11.dp)
+        ReplayIcon(Th.selPic, 11.dp)
     }
 }
 
@@ -459,11 +459,11 @@ private fun GBlock(
             // Tuiles sombres légèrement translucides (couleur du thème) : la vidéo se devine à peine, le texte reste net.
             // Couleurs du thème (gris, noir ou bleu nuit) assez opaques pour que le thème se voie malgré la vidéo.
             // Fond uni aux couleurs du thème + fin liseré clair du style "verre".
-            .background(if (live) Th.cellLive.copy(alpha = 0.97f) else Th.cell.copy(alpha = 0.96f))
+            .background(if (live) Th.cellLive.copy(alpha = 0.97f) else (if (Th.white) Color(0xFFDDE1E7) else Th.cell).copy(alpha = 0.96f))
             .glassEdge(RoundedCornerShape(9.dp), if (f) 1f else 0f)
-            .then(if (live) Modifier.background(G_GOLD.copy(alpha = 0.13f)) else Modifier)
+            .then(if (live && !Th.white) Modifier.background(G_GOLD.copy(alpha = 0.13f)) else Modifier)
             // Trois niveaux de clarté : à venir sombre, en cours moyen, choisi nettement plus clair (pas seulement le cadre doré).
-            .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else if (Th.graphite) Color(0x38FFFFFF) else Color(0x5CFFFFFF)) else Modifier)
+            .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else Color(0x5CFFFFFF)) else Modifier)
             // Tuile choisie : même cadre "verre" que la carte choisie de la liste horizontale (reflet en haut + cadre fin en dégradé).
             .then(if (f) Modifier.background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f), 0.45f to Color.Transparent)) else Modifier)
             .then(
@@ -487,11 +487,11 @@ private fun GBlock(
         // Disponible dans le VOD : petite icône ▶ au bout de la tuile (Lecture sur la télécommande ouvre sa page).
         if (vod && w > 60.dp) Box(
             Modifier.align(Alignment.CenterEnd).size(18.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                .background(if (f && Th.solidFocus) Color(0x33000000) else Color(0x40FFFFFF)),
+                .background(if (f && Th.solidFocus) (if (Th.white) Color(0x40FFFFFF) else Color(0x33000000)) else Th.w(0x40)),
             contentAlignment = Alignment.Center
         ) {
             // Triangle dessiné (le caractère ▶ n'est pas centré dans sa police) ; léger décalage à droite pour le centre optique.
-            val tc = if (f && Th.solidFocus) Color(0xFF0E1116) else Th.text
+            val tc = if (f && Th.solidFocus) Th.onFocus else Th.text
             Box(Modifier.size(8.dp).drawBehind {
                 val w = size.width; val h = size.height; val dx = w * 0.08f
                 val p = androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.12f + dx, 0f); lineTo(w * 0.12f + dx, h); lineTo(w + dx, h / 2f); close() }
@@ -510,7 +510,7 @@ private fun GBlock(
             verticalArrangement = Arrangement.Center
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (cutLeft) Text("‹", color = if (f && Th.solidFocus) Color(0xFF0E1116) else M_GRAY, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp))
+                if (cutLeft) Text("‹", color = if (f && Th.solidFocus) Th.onFocus else M_GRAY, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp))
                 if (mark == "R") {
                     // Replay disponible
                     ReplayIcon(if (f && Th.solidFocus) Th.focusText else Th.sel, 12.dp, Modifier.padding(end = 6.dp))
@@ -530,7 +530,7 @@ private fun GBlock(
                 Text(
                     (if (mark.isNotEmpty() && mark != "●" && mark != "R") "$mark " else "") + (p?.title ?: "No information"),
                     // Tuile choisie en Contraste élevé : texte presque noir et gras (comme la carte choisie). Pas de défilement.
-                    color = if (f && Th.solidFocus) Color(0xFF0E1116) else if (past && !f) M_GRAY else Th.text,
+                    color = if (f && Th.solidFocus) Th.onFocus else if (past && !f) M_GRAY else Th.text,
                     fontSize = 14.sp, fontWeight = if (f) FontWeight.ExtraBold else FontWeight.Bold, maxLines = 1, softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -554,7 +554,7 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
     Row(
         // Détails sur 2 lignes de description : bande plus basse, vignette plus petite, une chaîne de plus dans la grille.
         Modifier.fillMaxWidth().height(132.dp)
-            .background(Brush.horizontalGradient(0f to Color(0xCC000000), 0.7f to Color(0x99000000), 1f to Color(0x33000000)))
+            .background(Brush.horizontalGradient(0f to Th.night(0xCC), 0.7f to Th.night(0x99), 1f to Th.night(0x33)))
             .padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 10.dp)
     ) {
         if (sp == null) return@Row
@@ -1443,7 +1443,7 @@ fun EpgGrid(
                                         .glassEdge(RoundedCornerShape(9.dp), 0f)
                                         .drawBehind {
                                             if (sel?.first?.id == ch.id) {
-                                                drawRect(Color(0x33FFFFFF))
+                                                drawRect(Th.w(0x33))
                                                 drawRect(Th.sel.copy(alpha = 0.16f))
                                             }
                                         }
@@ -1470,7 +1470,7 @@ fun EpgGrid(
                                         ) {
                                             AsyncImage(
                                                 model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alignment = Alignment.Center
+                                                modifier = Modifier.fillMaxSize().logoPlate(), contentScale = ContentScale.Fit, alignment = Alignment.Center
                                             )
                                             // Favori : petite étoile dans le coin du logo.
                                             if (ch.id in Favs.ids) Text("\u2605", color = Th.sel, fontSize = 10.sp, lineHeight = 10.sp, modifier = Modifier.align(Alignment.TopStart).offset(x = (-4).dp, y = (-3).dp))
@@ -1849,13 +1849,13 @@ fun ProgTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsPos: Lo
     BoxWithConstraints(modifier.fillMaxWidth().padding(top = if (bigTileOn) 6.dp else 8.dp, bottom = if (bigTileOn) 29.dp else 19.dp).height(5.dp)) {
         val w = maxWidth
         val sh = RoundedCornerShape(2.dp)
-        Box(Modifier.fillMaxSize().clip(sh).background(Color(0x33FFFFFF)))
+        Box(Modifier.fillMaxSize().clip(sh).background(Th.w(0x33)))
         // Replay : partie encore disponible jusqu'au direct (plus claire), puis la position (vive).
         if (behind) Box(Modifier.width(w * fLive).fillMaxHeight().clip(sh).background(Th.text.copy(alpha = 0.35f)))
         Box(Modifier.width(w * fPos).fillMaxHeight().clip(sh).background(Th.sel))
         if (behind) {
             Box(Modifier.align(Alignment.CenterStart).offset(x = w * fLive - 1.5.dp).requiredSize(3.dp, 13.dp).background(Color(0xFFE5484D)))
-            Box(Modifier.align(Alignment.CenterStart).offset(x = w * fPos - 6.5.dp).requiredSize(13.dp).clip(CircleShape).background(Color.White))
+            Box(Modifier.align(Alignment.CenterStart).offset(x = w * fPos - 6.5.dp).requiredSize(13.dp).clip(CircleShape).background(Th.w))
         }
         Text(hm(start), color = M_GRAY, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopStart).below(7.dp))
         Text(hm(stop), color = M_GRAY, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopEnd).below(7.dp))
@@ -1948,9 +1948,9 @@ private fun LightBlock(p: Prog?, x: Dp, w: Dp, nowMs: Long, mark: String, scroll
     Box(
         Modifier.offset(x = x).width(w).fillMaxHeight().padding(horizontal = 3.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(9.dp))
-            .background(if (live) Th.cellLive.copy(alpha = 0.97f) else Th.cell.copy(alpha = 0.96f))
+            .background(if (live) Th.cellLive.copy(alpha = 0.97f) else (if (Th.white) Color(0xFFDDE1E7) else Th.cell).copy(alpha = 0.96f))
             .glassEdge(RoundedCornerShape(9.dp), 0f)
-            .then(if (live) Modifier.background(G_GOLD.copy(alpha = 0.13f)) else Modifier)
+            .then(if (live && !Th.white) Modifier.background(G_GOLD.copy(alpha = 0.13f)) else Modifier)
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -2054,7 +2054,7 @@ fun PlayBar(
             Box(
                 Modifier.align(Alignment.TopStart).padding(start = 14.dp).size(PB_PIC_W, PB_PIC_H)
                     .clip(RoundedCornerShape(12.dp)).background(Th.cardBg)
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+                    .border(1.dp, Th.edge(0.22f), RoundedCornerShape(12.dp))
             ) {
                 val picKey = if (sp != null && sp.icon.isNotBlank()) sp.icon else "art|${c.id}|${sp?.title.orEmpty()}"
                 androidx.compose.animation.Crossfade(targetState = picKey, animationSpec = androidx.compose.animation.core.tween(200), label = "pbpic") { k ->
@@ -2072,10 +2072,10 @@ fun PlayBar(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (c.icon.isNotBlank()) AsyncImage(
                                 model = c.icon, contentDescription = null, colorFilter = invFilter(c.invert),
-                                modifier = Modifier.height(18.dp).widthIn(max = 44.dp).padding(end = 8.dp), contentScale = ContentScale.Fit
+                                modifier = Modifier.height(18.dp).widthIn(max = 44.dp).padding(end = 8.dp).logoPlate(), contentScale = ContentScale.Fit
                             )
                             Text(
-                                (if (num > 0) "%03d - ".format(num) else "") + niceName(c.name), color = Color.White, fontSize = 15.sp,
+                                (if (num > 0) "%03d - ".format(num) else "") + niceName(c.name), color = Th.w, fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                             )
                             // Pastille NOW (claire, neutre) ; plus de pastille LIVE rouge (pas fiable).
@@ -2094,7 +2094,7 @@ fun PlayBar(
                             // badges centrés sur la même ligne que les heures.
                             Row(
                                 // Hauteur fixe assez grande pour les heures et les badges : rien n'est coupé, tout est centré sur une ligne.
-                                Modifier.padding(top = 3.dp).offset(x = (-8).dp).height(24.dp).clip(RoundedCornerShape(6.dp)).background(Color(0x59000000))
+                                Modifier.padding(top = 3.dp).offset(x = (-8).dp).height(24.dp).clip(RoundedCornerShape(6.dp)).background(if (Th.white) Th.w(0x14) else Color(0x59000000))
                                     .padding(horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -2132,12 +2132,12 @@ private fun PbTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsP
         Column(Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth().height(12.dp)) {
                 val sh = RoundedCornerShape(2.dp)
-                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(4.dp).clip(sh).background(Color(0x33FFFFFF)))
+                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(4.dp).clip(sh).background(Th.w(0x33)))
                 if (behind) Box(Modifier.align(Alignment.CenterStart).width(w * fLive).height(4.dp).clip(sh).background(Th.text.copy(alpha = 0.35f)))
                 Box(Modifier.align(Alignment.CenterStart).width(w * fPos).height(4.dp).clip(sh).background(Th.sel))
                 if (start <= nowMs && nowMs < stop) Box(
                     Modifier.align(Alignment.CenterStart).offset(x = (w * fPos - 6.dp).coerceIn(0.dp, w - 12.dp)).size(12.dp).clip(CircleShape)
-                        .background(Th.sel).border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                        .background(Th.sel).border(2.dp, Th.edge(0.85f), CircleShape)
                 )
             }
             // Sous le curseur : « ● LIVE › » ou le retard ; sans replay, le message ⏪ ⏩ (ligne assez haute : jamais coupé).
@@ -2167,8 +2167,8 @@ fun NextCard(n: Prog?) {
     if (n == null) return
     Row(
         // 16 dp au-dessus et à droite, 15 dp jusqu'à la barre : bien posée dans le coin, comme les boutons du mini lecteur.
-        Modifier.padding(top = 8.dp).width(250.dp).height(60.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x33FFFFFF))
-            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(10.dp)).padding(8.dp),
+        Modifier.padding(top = 8.dp).width(250.dp).height(60.dp).clip(RoundedCornerShape(10.dp)).background(Th.w(0x33))
+            .border(1.dp, Th.edge(0.10f), RoundedCornerShape(10.dp)).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp)).background(Th.cardBg)) {
@@ -2192,14 +2192,14 @@ private fun LabelBtn(kind: Int, label: String, selected: Boolean, onClick: () ->
         Box(
             Modifier.size(34.dp).clip(CircleShape)
                 // Bouton choisi : couleur du thème (doré dans le thème d'origine), blanc seulement en Contraste élevé.
-                .background(if (selected) (if (Th.solidFocus) Color(0xFFF2F2F2) else Th.sel) else Color(0x33FFFFFF))
+                .background(if (selected) (if (Th.white) Th.focusBg else if (Th.solidFocus) Color(0xFFF2F2F2) else Th.sel) else Th.w(0x33))
                 .clickable { onClick() },
             contentAlignment = Alignment.Center
         ) {
-            CtrlIcon(kind, if (selected) Color(0xFF111111) else Color.White.copy(alpha = 0.85f))
+            CtrlIcon(kind, if (selected) (if (Th.white) Color.White else Color(0xFF111111)) else Th.w.copy(alpha = 0.85f))
         }
         Text(
-            label, color = Color.White.copy(alpha = if (selected) 0.95f else 0f), fontSize = 10.sp, lineHeight = 12.sp,
+            label, color = Th.w.copy(alpha = if (selected) 0.95f else 0f), fontSize = 10.sp, lineHeight = 12.sp,
             fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
             modifier = Modifier.padding(top = 4.dp).wrapContentWidth(unbounded = true)
         )

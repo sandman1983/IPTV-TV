@@ -233,10 +233,10 @@ fun MatchLine(from: Long, to: Long, now: Long, pos: Long, paused: Boolean, off: 
     val behind = pos < now - 25000L
     if (off || to <= from) {
         Box(modifier.height(40.dp), contentAlignment = Alignment.Center) {
-            if (off) Text("Timeshift is off · press Timeshift below", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            if (off) Text("Timeshift is off · press Timeshift below", color = Th.w, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             else Row(verticalAlignment = Alignment.CenterVertically) {
-                TsGlyph(1, Color.White, Modifier.padding(end = 6.dp).size(10.dp))
-                Text("Paused", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                TsGlyph(1, Th.w, Modifier.padding(end = 6.dp).size(10.dp))
+                Text("Paused", color = Th.w, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
         return
@@ -251,8 +251,8 @@ fun MatchLine(from: Long, to: Long, now: Long, pos: Long, paused: Boolean, off: 
             // Le retard, au-dessus du point.
             Box(Modifier.offset(x = (w * fPos - lw / 2).coerceIn(0.dp, w - lw)).width(lw).height(17.dp), contentAlignment = Alignment.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (paused) TsGlyph(1, Color.White, Modifier.padding(end = 6.dp).size(10.dp))
-                    Text(if (behind) behindTxt(now - pos) else "NOW ›", color = Color.White, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    if (paused) TsGlyph(1, Th.w, Modifier.padding(end = 6.dp).size(10.dp))
+                    Text(if (behind) behindTxt(now - pos) else "NOW ›", color = Th.w, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             }
             Box(Modifier.fillMaxWidth().height(18.dp)) {
@@ -260,12 +260,12 @@ fun MatchLine(from: Long, to: Long, now: Long, pos: Long, paused: Boolean, off: 
                 val lh = if (focus) 6.dp else 4.dp
                 val dot = if (focus) 18.dp else 12.dp
                 val sh = RoundedCornerShape(3.dp)
-                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(lh).clip(sh).background(Color(0x55FFFFFF)))
-                if (behind) Box(Modifier.align(Alignment.CenterStart).width(w * fLive).height(lh).clip(sh).background(Color(0x80FFFFFF)))
+                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(lh).clip(sh).background(Th.w(0x55)))
+                if (behind) Box(Modifier.align(Alignment.CenterStart).width(w * fLive).height(lh).clip(sh).background(Th.w(0x80)))
                 Box(Modifier.align(Alignment.CenterStart).width(w * fPos).height(lh).clip(sh).background(Th.sel))
                 Box(
                     Modifier.align(Alignment.CenterStart).offset(x = (w * fPos - dot / 2).coerceIn(0.dp, w - dot)).size(dot).clip(CircleShape)
-                        .background(Th.sel).border(if (focus) 3.dp else 2.dp, Color.White.copy(alpha = if (focus) 1f else 0.85f), CircleShape)
+                        .background(Th.sel).border(if (focus) 3.dp else 2.dp, Th.w.copy(alpha = if (focus) 1f else 0.85f), CircleShape)
                 )
             }
         }

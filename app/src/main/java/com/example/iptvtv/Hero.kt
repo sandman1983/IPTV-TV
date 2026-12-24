@@ -211,11 +211,11 @@ fun HeroGuide(
                 if (sc != null && sc.icon.isNotBlank()) {
                     AsyncImage(
                         model = sc.icon, contentDescription = null, colorFilter = invFilter(sc.invert),
-                        modifier = Modifier.padding(bottom = 10.dp).size(110.dp, 46.dp), contentScale = ContentScale.Fit, alignment = Alignment.CenterStart
+                        modifier = Modifier.padding(bottom = 10.dp).size(110.dp, 46.dp).logoPlate(), contentScale = ContentScale.Fit, alignment = Alignment.CenterStart
                     )
                 }
                 Text(
-                    sp?.title ?: (sc?.let { niceName(it.name) } ?: ""), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold,
+                    sp?.title ?: (sc?.let { niceName(it.name) } ?: ""), color = Th.w, fontSize = 26.sp, fontWeight = FontWeight.Bold,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 30.sp
                 )
                 if (sp != null) {
@@ -225,16 +225,16 @@ fun HeroGuide(
                         "${dayHm(sp.start)} - ${hm(sp.stop)}$extra", color = Th.sel, fontSize = 15.sp, fontWeight = FontWeight.Medium,
                         maxLines = 1, modifier = Modifier.padding(top = 4.dp)
                     )
-                    if (sp.cat.isNotBlank()) Text(sp.cat, color = Color(0xFFBBBBBB), fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                    if (sp.cat.isNotBlank()) Text(sp.cat, color = Th.dark(Color(0xFFBBBBBB)), fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
                     val ds = sp.desc.ifBlank { sp.sub }
                     if (ds.isNotBlank()) {
                         Text(
-                            ds, color = Color(0xFFDDDDDD), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 5, overflow = TextOverflow.Ellipsis,
+                            ds, color = Th.dark(Color(0xFFDDDDDD)), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 5, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 8.dp)
                         )
                     }
                 } else if (sc != null) {
-                    Text("No guide information", color = Color(0xFFBBBBBB), fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
+                    Text("No guide information", color = Th.dark(Color(0xFFBBBBBB)), fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
                 }
             }
             // Petite grille
@@ -258,7 +258,7 @@ fun HeroGuide(
                         Box(Modifier.width(gridW).fillMaxHeight()) {
                             var t = viewStart
                             while (t < viewEnd) {
-                                Text(hm(t), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                                Text(hm(t), color = Th.w, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                                     modifier = Modifier.align(Alignment.CenterStart).offset(x = ((t - viewStart) / 60000f * dpm).dp + 2.dp))
                                 t += slot
                             }
@@ -273,17 +273,17 @@ fun HeroGuide(
                                     // Numéro + logo de la chaîne
                                     Row(Modifier.width(H_LABEL).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
                                         if (showNums) Text(
-                                            "${numOf[ch.id] ?: 0}", color = if (isSelRow && !inHead) Th.sel else Color(0xFFCCCCCC), fontSize = 12.sp,
+                                            "${numOf[ch.id] ?: 0}", color = if (isSelRow && !inHead) Th.sel else Th.dark(Color(0xFFCCCCCC)), fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold, modifier = Modifier.width(34.dp)
                                         )
                                         if (ch.icon.isNotBlank()) {
                                             AsyncImage(
                                                 model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                                                modifier = Modifier.weight(1f).fillMaxHeight().padding(vertical = 5.dp, horizontal = 4.dp),
+                                                modifier = Modifier.weight(1f).fillMaxHeight().padding(vertical = 5.dp, horizontal = 4.dp).logoPlate(),
                                                 contentScale = ContentScale.Fit
                                             )
                                         } else {
-                                            Text(niceName(ch.name), color = Color(0xFFCCCCCC), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                            Text(niceName(ch.name), color = Th.dark(Color(0xFFCCCCCC)), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f).padding(end = 4.dp))
                                         }
                                     }
@@ -300,13 +300,13 @@ fun HeroGuide(
                                             val shape = RoundedCornerShape(19.dp)
                                             Box(
                                                 Modifier.offset(x = x).width(w).fillMaxHeight().clip(shape)
-                                                    .background(if (isSel) Th.sel else if (live) Color(0x40FFFFFF) else Color(0x26FFFFFF))
+                                                    .background(if (isSel) Th.sel else if (live) Th.w(0x40) else Th.w(0x26))
                                                     .padding(start = 12.dp + pad, end = 8.dp),
                                                 contentAlignment = Alignment.CenterStart
                                             ) {
                                                 Text(
                                                     (if (rec) "● " else "") + p.title,
-                                                    color = if (isSel) Color(0xFF151515) else Color(0xFFE6E6E6), fontSize = 13.sp,
+                                                    color = if (isSel) (if (Th.white) Color.White else Color(0xFF151515)) else Th.dark(Color(0xFFE6E6E6)), fontSize = 13.sp,
                                                     fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis
                                                 )
                                             }
@@ -385,7 +385,7 @@ private fun HeroChip(label: String, selected: Boolean, focused: Boolean) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            label, color = if (focused || selected) Th.sel else Color(0xFFCCCCCC), fontSize = 13.sp, maxLines = 1,
+            label, color = if (focused || selected) Th.sel else Th.dark(Color(0xFFCCCCCC)), fontSize = 13.sp, maxLines = 1,
             fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Normal
         )
         Box(Modifier.padding(top = 2.dp).width(18.dp).height(2.dp).background(if (selected && !focused) Th.sel else Color.Transparent))

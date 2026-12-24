@@ -113,8 +113,8 @@ fun PillBar(modifier: Modifier = Modifier, fadeStart: Boolean = false, fadeEnd: 
 // Fonctionne sur toutes les versions d'Android (le flou n'existe qu'à partir d'Android 12).
 @Composable
 fun ShadowLogo(url: String, invert: Boolean, modifier: Modifier, halo: Boolean) {
-    Box(modifier) {
-        if (halo) {
+    Box(modifier.logoPlate()) {
+        if (halo && !Th.white) {
             val d = 1.3.dp
             val shade = androidx.compose.ui.graphics.ColorFilter.tint(Color(0xB30E1116))
             for ((dx, dy) in listOf(-1f to 0f, 1f to 0f, 0f to -1f, 0f to 1f, -0.7f to -0.7f, 0.7f to 0.7f, -0.7f to 0.7f, 0.7f to -0.7f)) {
@@ -302,7 +302,7 @@ fun Modifier.selGlow(shape: androidx.compose.ui.graphics.Shape, on: Boolean): Mo
         shadowElevation = 5.dp.toPx()
         this.shape = shape
         clip = false
-        ambientShadowColor = (if (Th.solidFocus) Color.White else Th.sel).copy(alpha = 0.85f)
+        ambientShadowColor = (if (Th.solidFocus) Th.focusBg else Th.sel).copy(alpha = 0.85f)
         spotShadowColor = Color.Transparent
     }
 

@@ -71,8 +71,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private val GRAY = Color(0xFFB0B8C8)
-private val CYAN = Color(0xFF1EB6E8)
+private val GRAY: Color get() = Th.dark(Color(0xFFB0B8C8))
+private val CYAN: Color get() = if (Th.white) Th.accent else Color(0xFF1EB6E8)
 private val GOLD: Color get() = Th.sel
 
 val LocalRowFocused = compositionLocalOf { false }
@@ -86,8 +86,7 @@ fun fcolor(normal: Color, focused: Color = Color(0xFF14213D)): Color =
     }
 
 // Tuile au repos des listes en verre (liste des chaînes, catégories, Up next) : noire, assez transparente pour laisser voir la vidéo.
-// Graphite : un peu plus claire que le fond, au lieu de plus sombre.
-val TILE_DARK: Color get() = if (Th.graphite) Color(0xE0292D34) else Color(0xD1000000)   // 82 %
+val TILE_DARK: Color get() = if (Th.white) Color(0xF2FFFFFF) else Color(0xD1000000)   // 82 %
 // Fond de la liste des chaînes : plus léger que les autres panneaux, la vidéo reste bien visible derrière.
 val CH_BG: Color get() = if (Th.perf) Th.guideBgP else Th.guideBg.copy(alpha = 0.82f)
 // Côté infos : le sombre de la liste s'efface vers la droite (vers la vignette du programme), la vidéo y reste bien visible.
@@ -142,7 +141,7 @@ fun FocusRow(
             // High Contrast) avec une légère lueur, petit espace (3 dp) puis l'intérieur sombre légèrement teinté.
             // Dessiné avant le clip : la lueur déborde autour de la ligne.
             .then(if (glass && f) Modifier.drawBehind {
-                val fc = if (Th.solidFocus) Color.White else Th.sel
+                val fc = if (Th.solidFocus) Th.focusBg else Th.sel
                 val r = tileCorner.toPx() + 3.dp.toPx()
                 for (k in 1..5) {
                     val d = k * 1.3.dp.toPx()
@@ -166,7 +165,8 @@ fun FocusRow(
                 val io = androidx.compose.ui.geometry.Offset(ins, ins)
                 val isz = androidx.compose.ui.geometry.Size(size.width - 2 * ins, size.height - 2 * ins)
                 drawRoundRect(TILE_DARK, topLeft = io, size = isz, cornerRadius = ir)
-                drawRoundRect(fc.copy(alpha = 0.14f), topLeft = io, size = isz, cornerRadius = ir)
+                // White : la ligne choisie est un bloc sombre plein, texte blanc.
+                drawRoundRect(if (Th.white) fc else fc.copy(alpha = 0.14f), topLeft = io, size = isz, cornerRadius = ir)
             } else Modifier)
             // Sélection des listes en verre : reflet "Sky Glass" (avant le clip, la lueur déborde au-dessus du coin).
             .clip(RoundedCornerShape(tileCorner))
@@ -187,20 +187,20 @@ fun FocusRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Listes en verre : la ligne choisie reste sombre, texte clair (pas de couleurs « sélection pleine »).
-        CompositionLocalProvider(LocalRowFocused provides (f && !soft && !glass), LocalRowSel provides f) { content() }
+        CompositionLocalProvider(LocalRowFocused provides (f && (Th.white && glass || !soft && !glass)), LocalRowSel provides f) { content() }
     }
 }
 
 @Composable
-fun Bar(frac: Float, modifier: Modifier = Modifier, h: androidx.compose.ui.unit.Dp = 8.dp) {
+fun Bar(frac: Float, modifier: Modifier = Modifier, h: androidx.compose.ui.unit.Dp = 8.dp, pic: Boolean = false) {
     val shape = RoundedCornerShape(2.dp)
     val foc = LocalRowFocused.current
     Box(
         modifier.height(h.coerceAtMost(5.dp)).clip(shape)
-            .background(if (foc || Th.light) Color(0x33000000) else Color(0x33FFFFFF))
+            .background(if (Th.white && (foc || pic)) Color(0x66FFFFFF) else if (foc || Th.light) Color(0x33000000) else Color(0x33FFFFFF))
     ) {
         // Contraste élevé : sur une ligne sélectionnée (blanche), la barre passe en sombre.
-        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(if (foc && Th.solidFocus) Th.focusText else Th.sel))
+        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(if (foc && Th.solidFocus) Th.focusText else if (pic) Th.selPic else Th.sel))
     }
 }
 
@@ -220,7 +220,7 @@ fun Section(t: String) {
 @Composable
 fun GoldBar(frac: Float, modifier: Modifier = Modifier, h: androidx.compose.ui.unit.Dp = 4.dp, onDark: Boolean = false) {
     val foc = LocalRowFocused.current && !onDark
-    Box(modifier.height(h).clip(RoundedCornerShape(2.dp)).background(if (foc) Color(0x33000000) else Color(0x33FFFFFF))) {
+    Box(modifier.height(h).clip(RoundedCornerShape(2.dp)).background(if (foc && !Th.white) Color(0x33000000) else if (foc) Color(0x4DFFFFFF) else Th.w(0x33))) {
         Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(if (foc && Th.solidFocus) Th.focusText else GOLD))
     }
 }
@@ -291,8 +291,8 @@ fun AutoScrollText(
         ) {
             // Blanc avec une ombre douce : lisible même sur une vidéo claire.
             Text(
-                text, color = Color.White, fontSize = fontSz, lineHeight = line,
-                style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), androidx.compose.ui.geometry.Offset(0f, 2f), 6f)),
+                text, color = Th.w, fontSize = fontSz, lineHeight = line,
+                style = if (Th.white) androidx.compose.ui.text.TextStyle.Default else androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), androidx.compose.ui.geometry.Offset(0f, 2f), 6f)),
                 modifier = Modifier.fillMaxWidth().verticalScroll(st)
             )
         }
@@ -690,7 +690,7 @@ fun ChannelPanel(
                                 selSrc = sid
                                 if (selCat.isNotEmpty() && !all.any { it.src == sid && it.cat == selCat }) selCat = all.first { it.src == sid }.cat
                             }, tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf, glass = true) {
-                                Text(nm, color = fcolor(if (sid == selSrc) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(nm, color = fcolor(if (sid == selSrc) Th.w else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -734,9 +734,9 @@ fun ChannelPanel(
                                 tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf, glass = true
                             ) {
                                 // Pays : globe + nom (même style que les barres de catégories).
-                                GlobeIcon(fcolor(Color.White), Modifier.size(16.dp))
+                                GlobeIcon(fcolor(Th.w), Modifier.size(16.dp))
                                 Spacer(Modifier.width(9.dp))
-                                Text(countryLabel(selCo), color = fcolor(Color.White), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(countryLabel(selCo), color = fcolor(Th.w), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         item {
@@ -746,7 +746,7 @@ fun ChannelPanel(
                                 { inSrc = false; selCat = ""; catFoc = 1 },
                                 tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf, glass = true
                             ) {
-                                Text("All channels", color = fcolor(if (selCat.isEmpty()) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text("All channels", color = fcolor(if (selCat.isEmpty()) Th.w else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 CatCount(allCount)
                             }
                         }
@@ -762,7 +762,7 @@ fun ChannelPanel(
                                 { if (cat != Favs.CAT) { if (selCo != country) onCountryNow(selCo); onEditCat(cat) } },
                                 tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf, glass = true
                             ) {
-                                Text(cat, color = fcolor(if (cat == selCat) Color.White else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text(cat, color = fcolor(if (cat == selCat) Th.w else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 CatCount(catCount[cat] ?: 0)
                             }
                         }
@@ -824,7 +824,7 @@ fun ChannelPanel(
                                     // Place gardée pour l'icône replay du coin (le nom ne passe pas dessous).
                                     Row(Modifier.height(19.dp).padding(end = if (c.arch > 0) 16.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            niceName(c.name), color = fcolor(Color.White), fontSize = 17.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold,
+                                            niceName(c.name), color = fcolor(Th.w), fontSize = 17.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold,
                                             maxLines = 1, softWrap = false,
                                             overflow = if (rf) TextOverflow.Clip else TextOverflow.Ellipsis,
                                             modifier = (if (rf) Modifier.basicMarquee() else Modifier).weight(1f, fill = false)
@@ -840,7 +840,7 @@ fun ChannelPanel(
                                                 val e1 by eq.animateFloat(3f, 10f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(420), androidx.compose.animation.core.RepeatMode.Reverse), label = "e1")
                                                 val e2 by eq.animateFloat(10f, 4f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(540), androidx.compose.animation.core.RepeatMode.Reverse), label = "e2")
                                                 val e3 by eq.animateFloat(5f, 10f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(340), androidx.compose.animation.core.RepeatMode.Reverse), label = "e3")
-                                                val ec = if (rfHc) Color(0xFF14213D) else GOLD
+                                                val ec = if (Th.white && rf) Color(0xFFFFC970) else if (rfHc) Color(0xFF14213D) else GOLD
                                                 Row(Modifier.height(10.dp), verticalAlignment = Alignment.Bottom) {
                                                     Box(Modifier.width(2.dp).height(e1.dp).background(ec))
                                                     Spacer(Modifier.width(1.dp))
@@ -873,7 +873,7 @@ fun ChannelPanel(
                                 }
                             }
                             // Chaîne avec replay : petite icône fixe dans le coin en haut à droite de la ligne.
-                            if (c.arch > 0) ReplayIcon(if (rfHc) Color(0xFF14213D) else GOLD, 11.dp, Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 10.dp))
+                            if (c.arch > 0) ReplayIcon(if (Th.white && rf) Color(0xFFFFC970) else if (rfHc) Color(0xFF14213D) else GOLD, 11.dp, Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 10.dp))
                             }
                         }
                     }
@@ -886,7 +886,7 @@ fun ChannelPanel(
                 if (fc.icon.isNotBlank()) {
                     AsyncImage(
                         model = fc.icon, contentDescription = null, colorFilter = invFilter(fc.invert),
-                        modifier = Modifier.size(72.dp, 48.dp), contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(72.dp, 48.dp).logoPlate(), contentScale = ContentScale.Fit,
                         alignment = Alignment.CenterStart
                     )
                     Spacer(Modifier.width(14.dp))
@@ -913,13 +913,13 @@ fun ChannelPanel(
                                     )
                                 }
                                 Text(
-                                    shownP.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                                    shownP.title, color = Th.w, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                                     maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)
                                 )
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                                     Text(
                                         "${hm(shownP.start)} - ${hm(shownP.stop)}",
-                                        color = Color(0xFFDDE2EA), fontSize = 14.sp, maxLines = 1, softWrap = false
+                                        color = Th.dark(Color(0xFFDDE2EA)), fontSize = 14.sp, maxLines = 1, softWrap = false
                                     )
                                     if (upIdx < 0) {
                                         GoldBar(fracOf(shownP, nowMs), Modifier.padding(start = 12.dp).weight(1f), 4.dp, true)
@@ -934,7 +934,7 @@ fun ChannelPanel(
                                 val epTxt = epM?.value ?: ""
                                 val subRest = if (epM == null) shownP.sub else shownP.sub.substring(epM.range.last + 1).removePrefix(" · ").trim()
                                 if (subRest.isNotBlank() && subRest != shownP.desc) {
-                                    Text(subRest, color = Color(0xFFFFE9A8), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(subRest, color = Th.dark(Color(0xFFFFE9A8)), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                                 val genreLine = listOf(epTxt, shownP.cat).filter { it.isNotBlank() }.joinToString("  ·  ")
                                 if (genreLine.isNotBlank()) {
@@ -1060,7 +1060,7 @@ fun ChannelPanel(
                 }
             }
         }
-            Text(hm(nowMs), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            Text(hm(nowMs), color = Th.w, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 16.dp))
         }
         val dv = dvrFor
@@ -1116,9 +1116,9 @@ private fun SearchRow(
     val shape = RoundedCornerShape(9.dp)
     // Sélection : cadre verre (comme les cartes) ; en Contraste élevé, carte blanche pleine et textes sombres.
     val hc = f && Th.solidFocus
-    val tx = if (hc) Color(0xFF0E1116) else Th.text
+    val tx = if (hc) Th.onFocus else Th.text
     val sb = if (hc) Th.focusSub else Th.sub
-    val acc = if (hc) Color(0xFF0E1116) else Th.sel
+    val acc = if (hc) Th.onFocus else Th.sel
     Row(
         Modifier.fillMaxWidth().height(104.dp).clip(shape)
             .background(if (hc) Th.focusBg else Th.cell)
@@ -1171,8 +1171,8 @@ private fun SearchRow(
                 }
             }
             if (frac != null) {
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Th.barTrack)) {
-                    Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).fillMaxHeight().background(GOLD))
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(if (Th.white) Color(0x66FFFFFF) else Th.barTrack)) {
+                    Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).fillMaxHeight().background(Th.selPic))
                 }
             }
         }
@@ -1180,7 +1180,7 @@ private fun SearchRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Plus de numéro de chaîne (le logo est déjà sur la vignette).
                 Text(
-                    niceName(c?.name ?: ""), color = if (hc) Color(0xFF0E1116) else Th.text, fontSize = 16.sp,
+                    niceName(c?.name ?: ""), color = if (hc) Th.onFocus else Th.text, fontSize = 16.sp,
                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }

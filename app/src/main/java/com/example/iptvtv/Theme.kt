@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 val LocalThemed = androidx.compose.runtime.compositionLocalOf { true }
 
 // Ombre douce sous le petit texte posé sur la vidéo (bandeau d'info, mini lecteur) : lisible même sur une image claire.
-val TXT_SH = androidx.compose.ui.text.TextStyle(
+private val TXT_SH = androidx.compose.ui.text.TextStyle(
     shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), androidx.compose.ui.geometry.Offset(0f, 2f), 6f)
 )
 // Hauteur (px) du fondu du bandeau d'info, mesurée à son affichage : le mini lecteur reprend exactement le même fondu,
@@ -37,7 +37,7 @@ fun androidx.compose.ui.Modifier.infoFadeSame(): androidx.compose.ui.Modifier = 
 
 // Grande tuile flottante (liste "Zapping", bandeau d'info, mini lecteur) : même noir que les tuiles des listes,
 // en un peu plus sombre (88 %), fin liseré "verre", coins arrondis. Utilisée quand le style "Zapping list" est choisi.
-val BIG_TILE: Color get() = Th.night(0xEB)   // 92 %
+val BIG_TILE: Color get() = if (Th.white) Color(0xF5F6F8FA) else Th.night(0xEB)   // 92 %
 // Bandeau d'info et mini lecteur toujours dans la tuile flottante, quel que soit le style de la liste des chaînes.
 val bigTileOn: Boolean get() = true
 // Bandeau d'info et mini lecteur dans la tuile : même haut (8 dp), même rangée (vignette, numéro, textes),
@@ -76,7 +76,7 @@ fun OutlinedName(
     }
 }
 
-// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, 11 Graphite (seuls Original, Graphite et High Contrast sont proposés)
+// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, 12 White (seuls Original, White et High Contrast sont proposés)
 // Tous les écrans lisent ces couleurs ; quand le thème change, ils se redessinent tout seuls.
 object Th {
     var mode by mutableStateOf(0)
@@ -136,18 +136,38 @@ object Th {
 
     // Zones sombres : Accueil, mini lecteur et boîtes popup restent sombres même en thème clair.
     private var zones by mutableStateOf(0)
+    // Écrans toujours sombres, même dans White (première ouverture de l'app).
+    private var hard by mutableStateOf(0)
+    fun enterHard() { hard++ }
+    fun leaveHard() { if (hard > 0) hard-- }
     fun enterDark() { zones++ }
     fun leaveDark() { if (zones > 0) zones-- }
-    private val eff: Int get() = if (mode == 1 && zones > 0) 0 else mode
+    private val eff: Int get() = if (mode == 1 && zones > 0) 0 else if (mode == 12 && hard > 0) 2 else mode
 
-    val light: Boolean get() = eff == 1
+    val light: Boolean get() = eff == 1 || eff == 12
+    // Thème « White » : fond blanc doux, tuiles blanches, texte et sélection sombres.
+    val white: Boolean get() = eff == 12
+    // Textes, traits et reflets blancs des thèmes sombres : encre sombre dans White.
+    val w: Color get() = if (white) INK else Color.White
+    fun w(a: Int): Color = w.copy(alpha = a / 255f)
+    // Fin liseré « verre » : deux fois plus discret en sombre sur blanc.
+    fun edge(a: Float): Color = if (white) INK.copy(alpha = a * 0.5f) else Color.White.copy(alpha = a)
+    // Couleur de texte claire écrite pour un fond noir : assombrie dans White (encre si elle était presque blanche, gris sinon).
+    fun dark(c: Color): Color = if (!white) c else if (c.red > 0.82f) INK else sub
+    // Barre ou icône dorée posée sur une image ou un petit rond sombre : l'ambre foncé de White s'y verrait mal.
+    val selPic: Color get() = if (white) Color(0xFFE8BC5A) else sel
+    val err: Color get() = if (white) Color(0xFFB3261E) else Color(0xFFFFB4A9)
+    // Texte posé sur la sélection pleine, et sur la couleur d'accent.
+    val onFocus: Color get() = if (white) Color.White else Color(0xFF0E1116)
+    val onSel: Color get() = if (white) Color.White else Color(0xFF0A0A0C)
     // Thème "High Contrast" : la sélection est un bloc blanc plein, texte noir.
-    val solidFocus: Boolean get() = eff == 7
-    // Pastille du focus presque blanche (High Contrast, Graphite) : un logo blanc posé dessus reçoit un contour ou devient sombre.
-    val paleFocus: Boolean get() = eff == 7 || eff == 11
-    val graphite: Boolean get() = eff == 11
-    // Fond des tuiles flottantes et des voiles posés sur la vidéo : noir, ou anthracite avec Graphite. a = opacité, de 0 à 255.
-    fun night(a: Int): Color = (if (eff == 11) Color(0xFF1B1E23) else Color.Black).copy(alpha = a / 255f)
+    // White : même principe, bloc sombre plein et texte blanc.
+    val solidFocus: Boolean get() = eff == 7 || eff == 12
+    // Pastille du focus presque blanche (High Contrast) : un logo blanc posé dessus reçoit un contour ou devient sombre.
+    val paleFocus: Boolean get() = eff == 7
+    // Fond des tuiles flottantes et des voiles posés sur la vidéo : noir (blanc doux dans White). a = opacité, de 0 à 255.
+    // White : blanc doux, un peu plus couvrant (le texte sombre doit rester lisible sur une image sombre).
+    fun night(a: Int): Color = if (white) Color(0xFFE9ECF0).copy(alpha = (a * 1.2f).coerceAtMost(255f) / 255f) else Color(a shl 24)
     // Couleur des noms de chaînes : l'accent du thème ; en High Contrast un bleu clair, pour les distinguer des programmes (blancs).
     val chanName: Color get() = if (eff == 7) Color(0xFF8CC8FF) else sel
     val black: Boolean get() = mode == 2
@@ -163,9 +183,9 @@ object Th {
         niceNames = true
         listGrow = false
         mode = when (ctx.getSharedPreferences("iptv_player", 0).getString("theme", "black")) {
-            // Trois thèmes : Original (ex-Black), Graphite et High Contrast. Les anciens choix (Dark, Midnight Teal…) reviennent à Original.
+            // Trois thèmes : Original (ex-Black), White et High Contrast. Les anciens choix (Dark, Midnight Teal…) reviennent à Original.
             "contrast" -> 7
-            "graphite" -> 11
+            "white" -> 12
             // Frost, Cinema et Nebula retirés : reviennent à Original.
             else -> 2
         }
@@ -174,7 +194,7 @@ object Th {
     fun set(ctx: Context, m: Int) {
         mode = m
         ctx.getSharedPreferences("iptv_player", 0).edit()
-            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; 9 -> "midnight"; 10 -> "aurora"; 11 -> "graphite"; else -> "dark" }).apply()
+            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; 9 -> "midnight"; 10 -> "aurora"; 12 -> "white"; else -> "dark" }).apply()
     }
 
     // 5 = Midnight Teal, 6 = Amber Noir : couleurs dans TEAL / AMBER ci-dessous (sinon reprend Slate / Black).
@@ -378,53 +398,54 @@ object Th {
         "mvCell" to 0xFF09080EL,
         "nowLine" to 0xFF67D4F5L
     )
-    // Graphite : anthracite neutre (pas de noir pur), tuiles un peu plus claires que le fond, sélection blanc glacé :
-    // c'est l'élément le plus lumineux de l'écran, on le trouve par sa clarté et non par sa couleur.
-    private val GRAPHITE: Map<String, Long> = mapOf(
-        "text" to 0xFFF4F6F9L,
-        "sub" to 0xFFA7AEBAL,
-        "accent" to 0xFFD3EBFFL,
-        "accentSoft" to 0xFFE3F2FFL,
-        "lime" to 0xFFE3F2FFL,
-        "gradTop" to 0x991B1E23L,
-        "gradMid" to 0x661B1E23L,
-        "scrim" to 0xB314161AL,
-        "focusBg" to 0xFFF4F6F9L,
-        "focusText" to 0xFF10151BL,
-        "focusSub" to 0xFF4A525EL,
-        "tile" to 0xE6292D34L,
-        "tileCur" to 0xFF4A5361L,
-        "panel" to 0xF51B1E23L,
-        "panel2" to 0xF51F2228L,
-        "panel3" to 0xF5181B1FL,
-        "header" to 0xF014161AL,
-        "headerBox" to 0xCC282C33L,
-        "bgBottom" to 0xFF1B1E23L,
-        "bgMid" to 0xF21B1E23L,
-        "barTrack" to 0x33FFFFFFL,
-        "barFill" to 0xFFD3EBFFL,
-        "selTint" to 0x2ED3EBFFL,
-        "selLine" to 0x55D3EBFFL,
-        "sel" to 0xFFD3EBFFL,
-        "cardBg" to 0xFF24282EL,
-        "iconBg" to 0xFF2C3138L,
-        "desc" to 0xFFDFE3EAL,
-        "time" to 0xFFD3EBFFL,
-        "gold" to 0xFFE3F2FFL,
-        "goldSoft" to 0xFFC9D8E6L,
-        "popup" to 0xF21F2228L,
-        "cell" to 0xFF292D34L,
-        "cellLive" to 0xFF323842L,
-        "chip" to 0xFF282C33L,
-        "guideBg" to 0xEB1B1E23L,
-        "logoA" to 0xFF3D444FL,
-        "logoB" to 0xFF292D34L,
-        "divider" to 0xFF363B44L,
-        "ovMid" to 0xE61B1E23L,
-        "ovEnd" to 0xF514161AL,
-        "ovTop" to 0xEE14161AL,
-        "mvCell" to 0xFF14161AL,
-        "nowLine" to 0xFFD3EBFFL
+    // White : blanc doux (pas de blanc pur en fond : trop éblouissant sur 55 pouces), ambre foncé pour l'heure et le direct.
+    private val INK = Color(0xFF14181D)
+    private val WHITE: Map<String, Long> = mapOf(
+        "text" to 0xFF14181DL,
+        "sub" to 0xFF56606CL,
+        "accent" to 0xFF1F5C8AL,
+        "accentSoft" to 0xFF2A6FB0L,
+        "lime" to 0xFF4C6400L,
+        "gradTop" to 0x99E9ECF0L,
+        "gradMid" to 0x66E9ECF0L,
+        "scrim" to 0x80E9ECF0L,
+        "focusBg" to 0xFF14181DL,
+        "focusText" to 0xFFFFFFFFL,
+        "focusSub" to 0xFFC9CFD8L,
+        "tile" to 0xF2FFFFFFL,
+        "tileCur" to 0xFFD5DAE1L,
+        "panel" to 0xFAE9ECF0L,
+        "panel2" to 0xFAEEF1F4L,
+        "panel3" to 0xFAE4E8EDL,
+        "header" to 0xF7F8F9FBL,
+        "headerBox" to 0xF2FFFFFFL,
+        "bgBottom" to 0xFFE9ECF0L,
+        "bgMid" to 0xF7E9ECF0L,
+        "barTrack" to 0x3314181DL,
+        "barFill" to 0xFF8A5A00L,
+        "selTint" to 0x298A5A00L,
+        "selLine" to 0x558A5A00L,
+        "sel" to 0xFF8A5A00L,
+        "cardBg" to 0xFFD5DAE1L,
+        "iconBg" to 0xFFD5DAE1L,
+        "desc" to 0xFF323A44L,
+        "time" to 0xFF1F5C8AL,
+        "gold" to 0xFF8A5A00L,
+        "goldSoft" to 0xFF6F5420L,
+        "popup" to 0xFAF4F6F8L,
+        "cell" to 0xFFFFFFFFL,
+        "cellLive" to 0xFFFFFFFFL,
+        "chip" to 0xFFFFFFFFL,
+        "guideBg" to 0xF5E9ECF0L,
+        "logoA" to 0xFF3A424DL,
+        "logoB" to 0xFF2A3038L,
+        "divider" to 0xFFCBD1D9L,
+        "ovMid" to 0xE6E9ECF0L,
+        "ovEnd" to 0xF7E9ECF0L,
+        "ovTop" to 0xEEE9ECF0L,
+        "ovCtl" to 0x2214181DL,
+        "mvCell" to 0xFFDDE1E7L,
+        "nowLine" to 0xFF8A5A00L
     )
     private fun pk(name: String, dark: Long, light: Long, black: Long, slate: Long = dark, sky: Long = slate): Color =
         when (eff) {
@@ -433,7 +454,7 @@ object Th {
             7 -> CONTRAST[name]?.let { Color(it) } ?: Color(dark)
             9 -> MIDNIGHT[name]?.let { Color(it) } ?: Color(black)
             10 -> AURORA[name]?.let { Color(it) } ?: Color(black)
-            11 -> GRAPHITE[name]?.let { Color(it) } ?: Color(black)
+            12 -> WHITE[name]?.let { Color(it) } ?: Color(light)
             else -> pick(dark, light, black, slate, sky)
         }
 
@@ -505,6 +526,23 @@ object Th {
             else -> c
         }
     }
+}
+
+// Écran qui reste sombre même avec le thème White.
+@androidx.compose.runtime.Composable
+fun AlwaysDark() {
+    androidx.compose.runtime.remember { Th.enterHard(); true }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Th.leaveHard() } }
+}
+
+// Logo de chaîne dans le thème White : plaque sombre derrière (beaucoup de logos sont blancs). Rien dans les autres thèmes.
+fun androidx.compose.ui.Modifier.logoPlate(): androidx.compose.ui.Modifier = if (!Th.white) this else drawBehind {
+    val dx = 4.dp.toPx(); val dy = 3.dp.toPx()
+    drawRoundRect(
+        Color(0xFF2A3038), topLeft = androidx.compose.ui.geometry.Offset(-dx, -dy),
+        size = androidx.compose.ui.geometry.Size(size.width + 2 * dx, size.height + 2 * dy),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx())
+    )
 }
 
 // À appeler au début d'un écran ou d'une boîte qui doit rester sombre en thème clair.
@@ -595,9 +633,9 @@ fun androidx.compose.ui.Modifier.glass(shape: androidx.compose.ui.graphics.Shape
         1.dp,
         androidx.compose.ui.graphics.Brush.linearGradient(
             listOf(
-                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.30f * (1f - f)),
+                Th.edge(0.30f * (1f - f)),
                 Th.sel.copy(alpha = 0.16f * (1f - f)),
-                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.04f * (1f - f))
+                Th.edge(0.04f * (1f - f))
             ),
             start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
         ),
@@ -611,9 +649,9 @@ fun androidx.compose.ui.Modifier.glassEdge(shape: androidx.compose.ui.graphics.S
         1.dp,
         androidx.compose.ui.graphics.Brush.linearGradient(
             listOf(
-                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.30f * (1f - f)),
+                Th.edge(0.30f * (1f - f)),
                 Th.sel.copy(alpha = 0.16f * (1f - f)),
-                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.04f * (1f - f))
+                Th.edge(0.04f * (1f - f))
             ),
             start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
         ),
@@ -624,7 +662,6 @@ fun androidx.compose.ui.Modifier.glassEdge(shape: androidx.compose.ui.graphics.S
 // Fondus derrière la barre d'info, le mini lecteur et les listes latérales (Recent, Zapping, lecteur d'un match) :
 // longue pente douce, moins sombre, sans bord visible sur la vidéo.
 object Fade {
-    // Couleurs lues à chaque appel : elles suivent le thème (noir, ou anthracite avec Graphite).
     private fun v() = arrayOf(
         0f to Color.Transparent, 0.18f to Th.night(0x12), 0.38f to Th.night(0x40),
         0.6f to Th.night(0x85), 0.8f to Th.night(0xBD), 1f to Th.night(0xE0)

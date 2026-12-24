@@ -51,7 +51,7 @@ private val W_BG = Color(0xFF06070B)   // même fond que l'écran de démarrage
 
 @Composable
 private fun WelcomeBg(content: @Composable BoxScope.() -> Unit) {
-    DarkZone()
+    AlwaysDark()
     val gold = Th.sel
     Box(
         Modifier.fillMaxSize().background(W_BG).drawBehind {

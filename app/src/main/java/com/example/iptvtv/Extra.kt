@@ -148,7 +148,7 @@ private fun RecCard(
                 LogoBadge(ch, r.chName, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 12.dp), r.logo)
                 if (topRight.isNotBlank()) {
                     Text(
-                        topRight, color = if (tagKind == 1) Color(0xFF1A1A1A) else Color.White,
+                        topRight, color = if (tagKind == 1 && !Th.white) Color(0xFF1A1A1A) else Color.White,
                         fontSize = 11.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(6.dp))
                             .background(if (tagKind == 1) X_GOLD else if (tagKind == 2) Color(0xDDB3262B) else Color(0xB3000000)).padding(horizontal = 7.dp, vertical = 3.dp)
@@ -798,7 +798,7 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
                     .focusRequester(pillReq)
                     .onFocusChanged { pf = it.isFocused }
                     .clip(RoundedCornerShape(50))
-                    .background(if (pf) Th.sel else Color(0xB3000000))
+                    .background(if (pf) Th.sel else Th.night(0xB3))
                     .border(if (pf) 0.dp else 1.dp, Th.divider, RoundedCornerShape(50))
                     .clickable { val f = freeSlot(); if (f >= 0) { fromPill = true; picking = f } }
                     .padding(horizontal = 16.dp, vertical = 7.dp),
@@ -886,7 +886,7 @@ private fun MvCell(
                 modifier = Modifier.fillMaxSize().padding(2.dp)
             )
             Row(
-                Modifier.align(Alignment.BottomStart).padding(12.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xB3000000))
+                Modifier.align(Alignment.BottomStart).padding(12.dp).clip(RoundedCornerShape(8.dp)).background(Th.night(0xB3))
                     .padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

@@ -698,7 +698,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac).height(5.dp).clip(RoundedCornerShape(3.dp)).background(RP_GOLD))
                     Box(
                         Modifier.align(Alignment.CenterStart).offset(x = (maxWidth * frac) - 7.dp).size(14.dp)
-                            .clip(CircleShape).background(if (rootFocused) Color.White else RP_GOLD)
+                            .clip(CircleShape).background(if (rootFocused) Th.w else RP_GOLD)
                     )
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
@@ -730,7 +730,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                         }
                         Box(
                             Modifier.align(Alignment.CenterStart).offset(x = (w * fp) - 7.dp).size(14.dp)
-                                .clip(CircleShape).background(if (rootFocused) Color.White else RP_GOLD)
+                                .clip(CircleShape).background(if (rootFocused) Th.w else RP_GOLD)
                         )
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
@@ -905,7 +905,7 @@ private fun RpPill(label: String, req: FocusRequester?, icon: Int = -1, onClick:
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }
             .clip(RoundedCornerShape(18.dp))
-            .background(if (f) pillFill() else Color(0x22FFFFFF))
+            .background(if (f) pillFill() else Th.w(0x22))
             .then(if (f) Modifier.glassFrame(RoundedCornerShape(18.dp), width = 2.dp) else Modifier)
             .clickable { onClick() }
             .padding(horizontal = 16.dp, vertical = 7.dp),
@@ -934,7 +934,7 @@ private fun UpBtn(label: String, fill: Float, req: FocusRequester?, modifier: Mo
             .clip(sh)
             // Choisi : verre nettement plus clair + cadre doré (on voit tout de suite lequel OK va lancer).
             // Pas choisi : gris foncé, un cran plus clair que la carte, avec le fin liseré des tuiles (on voit sa forme).
-            .background(if (f) (if (Th.solidFocus) Th.focusBg else Color(0x4DFFFFFF)) else Color(0x1FFFFFFF))
+            .background(if (f) (if (Th.solidFocus) Th.focusBg else Th.w(0x4D)) else Th.w(0x1F))
             .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
@@ -942,9 +942,9 @@ private fun UpBtn(label: String, fill: Float, req: FocusRequester?, modifier: Mo
         // Compte à rebours : fine barre dorée qui se remplit en bas du bouton (comme la progression du bouton Reprendre).
         if (fill >= 0f) Box(
             Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 5.dp).fillMaxWidth().height(3.dp)
-                .clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.18f))
+                .clip(RoundedCornerShape(2.dp)).background(Th.w.copy(alpha = 0.18f))
         ) { Box(Modifier.fillMaxHeight().fillMaxWidth(fill).background(Th.sel)) }
-        Text(label, color = if (f && Th.solidFocus) Th.focusText else if (f) Color.White else Th.text.copy(alpha = 0.6f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
+        Text(label, color = if (f && Th.solidFocus) Th.focusText else if (f) Th.w else Th.text.copy(alpha = 0.6f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
     }
 }
 
@@ -956,7 +956,7 @@ private fun RpBtn(kind: Int, label: String, req: FocusRequester? = null, big: Bo
     val sz = if (big) 44.dp else 34.dp
     val sc by animateFloatAsState(if (f) 1.12f else 1f, label = "rpb")
     // Focus : même sélection que le reste de l'app (pastille du thème + cadre verre ; blanc plein en Contraste élevé).
-    val ink = if (f) pillInk() else Color.White
+    val ink = if (f) pillInk() else Th.w
     Box(
         Modifier.padding(horizontal = 5.dp).size(sz).scale(sc)
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)

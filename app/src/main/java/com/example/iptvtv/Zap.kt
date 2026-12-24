@@ -93,7 +93,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.zGlassPill(l: Float
     // Exactement comme les tuiles au repos des listes : fond TILE_DARK + fin liseré "verre" (glassEdge).
     drawRoundRect(fill, o, sz, cr)
     drawRoundRect(
-        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.30f), edge.copy(alpha = 0.16f), Color.White.copy(alpha = 0.04f)), start = o, end = androidx.compose.ui.geometry.Offset(l + w, t + h)),
+        Brush.linearGradient(listOf(Th.edge(0.30f), edge.copy(alpha = 0.16f), Th.edge(0.04f)), start = o, end = androidx.compose.ui.geometry.Offset(l + w, t + h)),
         o, sz, cr, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx())
     )
     // Même éclat que la barre du match : coin haut gauche, et plus discret en bas à droite.
@@ -355,7 +355,7 @@ fun ChannelZap(
                             val hcF = f && Th.solidFocus
                             Row(
                                 Modifier.padding(horizontal = 8.dp, vertical = 2.dp).fillMaxWidth().height(40.dp)
-                                    .clip(RoundedCornerShape(9.dp)).background(if (hcF) Th.focusBg else if (f) Color(0x22FFFFFF) else Color.Transparent)
+                                    .clip(RoundedCornerShape(9.dp)).background(if (hcF) Th.focusBg else if (f) Th.w(0x22) else Color.Transparent)
                                     .padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -487,7 +487,7 @@ private fun ZRowSlot(ch: Channel?, epg: Epg, numOf: Map<Int, Int>, showNums: Boo
             }
             Text(p?.title ?: "", color = Th.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // Barre courte (comme Sky / TiviMate), sous le titre du programme.
-            Box(Modifier.padding(top = 3.dp).width(120.dp).height(2.dp).background(Color(0x24FFFFFF))) {
+            Box(Modifier.padding(top = 3.dp).width(120.dp).height(2.dp).background(Th.w(0x24))) {
                 if (p != null) Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(Th.sel))
             }
         }
@@ -510,11 +510,11 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
     val hc = false
     val ink = Th.text
     val inkSub = Th.sub
-    val acc = if (Th.solidFocus) Color.White else Th.sel
+    val acc = if (Th.solidFocus) Th.focusBg else Th.sel
     // Pilule : la carte dépasse un peu du bord gauche de la pilule ; à droite elle dépasse comme avant.
     // Sélection comme la liste « Recent » : cadre de la couleur du thème (blanc en High Contrast) détaché par un petit espace,
     // avec une légère lueur autour.
-    val fc = if (Th.solidFocus) Color.White else Th.sel
+    val fc = if (Th.solidFocus) Th.focusBg else Th.sel
     Box(
         Modifier.padding(start = if (solid) 6.dp else 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp).fillMaxWidth().height(Z_CARD - 8.dp)
             .drawBehind {
@@ -617,7 +617,7 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
 private fun ZArrow(t: String, modifier: Modifier) {
     // Rond plein de la couleur du cadre (blanc en High Contrast), chevron sombre dessiné au centre exact
     // (avant : caractère « ‹ » décalé, et le rond passait sous le cadre).
-    val fc = if (Th.solidFocus) Color.White else Th.sel
+    val fc = if (Th.solidFocus) Th.focusBg else Th.sel
     val left = t == "‹"
     Box(
         modifier.size(22.dp).clip(CircleShape).background(fc)
@@ -626,7 +626,7 @@ private fun ZArrow(t: String, modifier: Modifier) {
                 val path = androidx.compose.ui.graphics.Path()
                 if (left) { path.moveTo(w * 0.58f, h * 0.30f); path.lineTo(w * 0.40f, h * 0.5f); path.lineTo(w * 0.58f, h * 0.70f) }
                 else { path.moveTo(w * 0.42f, h * 0.30f); path.lineTo(w * 0.60f, h * 0.5f); path.lineTo(w * 0.42f, h * 0.70f) }
-                drawPath(path, Color(0xFF111418), style = androidx.compose.ui.graphics.drawscope.Stroke(2.2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                drawPath(path, if (Th.white) Color.White else Color(0xFF111418), style = androidx.compose.ui.graphics.drawscope.Stroke(2.2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
             }
     )
 }

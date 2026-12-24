@@ -128,14 +128,14 @@ fun SkipPill(
     val quiet = canQuiet && drain <= 0f
     val solid = selected && Th.solidFocus
     val shape = RoundedCornerShape(50)
-    val ink = if (solid) Th.focusText else if (quiet && !selected) Color(0xDDFFFFFF) else Color.White
+    val ink = if (solid) (if (Th.white) Th.focusBg else Th.focusText) else if (quiet && !selected) Color(0xDDFFFFFF) else Color.White
     Box(
         modifier
             .focusRequester(req)
             .onFocusChanged { onFocus(it.isFocused) }
             .clip(shape)
-            .background(if (solid) Th.focusBg else if (quiet && !selected) Color(0x73141414) else Color(0xA6141414))
-            .border(if (selected) 1.5.dp else 1.dp, if (selected) (if (solid) Th.focusBg else Th.sel) else Color(0x40FFFFFF), shape)
+            .background(if (solid) (if (Th.white) Color.White else Th.focusBg) else if (quiet && !selected) Color(0x73141414) else Color(0xA6141414))
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) (if (solid) (if (Th.white) Color.White else Th.focusBg) else Th.sel) else Color(0x40FFFFFF), shape)
             .clickable { onClick() }
     ) {
         Row(

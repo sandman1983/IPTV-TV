@@ -316,28 +316,28 @@ fun DelayPillView(modifier: androidx.compose.ui.Modifier = androidx.compose.ui.M
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
     androidx.compose.foundation.layout.Column(
         modifier.clip(shape).background(Th.night(224))
-            .border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.25f), shape)
+            .border(1.dp, Th.edge(0.25f), shape)
             .padding(horizontal = 26.dp, vertical = 10.dp),
         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
     ) {
         androidx.compose.material3.Text(
             if (DelayPill.kind == "audio") "Audio delay" else "Subtitle delay",
-            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.7f), fontSize = 12.sp
+            color = Th.w.copy(alpha = 0.7f), fontSize = 12.sp
         )
         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            androidx.compose.material3.Text("‹", color = androidx.compose.ui.graphics.Color.White, fontSize = 26.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            androidx.compose.material3.Text("‹", color = Th.w, fontSize = 26.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             androidx.compose.material3.Text(
-                DelayPill.label(), color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp,
+                DelayPill.label(), color = Th.w, fontSize = 22.sp,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 modifier = androidx.compose.ui.Modifier.padding(horizontal = 22.dp).widthIn(min = 110.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
-            androidx.compose.material3.Text("›", color = androidx.compose.ui.graphics.Color.White, fontSize = 26.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            androidx.compose.material3.Text("›", color = Th.w, fontSize = 26.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         }
         androidx.compose.material3.Text(
             if (DelayPill.kind == "audio") "◀ ▶ sound earlier / later  ·  ▲ reset  ·  OK done"
             else "◀ ▶ subtitles earlier / later  ·  ▲ reset  ·  OK done",
-            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.6f), fontSize = 11.sp
+            color = Th.w.copy(alpha = 0.6f), fontSize = 11.sp
         )
     }
 }

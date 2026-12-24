@@ -260,7 +260,7 @@ fun ChanSideCard(e: Channel, now: Prog?, compact: Boolean) {
     Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
         // Logo seul (sans bloc de fond), puis nom et catégorie.
         if (e.icon.isNotBlank()) AsyncImage(
-            model = e.icon, contentDescription = null, modifier = Modifier.size(84.dp, 52.dp),
+            model = e.icon, contentDescription = null, modifier = Modifier.size(84.dp, 52.dp).logoPlate(),
             contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, colorFilter = invFilter(e.invert)
         )
         Text(niceName(e.name), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
@@ -309,7 +309,7 @@ fun ChanHead(e: Channel) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (e.icon.isNotBlank()) {
             AsyncImage(
-                model = e.icon, contentDescription = null, modifier = Modifier.size(44.dp, 30.dp),
+                model = e.icon, contentDescription = null, modifier = Modifier.size(44.dp, 30.dp).logoPlate(),
                 contentScale = ContentScale.Fit, colorFilter = invFilter(e.invert)
             )
             Spacer(Modifier.width(10.dp))
@@ -400,7 +400,7 @@ fun RecSideCard(ch: Channel, p: Prog, rec: Boolean, rem: Boolean) {
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (ch.icon.isNotBlank()) {
                 AsyncImage(
-                    model = ch.icon, contentDescription = null, modifier = Modifier.size(38.dp, 26.dp),
+                    model = ch.icon, contentDescription = null, modifier = Modifier.size(38.dp, 26.dp).logoPlate(),
                     contentScale = ContentScale.Fit, colorFilter = invFilter(ch.invert)
                 )
                 Spacer(Modifier.width(8.dp))
@@ -1136,11 +1136,11 @@ fun PSwitch(title: String, sub: String, on: Boolean, onToggle: () -> Unit, autoF
         trailing = { f ->
             // Sur la sélection blanche (High Contrast) : piste sombre pour rester visible.
             val dark = f && Th.solidFocus
-            val track = if (dark) (if (on) Color(0xFF111111) else Color(0xFF9E9E9E)) else (if (on) Th.sel else Color(0xFF8A94A8))
+            val track = if (dark) (if (on) (if (Th.white) Color.White else Color(0xFF111111)) else (if (Th.white) Color(0xFF6B7480) else Color(0xFF9E9E9E))) else (if (on) Th.sel else Color(0xFF8A94A8))
             Box(
                 Modifier.size(38.dp, 20.dp).clip(RoundedCornerShape(10.dp))
                     .background(track)
-                    .then(if (dark) Modifier.border(1.dp, Color(0xFF111111), RoundedCornerShape(10.dp)) else Modifier)
+                    .then(if (dark) Modifier.border(1.dp, if (Th.white) Color.White else Color(0xFF111111), RoundedCornerShape(10.dp)) else Modifier)
             ) {
                 Box(
                     Modifier.align(if (on) Alignment.CenterEnd else Alignment.CenterStart)
@@ -1252,7 +1252,7 @@ fun PHeader(t: String) {
 @Composable
 fun PInfo(text: String, error: Boolean = false) {
     Text(
-        text, color = if (error) Color(0xFFFFB4A9) else Th.text, fontSize = 13.sp,
+        text, color = if (error) Th.err else Th.text, fontSize = 13.sp,
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
     )
 }
@@ -2956,7 +2956,7 @@ fun SettingsHub(
                             val col = if (f && Th.solidFocus) Th.focusText else Th.text
                             Box(Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)).border(2.dp, col, RoundedCornerShape(5.dp))
                                 .background(if (tk) col else Color.Transparent), contentAlignment = Alignment.Center) {
-                                if (tk) Text("\u2713", color = if (f && Th.solidFocus) Color.White else Th.bgBottom, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                if (tk) Text("\u2713", color = if (f && Th.solidFocus) Th.focusBg else Th.bgBottom, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             }
                         })
                 }
@@ -3297,7 +3297,7 @@ fun SettingsHub(
         "display" -> PanelShell("Display", { back() }, actions = { PButton("Done", { back() }) }) {
             item {
                 PItem(
-                    "Theme", when (Th.mode) { 7 -> "High Contrast"; 11 -> "Graphite"; else -> "Original" },
+                    "Theme", when (Th.mode) { 7 -> "High Contrast"; 12 -> "White"; else -> "Original" },
                     { page = "theme" }, autoFocus = true
                 )
             }
@@ -3402,7 +3402,7 @@ fun SettingsHub(
             BackHandler { leave() }
             val opts = listOf(
                 Triple(2, "Original", "Pure black background, theme-coloured selections"),
-                Triple(11, "Graphite", "Charcoal grey, ice-white selections"),
+                Triple(12, "White", "Soft white background, dark selections"),
                 Triple(7, "High Contrast", "Near-black, solid white selections")
             )
             PanelShell("Theme", { leave() }, false) {
@@ -3453,7 +3453,7 @@ fun ChSelPreview(m: Int) {
         if (m == 3) {
             // Liste "Zapping" : colonne compacte à gauche, carte fixe au 1er tiers, la vidéo reste visible.
             // (Version verre : la liste dans une pilule arrondie à liseré clair.)
-            Box(Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).fillMaxHeight().width(122.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xC80E1016)).border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(12.dp)))
+            Box(Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).fillMaxHeight().width(122.dp).clip(RoundedCornerShape(12.dp)).background(if (Th.white) Color(0xF0E9ECF0) else Color(0xC80E1016)).border(1.dp, Th.w(0x40), RoundedCornerShape(12.dp)))
             Column(Modifier.padding(start = 10.dp, top = 10.dp).width(130.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.padding(start = 30.dp).width(60.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(pic))
                 for (i in 0..1) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -3462,7 +3462,7 @@ fun ChSelPreview(m: Int) {
                     Box(Modifier.width(80.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(dim))
                 }
                 Row(
-                    Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(5.dp)).background(Color(0x33FFFFFF)).border(1.dp, Th.sel, RoundedCornerShape(5.dp)).padding(start = 8.dp),
+                    Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(5.dp)).background(Th.w(0x33)).border(1.dp, Th.sel, RoundedCornerShape(5.dp)).padding(start = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(Modifier.width(34.dp).height(19.dp).clip(RoundedCornerShape(3.dp)).background(pic))
@@ -3477,7 +3477,7 @@ fun ChSelPreview(m: Int) {
             }
         } else if (m == 2) {
             // Cartes horizontales : infos en haut à gauche, cartes et catégories en bas
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x55000000), 0.5f to Color(0x22000000), 1f to Color(0xEE000000))))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Th.night(0x55), 0.5f to Th.night(0x22), 1f to Th.night(0xEE))))
             Column(Modifier.padding(start = 12.dp, top = 12.dp)) {
                 Box(Modifier.width(70.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(line))
                 Spacer(Modifier.height(5.dp))
@@ -3496,12 +3496,12 @@ fun ChSelPreview(m: Int) {
             }
         } else {
             // Listes : colonne des chaînes à gauche, détails et "Up next" à droite
-            Row(Modifier.fillMaxSize().background(Color(0xDD000000)).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxSize().background(Th.night(0xDD)).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     for (i in 0..6) Row(
                         Modifier.fillMaxWidth().height(13.dp).clip(RoundedCornerShape(3.dp)).background(if (i == 2) Th.text else dim),
                         verticalAlignment = Alignment.CenterVertically
-                    ) { Box(Modifier.padding(start = 3.dp).width(14.dp).height(8.dp).clip(RoundedCornerShape(2.dp)).background(if (i == 2) Color(0xFF161C27) else line)) }
+                    ) { Box(Modifier.padding(start = 3.dp).width(14.dp).height(8.dp).clip(RoundedCornerShape(2.dp)).background(if (i == 2) (if (Th.white) Color.White else Color(0xFF161C27)) else line)) }
                 }
                 Column(Modifier.weight(1.2f).fillMaxHeight()) {
                     Row {
@@ -3537,6 +3537,6 @@ fun PTick(on: Boolean, focused: Boolean) {
     val col = if (focused && Th.solidFocus) Th.focusText else Th.text
     Box(Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)).border(2.dp, col, RoundedCornerShape(5.dp))
         .background(if (on) col else Color.Transparent), contentAlignment = Alignment.Center) {
-        if (on) Text("\u2713", color = if (focused && Th.solidFocus) Color.White else Th.bgBottom, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        if (on) Text("\u2713", color = if (focused && Th.solidFocus) Th.focusBg else Th.bgBottom, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }

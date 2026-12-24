@@ -402,7 +402,7 @@ private fun StripHero(ch: Channel, p: Prog?, num: Int, showNums: Boolean, playin
     if (d.isNotBlank()) SlowDesc(d, Modifier.padding(top = 10.dp).fillMaxWidth().height(115.dp))
     // Programme suivant, en gris clair discret, sous la description.
     if (next != null) Text(
-        "Next  ${hm(next.start)}  ${next.title}", color = Color(0xFFC9CED6).copy(alpha = 0.62f), fontSize = 13.sp,
+        "Next  ${hm(next.start)}  ${next.title}", color = Th.dark(Color(0xFFC9CED6)).copy(alpha = 0.62f), fontSize = 13.sp,
         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)
     )
 }
@@ -417,7 +417,7 @@ private val STRIP_TOP = 14.dp
 private fun StripFrame(a: Float, modifier: Modifier) {
     // Même sélection que la liste « Recent » : cadre plein de la couleur du thème (blanc en High Contrast), détaché de la carte
     // par un petit espace (3 dp), avec une légère lueur autour.
-    val fc = if (Th.solidFocus) Color.White else Th.sel
+    val fc = if (Th.solidFocus) Th.focusBg else Th.sel
     Box(
         modifier.drawBehind {
             val sw = 2.5.dp.toPx()
@@ -463,11 +463,11 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             // Comme la liste « Recent » : carte choisie sombre (comme les autres), juste teintée de la couleur du thème
             // (blanc en High Contrast) ; le texte reste blanc. Le cadre et sa lueur glissent par-dessus (StripFrame).
             .background(TILE_DARK)
-            .background((if (Th.solidFocus) Color.White else Th.sel).copy(alpha = 0.14f * g))
+            .background((if (Th.solidFocus) Th.focusBg else Th.sel).copy(alpha = 0.14f * g))
             .border(
                 1.dp,
                 Brush.linearGradient(
-                    listOf(Color.White.copy(alpha = 0.65f * (1f - g)), Th.sel.copy(alpha = 0.38f * (1f - g)), Color.White.copy(alpha = 0.24f * (1f - g))),
+                    listOf(Th.edge(0.65f * (1f - g)), Th.sel.copy(alpha = 0.38f * (1f - g)), Th.edge(0.24f * (1f - g))),
                     start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
                 ),
                 shape
@@ -496,7 +496,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             } else if (ch.icon.isNotBlank()) {
                 AsyncImage(
                     model = ch.icon, contentDescription = null, colorFilter = invFilter(ch.invert),
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), contentScale = ContentScale.Fit
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp).logoPlate(), contentScale = ContentScale.Fit
                 )
             } else {
                 Text(niceName(ch.name), color = Th.sub, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.Center,
@@ -514,7 +514,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
         } else Spacer(Modifier.height(4.dp))
         // Couleurs du texte. Contraste élevé, carte choisie (blanche) : nom presque noir et gras, titre gris foncé, plus léger.
         val hcF = false // texte toujours clair (carte choisie sombre, comme « Recent »)
-        val nameCol = if (hcF) Color(0xFF0E1116) else Th.text
+        val nameCol = if (hcF) Th.onFocus else Th.text
         val titleCol = if (hcF) Color(0xFF3A414D) else Th.sub
         // Nom de la chaîne ; la chaîne en cours a les 3 petites barres animées (comme dans la liste des chaînes).
         Row(
