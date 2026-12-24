@@ -334,15 +334,24 @@ fun DvrMenu(
     val live = p.start <= nowMs && nowMs < p.stop
     PanelDialog(p.title, onClose, actions = { PButton("Close", onClose) }, side = PSide("Record") { _ -> RecSideCard(ch, p, hasRec, hasRem) }) {
         // En cours : regarder d'abord.
-        if (live) item { PItem("Watch now", "", { onWatch() }, autoFocus = true) }
+        if (live) item { PItem("Watch now", "", { onWatch() }, autoFocus = true, leading = { f -> VMenuIcon("play", f) }) }
         // À venir mais déjà dans le VOD (comme Sky « disponible maintenant ») : pas besoin d'attendre la diffusion.
-        if (!live && onVod != null) item { PItem("Watch now in your VOD", "Already available, no need to wait", { onVod() }, autoFocus = true) }
+        if (!live && onVod != null) item { PItem("Watch now in your VOD", "Already available, no need to wait", { onVod() }, autoFocus = true, leading = { f -> VMenuIcon("play", f) }) }
+        // À venir : le rappel d'abord (le plus courant en zappant), puis l'enregistrement.
+        val remind = remOn && !live
+        if (remind) item {
+            PItem(
+                if (hasRem) "Remove reminder" else "Set reminder", if (hasRem) "" else "A notice appears when it starts",
+                { onDvr(ch, p, if (hasRem) "unrem" else "rem"); onClose() },
+                autoFocus = onVod == null, leading = { f -> VMenuIcon(if (hasRem) "unbell" else "bell", f) }
+            )
+        }
         item {
             PItem(
                 if (hasRec) "Cancel recording" else "Record",
                 if (hasRec) "" else if (live) "Starts now" else "Recorded automatically at start time",
                 { onDvr(ch, p, if (hasRec) "unrec" else "rec"); onDone(if (hasRec) "Removed schedule" else "Scheduled recording"); onClose() },
-                autoFocus = !live && onVod == null
+                autoFocus = !live && !remind && onVod == null, leading = { f -> VMenuIcon(if (hasRec) "unrec" else "rec", f) }
             )
         }
         item {
@@ -350,16 +359,11 @@ fun DvrMenu(
             PItem(
                 if (on) "Stop series recording" else "Record series",
                 if (on) "" else "All future episodes of this title on this channel",
-                { onDvr(ch, p, if (on) "unseries" else "series"); onClose() }
+                { onDvr(ch, p, if (on) "unseries" else "series"); onClose() },
+                leading = { f -> VMenuIcon(if (on) "unseries" else "series", f) }
             )
         }
-        if (remOn && !live) item {
-            PItem(
-                if (hasRem) "Remove reminder" else "Set reminder", "A notice appears when it starts",
-                { onDvr(ch, p, if (hasRem) "unrem" else "rem"); onClose() }
-            )
-        }
-        if (!live) item { PItem("Watch channel", "", { onWatch() }) }
+        if (!live) item { PItem("Watch channel", "", { onWatch() }, leading = { f -> VMenuIcon("tv", f) }) }
     }
 }
 
@@ -3277,16 +3281,16 @@ fun SettingsHub(
                 PanelShell(r.title, { back() }, actions = { PButton("Back", { back() }) }) {
                     item { PInfo(r.chName + " · " + hm(r.start) + " - " + hm(r.stop)) }
                     if (r.state == "done" && r.kind == "rec" && r.path.isNotBlank()) {
-                        item { PItem("Play", "", { onRecAct("play", r.id) }, autoFocus = true) }
+                        item { PItem("Play", "", { onRecAct("play", r.id) }, autoFocus = true, leading = { f -> VMenuIcon("play", f) }) }
                     }
                     if (r.state == "recording") {
-                        item { PItem("Stop recording", "", { onRecAct("stop", r.id) }, autoFocus = true) }
+                        item { PItem("Stop recording", "", { onRecAct("stop", r.id) }, autoFocus = true, leading = { f -> VMenuIcon("stop", f) }) }
                     }
                     if (r.state == "scheduled") {
-                        item { PItem(if (r.kind == "rec") "Cancel recording" else "Cancel reminder", "", { onRecAct("cancel", r.id); page = "recs" }, autoFocus = true) }
+                        item { PItem(if (r.kind == "rec") "Cancel recording" else "Remove reminder", "", { onRecAct("cancel", r.id); page = "recs" }, autoFocus = true, leading = { f -> VMenuIcon(if (r.kind == "rec") "unrec" else "unbell", f) }) }
                     }
                     if (r.state == "done" || r.state == "failed") {
-                        item { PItem("Delete", if (r.path.isNotBlank()) "Also deletes the file" else "", { onRecAct("delete", r.id); page = "recs" }, autoFocus = r.state == "failed") }
+                        item { PItem("Delete", if (r.path.isNotBlank()) "Also deletes the file" else "", { onRecAct("delete", r.id); page = "recs" }, autoFocus = r.state == "failed", leading = { f -> VMenuIcon("clear", f) }) }
                     }
                     if (r.state == "failed") item { PInfo(r.note, true) }
                 }

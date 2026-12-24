@@ -240,6 +240,15 @@ fun ChannelZap(
         PicPrefetch.run(pfCtx, urls)
     }
     var dvr by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
+    // Rappel ou enregistrement déjà prévu pour ce programme : affiché sur la carte. Sinon : ce que fait OK (même ordre que le panneau).
+    fun markOf(c: Channel, p: Prog?): String {
+        if (p == null) return ""
+        val k = "${c.id}_${p.start}"
+        val rem = recs.any { it.id == k + "_rem" && it.state == "scheduled" }
+        val rec = recs.any { it.id == k + "_rec" && (it.state == "scheduled" || it.state == "recording") }
+        return if (rem && rec) "Reminder \u00b7 Will record" else if (rem) "Reminder set" else if (rec) "Will record" else ""
+    }
+    val okHint = if (remOn) "OK: reminder / record" else "OK: record"
     val rootFr = remember { FocusRequester() }
     LaunchedEffect(editing, dvr) {
         if (!editing && dvr == null) {
@@ -435,7 +444,7 @@ fun ChannelZap(
                                         for (d in -(Z_ABOVE + 2)..1) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, if (d == 0) 1 else d, tw(yOf(d)), rowPad)
                                     }
                                 }
-                                ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id, cardFade.value, glass)
+                                ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id, cardFade.value, glass, markOf(selCh, evs.getOrNull(ev)), okHint)
                                 Box(Modifier.fillMaxWidth().height(Z_ROW * Z_BELOW).clipToBounds()) {
                                     Column(Modifier.fillMaxWidth().wrapContentHeight(align = Alignment.Top, unbounded = true).offset(y = -Z_ROW * 2).graphicsLayer { translationY = ty }) {
                                         for (d in -1..(Z_BELOW + 2)) ZRowSlot(at(selIdx + d), epg, numOf, showNums, nowMs, current.id, if (d == 0) 1 else d, tw(yOf(d)), rowPad)
@@ -444,7 +453,7 @@ fun ChannelZap(
                             } else {
                                 var yAcc = headH.value
                                 for (i in list.indices) {
-                                    if (i == selIdx) { ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id, 0f, glass); yAcc += Z_CARD.value }
+                                    if (i == selIdx) { ZCard(selCh, evs, ev, evSlide.value, numOf[selCh.id] ?: 0, showNums, nowMs, selCh.id == current.id, 0f, glass, markOf(selCh, evs.getOrNull(ev)), okHint); yAcc += Z_CARD.value }
                                     else { ZRowSlot(list[i], epg, numOf, showNums, nowMs, current.id, i - selIdx, tw(yAcc + Z_ROW.value / 2f), rowPad); yAcc += Z_ROW.value }
                                 }
                             }
@@ -494,11 +503,17 @@ private fun ZRowSlot(ch: Channel?, epg: Epg, numOf: Map<Int, Int>, showNums: Boo
     }
 }
 
+// Durée lisible : « 43 min », « 2 h 57 ».
+private fun zDur(ms: Long): String {
+    val m = (ms / 60000L).coerceAtLeast(0L)
+    return if (m < 60) "$m min" else "${m / 60} h" + (if (m % 60 > 0) " %02d".format(m % 60) else "")
+}
+
 // Carte de la chaîne choisie : le logo dans un cercle à cheval sur le bord gauche de l'image du programme ;
 // Droite / Gauche font défiler les programmes dans la même carte. Petites flèches rondes sur les bords :
 // › s'il y a un programme suivant, ‹ quand on peut revenir vers "maintenant".
 @Composable
-private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, showNums: Boolean, nowMs: Long, playing: Boolean, chg: Float, solid: Boolean = false) {
+private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, showNums: Boolean, nowMs: Long, playing: Boolean, chg: Float, solid: Boolean = false, mark: String = "", hint: String = "") {
     val p = evs.getOrNull(ev)
     val next = evs.getOrNull(ev + 1)
     val live = p != null && p.start <= nowMs && nowMs < p.stop
@@ -507,7 +522,6 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
     // autres thèmes = verre avec liseré de la couleur du thème.
     // Comme la liste « Recent » : carte sombre et texte clair dans tous les thèmes ; seule la couleur du cadre change
     // (blanc en High Contrast, couleur du thème sinon).
-    val hc = false
     val ink = Th.text
     val inkSub = Th.sub
     val acc = if (Th.solidFocus) Th.focusBg else Th.sel
@@ -568,36 +582,33 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                     }
                 }
                 Spacer(Modifier.width(14.dp))
+                // Lignes rapprochées : nom, titre sur deux lignes au plus, heure, puis la barre (en cours) ou l'aide OK (à venir).
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    // Nom de la chaîne discret : le logo le dit déjà, le titre du programme est l'essentiel.
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (showNums) Text("$num  ", color = acc, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text(niceName(ch.name), color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (ch.arch > 0) ReplayIcon(acc, 12.dp, Modifier.padding(start = 6.dp))
-                        Spacer(Modifier.width(8.dp))
-                        if (live) Text("● NOW", color = Color(0xFFE5484D), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        else if (p != null) Text("NEXT", color = acc, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        if (showNums) Text("$num  ", color = acc, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
+                        Text(niceName(ch.name), color = inkSub, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (ch.arch > 0) ReplayIcon(acc, 11.dp, Modifier.padding(start = 6.dp))
+                        if (!live && p != null) Text("NEXT", color = acc, fontSize = 11.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
                     }
-                    // Titre trop long : il défile lentement après une courte pause.
-                    androidx.compose.runtime.key(p?.start, p?.title) {
-                        Text(
-                            p?.title ?: "No guide information", color = ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                            modifier = Modifier.basicMarquee(initialDelayMillis = 1500)
-                        )
-                    }
+                    // Titre immobile (il défilait : on arrivait toujours au milieu d'un mot).
+                    Text(
+                        p?.title ?: "No guide information", color = ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis
+                    )
                     if (p != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${hm(p.start)} – ${hm(p.stop)}", color = if (hc) Th.focusText else Th.desc, fontSize = 13.sp, maxLines = 1)
-                            if (live) {
-                                Box(Modifier.padding(horizontal = 8.dp).weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (hc) Color(0x33000000) else Color(0x2EFFFFFF))) {
-                                    Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(acc))
-                                }
-                                Text("+${((p.stop - nowMs) / 60000L).coerceAtLeast(0)} min", color = acc, fontSize = 13.sp, maxLines = 1)
-                            } else {
-                                Text("   in ${((p.start - nowMs) / 60000L).coerceAtLeast(0)} min", color = inkSub, fontSize = 13.sp, maxLines = 1)
-                            }
+                        Text(
+                            "${hm(p.start)} – ${hm(p.stop)}  ·  " + (if (live) zDur(p.stop - nowMs) + " left" else "in " + zDur(p.start - nowMs)),
+                            color = Th.desc, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        if (live) Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Th.w(0x2E))) {
+                            Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(acc))
                         }
-                        val line = if (live && next != null) "Next · ${hm(next.start)} ${next.title}" else if (!live) "OK: reminder / record" else ""
-                        if (line.isNotEmpty()) Text(line, color = inkSub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // Rappel ou enregistrement déjà prévu : on le voit ici, à la place de l'aide.
+                        else Text(
+                            mark.ifEmpty { hint }, color = if (mark.isEmpty()) inkSub else ink, fontSize = 12.sp, lineHeight = 16.sp,
+                            fontWeight = if (mark.isEmpty()) FontWeight.Normal else FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

@@ -600,21 +600,21 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
         } else {
             PanelDialog("Options", { menu = null }, actions = { PButton("Close", { menu = null }) }, side = PSide("Recording") { _ -> RecItemCard(cur) }) {
                 if (cur.state == "done" && cur.path.isNotBlank()) {
-                    item { PItem("Play", "", { menu = null; onAct("play", cur.id) }, autoFocus = true) }
-                    if (Watch.get(ctx, cur.id) != null) item { PItem("Play from start", "", { Watch.clear(ctx, cur.id); menu = null; onAct("play", cur.id) }) }
+                    item { PItem("Play", "", { menu = null; onAct("play", cur.id) }, autoFocus = true, leading = { f -> VMenuIcon("play", f) }) }
+                    if (Watch.get(ctx, cur.id) != null) item { PItem("Play from start", "", { Watch.clear(ctx, cur.id); menu = null; onAct("play", cur.id) }, leading = { f -> VMenuIcon("restart", f) }) }
                 }
                 if (cur.state == "recording") {
-                    item { PItem("Stop recording", "", { pendFocus(cur.id); menu = null; onAct("stop", cur.id) }, autoFocus = true) }
+                    item { PItem("Stop recording", "", { pendFocus(cur.id); menu = null; onAct("stop", cur.id) }, autoFocus = true, leading = { f -> VMenuIcon("stop", f) }) }
                 }
                 if (cur.state == "scheduled") {
-                    item { PItem(if (cur.kind == "rec") "Cancel recording" else "Remove reminder", "", { pendFocus(cur.id); menu = null; onAct("cancel", cur.id) }, autoFocus = true) }
+                    item { PItem(if (cur.kind == "rec") "Cancel recording" else "Remove reminder", "", { pendFocus(cur.id); menu = null; onAct("cancel", cur.id) }, autoFocus = true, leading = { f -> VMenuIcon(if (cur.kind == "rec") "unrec" else "unbell", f) }) }
                 }
                 if (cur.kind == "rec" && (cur.state == "done" || cur.state == "failed")) {
-                    item { PItem("Rename", "", { renText = cur.title; ren = cur; menu = null }) }
+                    item { PItem("Rename", "", { renText = cur.title; ren = cur; menu = null }, leading = { f -> VMenuIcon("rename", f) }) }
                     item {
                         PItem(
                             "Delete", if (cur.path.isNotBlank()) "Also deletes the file" else "",
-                            { pendFocus(cur.id); Watch.clear(ctx, cur.id); menu = null; onAct("delete", cur.id) }, autoFocus = cur.state == "failed"
+                            { pendFocus(cur.id); Watch.clear(ctx, cur.id); menu = null; onAct("delete", cur.id) }, autoFocus = cur.state == "failed", leading = { f -> VMenuIcon("clear", f) }
                         )
                     }
                 }

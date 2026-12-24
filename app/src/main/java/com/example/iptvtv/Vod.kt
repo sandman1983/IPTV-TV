@@ -4425,6 +4425,45 @@ fun VMenuIcon(kind: String, f: Boolean) {
                 ln(0.18f, 0.72f, 0.42f, 0.46f); ln(0.42f, 0.46f, 0.58f, 0.6f); ln(0.58f, 0.6f, 0.68f, 0.52f); ln(0.68f, 0.52f, 0.84f, 0.72f)
                 drawCircle(col, w * 0.06f, o(0.68f, 0.34f))
             }
+            // Rappel : cloche (barrée = retirer).
+            "bell", "unbell" -> {
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.14f, w * 0.70f); lineTo(w * 0.86f, w * 0.70f)
+                    cubicTo(w * 0.74f, w * 0.60f, w * 0.76f, w * 0.48f, w * 0.75f, w * 0.38f)
+                    cubicTo(w * 0.73f, w * 0.06f, w * 0.27f, w * 0.06f, w * 0.25f, w * 0.38f)
+                    cubicTo(w * 0.24f, w * 0.48f, w * 0.26f, w * 0.60f, w * 0.14f, w * 0.70f)
+                    close()
+                }
+                drawPath(p, col, style = st)
+                if (kind == "unbell") ln(0.12f, 0.92f, 0.88f, 0.10f)
+                ln(0.43f, 0.86f, 0.57f, 0.86f)
+            }
+            // Enregistrer : anneau et point plein (barré = annuler).
+            "rec", "unrec" -> {
+                if (kind == "unrec") ln(0.12f, 0.92f, 0.88f, 0.08f)
+                drawCircle(col, w * 0.40f, o(0.5f, 0.5f), style = st)
+                drawCircle(col, w * 0.19f, o(0.5f, 0.5f))
+            }
+            // Toute la série : la même icône, avec d'autres épisodes derrière.
+            "series", "unseries" -> {
+                drawCircle(col, w * 0.27f, o(0.32f, 0.5f), style = st)
+                drawCircle(col, w * 0.12f, o(0.32f, 0.5f))
+                val sz = androidx.compose.ui.geometry.Size(w * 0.54f, w * 0.54f)
+                if (kind == "unseries") ln(0.06f, 0.86f, 0.58f, 0.14f)
+                drawArc(col, -50f, 100f, false, o(0.22f, 0.23f), sz, style = st)
+                drawArc(col, -50f, 100f, false, o(0.38f, 0.23f), sz, style = st)
+            }
+            // Arrêter un enregistrement en cours.
+            "stop" -> drawRoundRect(col, o(0.2f, 0.2f), androidx.compose.ui.geometry.Size(w * 0.6f, w * 0.6f), androidx.compose.ui.geometry.CornerRadius(w * 0.1f))
+            // Regarder la chaîne : un écran sur son pied.
+            "tv" -> {
+                drawRoundRect(col, o(0.08f, 0.18f), androidx.compose.ui.geometry.Size(w * 0.84f, w * 0.54f), androidx.compose.ui.geometry.CornerRadius(w * 0.09f), style = st)
+                ln(0.34f, 0.88f, 0.66f, 0.88f)
+            }
+            "rename" -> {
+                val p = androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.14f, w * 0.86f); lineTo(w * 0.20f, w * 0.62f); lineTo(w * 0.68f, w * 0.14f); lineTo(w * 0.86f, w * 0.32f); lineTo(w * 0.38f, w * 0.80f); close() }
+                drawPath(p, col, style = st)
+            }
             else -> drawCircle(col, w * 0.12f, o(0.5f, 0.5f))
         }
     }

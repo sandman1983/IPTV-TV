@@ -1403,15 +1403,16 @@ fun SportsScreen(
                     val st = recIds["${c.id}_${p.start}_rec"]
                     val rem = "${c.id}_${p.start}_rem" in remIds
                     val onNow = airing(p)
+                    // Même ordre et mêmes icônes que le panneau du guide : le rappel d'abord.
+                    if (!onNow) item { PItem(if (rem) "Remove reminder" else "Set reminder", if (rem) "" else "A notice appears when it starts", { onDvr(c, p, if (rem) "unrem" else "rem"); recFor = null }, autoFocus = true, leading = { f -> VMenuIcon(if (rem) "unbell" else "bell", f) }) }
                     item {
                         PItem(if (st == "recording") "Stop recording" else if (st != null) "Cancel recording" else "Record",
                             if (st == "recording") "What is already recorded is kept" else if (onNow) "Starts now, until ${hm(p.stop)}" else "${whenLabel(p.start, clock)} \u2013 ${hm(p.stop)}", {
                                 // Nommé d'après le match : facile à retrouver dans les enregistrements.
                                 onDvr(c, p.copy(title = pm.fx.home.short + " \u2013 " + pm.fx.away.short), if (st == "recording") "stoprec" else if (st != null) "unrec" else "rec")
                                 recFor = null
-                            }, autoFocus = true)
+                            }, autoFocus = onNow, leading = { f -> VMenuIcon(if (st == "recording") "stop" else if (st != null) "unrec" else "rec", f) })
                     }
-                    if (!onNow) item { PItem(if (rem) "Remove reminder" else "Set reminder", "A notice appears when it starts", { onDvr(c, p, if (rem) "unrem" else "rem"); recFor = null }) }
                 } else {
                 if (pm.chans.isEmpty()) item { PInfo("None of your channels shows this match in its guide.") }
                 else if (isRe) item { PInfo("OK: watch if it's on now (hold OK to record), otherwise record or set a reminder.") }
