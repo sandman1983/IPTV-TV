@@ -37,14 +37,14 @@ private val SP_BG = Color(0xFF06070B)
 private val SP_GOLD = Color(0xFFD4AF6A)
 
 // Ouverture « Lumière » : une ligne de lumière traverse l'écran et s'ouvre en anneau, le losange se met en place, le « play »
-// s'allume, les lettres se rassemblent, puis on passe à travers le « play » et l'accueil est derrière.
+// s'allume, les lettres se rassemblent, puis le logo s'envole en grains d'or et l'accueil apparaît derrière.
 // Elle est dessinée par son propre fil, sur sa propre surface : l'accueil qui se charge pendant ce temps ne la fait pas saccader.
 @Composable
 fun SplashScreen(maxWaitMs: Int = 30000, onDone: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val view = remember { SplashView(ctx) }
     val snd = remember { SplashSound(ctx.applicationContext) }
-    // Fond noir tant que la surface n'est pas prête ; retiré juste avant la sortie (l'accueil se voit alors par le « play »).
+    // Fond noir tant que la surface n'est pas prête ; retiré juste avant la sortie (l'accueil se voit alors à travers la surface).
     var back by remember { androidx.compose.runtime.mutableStateOf(true) }
     val finished = remember { booleanArrayOf(false) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { view.quit(); if (!finished[0]) snd.stop() } }
@@ -78,7 +78,7 @@ fun SplashScreen(maxWaitMs: Int = 30000, onDone: () -> Unit) {
 
 // Tout est dessiné dans un repère de 1920 x 1080, agrandi ou réduit à la taille de l'écran. t en secondes.
 private class SplashView(ctx: android.content.Context) : android.view.SurfaceView(ctx), android.view.SurfaceHolder.Callback {
-    companion object { const val EXIT_MS = 800L }
+    companion object { const val EXIT_MS = 900L }
 
     // Heures (nanoTime) du début de l'intro et de la sortie ; 0 = pas encore.
     @Volatile var startAt = 0L
@@ -139,9 +139,6 @@ private class SplashView(ctx: android.content.Context) : android.view.SurfaceVie
         typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD); textSize = 94f
     }
     private val add = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD)
-    private val clear = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
-    }
     // Lueur ronde de rayon 1, placée et agrandie au dessin (rien n'est recréé à chaque image).
     private fun g(a: Float, r: Int, gr: Int, b: Int) = android.graphics.Color.argb(a255(a), r, gr, b)
     private val glow = android.graphics.Paint().apply {
@@ -168,6 +165,51 @@ private class SplashView(ctx: android.content.Context) : android.view.SurfaceVie
         )
     }
     private val tri = android.graphics.Path().apply { moveTo(-18f, -42f); lineTo(42f, 0f); lineTo(-18f, 42f); close() }
+    // Grains d'or posés sur l'anneau, le losange et le « play » ; ils s'envolent à l'ouverture de l'accueil.
+    // Pour chaque grain : x, y, élan, taille, teinte, direction.
+    private val grains: Array<FloatArray> = java.util.Random(41L).let { rn ->
+        Array(620) { i ->
+            var x: Float
+            var y: Float
+            if (i < 330) {
+                val a = i / 330f * 6.283f
+                x = rr * kotlin.math.cos(a); y = rr * kotlin.math.sin(a)
+            } else if (i < 500) {
+                val q = (i - 330) / 170f * 4f
+                val n = q.toInt()
+                val f = q - n
+                val px = floatArrayOf(0f, 88f, 0f, -88f, 0f)
+                val py = floatArrayOf(-88f, 0f, 88f, 0f, -88f)
+                x = mix(px[n], px[n + 1], f); y = mix(py[n], py[n + 1], f)
+            } else {
+                var u = rn.nextFloat()
+                var v = rn.nextFloat()
+                if (u + v > 1f) { u = 1f - u; v = 1f - v }
+                x = -18f + 60f * u; y = -42f + 42f * u + 84f * v
+            }
+            floatArrayOf(x, y, 260f + rn.nextFloat() * 900f, 0.8f + rn.nextFloat() * 1.9f, rn.nextFloat(), rn.nextFloat() * 6.283f)
+        }
+    }
+    private val dot = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { xfermode = add }
+    private fun dust(c: android.graphics.Canvas, t: Float, ex: Float) {
+        val q = out(ex)
+        // Ils s'allument sur le logo, puis s'éteignent en s'éloignant.
+        val al = (ex * 12f).coerceAtMost(1f) * (1f - ex) * 0.95f
+        if (al <= 0f) return
+        for (p in grains) {
+            val x = cx + p[0] + kotlin.math.cos(p[5]) * q * (260f + p[2] * 0.7f)
+            val y = cy + p[1] + kotlin.math.sin(p[5]) * q * (200f + p[2] * 0.5f)
+            val a = al * (0.65f + 0.35f * kotlin.math.sin(t * 9f + p[5]))
+            val gr = 206 + (40f * p[4]).toInt()
+            val bl = 130 + (70f * p[4]).toInt()
+            if (p[4] > 0.8f) {
+                dot.color = g(a * 0.13f, 255, 214, 140)
+                c.drawCircle(x, y, p[3] * 5f, dot)
+            }
+            dot.color = g(a, 255, gr, bl)
+            c.drawCircle(x, y, p[3] * 1.15f, dot)
+        }
+    }
     private val oval = android.graphics.RectF()
     private val letters = listOf("E", "L", "I", "T", "E", "", "TV")
 
@@ -221,14 +263,14 @@ private class SplashView(ctx: android.content.Context) : android.view.SurfaceVie
         val t = if (startAt == 0L) 0f else ((now - startAt) / 1e9f).coerceAtLeast(0f)
         val ex = if (exitAt == 0L) 0f else ((now - exitAt) / (EXIT_MS * 1e6f)).coerceIn(0f, 1f)
         if (ex >= 1f) { c.drawColor(0, android.graphics.PorterDuff.Mode.CLEAR); return }
-        c.drawColor(0xFF030304.toInt(), android.graphics.PorterDuff.Mode.SRC)
+        // Sortie : le noir s'efface et laisse voir l'accueil.
+        c.drawColor(android.graphics.Color.argb(a255(1f - io(ex * 1.35f)), 3, 3, 4), android.graphics.PorterDuff.Mode.SRC)
         val w = c.width.toFloat(); val s = w / 1920f
         c.save(); c.translate(0f, (c.height - 1080f * s) / 2f); c.scale(s, s)
-        // Sortie : le « play » vient au centre de l'écran et grossit jusqu'à le remplir.
-        val u = io(ex * 1.25f); val z = 1f + ex * ex * ex * 66f
-        val sx = mix(cx + 6f, 960f, u); val sy = mix(cy, 540f, u)
-        c.save()
-        if (ex > 0f) { c.translate(sx, sy); c.scale(z, z); c.translate(-(cx + 6f), -cy) }
+        // Le logo et les lettres s'effacent ensemble, plus vite que le noir.
+        val stay = 1f - (ex * 2.2f).coerceAtMost(1f)
+        if (stay > 0f) {
+        if (ex > 0f) c.saveLayerAlpha(320f, -180f, 1600f, 1080f, a255(stay)) else c.save()
         // 1) La ligne de lumière, puis l'anneau.
         val on = sg(t, 0.3f, 0.12f); val wide = out(sg(t, 0.3f, 0.5f)); val m = io(sg(t, 0.85f, 0.65f))
         halo(c, cx, cy, 620f, (0.10f + 0.05f * kotlin.math.sin(t * 2.2f)) * m)
@@ -240,7 +282,7 @@ private class SplashView(ctx: android.content.Context) : android.view.SurfaceVie
         val sh = sg(t, 3f, 0.85f)
         val layer = sh > 0f && sh < 1f && ex == 0f
         val id = if (layer) c.saveLayer(400f, cy - rr - 20f, 1520f, cy + 440f, null) else -1
-        if (m > 0f && z < 7f) {
+        if (m > 0f) {
             val rx = mix(900f, rr, m); val ry = (rr * bounce(m)).coerceAtLeast(0.1f)
             line.color = gold; line.alpha = a255(mix(0.2f, 0.72f, m)); line.strokeWidth = mix(1.2f, 3.2f, m)
             oval.set(cx - rx, cy - ry, cx + rx, cy + ry)
@@ -248,18 +290,18 @@ private class SplashView(ctx: android.content.Context) : android.view.SurfaceVie
         }
         // 2) Losange et « play ».
         val d = bounce(sg(t, 1.35f, 0.6f)); val p = bounce(sg(t, 1.8f, 0.42f))
-        if (d > 0.01f && z < 14f) {
+        if (d > 0.01f) {
             val side = 124f * (0.2f + 0.8f * d)
             line.color = gold; line.strokeWidth = 6.5f
             c.save(); c.translate(cx, cy); c.rotate(-135f + 180f * d)
             c.drawRoundRect(-side / 2f, -side / 2f, side / 2f, side / 2f, 17f, 17f, line); c.restore()
         }
-        if (p > 0.01f && ex == 0f) {
+        if (p > 0.01f) {
             fill.color = gold
             c.save(); c.translate(cx, cy); c.scale(p, p); c.drawPath(tri, fill); c.restore()
         }
         // 3) Lettres.
-        if (z < 7f) word(c, t)
+        word(c, t)
         if (layer) {
             c.save(); c.translate(560f + 800f * io(sh), 0f); c.drawRect(-400f, cy - rr - 20f, 400f, cy + 440f, shine); c.restore()
             c.restoreToCount(id)
@@ -276,6 +318,7 @@ private class SplashView(ctx: android.content.Context) : android.view.SurfaceVie
         val pf = sg(t, 1.95f, 0.6f)
         if (pf > 0f && pf < 1f) streak(c, 560f * out(pf * 2f), 0.75f * (1f - pf) * (1f - pf), 0.8f)
         c.restore()
+        }
         // Chargement long : un mot discret en bas.
         val wait = sg(t, 6.5f, 0.8f) * (1f - (ex * 5f).coerceAtMost(1f))
         if (wait > 0f) {
@@ -285,15 +328,8 @@ private class SplashView(ctx: android.content.Context) : android.view.SurfaceVie
             c.drawText(msg, 960f - text.measureText(msg) / 2f, 960f, text)
             text.textSize = old
         }
-        // 5) Le « play » devient une fenêtre : l'accueil est derrière.
-        if (ex > 0f) {
-            c.save(); c.translate(sx, sy); c.scale(z, z); c.translate(-6f, 0f)
-            c.drawPath(tri, clear)
-            fill.color = gold; fill.alpha = a255(1f - (ex - 0.12f) * 3.2f)
-            c.drawPath(tri, fill)
-            fill.alpha = 255
-            c.restore()
-        }
+        // 5) Les grains d'or.
+        if (ex > 0f) dust(c, t, ex)
         c.restore()
     }
 }
