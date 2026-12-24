@@ -557,6 +557,7 @@ class MainActivity : ComponentActivity() {
         // on remontre l'écran de démarrage plutôt qu'un accueil vide qui ne répond pas.
         if (SplashState.done && AppMem.channels.isEmpty()) SplashState.done = false
         if (!SplashState.done) SplashState.ready = false
+        SplashState.cover = !SplashState.done
         setContent {
             var splash by remember { mutableStateOf(!SplashState.done) }
             Box(
@@ -1100,7 +1101,8 @@ fun App() {
             exo.pause()
         }
     }
-    LaunchedEffect(full, cfg.bgSound) { exo.volume = if (!full && !cfg.bgSound) 0f else 1f }
+    // Muet aussi pendant l'ouverture : le son de la chaîne arrive avec l'accueil.
+    LaunchedEffect(full, cfg.bgSound, SplashState.cover) { exo.volume = if (SplashState.cover || (!full && !cfg.bgSound)) 0f else 1f }
 
     // Météo (Open-Meteo) pour la ville choisie, actualisée toutes les 30 minutes.
     LaunchedEffect(cfg.city) {
