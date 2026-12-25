@@ -1,3 +1,8 @@
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -19,7 +24,8 @@ android {
         minSdk = 23
         targetSdk = 34
         versionCode = 1
-        versionName = "0.1"
+        // Date de fabrication, affichée dans Settings > About.
+        versionName = "1.0 (" + SimpleDateFormat("d MMM yyyy, HH:mm", Locale.ENGLISH).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date()) + " UTC)"
     }
     buildTypes {
         // Version "release" : beaucoup plus fluide (pas de mode débogage). Même clé que la version debug,
