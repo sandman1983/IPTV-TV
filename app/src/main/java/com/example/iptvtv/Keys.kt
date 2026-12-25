@@ -44,7 +44,8 @@ object KeyMap {
         "ch_up" to "Channel up", "ch_down" to "Channel down", "last" to "Last channel", "recent" to "Recent channels",
         "list" to "Channel list", "guide" to "Guide", "mini" to "Mini player", "info" to "Program info",
         "seek_back" to "Seek back", "seek_fwd" to "Seek forward", "pause" to "Pause / Play",
-        "tracks" to "Audio & subtitles", "adelay" to "Audio delay", "aspect" to "Aspect ratio", "fav" to "Toggle favorite"
+        "tracks" to "Audio & subtitles", "adelay" to "Audio delay", "aspect" to "Aspect ratio", "fav" to "Toggle favorite",
+        "sleep" to "Sleep timer"
     )
     fun actLabel(a: String): String = when (a) {
         "seek_back_fast" -> "Seek back (faster)"

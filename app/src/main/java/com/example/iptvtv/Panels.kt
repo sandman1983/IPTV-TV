@@ -128,6 +128,12 @@ private fun SNavIcon(id: String, col: Color) {
                 ln(0.8f, 0.66f, 0.64f, 0.66f); ln(0.8f, 0.66f, 0.8f, 0.54f)
             }
             // Timeshift : pause et retour en arrière.
+            // Minuterie de sommeil : un croissant de lune.
+            "sleep" -> {
+                val p = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(w * 0.10f, w * 0.08f, w * 0.94f, w * 0.92f)) }
+                val q = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(w * 0.38f, -w * 0.06f, w * 1.14f, w * 0.70f)) }
+                drawPath(androidx.compose.ui.graphics.Path().apply { op(p, q, androidx.compose.ui.graphics.PathOperation.Difference) }, col, style = st)
+            }
             "shift" -> {
                 drawCircle(col, w * 0.42f, c0, style = st)
                 ln(0.41f, 0.34f, 0.41f, 0.66f); ln(0.59f, 0.34f, 0.59f, 0.66f)
@@ -1399,7 +1405,7 @@ object PicMode {
 
 @OptIn(UnstableApi::class)
 @Composable
-fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> Unit = {}, onPicked: (Int, Tracks.Group?) -> Unit = { _, _ -> }, online: OnlineSubs? = null, shift: Int = -1, onShift: () -> Unit = {}, onClose: () -> Unit) {
+fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> Unit = {}, onPicked: (Int, Tracks.Group?) -> Unit = { _, _ -> }, online: OnlineSubs? = null, shift: Int = -1, onShift: () -> Unit = {}, startSec: String = "", live: Boolean = false, progEnd: Long = 0L, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val osScope = rememberCoroutineScope()
     LaunchedEffect(Unit) { SubStyle.load(ctx) }
@@ -1426,7 +1432,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
     }
     // Même panneau que les réglages et l'édition des chaînes (comme Plex / Google TV) :
     // sections avec icônes à gauche (la vidéo reste visible), choix à droite. S'ouvre sur Sous-titres, le réglage le plus changé.
-    var sec by remember { mutableStateOf(if (text.isNotEmpty()) "subs" else "audio") }
+    var sec by remember { mutableStateOf(startSec.ifEmpty { if (text.isNotEmpty()) "subs" else "audio" }) }
     val navFocus = remember { booleanArrayOf(true) }
     val navItems = buildList {
         // 4 sections (comme Kodi / Plex) : Audio, Sous-titres, Style des sous-titres, Format d'image.
@@ -1436,6 +1442,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
         if (pic >= 0) add("pic" to "Aspect ratio")
         // Direct sans replay seulement : 0 = arrêté, 1 = lancé (-1 = pas de section).
         if (shift >= 0) add("shift" to "Timeshift")
+        add("sleep" to "Sleep timer")
     }
     // Sous-page ouverte dans une section : liste des pistes audio ("alist"), des sous-titres ("slist"), recherche en ligne ("os").
     var sub by remember { mutableStateOf("") }
@@ -1572,6 +1579,23 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                         listOf("Fit", "Zoom", "Fill").forEachIndexed { i, l ->
                             item { PRadio(l, subs[i], pic == i, { onPic(i) }, autoFocus = pic == i) }
                         }
+                    }
+                    sec == "sleep" -> PanelShell("Sleep timer", onClose, false) {
+                        val on = SleepTimer.choice
+                        // Direct : fin du programme (guide). Film, épisode, enregistrement : fin de la vidéo.
+                        val endId = if (live) SleepTimer.END else SleepTimer.VIDEO
+                        val hasEnd = endId == SleepTimer.VIDEO || progEnd > System.currentTimeMillis() + 60000L
+                        fun at(t: Long) = "Stops at " + hm(t)
+                        item { PRadio("Off", "", on == SleepTimer.OFF, { SleepTimer.set(SleepTimer.OFF) }, autoFocus = on == SleepTimer.OFF || (on < 0 && !hasEnd)) }
+                        if (hasEnd) item {
+                            PRadio(if (endId == SleepTimer.END) "At the end of this programme" else "When this video ends",
+                                if (endId == SleepTimer.END) at(progEnd) else "The next episode doesn't start", on == endId, { SleepTimer.set(endId, progEnd) }, autoFocus = on == endId)
+                        }
+                        SleepTimer.MINUTES.forEach { m ->
+                            item { PRadio(if (m < 60) "$m minutes" else if (m % 60 == 0) (if (m == 60) "1 hour" else "${m / 60} hours") else "${m / 60} h ${m % 60} min",
+                                if (on == m) at(SleepTimer.at) else "", on == m, { SleepTimer.set(m) }, autoFocus = on == m) }
+                        }
+                        item { PInfo("The sound fades out and the screen goes black. The Shield then goes to sleep by itself. A recording continues.") }
                     }
                     sec == "shift" -> PanelShell("Timeshift", onClose, false) {
                         item {

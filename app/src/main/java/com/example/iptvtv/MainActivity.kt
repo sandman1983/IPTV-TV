@@ -586,6 +586,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var sleepKey = -1
     override fun onStart() { super.onStart(); RecService.seen = true }
     override fun onStop() { RecService.seen = false; super.onStop() }
 
@@ -593,6 +594,9 @@ class MainActivity : ComponentActivity() {
     // Ignore that single key press instead of closing the app.
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         LiveVod.lastKey = System.currentTimeMillis()
+        // Dernière minute de la minuterie de sommeil : n'importe quelle touche la repousse, et ne fait rien d'autre.
+        if (SleepTimer.warn > 0 && event.action == android.view.KeyEvent.ACTION_DOWN) { SleepTimer.more(); sleepKey = event.keyCode; return true }
+        if (sleepKey == event.keyCode) { if (event.action == android.view.KeyEvent.ACTION_UP) sleepKey = -1; return true }
         RailNav.leftHeld = event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT && event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount > 0
         return try {
             super.dispatchKeyEvent(event)
@@ -641,6 +645,16 @@ fun ReminderBox(r: Rec, modifier: Modifier, head: String = "Reminder", yes: Stri
             FocusRow(onWatch, Modifier.width(140.dp).focusRequester(fr), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text(yes, color = fcolor(Th.w), fontSize = 16.sp) }
             FocusRow(onClose, Modifier.width(140.dp), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text(no, color = fcolor(Th.w), fontSize = 16.sp) }
         }
+    }
+}
+
+@Composable
+fun SleepCard(modifier: Modifier) {
+    DarkZone()
+    Column(modifier.width(300.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)) {
+        Text("Sleep timer", color = Th.sel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text("Stops in ${SleepTimer.warn} s", color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("Press any key for ${SleepTimer.MORE} more minutes", color = MUTED, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -1104,6 +1118,23 @@ fun App() {
             }
             delay(10000)
         }
+    }
+    // Minuterie de sommeil : une minute avant, un petit message et le son qui baisse ; puis l'écran noir.
+    LaunchedEffect(SleepTimer.at) {
+        val end = SleepTimer.at
+        // Juste après l'arrêt : le son ne remonte pas avant que l'écran noir soit là.
+        if (SleepTimer.fired) { SleepTimer.fired = false; delay(3000) }
+        OneLine.fade(1f)
+        if (end == 0L) return@LaunchedEffect
+        while (true) {
+            val left = end - System.currentTimeMillis()
+            if (left <= 0L) break
+            if (left > 60000L) { delay(minOf(left - 60000L, 5000L)); continue }
+            if (RecService.seen) SleepTimer.warn = (left / 1000L).toInt().coerceAtLeast(1)
+            OneLine.fade((left / 60000f).coerceIn(0.05f, 0.99f))
+            delay(500)
+        }
+        SleepTimer.stop(ctx)
     }
     // Sauvegarde automatique en panne depuis une semaine (clé absente) : un court message.
     LaunchedEffect(Unit) {
@@ -1859,6 +1890,7 @@ fun App() {
                     }
                 }
             }
+            if (SleepTimer.warn > 0) SleepCard(Modifier.align(Alignment.TopEnd).padding(24.dp))
             val rn = recNews.firstOrNull()
             if (rn != null && recWarn == null && reminder == null) RecNewsCard(rn, recNews.size - 1, Modifier.align(Alignment.TopEnd).padding(24.dp))
             val rw = recWarn
@@ -2813,6 +2845,7 @@ fun PlayerScreen(
         if (panelFromMini) { panelFromMini = false; MiniNav.sel = 0; mini = true; miniTick++ }
     }
     var tracksOpen by remember { mutableStateOf(false) }
+    var tracksSec by remember { mutableStateOf("") }      // section ouverte directement (touche « Sleep timer »)
     var tracks by remember { mutableStateOf(Tracks.EMPTY) }
     var editId by remember { mutableStateOf<Int?>(null) }
     // Versions ouvertes depuis le mini lecteur (bouton Versions) : on y revient à la fermeture.
@@ -3077,6 +3110,7 @@ fun PlayerScreen(
             }
             "pause" -> { tsPauseToggle(); MiniNav.sel = 2; mini = true; miniTick++ }
             "tracks" -> tracksOpen = true
+            "sleep" -> { tracksSec = "sleep"; tracksOpen = true }
             "adelay" -> DelayPill.openAudio(lvCtx)
             "aspect" -> PicMode.setMain(lvCtx, c.id, (PicMode.main + 1) % 3)
             "fav" -> Favs.toggle(lvCtx, c.id)
@@ -3474,7 +3508,7 @@ fun PlayerScreen(
             TracksDialog(tracks, exo, PicMode.main, { m -> PicMode.setMain(pctx, c.id, m) },
                 // Chaîne avec replay : pas de section Timeshift (la pause et le retour en arrière y sont déjà).
                 shift = if (Catchup.liveOk(c)) -1 else if (shiftOn) 1 else 0,
-                onShift = { if (Tshift.active) shiftEnd() else shiftStart() }) { tracksOpen = false }
+                onShift = { if (Tshift.active) shiftEnd() else shiftStart() }, startSec = tracksSec, live = true, progEnd = epg.now(c.epgId)?.stop ?: 0L) { tracksOpen = false; tracksSec = "" }
         }
         val ecp = editCatP
         if (ecp != null) CategoryEditor(ecp, all, cfg, onCfg) { editCatP = null; refocus++ }

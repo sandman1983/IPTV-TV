@@ -94,7 +94,15 @@ object OneLine {
     private val players = java.util.WeakHashMap<Player, () -> Unit>()
     // onKick : l'enregistrement prend la connexion que ce lecteur utilisait.
     fun join(p: Player, onKick: () -> Unit) { players[p] = onKick }
-    fun leave(p: Player) { players.remove(p) }
+    fun leave(p: Player) { players.remove(p); faded.remove(p) }
+    // Minuterie de sommeil : le son des lecteurs baisse (1 = normal, 0 = muet), puis retrouve son niveau. (fil principal)
+    private val faded = java.util.WeakHashMap<Player, Float>()
+    fun fade(k: Float) {
+        try {
+            if (k >= 1f) { for ((p, v) in faded.entries.map { it.key to it.value }) p.volume = v; faded.clear() }
+            else for (p in players.keys.toList()) { val v = faded.getOrPut(p) { p.volume }; p.volume = v * k }
+        } catch (e: Exception) { }
+    }
     private fun urlOf(p: Player): String = try { p.currentMediaItem?.localConfiguration?.uri?.toString().orEmpty() } catch (e: Exception) { "" }
 
     // Un lecteur utilise-t-il ce compte pour autre chose que cette chaîne ? (fil principal)

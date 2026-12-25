@@ -105,7 +105,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             android.widget.Toast.makeText(ctx, "Stopped: a recording started", android.widget.Toast.LENGTH_LONG).show()
             onBack()
         }
-        onDispose { OneLine.leave(player) }
+        onDispose { OneLine.leave(player); SleepTimer.leaveVideo() }
     }
     // La chaîne en direct s'arrête pendant la lecture de l'enregistrement et ne reprend pas à la sortie.
     LaunchedEffect(Unit) { try { main.stop() } catch (e: Exception) { } }
@@ -322,7 +322,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
         while (true) {
             val left = UP_CD - ((System.currentTimeMillis() - t0) / 1000L).toInt()
             upCd = left.coerceAtLeast(0)
-            if (left <= 0) { if (upShowNow) { upGone = true; up.go() }; break }
+            if (left <= 0) { if (upShowNow) { upGone = true; if (!SleepTimer.videoEnd(ctx)) up.go() }; break }
             delay(250)
         }
     }
@@ -401,7 +401,8 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     if (d > 0) Watch.set(ctx, rec.id, d, d)
                     // Série : l'épisode suivant démarre (sauf si « Watch credits » a été choisi) ; sinon les commandes s'affichent.
                     val nx = UpNext.get(rec.id)
-                    if (nx != null && !upGone) nx.go() else show = true
+                    if (SleepTimer.videoEnd(ctx)) show = true
+                    else if (nx != null && !upGone) nx.go() else show = true
                 }
             }
         })
@@ -429,6 +430,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                 player.pause()
                 Watch.set(ctx, rec.id, tve - tvs, tve - tvs)
                 show = true
+                SleepTimer.videoEnd(ctx)
             }
             if (!trimOpen && tvs > 0L && pos < tvs - 1000L && !ended[0]) player.seekTo(tvs)
             n++
