@@ -172,7 +172,7 @@ object AutoBackup {
         if (!on(c)) return "Off"
         val last = sp(c).getLong("last", 0L)
         val err = sp(c).getString("err", "").orEmpty()
-        val where = if (dvr.isBlank()) "on the Shield · choose a drive in DVR" else "on your drive"
+        val where = if (dvr.isBlank()) "on the Shield · choose a drive in Recording" else "on your drive"
         return (if (err.isNotEmpty()) "$err last time · " else "") + (if (last > 0L) "Last: " + label(last) + " · " + where else "Made when you leave the app, " + where)
     }
     // Pour la ligne « Backup and restore » de Setup.

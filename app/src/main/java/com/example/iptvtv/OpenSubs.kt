@@ -123,7 +123,7 @@ object OpenSubs {
     // Dernière langue choisie dans « Search online » ("" = vos langues), gardée pendant que l'app est ouverte.
     var lastPick = ""
     suspend fun search(c: Context, q: OsQuery, only: List<String>? = null): List<OsResult> = withContext(Dispatchers.IO) {
-        if (!ready(c)) throw OsError("Add your OpenSubtitles account in Settings › Display › Online info.")
+        if (!ready(c)) throw OsError("Add your OpenSubtitles account in Settings › Display › Online services.")
         val key = apiKey(c)
         val want = only ?: langs(c)
         val langParam = osCodes(want).joinToString(",")

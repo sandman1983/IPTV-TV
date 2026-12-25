@@ -86,7 +86,7 @@ class SNav(
     val go: (String) -> Unit
 )
 val LocalSNav = androidx.compose.runtime.compositionLocalOf<SNav?> { null }
-val SNAV_ITEMS = listOf("sources" to "Sources", "guides" to "Guides (EPG)", "channels" to "Channels", "player" to "Player", "dvr" to "DVR", "display" to "Display", "remote" to "Remote control", "about" to "About")
+val SNAV_ITEMS = listOf("sources" to "Sources", "guides" to "Guides (EPG)", "channels" to "Channels", "player" to "Player", "dvr" to "Recording", "display" to "Display", "remote" to "Remote control", "about" to "About")
 
 // Petites icônes au trait des sections.
 @Composable
@@ -1194,6 +1194,19 @@ fun PSwitch(title: String, sub: String, on: Boolean, onToggle: () -> Unit, autoF
             }
         }
     )
+}
+
+// Dossier des enregistrements, lisible : nom du disque et dossier (au lieu de « 1A2B-3C4D:Films »).
+fun folderName(c: android.content.Context, uri: String): String {
+    if (uri.isBlank()) return "On the Shield"
+    return try {
+        val id = android.provider.DocumentsContract.getTreeDocumentId(Uri.parse(uri))
+        val vol = id.substringBefore(':'); val dir = id.substringAfter(':', "").replace("/", " › ")
+        val disk = if (vol == "primary") "On the Shield" else if (android.os.Build.VERSION.SDK_INT < 24) "Drive" else
+            (c.getSystemService(android.content.Context.STORAGE_SERVICE) as android.os.storage.StorageManager).storageVolumes
+                .firstOrNull { it.uuid == vol }?.getDescription(c)?.ifBlank { null } ?: "Drive not connected"
+        if (dir.isBlank()) disk else "$disk · $dir"
+    } catch (e: Exception) { "Drive" }
 }
 
 // Ligne à deux textes qui ouvre une page (« › » à droite).
@@ -2563,7 +2576,8 @@ fun SettingsHub(
             "pick_recstart", "pick_recstop" -> page = "dvr"
             "sync", "setup" -> page = "sources"
             "theme", "pick_chsel" -> page = "display"
-            "src_menu", "src_backup" -> page = "setup"
+            "src_menu" -> page = "setup"
+            "src_backup" -> page = "sources"
             "src_bk" -> page = "src_backup"
             "src_bkok" -> if (!bkBusy) page = "src_bk"
             "src_cats", "src_acc" -> page = "src_menu"
@@ -2685,7 +2699,7 @@ fun SettingsHub(
             item { PItem("Guides (EPG)", "${cfg.epgs.size} guide(s) added", { page = "guides" }) }
             item { PItem("Channels", "Rename, move, hide, categories", { page = "channels" }) }
             item { PItem("Player", "Preview, audio and subtitles", { page = "player" }) }
-            item { PItem("DVR", "Recordings, reminders, storage", { page = "dvr" }) }
+            item { PItem("Recording", "Recordings, reminders, storage", { page = "dvr" }) }
             item { PItem("Display", "Theme, channel numbers", { page = "display" }) }
             item { PItem("Remote control", "Buttons in full-screen live TV, timeshift jump", { page = "remote" }) }
             item { PItem("About", "", { page = "about" }) }
@@ -2756,24 +2770,14 @@ fun SettingsHub(
             sub = { v -> "Hold: " + KeyMap.tsLabel(v * 5) + " per step" }
         )
         "sources" -> PanelShell("Sources", { back() }, actions = { PButton("Done", { back() }) }) {
+            item { PValue("My sources", "${sources.size}", { page = "setup" }, autoFocus = true) }
+            item { PValue2("Backup and restore", AutoBackup.short(ctx)) { msg = ""; page = "src_backup" } }
+            item { PHeader("Updates") }
             item {
                 PItem(
-                    "Time between synchronization", hoursLabel(cfg.syncHours),
-                    { page = "sync" }, autoFocus = true
-                )
-            }
-            item {
-                PSwitch(
-                    "Update on app start", "Refresh channels and guide every time the app opens",
-                    cfg.updateOnStart, { onCfg(cfg.copy(updateOnStart = !cfg.updateOnStart)) }
-                )
-            }
-            item { PItem("Setup", "${sources.size} source(s) · add, enable, edit", { page = "setup" }) }
-            item {
-                PItem(
-                    "Update",
+                    "Update now",
                     if (SyncState.busy) "Updating…"
-                    else "Last run: " + (if (lastSync > 0) SimpleDateFormat("dd MMM, HH:mm", Locale.ENGLISH).format(Date(lastSync)) else "—"),
+                    else "Last: " + (if (lastSync > 0) SimpleDateFormat("dd MMM, HH:mm", Locale.ENGLISH).format(Date(lastSync)) else "—"),
                     { if (!SyncState.busy) onReload() },
                     trailing = { f ->
                         if (SyncState.busy) {
@@ -2785,9 +2789,11 @@ fun SettingsHub(
                     }
                 )
             }
+            item { PValue("Automatic update", if (cfg.syncHours == 0) "Off" else if (cfg.syncHours == 24) "Every day" else "Every " + hoursLabel(cfg.syncHours), { page = "sync" }) }
+            item { PSwitch("Update when the app opens", "", cfg.updateOnStart, { onCfg(cfg.copy(updateOnStart = !cfg.updateOnStart)) }) }
             if (msg.isNotBlank()) item { PInfo(msg) }
         }
-        "sync" -> PanelShell("Time between synchronization", { back() }, actions = { PButton("Back", { back() }) }) {
+        "sync" -> PanelShell("Automatic update", { back() }, actions = { PButton("Back", { back() }) }) {
             items(SYNC_OPTIONS, key = { it }) { h ->
                 PRadio(
                     hoursLabel(h), "", cfg.syncHours == h,
@@ -2796,7 +2802,7 @@ fun SettingsHub(
                 )
             }
         }
-        "setup" -> PanelShell("Setup", { back() }, actions = { PButton("Done", { back() }) }) {
+        "setup" -> PanelShell("My sources", { back() }, actions = { PButton("Done", { back() }) }) {
             item {
                 PItem(
                     "Add new source", "Playlist (M3U / M3U8) or Xtream Codes",
@@ -2819,8 +2825,6 @@ fun SettingsHub(
                     }
                 )
             }
-            // Tout ce qui touche aux sauvegardes a sa page.
-            item { PValue2("Backup and restore", AutoBackup.short(ctx)) { msg = ""; page = "src_backup" } }
             if (msg.isNotBlank()) item { PInfo(msg) }
         }
         "src_backup" -> PanelShell("Backup and restore", { back() }) {
@@ -3027,7 +3031,7 @@ fun SettingsHub(
             item { PInfo("On themoviedb.org: create a free account, then Settings > API, and copy the \"API Key\". Used to find better programme pictures.") }
             item { PInput("TMDB API key", epgIn, { epgIn = it }, autoFocus = true) }
         }
-        "online" -> PanelShell("Online info", { page = "display" }, actions = { PButton("Back", { page = "display" }) }) {
+        "online" -> PanelShell("Online services", { page = "display" }, actions = { PButton("Back", { page = "display" }) }) {
             item {
                 PItem("TMDB key", (if (Tmdb.key(ctx).isBlank()) "Not set (free key from themoviedb.org) · " else "Set, OK to change · ") + "Pictures, details, trailers, age ratings",
                     { onlineFoc = 0; epgIn = Tmdb.key(ctx); page = "tmdb_key" }, autoFocus = onlineFoc == 0)
@@ -3237,20 +3241,16 @@ fun SettingsHub(
             item { PInput("Guide link (XMLTV, .xml or .gz)", epgIn, { epgIn = it }) }
         }
         "channels" -> PanelShell("Channels", { back() }, actions = { PButton("Done", { back() }) }) {
-            item { PSwitch("Merge sources", "Same categories from all sources shown together", cfg.merge, { onCfg(cfg.copy(merge = !cfg.merge)) }, autoFocus = true) }
-            item { PItem("Logos", logoMsg.ifBlank { "Fill or replace channel logos from GitHub" }, { page = "logos" }) }
-            item {
-                PSwitch(
-                    "Channel numbers", "Show numbers in the channel list", cfg.showNums,
-                    { onCfg(cfg.copy(showNums = !cfg.showNums)) }
-                )
-            }
+            item { PSwitch("Channel numbers", "", cfg.showNums, { onCfg(cfg.copy(showNums = !cfg.showNums)) }, autoFocus = true) }
+            item { PValue2("Logos", logoMsg.ifBlank { "Fill or replace the missing ones" }) { page = "logos" } }
+            item { PSwitch("Mix all sources together", "Same categories shown as one", cfg.merge, { onCfg(cfg.copy(merge = !cfg.merge)) }) }
+            item { PHeader("Clean up") }
             item {
                 val nh = all.count { it.hidden }
-                PItem("Delete hidden channels", if (nh == 0) "No hidden channel" else "$nh hidden · remove them from the app (Restore brings them back)", { if (nh > 0) page = "delhidden" })
+                PItem("Remove hidden channels", if (nh == 0) "No hidden channel" else "$nh hidden · you can bring them back", { if (nh > 0) page = "delhidden" })
             }
-            item { PItem("Export playlist", "Save the visible channels as a new M3U file", { m3uExporter.launch("playlist.m3u") }) }
-            if (cfg.deleted.isNotEmpty()) item { PItem("Restore deleted channels", "${cfg.deleted.size} deleted", { onCfg(cfg.copy(deleted = emptyList())); msg = "Deleted channels restored." }) }
+            if (cfg.deleted.isNotEmpty()) item { PItem("Bring back removed channels", "${cfg.deleted.size} removed", { onCfg(cfg.copy(deleted = emptyList())); msg = "The removed channels are back." }) }
+            item { PItem("Export as a playlist", "Your visible channels, in an M3U file", { m3uExporter.launch("playlist.m3u") }) }
             if (msg.isNotBlank()) item { PInfo(msg) }
         }
         "logos" -> PanelShell("Logos", { page = "channels" }, actions = { PButton("Back", { page = "channels" }) }) {
@@ -3341,11 +3341,11 @@ fun SettingsHub(
             sub = { m -> when (m) { "button" -> "OK skips the intro or recap of series"; "auto" -> "Skips without asking, with a short message"; else -> "Never" } }
         )
         "pick_recstart" -> PickList(
-            "Recording start time", REC_START_OPTIONS.map { it to recStartLabel(it) }, cfg.recStart,
+            "Start early", REC_START_OPTIONS.map { it to recStartLabel(it) }, cfg.recStart,
             { m -> onCfg(cfg.copy(recStart = m)); page = "dvr" }, { page = "dvr" }
         )
         "pick_recstop" -> PickList(
-            "Recording stop time", REC_STOP_OPTIONS.map { it to recStopLabel(it) }, cfg.recStop,
+            "Stop late", REC_STOP_OPTIONS.map { it to recStopLabel(it) }, cfg.recStop,
             { m -> onCfg(cfg.copy(recStop = m)); page = "dvr" }, { page = "dvr" }
         )
         "player" -> CompositionLocalProvider(LocalEdgeScroll provides false, LocalGlide provides true) { PanelShell("Player", { back() }, actions = { PButton("Done", { back() }) }) {
@@ -3370,14 +3370,15 @@ fun SettingsHub(
             item { PValue("Preferred audio language", langLabel(PlayerPrefs.str(ctx, "alang", "")), { page = "pick_alang" }) }
             item { PHeader("Replay") }
             item { PValue("Extra time after the programme", if (Catchup.padMin == 0) "Off" else "+${Catchup.padMin} min", { page = "pick_pad" }) }
-            item { PHeader("Text") }
+            item { PHeader("Subtitles") }
             item { PValue("Subtitle language", langLabel(PlayerPrefs.str(ctx, "tlang", "")), { page = "pick_tlang" }) }
             // OpenSubtitles (VOD) : 2e langue cherchée, et téléchargement automatique quand le film n'a rien dans ces langues.
             item { PValue("Second subtitle language", langLabel(PlayerPrefs.str(ctx, "tlang2", "")), { page = "pick_tlang2" }) }
-            item { PrefSwitch("Auto-download subtitles", "VOD · OpenSubtitles, when none in your languages", "osauto", false) }
+            item { PrefSwitch("Auto-download subtitles", "When a film has none in your languages", "osauto", false) }
+            item { PHeader("Films and series") }
             // Séries VOD : horaires communautaires (IntroDB).
             item { PValue("Skip intro", SkipIntro.label(SkipIntro.mode(ctx)), { page = "pick_skip" }) }
-            item { PrefSwitch("Show age rating", "VOD · top left for a few seconds when playback starts", "agenote", true) }
+            item { PrefSwitch("Show age rating", "For a few seconds at the start", "agenote", true) }
             item { PHeader("Advanced") }
             item { PrefSwitch("Allow insecure streams", "", "insecure", false) }
         } }
@@ -3396,19 +3397,19 @@ fun SettingsHub(
             { m -> Catchup.setPad(ctx, m); page = "player" }, { page = "player" },
             sub = { "If the guide is late, the end isn't cut off" }
         )
-        "dvr" -> PanelShell("DVR", { back() }, actions = { PButton("Done", { back() }) }) {
+        "dvr" -> PanelShell("Recording", { back() }, actions = { PButton("Done", { back() }) }) {
             item {
                 PItem(
-                    "DVR location",
-                    if (cfg.dvrUri.isBlank()) "Internal app storage" else (Uri.parse(cfg.dvrUri).lastPathSegment ?: cfg.dvrUri),
+                    "Folder", folderName(ctx, cfg.dvrUri),
                     {
                         try { treePicker.launch(null) } catch (ex: Exception) { msg = "No folder picker on this TV: internal storage is used." }
                     }, autoFocus = true
                 )
             }
-            item { PItem("Recording start time", recStartLabel(cfg.recStart), { page = "pick_recstart" }) }
-            item { PItem("Recording stop time", recStopLabel(cfg.recStop), { page = "pick_recstop" }) }
-            item { PItem("Series recordings", if (cfg.series.isEmpty()) "None yet · choose Record series on a programme" else "${cfg.series.size} series", { page = "series" }) }
+            item { PValue("Series", if (cfg.series.isEmpty()) "None yet" else "${cfg.series.size}", { page = "series" }) }
+            item { PHeader("Safety margin") }
+            item { PValue("Start early", recStartLabel(cfg.recStart), { page = "pick_recstart" }) }
+            item { PValue("Stop late", recStopLabel(cfg.recStop), { page = "pick_recstop" }) }
             if (msg.isNotBlank()) item { PInfo(msg) }
         }
         "series" -> PanelShell("Series recordings", { back() }, actions = { PButton("Back", { back() }) }) {
@@ -3457,35 +3458,21 @@ fun SettingsHub(
             }
         }
         "display" -> PanelShell("Display", { back() }, actions = { PButton("Done", { back() }) }) {
-            item {
-                PItem(
-                    "Theme", when (Th.mode) { 7 -> "High Contrast"; else -> "Original" },
-                    { page = "theme" }, autoFocus = true
-                )
-            }
-            item {
-                // Clés des services d'infos en ligne (TMDB, OMDb), regroupées sur une page.
-                PItem("Online info", "TMDB " + (if (Tmdb.key(ctx).isBlank()) "not set" else "set") + " · OMDb " + (if (Scores.omdbKey(ctx).isBlank()) "not set" else "set") + " · OpenSubtitles " + (if (OpenSubs.ready(ctx)) "set" else "not set"),
-                    { page = "online" })
-            }
+            item { PValue("Theme", when (Th.mode) { 7 -> "High Contrast"; else -> "Original" }, { page = "theme" }, autoFocus = true) }
             item {
                 val shown = RailPrefs.ALL.count { it !in RailPrefs.hidden }
-                PItem("Menu", "Choose and order the pages in the left menu · $shown of ${RailPrefs.ALL.size} shown", { moving = ""; page = "menus" })
+                PValue("Left menu", "$shown of ${RailPrefs.ALL.size} pages", { moving = ""; page = "menus" })
             }
+            // Présentations : liste, vignettes, cartes horizontales, Zapping.
+            item { PValue("Channel list style", CHSEL_NAMES[chSelMode()], { page = "pick_chsel" }) }
+            // Guide : ce qui s'affiche dans la colonne des chaînes.
+            item { PValue("Guide channel column", GCH_NAMES[Th.guideCh.coerceIn(0, 2)], { page = "pick_gch" }) }
+            item { PrefSwitch("Preview on Home cards", "Uses an extra connection", "cardPreview", true) }
+            item { PHeader("Online services") }
             item {
-                // 3 présentations : liste (Up next en lignes), liste (Up next en vignettes), cartes horizontales.
-                PItem("Channel selection", CHSEL_NAMES[chSelMode()], { page = "pick_chsel" })
-            }
-            item {
-                // Guide : ce qui s'affiche dans la colonne des chaînes.
-                PItem("Guide channels", GCH_NAMES[Th.guideCh.coerceIn(0, 2)], { page = "pick_gch" })
-            }
-            item {
-                PrefSwitch(
-                    "Card preview",
-                    "Rest 1.5 s on a Home card to preview it (muted). Each preview uses an extra connection: check how many your subscription allows",
-                    "cardPreview", true
-                )
+                // Clés des services d'infos en ligne (TMDB, OMDb, OpenSubtitles), regroupées sur une page.
+                val n = listOf(Tmdb.key(ctx).isNotBlank(), Scores.omdbKey(ctx).isNotBlank(), OpenSubs.ready(ctx)).count { it }
+                PValue2("Pictures, scores, subtitles", "$n of 3 set") { page = "online" }
             }
         }
         // Menu de gauche : OK affiche / cache ; appui long sur OK = déplacer (Haut / Bas, puis OK).
@@ -3531,13 +3518,13 @@ fun SettingsHub(
             item { PItem("Reset menu", "All pages shown, original order", { moving = ""; RailPrefs.reset(ctx) }) }
         } }
         "pick_gch" -> PickList(
-            "Guide channels", listOf(0 to GCH_NAMES[0], 1 to GCH_NAMES[1], 2 to GCH_NAMES[2]), Th.guideCh.coerceIn(0, 2),
+            "Guide channel column", listOf(0 to GCH_NAMES[0], 1 to GCH_NAMES[1], 2 to GCH_NAMES[2]), Th.guideCh.coerceIn(0, 2),
             { m -> Th.setGuideCh(ctx, m); page = "display" },
             { page = "display" },
             sub = { m -> when (m) { 0 -> "Logo and name side by side"; 1 -> "Bigger names, no logos"; else -> "Bigger logos, no names" } }
         )
         "pick_chsel" -> PanelShell(
-            "Channel selection", { page = "display" }, scrollTo = 0,
+            "Channel list style", { page = "display" }, scrollTo = 0,
             // Aperçu fixe en haut (ne défile pas avec les choix) : jamais coupé.
             top = { ChSelPreview(if (chFoc >= 0) chFoc else chSelMode()) }
         ) {
@@ -3583,7 +3570,11 @@ fun SettingsHub(
             item { PInput("City (empty = off)", cityIn, { cityIn = it }, autoFocus = true) }
         }
         else -> PanelShell("About", { back() }, actions = { PButton("Back", { back() }) }) {
-            item { PInfo("Elite TV · version 1.0") }
+            item {
+                // Date de fabrication (écrite par la compilation) : on sait toujours quelle version est testée.
+                val v = remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName.orEmpty() } catch (e: Exception) { "" } }
+                PInfo("Elite TV · version $v")
+            }
         }
     }
     } }

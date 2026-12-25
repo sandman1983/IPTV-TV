@@ -61,7 +61,7 @@ object Tmdb {
         c.setRequestProperty("Accept", "application/json")
         if (bearer) c.setRequestProperty("Authorization", "Bearer $key")
         val code = c.responseCode
-        if (code == 401) throw Exception("TMDB key refused (check it in Settings > Guides)")
+        if (code == 401) throw Exception("TMDB key refused (check it in Settings > Display > Online services)")
         if (code !in 200..299) throw Exception("TMDB error $code")
         return JSONObject(c.inputStream.bufferedReader().use { it.readText() })
     }
