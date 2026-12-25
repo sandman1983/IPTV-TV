@@ -58,6 +58,24 @@ fun ArtBg(glyph: Boolean = false, modifier: Modifier = Modifier.fillMaxSize(), l
     )
 }
 
+// Le même fond, en image (rangée de l'accueil de la Shield).
+suspend fun artBitmap(ctx: android.content.Context, logo: String, cat: String, title: String, w: Int, h: Int): android.graphics.Bitmap {
+    val theme = artTheme(cat, title)
+    val logoCol = if (logo.isBlank()) null else LogoColor.get(ctx, logo)
+    val base = logoCol?.takeIf { it != Color.Unspecified } ?: theme.col ?: Color(0xFF7A5A1E)
+    val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+    val cv = androidx.compose.ui.graphics.Canvas(android.graphics.Canvas(b))
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+        androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr, cv, Size(w.toFloat(), h.toFloat())
+    ) {
+        drawRect(Brush.linearGradient(listOf(shade(base, 0.62f), shade(base, 0.30f), shade(base, 0.14f)), start = Offset.Zero, end = Offset.Infinite))
+        val g = Offset(size.width * 0.86f, size.height * 0.08f)
+        drawCircle(Brush.radialGradient(listOf(lighten(base).copy(alpha = 0.38f), Color.Transparent), center = g, radius = size.width * 0.62f), radius = size.width * 0.62f, center = g)
+        drawSymbol(theme, Color.White.copy(alpha = 0.13f))
+    }
+    return b
+}
+
 private fun shade(c: Color, k: Float) = Color(c.red * k, c.green * k, c.blue * k, 1f)
 private fun lighten(c: Color) = Color(c.red + (1f - c.red) * 0.25f, c.green + (1f - c.green) * 0.25f, c.blue + (1f - c.blue) * 0.25f, 1f)
 

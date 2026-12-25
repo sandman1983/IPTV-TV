@@ -521,50 +521,67 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
     dedupEpg(Epg(progs, chans))
 }
 
+// Chargeur d'images de l'app (une fois par lancement) : aussi utilisé par la tâche de fond de la rangée de la Shield.
+private var imagesReady = false
+@Synchronized
+fun setupImages(c: Context) {
+    if (imagesReady) return
+    imagesReady = true
+    val app = c.applicationContext
+    // Cache des logos : mémoire + disque (400 Mo), en ignorant les en-têtes "no-cache" des serveurs
+    try {
+        coil.Coil.setImageLoader(
+            coil.ImageLoader.Builder(app)
+                .memoryCache {
+                    // Vignettes gardées en mémoire : 15 % de la mémoire de l'app, 64 Mo au plus.
+                    val cap = minOf(64L * 1024 * 1024, (Runtime.getRuntime().maxMemory() * 0.15).toLong()).toInt()
+                    coil.memory.MemoryCache.Builder(app).maxSizeBytes(cap).build()
+                }
+                .diskCache {
+                    coil.disk.DiskCache.Builder()
+                        .directory(app.filesDir.resolve("img_cache"))
+                        .maxSizeBytes(400L * 1024 * 1024)
+                        .build()
+                }
+                .respectCacheHeaders(false)
+                // Logos SVG (source picons/picons).
+                .components { add(coil.decode.SvgDecoder.Factory()) }
+                // Images sans transparence (vignettes) : 2 fois moins de mémoire.
+                .allowRgb565(true)
+                .crossfade(false)
+                .build()
+        )
+    } catch (e: Exception) { }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Clavier à l'écran : il se pose par-dessus, l'écran ne se redimensionne pas (sinon la page bouge et le focus saute).
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
         GuideDays.load(this)
-        // Cache des logos : mémoire + disque (400 Mo), en ignorant les en-têtes "no-cache" des serveurs
-        try {
-            coil.Coil.setImageLoader(
-                coil.ImageLoader.Builder(applicationContext)
-                    .memoryCache {
-                        // Vignettes gardées en mémoire : 15 % de la mémoire de l'app, 64 Mo au plus.
-                        val cap = minOf(64L * 1024 * 1024, (Runtime.getRuntime().maxMemory() * 0.15).toLong()).toInt()
-                        coil.memory.MemoryCache.Builder(applicationContext).maxSizeBytes(cap).build()
-                    }
-                    .diskCache {
-                        coil.disk.DiskCache.Builder()
-                            .directory(applicationContext.filesDir.resolve("img_cache"))
-                            .maxSizeBytes(400L * 1024 * 1024)
-                            .build()
-                    }
-                    .respectCacheHeaders(false)
-                    // Logos SVG (source picons/picons).
-                    .components { add(coil.decode.SvgDecoder.Factory()) }
-                    // Images sans transparence (vignettes) : 2 fois moins de mémoire.
-                    .allowRgb565(true)
-                    .crossfade(false)
-                    .build()
-            )
-        } catch (e: Exception) { }
+        setupImages(this)
         Th.load(this)
         Catchup.load(this)
         // Retour après que le système a fermé l'écran (mais pas l'app) : si les chaînes ne sont plus en mémoire,
         // on remontre l'écran de démarrage plutôt qu'un accueil vide qui ne répond pas.
         if (SplashState.done && AppMem.channels.isEmpty()) SplashState.done = false
+        // Ouverte par une carte de l'accueil de la Shield : pas d'écran de démarrage, la chaîne tout de suite.
+        if (savedInstanceState == null && ShieldRow.take(intent)) SplashState.done = true
+        addOnNewIntentListener { i -> ShieldRow.take(i) }
         if (!SplashState.done) SplashState.ready = false
         SplashState.cover = !SplashState.done
         setContent {
             var splash by remember { mutableStateOf(!SplashState.done) }
             Box(
-                Modifier.fillMaxSize().onPreviewKeyEvent { splash }
+                Modifier.fillMaxSize().onPreviewKeyEvent { splash || ShieldRow.open != null }
             ) {
                 App()
                 if (splash) SplashScreen { SplashState.done = true; splash = false }
+                // Carte de la Shield : écran noir et nom de la chaîne, le temps que la liste des chaînes soit lue.
+                else if (ShieldRow.open != null) Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                    Text(ShieldRow.openName, color = Color(0xFF9A9A9A), fontSize = 18.sp)
+                }
             }
         }
     }
@@ -1050,6 +1067,8 @@ fun App() {
                 try { exo.stop() } catch (e: Exception) { }
                 Tshift.stop()
                 stopped[0] = true
+                // On quitte l'app : la rangée de l'accueil de la Shield se met à jour.
+                ShieldRow.soon(ctx)
             } else if (event == Lifecycle.Event.ON_START && stopped[0]) {
                 stopped[0] = false
                 resumeTick++
@@ -1061,8 +1080,8 @@ fun App() {
     }
 
     // Au démarrage : la dernière chaîne regardée joue en fond de l'accueil.
-    LaunchedEffect(all) {
-        if (bg == null) {
+    LaunchedEffect(all, ShieldRow.open) {
+        if (bg == null && ShieldRow.open == null) {
             val id = hist.firstOrNull()
             if (id != null) bg = all.firstOrNull { it.id == id }
         }
@@ -1076,6 +1095,8 @@ fun App() {
     // Clé : le flux de la chaîne en cours (changer de version relance la lecture, renommer ne la relance pas).
     val bgUrl = bg?.let { b -> all.firstOrNull { it.id == b.id }?.url ?: b.url }
     LaunchedEffect(bg?.id, resumeTick, bgUrl, Tshift.back) {
+        // Une carte de la Shield attend : on ne lance pas l'ancienne chaîne juste avant la nouvelle (une seule connexion).
+        if (ShieldRow.open != null) return@LaunchedEffect
         ranBg[0] = bg?.id
         // Timeshift lancé : sa connexion est fermée avant d'ouvrir la chaîne (une seule connexion). Sinon, ne fait rien.
         Tshift.stopWait()
@@ -1103,6 +1124,31 @@ fun App() {
     }
     // Muet aussi pendant l'ouverture : le son de la chaîne arrive avec l'accueil.
     LaunchedEffect(full, cfg.bgSound, SplashState.cover) { exo.volume = if (SplashState.cover || (!full && !cfg.bgSound)) 0f else 1f }
+
+    // Chaîne choisie sur l'accueil de la Shield : en plein écran, comme depuis une carte de l'accueil de l'app.
+    LaunchedEffect(ShieldRow.open, all) {
+        val id = ShieldRow.open ?: return@LaunchedEffect
+        if (all.isEmpty()) { delay(15000); ShieldRow.open = null; return@LaunchedEffect }
+        val ch = shown.firstOrNull { it.id == id }
+        if (ch != null) {
+            val same = bg?.id == id
+            reminder = null; editCh = null; editCat = null
+            FavZap.on = false
+            play(ch)
+            full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; fromSports = false
+            guideFromMini = false; guideFromPlayer = false; menuFrom = ""; screen = ""
+            if (same) resumeTick++
+        } else resumeTick++     // chaîne disparue : l'app s'ouvre comme d'habitude
+        ShieldRow.open = null
+    }
+    // Rangée de l'accueil de la Shield : chaînes récentes et leurs programmes, notés après quelques secondes de calme.
+    LaunchedEffect(hist, shown, epgBase.progs) {
+        delay(4000)
+        if (shown.isEmpty() || epgBase.progs.isEmpty()) return@LaunchedEffect
+        val l = hist.distinct().mapNotNull { id -> shown.firstOrNull { it.id == id } }
+        val g = epgBase
+        withContext(Dispatchers.IO) { ShieldRow.save(ctx, l, g) }
+    }
 
     // Météo (Open-Meteo) pour la ville choisie, actualisée toutes les 30 minutes.
     LaunchedEffect(cfg.city) {
@@ -1367,6 +1413,7 @@ fun App() {
                         try { exo.stop() } catch (e: Exception) { }
                         SplashState.done = false
                         AppMem.channels = emptyList(); AppMem.epg = null; AppMem.key = ""
+                        ShieldRow.soon(ctx)
                         activityOf(ctx)?.finishAndRemoveTask()
                         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 400)
                     }
@@ -2322,7 +2369,7 @@ fun OnTag(modifier: Modifier = Modifier) {
 // Logos de chaînes tous de la même taille à l'œil, quelle que soit leur source : le bord transparent du fichier est retiré,
 // puis chaque logo occupe à peu près la même surface (un logo carré est donc moins large, un logo long moins haut).
 // Il ne dépasse jamais la place prévue (bw x bh, en pixels). ax, ay : 0 = calé à gauche / en haut, 1 = à droite / en bas.
-private class EvenLogoFit(private val bw: Int, private val bh: Int, private val ax: Float, private val ay: Float) : coil.transform.Transformation {
+class EvenLogoFit(private val bw: Int, private val bh: Int, private val ax: Float, private val ay: Float) : coil.transform.Transformation {
     override val cacheKey = "evenLogo1_${bw}x${bh}_${ax}_$ay"
     override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap = try {
         val w = input.width; val h = input.height
