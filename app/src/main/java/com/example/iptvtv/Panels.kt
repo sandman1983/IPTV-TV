@@ -2987,24 +2987,15 @@ fun SettingsHub(
         "guides" -> CompositionLocalProvider(LocalEdgeScroll provides false, LocalGlide provides true) { PanelShell("Guides (EPG)", { back() }, actions = { PButton("Done", { back() }) }) {
             val noMap = GuideMap.order.isEmpty()
             fun chCount(u: String): String = if (noMap) "" else (byGuide[u]?.size ?: 0).let { if (it == 1) "1 channel" else "$it channels" }
-            item { PItem("Add XMLTV guide", "", { epgIn = ""; epgName = ""; page = "guide_add" }, autoFocus = gSel.isEmpty()) }
-            // Réglages des guides en haut, sous « Add XMLTV guide » ; la liste des guides vient ensuite.
-            item {
-                PSwitch(
-                    "Own guides", "Ignore the guide your Xtream provider offers and load only your own guides. Applies at the next guide update",
-                    cfg.ownEpgOnly, { onCfg(cfg.copy(ownEpgOnly = !cfg.ownEpgOnly)) }
-                )
-            }
-            item {
-                // Retour de « Days ahead » : la sélection revient sur cette ligne.
-                PValue("Days ahead", GuideDays.label(GuideDays.hours), { gSel = "#days"; page = "pick_gdays" }, autoFocus = gSel == "#days")
-            }
-            item {
-                PSwitch(
-                    "Playlist channels only", "Import programmes only for channels in your playlists (faster, lighter). Applies at the next guide update",
-                    cfg.epgMine, { onCfg(cfg.copy(epgMine = !cfg.epgMine)) }
-                )
-            }
+            // Réglages en haut, puis les guides (« Add a guide » en tête de leur liste).
+            item { PHeader("Options") }
+            // Retour de « Days ahead » : la sélection revient sur cette ligne.
+            item { PValue("Days ahead", GuideDays.label(GuideDays.hours), { gSel = "#days"; page = "pick_gdays" }, autoFocus = gSel.isEmpty() || gSel == "#days") }
+            item { PSwitch("Only use my guides", "Ignores your provider's guide", cfg.ownEpgOnly, { onCfg(cfg.copy(ownEpgOnly = !cfg.ownEpgOnly)) }) }
+            item { PSwitch("Only my channels", "Lighter and faster to load", cfg.epgMine, { onCfg(cfg.copy(epgMine = !cfg.epgMine)) }) }
+            item { PInfo("Changes apply at the next guide update.") }
+            item { PHeader("Your guides") }
+            item { PItem("Add a guide", "", { gSel = "#add"; epgIn = ""; epgName = ""; page = "guide_add" }, autoFocus = gSel == "#add") }
             items(cfg.epgs.size) { i ->
                 val u = cfg.epgs[i]
                 val nm = cfg.epgNames[u].orEmpty()
@@ -3229,7 +3220,7 @@ fun SettingsHub(
             item { PInput("Guide name", epgName, { epgName = it }, autoFocus = true) }
         }
         "guide_add" -> PanelShell(
-            "Add XMLTV guide", { back() },
+            "Add a guide", { back() },
             actions = {
                 PButton("Save", {
                     if (epgIn.isNotBlank()) {
@@ -3243,7 +3234,7 @@ fun SettingsHub(
             }
         ) {
             item { PInput("Name (optional)", epgName, { epgName = it }, autoFocus = true) }
-            item { PInput("Guide URL (.xml or .gz)", epgIn, { epgIn = it }) }
+            item { PInput("Guide link (XMLTV, .xml or .gz)", epgIn, { epgIn = it }) }
         }
         "channels" -> PanelShell("Channels", { back() }, actions = { PButton("Done", { back() }) }) {
             item { PSwitch("Merge sources", "Same categories from all sources shown together", cfg.merge, { onCfg(cfg.copy(merge = !cfg.merge)) }, autoFocus = true) }
