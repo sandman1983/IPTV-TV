@@ -149,6 +149,17 @@ class MatchShift(private val ctx: Context, private val exo: ExoPlayer, private v
         if (pauseAt == 0L) { pauseAt = touch; paused = true; exo.playWhenReady = false; return }
         val at = pauseAt
         pauseAt = 0L; paused = false
+        val g = cfg
+        if (recOn && g != null) {
+            // Chaîne en cours d'enregistrement : on repart de l'image exacte de la pause (la suite est sur le disque).
+            val from = OneLine.own(url)?.seenFrom ?: 0L
+            val id = ch.id
+            exo.playWhenReady = true
+            if (from > 0L) scope.launch {
+                if (Tshift.start(ctx, g, id, url) == null && ch.id == id && t0 == 0L && pend == null) { t0 = from; local = true }
+            }
+            return
+        }
         val long = touch - at > 5000L
         if (long && (replay || recOn)) jump(at)
         else if (long) loadLive()

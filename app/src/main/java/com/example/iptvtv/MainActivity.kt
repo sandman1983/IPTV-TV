@@ -2933,6 +2933,19 @@ fun PlayerScreen(
         } else {
             val at = livePauseAt
             livePauseAt = 0L; tsPaused = false
+            if (recOn) {
+                // Chaîne en cours d'enregistrement : la suite est sur le disque, on repart de l'image exacte de la pause (rien à recharger).
+                val from = OneLine.own(recUrl)?.seenFrom ?: 0L
+                val id = c.id
+                exo.playWhenReady = true
+                if (from > 0L) miniScope.launch {
+                    // Les commandes du timeshift prennent le relais (retard affiché, retour en arrière, « Now »).
+                    if (Tshift.start(lvCtx, cfg, id, recUrl) == null && cNow.id == id && tsT0 == 0L && tsPend == null) {
+                        tsT0 = from; tsLocal = true; tsShow = true; tsUi++
+                    }
+                }
+                return
+            }
             val long = System.currentTimeMillis() - at > 5000L
             if (canTs && long) tsJump(at)
             else if (long) {

@@ -2592,14 +2592,23 @@ fun SettingsHub(
     // Appui long qui change de page : la ligne choisie disparaît. La sélection attend ici (point invisible, jamais atteint avec
     // les flèches) le temps que la nouvelle page la prenne ; sinon elle partait dans l'écran derrière, qui défilait ou ouvrait son menu.
     val park = remember { FocusRequester() }
-    val parkOn = remember { booleanArrayOf(false) }
+    // [0] le point peut recevoir la sélection, [1] il l'a. Il reste ouvert tant qu'il l'a : refermé trop tôt, le système la lui
+    // retirait au premier redessin de la page et elle repartait dans l'écran derrière.
+    val parkOn = remember { booleanArrayOf(false, false) }
     fun hold() {
         parkOn[0] = true
         try { park.requestFocus() } catch (e: Exception) { }
-        parkOn[0] = false
+        if (!parkOn[1]) parkOn[0] = false
     }
     CompositionLocalProvider(LocalPMem provides pmem, LocalEdgeScroll provides true) { SNavFrame(snav) {
-    Box(Modifier.size(1.dp).focusRequester(park).focusProperties { canFocus = parkOn[0] }.focusable())
+    Box(
+        Modifier.size(1.dp).focusRequester(park)
+            .onFocusChanged {
+                if (it.isFocused) parkOn[1] = true
+                else if (parkOn[1]) { parkOn[1] = false; parkOn[0] = false }
+            }
+            .focusProperties { canFocus = parkOn[0] }.focusable()
+    )
     when (page) {
         "" -> PanelShell("Settings", { back() }) {
             item { PItem("Sources", "${sources.size} source(s) configured", { page = "sources" }, autoFocus = true) }

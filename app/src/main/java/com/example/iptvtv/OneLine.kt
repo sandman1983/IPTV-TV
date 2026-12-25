@@ -145,6 +145,7 @@ object OneLine {
             val s = holder(u) ?: return f.createMediaSource(mediaItem)
             if (same(s.url, u)) {
                 val at = s.nearLive()
+                if (at != null) s.seenFrom = at[1]
                 if (at != null) return tsSource(mediaItem) { TsReader(RecView(s), at[0]) }
             }
             return tsSource(mediaItem) { NoLine() }
@@ -179,6 +180,10 @@ class RecSess(val id: String, val chId: Int, val url: String, val key: String) {
         private set
     @Volatile var done = false
         private set
+    // Heure du début de ce que le lecteur principal est en train de lire (heure affichée = seenFrom + position).
+    @Volatile var seenFrom = 0L
+    // Où la dernière lecture s'est arrêtée (fin d'une connexion).
+    @Volatile var readEnd = 0L
     private val lock = Any()
     private var fd: ParcelFileDescriptor? = null
     private var users = 0
@@ -267,14 +272,13 @@ class RecView(val s: RecSess) : TsData {
     @Volatile override var stopped = false
         private set
     override val folder = ""
-    @Volatile private var readEnd = 0L
 
     override fun begin(scope: CoroutineScope) { }
     // L'enregistrement continue : seule la lecture s'arrête.
     override fun end(scope: CoroutineScope) { stopped = true; closed.complete(Unit) }
     override fun firstTime(): Long = s.firstTime()
     override fun find(t: Long): LongArray? = s.find(t)
-    override fun next(): LongArray? = if (stopped) null else s.nextAt(readEnd)
+    override fun next(): LongArray? = if (stopped) null else s.nextAt(s.readEnd)
     override fun enter() = s.enter()
     override fun exit() = s.exit()
 
@@ -282,7 +286,7 @@ class RecView(val s: RecSess) : TsData {
         while (true) {
             val n = if (stopped) -1 else s.read(from, pos, b, off, len)
             if (n > 0) return n
-            if (n < 0) { readEnd = pos; return -1 }
+            if (n < 0) { if (!stopped) s.readEnd = pos; return -1 }
             try { Thread.sleep(20) } catch (e: InterruptedException) { Thread.currentThread().interrupt(); throw InterruptedIOException() }
         }
     }
