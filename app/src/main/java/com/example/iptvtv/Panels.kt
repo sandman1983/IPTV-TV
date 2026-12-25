@@ -84,7 +84,8 @@ class NavFoc {
     fun toNav(): Boolean {
         if (inCol || tried) { tried = false; return false }
         val ok = try { take?.invoke() == true } catch (e: Exception) { false }
-        tried = ok
+        // La colonne prend souvent la sélection tout de suite, pendant l'appel : alors rien à retenir.
+        tried = ok && !inCol
         return ok
     }
 }
