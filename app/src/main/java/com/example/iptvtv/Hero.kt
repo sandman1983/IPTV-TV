@@ -304,11 +304,14 @@ fun HeroGuide(
                                                     .padding(start = 12.dp + pad, end = 8.dp),
                                                 contentAlignment = Alignment.CenterStart
                                             ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                if (rec) RecMark(ch.id, p, Modifier.padding(end = 6.dp), onLight = isSel)
                                                 Text(
-                                                    (if (rec) "● " else "") + p.title,
+                                                    p.title,
                                                     color = if (isSel) (if (Th.white) Color.White else Color(0xFF151515)) else Th.dark(Color(0xFFE6E6E6)), fontSize = 13.sp,
                                                     fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis
                                                 )
+                                                }
                                             }
                                         }
                                     }

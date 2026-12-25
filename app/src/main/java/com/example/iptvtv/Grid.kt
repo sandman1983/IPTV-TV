@@ -517,17 +517,8 @@ private fun GBlock(
                 } else if (mark == "REC") {
                     RecTag(Modifier.padding(end = 7.dp))
                 } else if (mark == "●") {
-                    // Enregistrement programmé : point rouge qui clignote.
-                    val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "recdot")
-                    val a by tr.animateFloat(
-                        1f, 0.15f,
-                        androidx.compose.animation.core.infiniteRepeatable(
-                            androidx.compose.animation.core.tween(650),
-                            androidx.compose.animation.core.RepeatMode.Reverse
-                        ), label = "recdotA"
-                    )
-                    Box(Modifier.padding(end = 6.dp).size(9.dp).graphicsLayer { alpha = a }
-                        .clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFE5242B)))
+                    // Enregistrement programmé : anneau vide, immobile (seul ce qui s'enregistre bouge).
+                    RecRing(Modifier.padding(end = 6.dp), onLight = f && Th.solidFocus)
                 }
                 Text(
                     (if (mark.isNotEmpty() && mark != "●" && mark != "R" && mark != "REC") "$mark " else "") + (p?.title ?: "No information"),
@@ -1966,7 +1957,7 @@ private fun LightBlock(p: Prog?, x: Dp, w: Dp, nowMs: Long, mark: String, scroll
         ) {
             if (mark == "R") ReplayIcon(Th.sel, 12.dp, Modifier.padding(end = 6.dp))
             else if (mark == "REC") RecTag(Modifier.padding(end = 7.dp))
-            else if (mark == "●") Box(Modifier.padding(end = 6.dp).size(9.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFE5242B)))
+            else if (mark == "●") RecRing(Modifier.padding(end = 6.dp))
             Text(
                 (if (mark.isNotEmpty() && mark != "●" && mark != "R" && mark != "REC") "$mark " else "") + (p?.title ?: "No information"),
                 color = if (past) M_GRAY else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,

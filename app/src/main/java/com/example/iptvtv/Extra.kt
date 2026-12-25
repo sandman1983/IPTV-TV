@@ -433,7 +433,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
         CardWrap(w4) {
             RecCard(
                 w4, chById[r.chId], r, thumbOf(r),
-                if (rec) (if (live) "● Recording" else "● Record") else "⏰ Reminder", if (rec) 2 else 0,
+                if (rec) (if (live) "● Recording" else "○ Record") else "⏰ Reminder", if (rec) 2 else 0,
                 "${hm(r.start)} - ${hm(r.stop)}", null,
                 partOf(r.title).first,
                 androidx.compose.ui.text.buildAnnotatedString {

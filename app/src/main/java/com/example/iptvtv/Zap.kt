@@ -246,6 +246,7 @@ fun ChannelZap(
         val k = "${c.id}_${p.start}"
         val rem = recs.any { it.id == k + "_rem" && it.state == "scheduled" }
         val rec = recs.any { it.id == k + "_rec" && (it.state == "scheduled" || it.state == "recording") }
+        if (recs.any { it.id == k + "_rec" && it.state == "recording" }) return "Recording"
         return if (rem && rec) "Reminder \u00b7 Will record" else if (rem) "Reminder set" else if (rec) "Will record" else ""
     }
     val okHint = if (remOn) "OK: reminder / record" else "OK: record"

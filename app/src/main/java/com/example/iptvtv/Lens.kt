@@ -411,7 +411,7 @@ private fun LensLabel(ch: Channel, num: Int, showNums: Boolean, level: Int, h: D
 private fun LensCard(p: Prog, level: Int, sel: Boolean, rec: Boolean, nowMs: Long, padStart: Dp, modifier: Modifier) {
     val live = p.start <= nowMs && nowMs < p.stop
     val shape = RoundedCornerShape(if (level >= 2) 4.dp else 9.dp)
-    val title = (if (rec) "● " else "") + p.title
+    val title = (if (!rec) "" else if (live) "● " else "○ ") + p.title
     when (level) {
         0 -> {
             val ctx = LocalContext.current

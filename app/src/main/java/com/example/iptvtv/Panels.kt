@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
@@ -398,20 +399,36 @@ fun CatSideCard(name: String, country: String, total: Int, hidden: Int) {
 // Chaînes en cours d'enregistrement : lues par la même étiquette « ● REC » partout (bandeau, listes, guide, accueil).
 object RecNow { var ids by mutableStateOf(emptySet<Int>()) }
 
-// Un point ET un mot : l'étiquette se reconnaît sans dépendre de la couleur.
+// Enregistrement EN COURS : un point ET un mot, reconnus sans dépendre de la couleur. Le point bat doucement
+// (ça se passe maintenant), le mot ne bouge pas. Seulement programmé : RecRing, un anneau vide et immobile.
 @Composable
 fun RecTag(modifier: Modifier = Modifier) {
+    val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "rec")
+    val a = tr.animateFloat(1f, 0.2f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1200), androidx.compose.animation.core.RepeatMode.Reverse), label = "recA")
     Row(
         modifier.clip(RoundedCornerShape(5.dp)).background(Color(0xFFC4302B)).padding(horizontal = 6.dp, vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(5.dp).clip(CircleShape).background(Color.White))
+        // Lu au dessin seulement : rien d'autre n'est refait à chaque image.
+        Box(Modifier.size(5.dp).graphicsLayer { alpha = a.value }.clip(CircleShape).background(Color.White))
         Spacer(Modifier.width(4.dp))
         Text("REC", color = Color.White, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
 }
 
-// Carte de l'enregistrement : image, chaîne, horaire, état REC / REMINDER.
+// Enregistrement programmé (pas commencé). onLight : posé sur une ligne choisie claire.
+@Composable
+fun RecRing(modifier: Modifier = Modifier, onLight: Boolean = false) {
+    Box(modifier.size(10.dp).border(2.dp, if (onLight || Th.white) Color(0xFFC4302B) else Color(0xFFFF6A64), CircleShape))
+}
+// L'un ou l'autre, selon que cette chaîne enregistre ce programme en ce moment.
+@Composable
+fun RecMark(chId: Int, p: Prog, modifier: Modifier = Modifier, onLight: Boolean = false) {
+    val now = System.currentTimeMillis()
+    if (chId in RecNow.ids && p.start <= now && now < p.stop) RecTag(modifier) else RecRing(modifier, onLight)
+}
+
+// Carte de l'enregistrement : image, chaîne, horaire, état REC / SCHEDULED / REMINDER.
 @Composable
 fun RecSideCard(ch: Channel, p: Prog, rec: Boolean, rem: Boolean) {
     Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
@@ -432,7 +449,7 @@ fun RecSideCard(ch: Channel, p: Prog, rec: Boolean, rem: Boolean) {
         val day = SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(p.start))
         Text("$day · " + hm(p.start) + " – " + hm(p.stop), color = Th.sub, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
         if (rec || rem) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (rec) SideBadge("REC", Color(0xFFE53935))
+            if (rec) { if (ch.id in RecNow.ids && p.start <= System.currentTimeMillis() && System.currentTimeMillis() < p.stop) SideBadge("REC", Color(0xFFE53935)) else SideBadge("SCHEDULED", Th.sel) }
             if (rem) SideBadge("REMINDER", Th.sel)
         }
     }

@@ -1017,7 +1017,7 @@ fun ChannelPanel(
                                     u.title, color = if (sel) (if (Th.solidFocus) Th.focusText else upTxt) else upSub, fontSize = 14.sp,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                                 )
-                                if (hasR) UpMark("REC", Color(0xFFE5484D))
+                                if (hasR) RecMark(fc.id, u, Modifier.padding(start = 8.dp), onLight = sel && Th.solidFocus)
                                 if (hasM) UpMark("REMIND", GOLD)
                                 Spacer(Modifier.width(10.dp))
                                 Text(durTxt, color = if (sel && Th.solidFocus) Th.focusSub else upSub, fontSize = 12.sp, maxLines = 1, softWrap = false)
@@ -1111,7 +1111,7 @@ private fun SearchTab(label: String, count: String, sel: Boolean, req: FocusRequ
 private fun SearchRow(
     c: Channel?, num: Int, title: String, line1: String, frac: Float?, next: String?,
     live: Boolean, thumb: String, onClick: () -> Unit,
-    pv: ExoPlayer? = null, pvReady: Boolean = false, onFocusState: (Boolean) -> Unit = {}, rec: Boolean = false
+    pv: ExoPlayer? = null, pvReady: Boolean = false, onFocusState: (Boolean) -> Unit = {}, rec: Boolean = false, recNow: Boolean = false
 ) {
     var f by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(9.dp)
@@ -1189,9 +1189,7 @@ private fun SearchRow(
             if (line1.isNotBlank() || frac != null || rec) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (rec) {
-                        val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "srec")
-                        val a by tr.animateFloat(1f, 0.15f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(650), androidx.compose.animation.core.RepeatMode.Reverse), label = "srecA")
-                        Box(Modifier.padding(end = 6.dp).size(9.dp).graphicsLayer { alpha = a }.clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFE5242B)))
+                        if (recNow) RecTag(Modifier.padding(end = 6.dp)) else RecRing(Modifier.padding(end = 6.dp), onLight = hc)
                     }
                     Text(line1, color = acc, fontSize = 13.sp, maxLines = 1)
                     if (frac != null) {
@@ -1455,7 +1453,8 @@ fun SearchScreen(
                                 c, n, p.title, "$day${hm(p.start)} – ${hm(p.stop)}",
                                 if (live) fracOf(p, now) else null, if (live) "+" + barDur(p.stop - now) else null, live, p.icon, { if (live) onPlay(c) else dvrFor = Pair(c, p) },
                                 if (live && prev.pvId == c.id) prev.player else null, prev.ready, { if (it) focIdx = ix; if (live) prev.focus(c.id, it) },
-                                recs.any { it.id == "${c.id}_${p.start}_rec" && (it.state == "scheduled" || it.state == "recording") }
+                                recs.any { it.id == "${c.id}_${p.start}_rec" && (it.state == "scheduled" || it.state == "recording") },
+                                recNow = live && c.id in RecNow.ids
                             )
                             }
                         }
@@ -1488,7 +1487,7 @@ fun SearchScreen(
 // Guide : une colonne par chaîne (logo, programme en cours, programmes suivants)
 // ---------------------------------------------------------------------------
 
-// Petite pastille "REC" / "REMIND" sur une ligne de la liste Up next.
+// Petite pastille "REMIND" sur une ligne de la liste Up next.
 @Composable
 fun UpMark(t: String, c: Color) {
     Text(
