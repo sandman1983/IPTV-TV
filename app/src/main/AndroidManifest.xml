@@ -5,6 +5,11 @@
     <!-- Rangée « Recent channels » sur l'accueil de la Shield -->
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Enregistrement qui continue quand on quitte l'app -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <queries>
         <provider android:authorities="android.media.tv" />
         <intent><action android:name="android.speech.RecognitionService" /></intent>
@@ -35,6 +40,11 @@
             android:name=".ShieldRowJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
+            android:name=".RecService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="dataSync" />
         <!-- Lecture seule : les images des cartes, rien d'autre -->
         <provider
             android:name=".RowPics"
