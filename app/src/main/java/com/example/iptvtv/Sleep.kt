@@ -16,7 +16,7 @@ import androidx.compose.runtime.setValue
 // Minuterie de sommeil : au bout du temps choisi, le son baisse doucement, puis tout s'arrête sur un écran noir.
 // La Shield s'endort ensuite toute seule (son propre réglage de veille), et éteint la TV avec elle.
 object SleepTimer {
-    val MINUTES = listOf(15, 30, 45, 60, 90, 120)
+    val MINUTES = listOf(15, 30, 45, 60, 90)
     const val OFF = 0
     const val END = -1        // fin du programme (heure du guide)
     const val VIDEO = -2      // fin du film / de l'épisode en cours

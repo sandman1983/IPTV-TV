@@ -1196,6 +1196,12 @@ fun PSwitch(title: String, sub: String, on: Boolean, onToggle: () -> Unit, autoF
     )
 }
 
+// Ligne à deux textes qui ouvre une page (« › » à droite).
+@Composable
+fun PValue2(title: String, sub: String, onClick: () -> Unit) {
+    PItem(title, sub, onClick, trailing = { f -> Text("›", color = if (f) (if (Th.solidFocus) Th.focusSub else P_SUB_DARK) else P_SUB, fontSize = 18.sp) })
+}
+
 // Réglage sur une ligne (comme Apple TV) : le nom à gauche, la valeur actuelle à droite en plus pâle, puis "›" (OK ouvre la liste).
 @Composable
 fun PValue(title: String, value: String, onClick: () -> Unit, autoFocus: Boolean = false) {
@@ -2557,7 +2563,8 @@ fun SettingsHub(
             "pick_recstart", "pick_recstop" -> page = "dvr"
             "sync", "setup" -> page = "sources"
             "theme", "pick_chsel" -> page = "display"
-            "src_menu", "src_bk" -> page = "setup"
+            "src_menu", "src_backup" -> page = "setup"
+            "src_bk" -> page = "src_backup"
             "src_bkok" -> if (!bkBusy) page = "src_bk"
             "src_cats", "src_acc" -> page = "src_menu"
             "src_type" -> if (canExit) page = "setup"
@@ -2798,7 +2805,7 @@ fun SettingsHub(
             }
             items(sources, key = { it.id }) { s ->
                 PItem(
-                    s.name, (if (s.type == "m3u") "M3U · " + s.url else "Xtream · " + s.host) + "  (hold OK: options)",
+                    s.name, (if (s.type == "m3u") "M3U" else "Xtream") + " · Hold OK for options",
                     { onSources(sources.map { if (it.id == s.id) it.copy(enabled = !it.enabled) else it }) },
                     onLong = { hold(); selSrc = s; page = "src_menu" },
                     leading = { f ->
@@ -2812,25 +2819,25 @@ fun SettingsHub(
                     }
                 )
             }
+            // Tout ce qui touche aux sauvegardes a sa page.
+            item { PValue2("Backup and restore", AutoBackup.short(ctx)) { msg = ""; page = "src_backup" } }
+            if (msg.isNotBlank()) item { PInfo(msg) }
+        }
+        "src_backup" -> PanelShell("Backup and restore", { back() }) {
             item {
-                PSwitch("Automatic backup", if (bkOn) AutoBackup.status(ctx, cfg.dvrUri) else "Once a day, the last 7 days are kept", bkOn, { bkOn = !bkOn; AutoBackup.setOn(ctx, bkOn) })
+                PSwitch("Automatic backup", if (bkOn) AutoBackup.status(ctx, cfg.dvrUri) else "Made when you leave the app", bkOn, { bkOn = !bkOn; AutoBackup.setOn(ctx, bkOn) }, autoFocus = true)
             }
-            item { PItem("Go back to an earlier day", "Restore one of the automatic backups", { bkList = null; page = "src_bk" }) }
+            item { PValue2("Go back to an earlier day", "The last 7 days are kept") { bkList = null; page = "src_bk" } }
+            item { PHeader("Copy in another place") }
             item {
-                PItem(
-                    "Back up everything", "Sources, settings, watch history and progress (contains your credentials)",
-                    {
-                        try { exporter.launch("elite-tv-backup.json") } catch (ex: Exception) { msg = "No file browser on this TV." }
-                    }
-                )
+                PItem("Save a copy", "Contains your login: keep it private", {
+                    try { exporter.launch("elite-tv-backup.json") } catch (ex: Exception) { msg = "No file browser on this TV." }
+                })
             }
             item {
-                PItem(
-                    "Restore a backup", "Reads a backup file; restart the app afterwards",
-                    {
-                        try { importer.launch(arrayOf("*/*")) } catch (ex: Exception) { msg = "No file browser on this TV." }
-                    }
-                )
+                PItem("Restore from a copy", "Choose the file, then restart the app", {
+                    try { importer.launch(arrayOf("*/*")) } catch (ex: Exception) { msg = "No file browser on this TV." }
+                })
             }
             if (msg.isNotBlank()) item { PInfo(msg) }
         }

@@ -25,7 +25,7 @@ object AutoBackup {
     const val UNDO = "before-restore-"
     private const val KEEP = 7
     private const val DAY = 86400000L
-    private const val NO_DISK = "The USB drive was not found"
+    private const val NO_DISK = "The drive was not found"
     // Ce qui bouge tout seul ne compte pas comme un changement.
     private val QUIET = listOf("autobk", "recnews", "scores", "scores_c", "oneline")
 
@@ -172,8 +172,14 @@ object AutoBackup {
         if (!on(c)) return "Off"
         val last = sp(c).getLong("last", 0L)
         val err = sp(c).getString("err", "").orEmpty()
-        val where = if (dvr.isBlank()) "on the Shield (choose a USB folder in DVR to protect it)" else "on your USB drive"
+        val where = if (dvr.isBlank()) "on the Shield · choose a drive in DVR" else "on your drive"
         return (if (err.isNotEmpty()) "$err last time · " else "") + (if (last > 0L) "Last: " + label(last) + " · " + where else "Made when you leave the app, " + where)
+    }
+    // Pour la ligne « Backup and restore » de Setup.
+    fun short(c: Context): String {
+        val last = sp(c).getLong("last", 0L)
+        return if (!on(c)) "Automatic backup is off" else if (sp(c).getString("err", "").orEmpty().isNotEmpty()) sp(c).getString("err", "") + " last time"
+            else if (last > 0L) "Last: " + label(last) else "Made when you leave the app"
     }
     // La liste, la plus récente d'abord. (hors du fil principal ; exception : clé absente)
     fun list(c: Context): List<BkFile> {

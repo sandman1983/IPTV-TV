@@ -254,7 +254,7 @@ object Dvr {
 
     // ----- Enregistrements programmés : la même règle pour l'app ouverte et pour le service d'arrière-plan -----
     @Volatile var cleaned = false
-    private const val NO_DISK = "The USB drive was not found"
+    private const val NO_DISK = "The drive was not found"
     // Ce qu'attend un enregistrement dont l'heure est passée.
     private val waits = ConcurrentHashMap<String, String>()
 

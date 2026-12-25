@@ -211,6 +211,24 @@ object Espn {
         return r
     }
 
+    // Matchs plus anciens (de 8 à 45 jours), pour les rediffusions : pendant une trêve, les chaînes repassent la dernière journée
+    // jouée (Ligue des champions en décembre…). Une seule demande par compétition ; si ESPN la refuse, les coupes d'Europe
+    // sont lues jour par jour (mardi, mercredi, jeudi). null = pas de réponse.
+    fun older(slug: String): List<Fixture>? {
+        val now = System.currentTimeMillis()
+        val d1 = synchronized(ymd) { ymd.format(now - OLD_DAYS * 86400000L) }; val d2 = synchronized(ymd) { ymd.format(now - 8 * 86400000L) }
+        val l = get("https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard?dates=$d1-$d2&limit=300")?.let { parseBoard(slug, it) }
+        if (!l.isNullOrEmpty() || !slug.startsWith("uefa.")) return l
+        val out = ArrayList<Fixture>()
+        val cal = Calendar.getInstance()
+        for (d in 8..OLD_DAYS) {
+            cal.timeInMillis = now - d * 86400000L
+            if (cal.get(Calendar.DAY_OF_WEEK) in setOf(Calendar.TUESDAY, Calendar.WEDNESDAY, Calendar.THURSDAY)) out.addAll(pastDay(slug, cal.timeInMillis))
+        }
+        return if (out.isEmpty()) l else out.distinctBy { it.id }
+    }
+    const val OLD_DAYS = 45
+
     // Tableau du jour seul (le plus à jour) : pour rafraîchir les scores en direct.
     fun today(slug: String): List<Fixture>? = get("https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard?_=" + System.currentTimeMillis() / 15000L)?.let { parseBoard(slug, it) }
 
@@ -326,9 +344,35 @@ object FootballSrc {
     fun restore(c: Context) {
         if (restored || list.isNotEmpty()) return
         restored = true
+        old = read(oldFile(c)); oldTs = if (old.isEmpty()) 0L else oldFile(c).lastModified()
+        val l = read(file(c))
+        if (l.isNotEmpty()) { list = l; ts = file(c).lastModified(); source = "ESPN" }
+    }
+    // Matchs terminés plus anciens : seulement pour les rediffusions (à part, les autres pages n'ont pas à les parcourir).
+    var old: List<Fixture> = emptyList(); private set
+    private var oldTs = 0L
+    private var oldKey = ""
+    private fun oldFile(c: Context) = File(c.filesDir, "football_old.json")
+    suspend fun loadOld(c: Context): List<Fixture> = withContext(Dispatchers.IO) {
+        val want = FootPrefs.toFetch().sorted()
+        val k = want.joinToString(",")
+        val sp = c.getSharedPreferences("sports", 0)
+        if (oldKey.isEmpty()) oldKey = sp.getString("oldkey", "").orEmpty()
+        // Un match terminé ne change plus : deux fois par jour suffit.
+        if (k == oldKey && old.isNotEmpty() && System.currentTimeMillis() - oldTs < 12 * 3600_000L) return@withContext old
+        // L'une après l'autre : rien ne presse, et les scores en direct gardent la priorité.
+        val res = want.map { s -> Espn.older(s) }
+        if (res.any { it != null }) {
+            old = res.filterNotNull().flatten().filter { it.status == "FINISHED" && it.sh != null }.distinctBy { it.id }
+            oldTs = System.currentTimeMillis(); oldKey = k
+            sp.edit().putString("oldkey", k).apply()
+            write(oldFile(c), old)
+        }
+        old
+    }
+    private fun read(f: File): List<Fixture> {
         try {
-            val f = file(c)
-            if (!f.exists()) return
+            if (!f.exists()) return emptyList()
             val a = org.json.JSONArray(f.readText())
             fun team(o: JSONObject?) = Team(o?.optString("n").orEmpty(), o?.optString("s").orEmpty(), o?.optString("c").orEmpty(), o?.optString("i").orEmpty(), o?.optString("k").orEmpty())
             val out = ArrayList<Fixture>()
@@ -345,21 +389,22 @@ object FootballSrc {
                     o.optString("mn"), o.optString("sl"), goals, o.optString("vn")
                 ))
             }
-            if (out.isNotEmpty()) { list = out; ts = f.lastModified(); source = "ESPN" }
-        } catch (e: Exception) { }
+            return out
+        } catch (e: Exception) { return emptyList() }
     }
-    private fun save(c: Context) {
+    private fun save(c: Context) = write(file(c), list)
+    private fun write(f: File, l: List<Fixture>) {
         try {
             val a = org.json.JSONArray()
             fun team(t: Team) = JSONObject().put("n", t.name).put("s", t.short).put("c", t.crest).put("i", t.id).put("k", t.color)
-            for (x in list) {
+            for (x in l) {
                 val g = org.json.JSONArray()
                 for (q in x.goals) g.put(JSONObject().put("t", q.teamId).put("p", q.player).put("m", q.minute).put("og", q.og).put("pen", q.pen))
                 a.put(JSONObject().put("id", x.id).put("k", x.kick).put("st", x.status).put("cp", x.comp).put("em", x.emblem)
                     .put("h", team(x.home)).put("a", team(x.away)).put("sh", x.sh ?: -1).put("sa", x.sa ?: -1)
                     .put("mn", x.minute).put("sl", x.slug).put("g", g).put("vn", x.venue))
             }
-            file(c).writeText(a.toString())
+            f.writeText(a.toString())
         } catch (e: Exception) { }
     }
     var source = ""; private set     // « ESPN », ou l'erreur quand ESPN ne répond pas
@@ -430,7 +475,7 @@ object MatchCache {
             if (tmp.renameTo(file(c))) last = t
         } catch (e: Exception) { }
     }
-    fun restore(c: Context, fx: List<Fixture>, chans: List<Channel>, epg: Epg) {
+    fun restore(c: Context, fx: List<Fixture>, chans: List<Channel>, epg: Epg, old: List<Fixture> = emptyList()) {
         if (tried || SportsMem.matches != null || fx.isEmpty() || chans.isEmpty()) return
         tried = true
         try {
@@ -462,7 +507,7 @@ object MatchCache {
                 return out
             }
             val m = readAll(ma); val r = readAll(ra)
-            SportsMem.reairs = fx.mapNotNull { f0 -> r[f0.id]?.takeIf { it.isNotEmpty() }?.let { Match(f0, it) } }
+            SportsMem.reairs = (fx + old).distinctBy { it.id }.mapNotNull { f0 -> r[f0.id]?.takeIf { it.isNotEmpty() }?.let { Match(f0, it) } }
             SportsMem.matches = fx.map { f0 -> Match(f0, m[f0.id].orEmpty()) }
         } catch (e: Exception) { }
     }
@@ -477,7 +522,7 @@ object SportsFind {
     private val EXTRA = mapOf(
         "bayern" to listOf("bayern", "bayern munich", "bayern munchen", "bayern de munich", "bayern munique"),
         "psg" to listOf("psg", "paris saint germain", "paris sg"),
-        "om" to listOf("om", "marseille"), "ol" to listOf("lyon"),
+        "om" to listOf("om", "marseille", "marsella"), "ol" to listOf("lyon"),
         "inter" to listOf("inter", "inter milan", "internazionale", "inter de milan"),
         "milan" to listOf("ac milan", "milan ac"),
         "juventus" to listOf("juventus", "juve"), "napoli" to listOf("napoli", "naples", "napoles"),
@@ -488,7 +533,17 @@ object SportsFind {
         "barcelona" to listOf("barcelona", "barca"), "real madrid" to listOf("real madrid"),
         "dortmund" to listOf("dortmund", "borussia dortmund"), "leverkusen" to listOf("leverkusen", "bayer leverkusen"),
         "sporting" to listOf("sporting cp", "sporting lisbon", "sporting lisbonne", "sporting portugal"),
-        "benfica" to listOf("benfica"), "porto" to listOf("porto", "fc porto")
+        "benfica" to listOf("benfica"), "porto" to listOf("porto", "fc porto"),
+        // Noms traduits dans les guides (Praga, Brujas, Copenhague…).
+        "slavia" to listOf("slavia prague", "slavia praga", "slavia prag", "slavia praha"),
+        "sparta" to listOf("sparta prague", "sparta praga", "sparta prag", "sparta praha"),
+        "brugge" to listOf("brugge", "bruges", "brujas"), "copenhagen" to listOf("copenhagen", "copenhague", "kobenhavn"),
+        "red star" to listOf("red star", "estrella roja", "etoile rouge", "crvena zvezda"),
+        "olympiacos" to listOf("olympiacos", "olympiakos", "olimpiacos"), "athletic" to listOf("athletic bilbao", "athletic de bilbao"),
+        "psv" to listOf("psv", "psv eindhoven"), "bodo" to listOf("bodo glimt", "bod glimt"),
+        "frankfurt" to listOf("eintracht", "frankfurt", "francfort"), "celta" to listOf("celta", "celta vigo", "celta de vigo"),
+        "bologna" to listOf("bologna", "bolonia", "bologne"), "shakhtar" to listOf("shakhtar", "shaktar", "chakhtar"),
+        "gilloise" to listOf("union saint gilloise", "union st gilloise", "union sg")
     )
     private val ALIAS = listOf(
         "bayern" to Regex("bayern"), "psg" to Regex("paris saint|paris sg|^psg$"), "om" to Regex("marseille"), "ol" to Regex("lyon"),
@@ -496,7 +551,11 @@ object SportsFind {
         "napoli" to Regex("napoli"), "man utd" to Regex("manchester united|man united|man utd"), "man city" to Regex("manchester city|man city"),
         "tottenham" to Regex("tottenham"), "atletico" to Regex("atletico|atleti"), "barcelona" to Regex("barcelona|barca"),
         "real madrid" to Regex("real madrid"), "dortmund" to Regex("dortmund"), "leverkusen" to Regex("leverkusen"),
-        "sporting" to Regex("sporting"), "benfica" to Regex("benfica"), "porto" to Regex("porto")
+        "sporting" to Regex("sporting"), "benfica" to Regex("benfica"), "porto" to Regex("porto"),
+        "slavia" to Regex("slavia pra"), "sparta" to Regex("sparta pra"), "brugge" to Regex("brugge"), "copenhagen" to Regex("copenhagen"),
+        "red star" to Regex("red star"), "olympiacos" to Regex("olympiacos"), "athletic" to Regex("^athletic( bilbao)?$"), "psv" to Regex("^psv\\b"),
+        "bodo" to Regex("^bodo? glimt"), "frankfurt" to Regex("eintracht frankfurt"), "celta" to Regex("^celta"), "bologna" to Regex("^bologna"),
+        "shakhtar" to Regex("shakhtar"), "gilloise" to Regex("gilloise")
     )
 
     // Préparées une seule fois : cette fonction est appelée pour chaque programme du guide (des milliers de fois).
@@ -521,7 +580,7 @@ object SportsFind {
             if (q.isNotEmpty()) v.add(q)
             for ((k, rx) in ALIAS) if (rx.containsMatchIn(p)) EXTRA[k]?.let { v.addAll(it) }
         }
-        return v.filter { (it.length >= 4 || it in setOf("om", "psg", "ol")) && it !in GENERIC }.toSet()
+        return v.filter { (it.length >= 4 || it in setOf("om", "psg", "ol", "psv")) && it !in GENERIC }.toSet()
     }
 
     // Grands matchs : l'antenne peut commencer jusqu'à 2 h avant, si le programme nomme les DEUX équipes.
@@ -560,12 +619,13 @@ object SportsFind {
 private val RX_CLIPS = Regex("\\b(review|preview|highlights?|goals|round ?up|magazine|best of|resumen|resumenes|los goles|lo mejor|mejores momentos|la previa|post ?partido|" +
     "resumes?|les buts|temps forts|meilleurs moments|avant match|apres match|le mag|sintesi|tutti i gol|zusammenfassung|alle tore|resumos?|melhores momentos)\\b")
 private val RX_VS = Regex(" (v|vs) ")
+private val RX_YEAR = Regex("\\b(?:19|20)\\d\\d\\b")
 
-// Rediffusions : programmes du guide qui commencent après la fin du match (jusqu'à 7 jours), longs (40 min ou plus,
+// Rediffusions : programmes du guide qui commencent après la fin du match (joué dans les 45 derniers jours), longs (40 min ou plus,
 // pas les résumés), sur une chaîne de sport ou « Only in Football », et qui nomment les DEUX équipes.
 fun SportsFind.reairs(fx: List<Fixture>, chans: List<Channel>, epg: Epg, footCats: Set<String>, now: Long, liveOnly: Set<String> = emptySet()): List<Match> {
     val done = fx.filter {
-        it.kick < now - 100 * 60000L && it.kick > now - 7 * 86400000L && it.sh != null &&
+        it.kick < now - 100 * 60000L && it.kick > now - Espn.OLD_DAYS * 86400000L && it.sh != null &&
             it.status !in setOf("POSTPONED", "CANCELLED") && (it.status == "FINISHED" || isGone(it, now))
     }
     if (done.isEmpty()) return emptyList()
@@ -585,14 +645,28 @@ fun SportsFind.reairs(fx: List<Fixture>, chans: List<Channel>, epg: Epg, footCat
         }
     }
     if (cands.isEmpty()) return emptyList()
+    // Index mot -> programmes : chaque match ne regarde que ceux qui contiennent un mot de son équipe (sinon des centaines
+    // de matchs × des milliers de programmes).
+    val byWord = HashMap<String, ArrayList<Cand>>()
+    for (k in cands) for (w in k.txt.split(' ').toHashSet()) if (w.isNotEmpty()) byWord.getOrPut(w) { ArrayList() }.add(k)
     // Pour chaque match : les programmes qui nomment ses deux équipes, et s'ils les nomment dès le titre.
-    val found = done.mapNotNull { f ->
+    val found0 = done.mapNotNull { f ->
         val vh = teamVariants(f.home); val va = teamVariants(f.away)
         if (vh.isEmpty() || va.isEmpty()) return@mapNotNull null
         fun both(t: String) = vh.any { t.contains(" $it ") } && va.any { t.contains(" $it ") }
-        val hits = cands.filter { k -> k.p.start >= f.kick + 100 * 60000L && both(k.txt) }.map { it to both(it.title) }
+        val year = Calendar.getInstance().apply { timeInMillis = f.kick }.get(Calendar.YEAR)
+        // Titre qui annonce une autre année : un match d'archives entre les mêmes équipes.
+        fun archive(t: String): Boolean { val y = RX_YEAR.findAll(t).map { it.value.toInt() }.toList(); return y.isNotEmpty() && y.none { it in year - 1..year + 1 } }
+        val hits = vh.flatMap { byWord[it.substringBefore(' ')].orEmpty() }.distinct()
+            .filter { k -> k.p.start >= f.kick + 100 * 60000L && both(k.txt) && !archive(k.title) }.sortedBy { it.p.start }.map { it to both(it.title) }
         if (hits.isEmpty()) null else f to hits
     }
+    // Les mêmes équipes ont joué deux fois (championnat et coupe) : la compétition nommée par le guide, sinon le match le plus récent.
+    val owner = HashMap<String, Fixture>()
+    fun pair(f: Fixture, k: Cand) = listOf(f.home.id.ifBlank { f.home.name }, f.away.id.ifBlank { f.away.name }).sorted().joinToString("+") + "@" + k.c.id + "_" + k.p.start
+    fun score(f: Fixture, k: Cand): Long = f.kick + (if (compNamed(f, k.txt)) 1000L * 86400000L else 0L)
+    for ((f, l) in found0) for ((k, _) in l) { val id = pair(f, k); val o = owner[id]; if (o == null || score(f, k) > score(o, k)) owner[id] = f }
+    val found = found0.mapNotNull { (f, l) -> l.filter { (k, _) -> owner[pair(f, k)] === f }.takeIf { it.isNotEmpty() }?.let { f to it } }
     // Un programme qui nomme plusieurs matchs différents (sans équipe commune) est une émission de résumés, dans toutes les langues.
     val named = HashMap<Cand, ArrayList<Fixture>>()
     for ((f, l) in found) for ((k, _) in l) named.getOrPut(k) { ArrayList() }.add(f)
@@ -606,6 +680,17 @@ fun SportsFind.reairs(fx: List<Fixture>, chans: List<Channel>, epg: Epg, footCat
         val hits = l.filter { (k, inTitle) -> inTitle || !several(k) }.map { it.first }
             .distinctBy { it.c.id.toString() + "_" + it.p.start }.sortedBy { it.p.start }.map { it.c to it.p }
         if (hits.isEmpty()) null else Match(f, hits)
+    }
+}
+
+private fun compNamed(f: Fixture, txt: String): Boolean {
+    val n = SportsFind.plain(f.comp)
+    return (n.isNotEmpty() && txt.contains(" $n ")) || when (f.slug) {
+        "uefa.champions" -> txt.contains(" champions ") || txt.contains(" campeones ")
+        "uefa.europa" -> txt.contains(" europa league ")
+        "uefa.europa.conf" -> txt.contains(" conference ")
+        "esp.1" -> txt.contains(" laliga ") || txt.contains(" la liga ")
+        else -> false
     }
 }
 
@@ -639,7 +724,7 @@ fun SportsScreen(
     val ctx = LocalContext.current
     var clock by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30000); clock = System.currentTimeMillis() } }
-    remember { FootPrefs.load(ctx); FootballSrc.restore(ctx); MatchCache.restore(ctx, FootballSrc.list, chans, epg); 0 }
+    remember { FootPrefs.load(ctx); FootballSrc.restore(ctx); MatchCache.restore(ctx, FootballSrc.list, chans, epg, FootballSrc.old); 0 }
     var fixtures by remember { mutableStateOf<List<Fixture>?>(FootballSrc.list.takeIf { it.isNotEmpty() }) }
     var err by remember { mutableStateOf("") }
     // Résultats (ESPN) : à l'entrée (la dernière liste s'affiche tout de suite, rechargée si elle a plus d'une minute),
@@ -674,12 +759,18 @@ fun SportsScreen(
     }
     // Rediffusions (recalculées avec le guide, et toutes les 10 min pour retirer celles passées).
     var reairM by remember { mutableStateOf(SportsMem.reairs) }
-    LaunchedEffect(fixtures, chans, epg.progs, cfg.footOnly, cfg.liveOnly, clock / 600000L) {
+    // Matchs plus anciens (jusqu'à 45 jours), chargés après les scores du jour.
+    var oldFx by remember { mutableStateOf(FootballSrc.old) }
+    LaunchedEffect(FootPrefs.comps, FootPrefs.clubs) {
+        delay(3000)
+        oldFx = try { FootballSrc.loadOld(ctx) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; FootballSrc.old }
+    }
+    LaunchedEffect(fixtures, oldFx, chans, epg.progs, cfg.footOnly, cfg.liveOnly, clock / 600000L) {
         val f = fixtures ?: return@LaunchedEffect
         if (epg.progs.isEmpty() && reairM.isNotEmpty()) return@LaunchedEffect
         val fo = cfg.footOnly.toHashSet()
         val lo = cfg.liveOnly.toHashSet()
-        val r = withContext(Dispatchers.Default) { SportsFind.reairs(f, chans, epg, fo, System.currentTimeMillis(), lo) }
+        val r = withContext(Dispatchers.Default) { SportsFind.reairs((f + oldFx).distinctBy { it.id }, chans, epg, fo, System.currentTimeMillis(), lo) }
         reairM = r; SportsMem.reairs = r
         if (epg.progs.isNotEmpty()) withContext(Dispatchers.IO) { MatchCache.save(ctx) }
     }
@@ -1506,7 +1597,7 @@ private fun whenPlayed(t: Long, now: Long): String {
     if (c.get(Calendar.YEAR) == d.get(Calendar.YEAR) && c.get(Calendar.DAY_OF_YEAR) == d.get(Calendar.DAY_OF_YEAR)) return "today"
     c.add(Calendar.DAY_OF_YEAR, -1)
     if (c.get(Calendar.YEAR) == d.get(Calendar.YEAR) && c.get(Calendar.DAY_OF_YEAR) == d.get(Calendar.DAY_OF_YEAR)) return "yesterday"
-    return SimpleDateFormat("EEE d", Locale.ENGLISH).format(java.util.Date(t))
+    return SimpleDateFormat(if (now - t < 7 * 86400000L) "EEE d" else "EEE d MMM", Locale.ENGLISH).format(java.util.Date(t))
 }
 
 private fun whenLabel(t: Long, now: Long): String {
