@@ -212,12 +212,15 @@ private fun SecHead(title: String, sub: String) {
 object RecKeep {
     var keep = false; var tab = 0; var last = ""; val rowLast = HashMap<String, String>()
     var lcIdx = 0; var lcOff = 0; var cont = 0; var sched = 0; var done = 0
+    var play = false      // parti regarder un enregistrement : au retour, la carte quittée est reprise
 }
 
 @Composable
-fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri: String, onAct: (String, String) -> Unit, onBack: () -> Unit) {
+fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri: String, onSend: (String, String) -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
-    val kept = remember { (RecKeep.keep && RailNav.back.isNotEmpty() && RailNav.back != "recs").also { RecKeep.keep = false } }
+    val played = remember { (RecKeep.keep && RecKeep.play).also { RecKeep.play = false } }
+    val kept = remember { (RecKeep.keep && (played || (RailNav.back.isNotEmpty() && RailNav.back != "recs"))).also { RecKeep.keep = false } }
+    val onAct: (String, String) -> Unit = { a, i -> if (a == "play") RecKeep.play = true; onSend(a, i) }
     var tab by remember { mutableStateOf(if (kept) RecKeep.tab else 0) }
     // Retour : depuis Scheduled / Recorded on revient d'abord sur All
     BackHandler { if (tab != 0) tab = 0 else RailNav.focusMenu?.invoke() ?: onBack() }   // en haut : Retour ouvre le menu
@@ -281,9 +284,20 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
     val scope = rememberCoroutineScope()
     val tabReqs = remember { List(3) { FocusRequester() } }
     val tabJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
-    val lsCont = androidx.compose.foundation.lazy.rememberLazyListState(if (kept) RecKeep.cont else 0)
-    val lsSched = androidx.compose.foundation.lazy.rememberLazyListState(if (kept) RecKeep.sched else 0)
-    val lsDone = androidx.compose.foundation.lazy.rememberLazyListState(if (kept) RecKeep.done else 0)
+    // Retour du lecteur : la carte quittée. Regardée jusqu'au bout, elle n'est plus dans « Continue watching » : la même dans « Recorded ».
+    val landOn = remember {
+        val k = RecKeep.last
+        if (!played || k.length < 2) "" else {
+            val id = k.substring(1)
+            if (k[0] == 'c' && cont.none { it.id == id }) "d$id" else k
+        }
+    }
+    // Place de cette carte dans sa rangée (les rangées ont pu changer pendant la lecture).
+    fun rowAt(pre: Char, l: List<Rec>, was: Int): Int =
+        if (landOn.isNotEmpty() && landOn[0] == pre) (l.indexOfFirst { it.id == landOn.substring(1) } - 1).coerceAtLeast(0) else if (kept) was else 0
+    val lsCont = androidx.compose.foundation.lazy.rememberLazyListState(rowAt('c', cont, RecKeep.cont))
+    val lsSched = androidx.compose.foundation.lazy.rememberLazyListState(rowAt('s', sched, RecKeep.sched))
+    val lsDone = androidx.compose.foundation.lazy.rememberLazyListState(rowAt('d', done, RecKeep.done))
     // Comme à l'accueil : la carte sélectionnée avance, la précédente reste visible à gauche, la suivante dépasse à droite
     fun snap(ls: androidx.compose.foundation.lazy.LazyListState, idx: Int, n: Int) {
         scope.launch {
@@ -311,8 +325,9 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
     val reqs = remember { mutableMapOf<String, FocusRequester>() }
     // Mémoire de la sélection (comme Netflix / Google TV) : chaque rangée garde sa carte, et l'écran la dernière carte choisie.
     val rowLast = remember { HashMap<String, String>().also { if (kept) it.putAll(RecKeep.rowLast) } }
-    val lastCard = remember { arrayOf(if (kept) RecKeep.last else "") }
-    fun memo(rk: String, k: String) { rowLast[rk] = k; lastCard[0] = k }
+    val lastCard = remember { arrayOf(if (landOn.isNotEmpty()) landOn else if (kept) RecKeep.last else "") }
+    val landed = remember { booleanArrayOf(false) }
+    fun memo(rk: String, k: String) { rowLast[rk] = k; lastCard[0] = k; landed[0] = true }
     // La carte existe-t-elle encore dans sa rangée ? (supprimée, ou sortie de « Continue watching »)
     fun alive(k: String): Boolean {
         if (k.length < 2) return false
@@ -370,7 +385,21 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
     val showDone = (tab == 0 || tab == 3) && done.isNotEmpty()
     val idxSched = if (showCont) 1 else 0
     val idxDone = idxSched + (if (showSched) 1 else 0)
-    val lc = androidx.compose.foundation.lazy.rememberLazyListState(if (kept) RecKeep.lcIdx else 0, if (kept) RecKeep.lcOff else 0)
+    // Rangée de la carte quittée : « Continue watching » a pu apparaître au-dessus pendant la lecture.
+    val landRow = remember {
+        val id = landOn.drop(1)
+        fun grp(l: List<Rec>) = l.groupBy { dfKey.format(Date(it.start)) }.values.indexOfFirst { g -> g.any { it.id == id } }
+        if (landOn.isEmpty()) -1 else when (landOn[0]) {
+            'c' -> if (showCont) 0 else -1
+            's' -> if (!showSched) -1 else if (tab == 0) idxSched else grp(sched)
+            else -> if (!showDone) -1 else if (tab == 0) idxDone else grp(done)
+        }
+    }
+    val lc = androidx.compose.foundation.lazy.rememberLazyListState(if (landRow >= 0) landRow else if (kept) RecKeep.lcIdx else 0, if (kept && landRow < 0) RecKeep.lcOff else 0)
+    LaunchedEffect(Unit) {
+        // Dès que la carte est affichée, elle reprend la sélection.
+        if (played) for (i in 0 until 25) { if (landed[0]) break; focusLast(); delay(40) }
+    }
     val tabFirst = remember { booleanArrayOf(kept) }
     LaunchedEffect(tab) {
         lastRow = -1
@@ -563,7 +592,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
                             }
                         }
                     } else itemsIndexed(schedGroups, key = { _, g -> "s_" + g.first().id }) { gi, g ->
-                        val st = androidx.compose.foundation.lazy.rememberLazyListState()
+                        val st = androidx.compose.foundation.lazy.rememberLazyListState(rowAt('s', g, 0))
                         Column {
                             SecHead(dayLabel(g.first().start, false), "${g.size} scheduled")
                             androidx.compose.foundation.lazy.LazyRow(state = st, modifier = Modifier.fadeEnd(st).focusProperties { enter = { rowEnter("s_" + g.first().id) } }.focusGroup().endBump("s_" + g.first().id, "s" + g.last().id), horizontalArrangement = Arrangement.spacedBy(gap), contentPadding = rowPad) {
@@ -581,7 +610,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
                             }
                         }
                     } else itemsIndexed(doneGroups, key = { _, g -> "d_" + g.first().id }) { gi, g ->
-                        val st = androidx.compose.foundation.lazy.rememberLazyListState()
+                        val st = androidx.compose.foundation.lazy.rememberLazyListState(rowAt('d', g, 0))
                         Column {
                             SecHead(dayLabel(g.first().start, true), if (gi == 0) "Newest first · Hold OK to delete or rename" else "${g.size} recorded")
                             androidx.compose.foundation.lazy.LazyRow(state = st, modifier = Modifier.fadeEnd(st).focusProperties { enter = { rowEnter("d_" + g.first().id) } }.focusGroup().endBump("d_" + g.first().id, "d" + g.last().id), horizontalArrangement = Arrangement.spacedBy(gap), contentPadding = rowPad) {

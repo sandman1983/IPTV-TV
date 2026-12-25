@@ -96,7 +96,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     val ctx = LocalContext.current
     val player = remember(rec.id) {
         ExoPlayer.Builder(ctx, PlayerPrefs.renderers(ctx))
-            .setMediaSourceFactory(OneLine.gate(DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx))))
+            .setMediaSourceFactory(OneLine.gate(DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx), RecTs.extractors(ctx))))
             .build()
     }
     // Un enregistrement prend la connexion (abonnement à une seule) : le film ou le replay se ferme, à la même place pour la reprise.
