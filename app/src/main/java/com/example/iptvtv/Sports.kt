@@ -2022,7 +2022,9 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
             SportsMem.matches = r; ms = r; clock = System.currentTimeMillis()
         }
     }
-    val m = ms.firstOrNull { it.key == SportsMem.watching } ?: ms.firstOrNull { mm -> mm.chans.any { it.first.id == cur.id } }
+    // Rediffusion d'un match plus ancien (plus de 7 jours) : il n'est que dans la liste des rediffusions.
+    val m = ms.firstOrNull { it.key == SportsMem.watching } ?: SportsMem.reairs.firstOrNull { it.key == SportsMem.watching }
+        ?: ms.firstOrNull { mm -> mm.chans.any { it.first.id == cur.id } }
     val fx = m?.fx
     val live = fx != null && isLive(fx, clock)
     // Match vu en direct : quand il se termine, il ne devient pas une « rediffusion » dans le lecteur.

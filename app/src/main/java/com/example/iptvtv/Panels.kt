@@ -75,6 +75,19 @@ private val P_SUB_DARK: Color get() = Th.sub
 
 // Réglages en deux colonnes : la colonne des sections reste visible à gauche du contenu.
 // items / head / focusId : utilisés aussi par les panneaux chaîne et catégorie (sections propres + en-tête).
+// Touche Retour dans un panneau à deux côtés : du côté droit, elle ramène d'abord à la colonne de gauche (section ouverte) ;
+// de la colonne, elle ferme. toNav : vrai si la sélection vient d'y aller.
+class NavFoc {
+    var inCol = false; set(v) { field = v; if (v) tried = false }
+    var take: (() -> Boolean)? = null
+    private var tried = false       // la colonne n'a pas pris la sélection au premier appui : le suivant ferme, jamais bloqué
+    fun toNav(): Boolean {
+        if (inCol || tried) { tried = false; return false }
+        val ok = try { take?.invoke() == true } catch (e: Exception) { false }
+        tried = ok
+        return ok
+    }
+}
 class SNav(
     val active: String, val focusNav: BooleanArray = booleanArrayOf(false),
     val items: List<Pair<String, String>> = SNAV_ITEMS,
@@ -82,6 +95,7 @@ class SNav(
     val focusId: String? = null,
     val icons: Boolean = true,      // false : sections sans icône (ex. catégories)
     val focusGo: Boolean = false,   // true : la section s'ouvre quand on s'y pose (0,3 s), sans OK (réglages, audio & sous-titres)
+    val foc: NavFoc? = null,
     val noGo: Set<String> = emptySet(), // sections qui font une action (Move, Delete...) : elles restent sur OK
     val go: (String) -> Unit
 )
@@ -887,6 +901,11 @@ fun ColumnScope.SNavItems(snav: SNav) {
     // où la page changeait : la sélection revenait sur la catégorie).
     val opening = remember { booleanArrayOf(true) }
     LaunchedEffect(Unit) { delay(700); opening[0] = false }
+    val foc = snav.foc
+    if (foc != null) {
+        SideEffect { foc.take = { navReqs[fid]?.let { it.requestFocus(); true } ?: false } }
+        DisposableEffect(foc) { onDispose { foc.take = null; foc.inCol = false } }
+    }
     // Petite barre dorée : dans la colonne, elle suit la sélection tout de suite (la page suit 0,3 s après) ;
     // hors de la colonne, elle reste sur la section ouverte.
     var colFoc by remember { mutableStateOf(false) }
@@ -894,7 +913,7 @@ fun ColumnScope.SNavItems(snav: SNav) {
     val scrollJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     Column(
         Modifier.weight(1f, fill = false)
-            .onFocusChanged { inCol[0] = it.hasFocus; colFoc = it.hasFocus }
+            .onFocusChanged { inCol[0] = it.hasFocus; colFoc = it.hasFocus; snav.foc?.inCol = it.hasFocus }
             .focusProperties {
                 // Juste après un appui long sur OK dans un panneau déjà ouvert (la page change pendant que la touche est encore
                 // enfoncée) : la colonne ne prend pas la sélection au passage — elle va sur le premier élément de la nouvelle page.
@@ -1742,6 +1761,7 @@ fun ChannelEditor(
     var page by remember { mutableStateOf(startPage.ifEmpty { if (quick) "quick" else "edit" }) }
     val navFocus = remember { booleanArrayOf(true) }
     var navAt by remember { mutableStateOf("edit") }
+    val navFoc = remember { NavFoc() }
     // « Edit channel » : au retour d'une de ses pages (EPG ID, logo, nom…), la sélection revient sur la ligne quittée.
     val editMem = remember { PMem { "edit" } }
     var catNew by remember { mutableStateOf(false) }   // Category : retour de « New category » sans enregistrer
@@ -1790,6 +1810,8 @@ fun ChannelEditor(
             page == "newcat" -> { catNew = true; page = "cat" }
             page == "bulkcat" -> page = "move"
             page == "bulknew" -> page = "bulkcat"
+            // Côté droit d'une section : d'abord la colonne de gauche.
+            page in listOf("edit", "cat", "vis") && navFoc.toNav() -> { }
             page == "quick" || !quick || (page == "ver" && startPage == "ver") -> onClose()
             // Retour du menu rapide : sur la ligne quittée (Other version / Edit channel).
             page == "ver" -> { quickAt = "ver"; page = "quick" }
@@ -1856,7 +1878,7 @@ fun ChannelEditor(
     // Sur Move (sauf "placer"), la colonne montre les outils à la place.
     val pside = PSide("Channel") { compact -> ChanSideCard(e, now, compact) }
     val navItems = listOf("edit" to "Edit channel", "cat" to "Category", "move" to "Move", "vis" to "Show / Hide")
-    val snav = SNav(sec, navFocus, navItems, head = { ChanHead(e) }, focusId = navAt) { id ->
+    val snav = SNav(sec, navFocus, navItems, head = { ChanHead(e) }, focusId = navAt, foc = navFoc) { id ->
         navAt = id
         when (id) {
             "find" -> { PicFind.title = nowTitle; onClose() }
@@ -2175,6 +2197,7 @@ fun CategoryEditor(
     val visCats = remember(all) { all.filter { !it.hidden }.map { it.cat }.distinct() }
     val catShown = remember(all) { all.groupBy { it.cat }.mapValues { e -> e.value.any { !it.hidden } } }
 
+    val navFoc = remember { NavFoc() }
     // Country : au retour de « Add a country » / « Remove a country », la sélection revient sur la ligne quittée.
     val coMem = remember { PMem { "country" } }
     fun back() {
@@ -2182,7 +2205,7 @@ fun CategoryEditor(
             "rename" -> page = "edit"
             "addco", "delco" -> page = "country"
             "move" -> if (catPlacing) catPlacing = false else { navAt = "move"; navFocus[0] = true; page = "edit" }
-            else -> onClose()
+            else -> if (!navFoc.toNav()) onClose()
         }
     }
     val sec = if (page == "rename") "edit" else if (page == "addco" || page == "delco") "country" else page
@@ -2217,7 +2240,7 @@ fun CategoryEditor(
             sec, navFocus,
             listOf("newcat" to "New category", "edit" to "Edit category", "move" to "Move", "country" to "Country", "vis" to "Show / Hide", "del" to "Delete"),
             head = { CatSideCard(cur, countryLabel(countryOf(cur, cfg)) + if (cfg.catCountry.containsKey(cur)) "" else " (auto)", inCat.size, inCat.count { it.hidden }) },
-            focusId = navAt
+            focusId = navAt, foc = navFoc
         ) { id ->
             navAt = id
             when (id) {
@@ -2399,6 +2422,7 @@ fun SettingsHub(
     // Rouverts : les réglages reviennent sur la dernière section visitée (tant que l'app tourne).
     var page by remember { mutableStateOf(if (startPage.isEmpty()) SetMem.sec.ifEmpty { "sources" } else startPage) }
     val navFocus = remember { booleanArrayOf(startPage.isEmpty()) }
+    val navFoc = remember { NavFoc() }
     var themeKeep by remember { mutableStateOf(-1) }
     var chFoc by remember { mutableStateOf(-1) }
     // Page « Online info » : la sélection revient sur la clé qu'on vient de quitter.
@@ -2568,7 +2592,7 @@ fun SettingsHub(
     fun back() {
         msg = ""
         when (page) {
-            "", "sources", "guides", "channels", "player", "dvr", "display", "remote", "about" -> onExit()
+            "", "sources", "guides", "channels", "player", "dvr", "display", "remote", "about" -> if (!navFoc.toNav()) onExit()
             "rc_pick", "rc_learn" -> page = "remote"
             "pick_tsjump" -> page = "player"
             "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad", "pick_skip" -> page = "player"
@@ -2672,7 +2696,7 @@ fun SettingsHub(
         else -> "display"
     }
     SideEffect { if (page.isNotEmpty()) SetMem.sec = sec }
-    val snav = if (page.isEmpty()) null else SNav(sec, navFocus, focusGo = true) { page = it }
+    val snav = if (page.isEmpty()) null else SNav(sec, navFocus, focusGo = true, foc = navFoc) { page = it }
     // Appui long qui change de page : la ligne choisie disparaît. La sélection attend ici (point invisible, jamais atteint avec
     // les flèches) le temps que la nouvelle page la prenne ; sinon elle partait dans l'écran derrière, qui défilait ou ouvrait son menu.
     val park = remember { FocusRequester() }
