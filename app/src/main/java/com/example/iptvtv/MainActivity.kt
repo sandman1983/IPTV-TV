@@ -673,6 +673,7 @@ fun App() {
     // Réglages ouverts depuis Films / Séries / Enregistrements : l'écran reste dessous (assombri), comme Netflix / Google TV ;
     // pas de chaîne en direct qui démarre, rien ne se recharge à la fermeture.
     val setOver = screen == "settings" && sources.isNotEmpty() && menuFrom in setOf("movies", "series", "vod", "recs")
+    SideEffect { if (RailNav.over.value != setOver) RailNav.over.value = setOver }
     // Recherche ouverte depuis Films / Séries / Enregistrements / Football : même principe, l'écran reste dessous (assombri).
     // La chaîne en direct reste arrêtée derrière Films ; dans Football elle continue dans son petit téléviseur.
     val searchOver = screen == "search" && menuFrom in setOf("movies", "series", "vod", "recs", "sports")

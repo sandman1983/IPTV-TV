@@ -66,6 +66,9 @@ object RailNav {
     var hasFocus = false
     // Menu ouvert (élargi) : le guide glisse vers la droite.
     val open = androidx.compose.runtime.mutableStateOf(false)
+    // Réglages ouverts par-dessus l'écran : quand leur page change, la sélection passe un instant par ce menu (caché derrière) ;
+    // il ne s'ouvre pas, ne s'allume pas et ne répond pas (sinon il clignotait, ex. OK maintenu sur une source).
+    val over = androidx.compose.runtime.mutableStateOf(false)
     // Le menu vient de s'ouvrir sur l'icône d'un écran quitté (Recherche, Réglages…) : Retour le referme sur l'écran affiché.
     var returning = false
 }
@@ -115,7 +118,9 @@ object RailPrefs {
 @Composable
 fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit)? = null) {
     val fm = LocalFocusManager.current
-    var open by remember { mutableStateOf(false) }
+    var foc by remember { mutableStateOf(false) }
+    val open = foc && !RailNav.over.value
+    androidx.compose.runtime.SideEffect { if (RailNav.open.value != open) RailNav.open.value = open }
     val w by animateDpAsState(if (open) RAIL_OPEN else RAIL_W, label = "railw")
     val dim by animateFloatAsState(if (open) 1f else 0f, label = "raildim")
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -187,7 +192,7 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
         Column(
             Modifier.fillMaxHeight().width(w)
                 .background(if (open) Th.header else Th.headerP)
-                .onFocusChanged { open = it.hasFocus; RailNav.hasFocus = it.hasFocus; RailNav.open.value = it.hasFocus; if (!it.hasFocus) RailNav.returning = false }
+                .onFocusChanged { foc = it.hasFocus; RailNav.hasFocus = it.hasFocus; if (!it.hasFocus) RailNav.returning = false }
                 // En entrant dans le menu : la sélection va sur l'écran en cours (Accueil sur l'accueil), pas sur l'élément le plus proche ;
                 // au retour de Recherche / Réglages / Multiview : sur leur icône (sinon cette règle renvoyait la sélection sur Accueil).
                 .focusProperties { enter = { d ->
@@ -198,6 +203,7 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
                 // Sans groupe de focus, la règle "enter" n'était pas appliquée : Gauche allait sur l'élément à la même hauteur (Recherche).
                 .focusGroup()
                 .onPreviewKeyEvent {
+                    if (RailNav.over.value) return@onPreviewKeyEvent false
                     // Retour (ou Droite) : on referme le menu et on revient sur l'écran.
                     // Retour dans le menu : vers l'Accueil (le haut de l'app) ; sur l'Accueil, le menu se referme.
                     // (Avant : Retour refermait le menu sur l'écran, dont Retour rouvrait le menu… sans fin.)
@@ -232,7 +238,8 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
 
 @Composable
 private fun RailRow(item: RailItem, active: Boolean, open: Boolean, req: FocusRequester, rowH: androidx.compose.ui.unit.Dp = 38.dp, onClick: () -> Unit) {
-    var f by remember { mutableStateOf(false) }
+    var foc by remember { mutableStateOf(false) }
+    val f = foc && !RailNav.over.value
     val solid = f && Th.solidFocus
     val col = when {
         solid -> Th.focusText
@@ -249,8 +256,8 @@ private fun RailRow(item: RailItem, active: Boolean, open: Boolean, req: FocusRe
                 // Même sélecteur que le reste de l'app : fin cadre verre.
                 .then(if (f) Modifier.glassFrame(RoundedCornerShape(11.dp), width = 2.dp) else Modifier)
                 .focusRequester(req)
-                .onFocusChanged { f = it.isFocused }
-                .clickable { onClick() }
+                .onFocusChanged { foc = it.isFocused }
+                .clickable { if (!RailNav.over.value) onClick() }
                 .padding(start = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
