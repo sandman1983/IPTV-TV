@@ -66,9 +66,15 @@ fun saveRecs(c: Context, l: List<Rec>) {
         )
     }
     c.getSharedPreferences("rec", 0).edit().putString("j", a.toString()).apply()
+    RecAlarm.plan(c, l)     // le réveil suit la liste
 }
 
-private class Counter(var n: Long = 0)
+private class Counter {
+    var at = 0L         // premières images reçues
+    var why = ""        // dernière raison d'un échec
+    var n: Long = 0L
+        set(v) { if (field == 0L && v > 0L) at = System.currentTimeMillis(); field = v }
+}
 
 object Dvr {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -120,10 +126,12 @@ object Dvr {
     // et reprend si le programme n'est pas fini. Les fichiers perdus par les anciennes versions reviennent dans la liste.
     fun cleanup(ctx: Context, cfg: Cfg) {
         val now = System.currentTimeMillis()
+        cleaned = true
+        // D'un bloc : l'app et le service d'arrière-plan peuvent passer ici en même temps.
         synchronized(this) {
             saveRecs(ctx, loadRecs(ctx).filter { !(it.kind == "rem" && it.state != "scheduled" && it.stop < now - 86400000L) })
+            for (r in loadRecs(ctx)) if (r.state == "recording" && !jobs.containsKey(r.id)) closePart(ctx, r.id, "Incomplete: the app was closed during the recording", cfg)
         }
-        for (r in loadRecs(ctx)) if (r.state == "recording" && !jobs.containsKey(r.id)) closePart(ctx, r.id, "Incomplete: the app was closed during the recording", cfg)
         try { findLost(ctx, cfg) } catch (e: Exception) { }
         tick++
     }
@@ -244,6 +252,81 @@ object Dvr {
     fun active(): Boolean = jobs.isNotEmpty()
     fun current(ctx: Context): List<Rec> = loadRecs(ctx).filter { jobs.containsKey(it.id) }
 
+    // ----- Enregistrements programmés : la même règle pour l'app ouverte et pour le service d'arrière-plan -----
+    @Volatile var cleaned = false
+    private const val NO_DISK = "The USB drive was not found"
+    // Ce qu'attend un enregistrement dont l'heure est passée.
+    private val waits = ConcurrentHashMap<String, String>()
+
+    // Le dossier choisi répond-il ? (clé débranchée, ou pas encore réveillée)
+    private fun diskReady(ctx: Context, cfg: Cfg): Boolean {
+        if (cfg.dvrUri.isBlank()) return true
+        return try {
+            val tree = Uri.parse(cfg.dvrUri)
+            val dir = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+            ctx.contentResolver.query(dir, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)?.use { it.moveToFirst() } ?: false
+        } catch (e: Exception) { false }
+    }
+
+    // Un enregistrement programmé : lancé si c'est l'heure (vrai), manqué si le programme est fini. (hors du fil principal)
+    fun due(ctx: Context, r: Rec, cfg: Cfg): Boolean {
+        val now = System.currentTimeMillis()
+        if (now >= r.stop + cfg.recStop * 60000L) {
+            val why = waits.remove(r.id) ?: if (r.id in OneLine.waited) "Another recording was using your connection" else "The Shield was off or Elite TV could not start"
+            if (loadRecs(ctx).none { it.id == r.id && it.state == "scheduled" }) return false
+            update(ctx, r.id) { if (it.state == "scheduled") it.copy(state = "failed", note = why) else it }
+            RecNews.add(ctx, r.id)
+            return false
+        }
+        if (now < r.start - cfg.recStart * 60000L) return false
+        val h = OneLine.holder(r.url)
+        if (h != null) {
+            // Une seule connexion : l'autre enregistrement finit d'abord ; dans sa marge de fin, il laisse la place.
+            OneLine.waited.add(r.id)
+            val o = loadRecs(ctx).firstOrNull { it.id == h.id }
+            if (h.id != r.id && o != null && now >= o.stop) stop(h.id)
+            return false
+        }
+        if (!diskReady(ctx, cfg)) {
+            // Jamais ailleurs que dans le dossier choisi : on attend la clé jusqu'à la fin du programme.
+            if (waits.put(r.id, NO_DISK) == null && RecService.seen) say(ctx.applicationContext, "$NO_DISK. Waiting for it to record: ${r.title}")
+            return false
+        }
+        start(ctx, r, cfg)
+        return true
+    }
+
+    // Un enregistrement programmé commence dans la minute, ou attend encore (clé, connexion).
+    fun pending(ctx: Context): Boolean {
+        val l = loadRecs(ctx).filter { it.kind == "rec" && it.state == "scheduled" }
+        if (l.isEmpty()) return false
+        val cfg = loadCfg(ctx)
+        val now = System.currentTimeMillis()
+        return l.any { now >= it.start - cfg.recStart * 60000L - 90_000L && now < it.stop + cfg.recStop * 60000L }
+    }
+
+    // Un passage du service d'arrière-plan.
+    fun turn(ctx: Context) {
+        val cfg = loadCfg(ctx)
+        if (!cleaned) cleanup(ctx, cfg)
+        for (r in loadRecs(ctx)) if (r.kind == "rec" && r.state == "scheduled") due(ctx, r, cfg)
+    }
+
+    // La raison d'un échec, en clair.
+    private fun why(e: Exception): String {
+        val m = e.message.orEmpty()
+        val code = if (m.startsWith("HTTP ")) m.substring(5).trim().toIntOrNull() ?: 0 else 0
+        return when {
+            code == 404 || code in 500..508 -> "The channel did not answer"
+            code >= 400 -> "Your provider refused the connection (used on another device?)"
+            e is java.net.UnknownHostException || m.contains("ENETUNREACH") || m.contains("Network is unreachable") -> "No internet connection"
+            e is java.net.SocketTimeoutException || e is java.net.ConnectException -> "The channel did not answer"
+            m == "No data received" -> "The channel sent no picture"
+            e is java.io.FileNotFoundException || e is IllegalArgumentException || e is SecurityException || m.startsWith("Cannot ") -> NO_DISK
+            else -> m.ifBlank { "Error" }
+        }
+    }
+
     // On quitte l'app : ce qui est enregistré est gardé, et la suite n'est pas reprise au prochain lancement.
     @Synchronized
     fun closeAll(ctx: Context) {
@@ -356,6 +439,8 @@ object Dvr {
     @Synchronized
     fun start(ctx: Context, r: Rec, cfg: Cfg) {
         if (jobs.containsKey(r.id)) return
+        // Déjà fait entre-temps (l'app et le service regardent tous les deux la liste).
+        if (loadRecs(ctx).none { it.id == r.id && it.state == "scheduled" }) return
         // Une seule connexion, déjà prise par un autre enregistrement : on attend son tour.
         val key = OneLine.key(r.url)
         if (key.isNotEmpty() && OneLine.live.containsKey(key)) return
@@ -368,11 +453,16 @@ object Dvr {
             var path = ""
             var again = false
             val cnt = Counter()
+            // Commencé en retard (clé absente, connexion refusée) : la raison est gardée, et le début est celui des images.
+            val held = waits.remove(r.id)?.takeIf { t0 > r.start + 60000L }
+            fun begun(x: Rec): Rec = if (cnt.at > t0 + 60000L) x.copy(start = minOf(cnt.at, maxOf(x.start, x.stop - 60000L))) else x
+            fun late(): String = (held ?: if (cnt.at > t0 + 60000L) cnt.why.ifBlank { null } else null)?.let { "Incomplete: started late. $it" }.orEmpty()
             // Arrêt avant l'heure : ce qui est écrit reste un enregistrement qu'on peut lire, marqué incomplet.
             fun cut(why: String) {
                 val now = System.currentTimeMillis()
-                if (cnt.n > 0L) update(app, r.id) { it.copy(state = "done", path = path, note = "Incomplete: $why", stop = now.coerceAtMost(it.stop).coerceAtLeast(it.start + 60000L)) }
+                if (cnt.n > 0L) update(app, r.id) { begun(it).copy(state = "done", path = path, note = "Incomplete: $why", stop = now.coerceAtMost(it.stop).coerceAtLeast(it.start + 60000L)) }
                 else { deleteFile(app, path); update(app, r.id) { it.copy(state = "failed", path = "", note = why) } }
+                RecNews.add(app, r.id)
             }
             try {
                 if (sess != null) OneLine.claim(sess)
@@ -384,10 +474,14 @@ object Dvr {
                 flush(app)
                 val su = StreamHdr.split(r.url)
                 os.use { out -> kotlinx.coroutines.withContext(recHdr.asContextElement(su.second)) { recordStream(su.first, DiskOut(out, sess), endAt, cnt) } }
-                update(app, r.id) { it.copy(state = "done", path = path) }
+                val lt = late()
+                update(app, r.id) { begun(it).copy(state = "done", path = path, note = lt) }
+                if (lt.isNotEmpty()) RecNews.add(app, r.id)
             } catch (ce: CancellationException) {
                 val t = System.currentTimeMillis()
-                update(app, r.id) { it.copy(state = "done", path = path, stop = t.coerceAtMost(it.stop).coerceAtLeast(it.start + 60000L)) }
+                // Arrêté à la main pendant qu'il attendait encore les premières images : pas de fichier vide.
+                if (cnt.n == 0L && cnt.why.isNotEmpty()) { deleteFile(app, path); update(app, r.id) { it.copy(state = "failed", path = "", note = cnt.why) } }
+                else update(app, r.id) { begun(it).copy(state = "done", path = path, stop = t.coerceAtMost(it.stop).coerceAtLeast(it.start + 60000L)) }
                 throw ce
             } catch (ex: DiskError) {
                 // Disque qui limite la taille d'un fichier (4 Go en FAT32) : la suite va dans un nouveau fichier.
@@ -398,7 +492,7 @@ object Dvr {
                     say(app, "$why. Recording stopped: ${r.title}")
                 }
             } catch (ex: Exception) {
-                cut(ex.message ?: "Error")
+                cut(why(ex))
             } finally {
                 if (sess != null) OneLine.release(sess)
                 jobs.remove(r.id)
@@ -508,6 +602,8 @@ object Dvr {
     // l'heure de fin (comme TiviMate) ; un petit trou vaut mieux qu'un enregistrement coupé en deux.
     private suspend fun recordStream(url: String, out: OutputStream, endAt: Long, cnt: Counter) {
         var fails = 0
+        var last: IOException? = null
+        var alone = false
         while (System.currentTimeMillis() < endAt - 3000L) {
             currentCoroutineContext().ensureActive()
             val before = cnt.n
@@ -519,12 +615,14 @@ object Dvr {
             } catch (ex: IOException) {
                 // Rien reçu du tout et plusieurs échecs de suite : le flux ne répond pas, on abandonne.
                 // Une seule connexion : le fournisseur met parfois plus de temps à voir l'ancienne fermée.
-                if (cnt.n == 0L && ++fails >= (if ((out as? DiskOut)?.s != null) 8 else 3)) throw ex
+                // Personne devant l'écran (réveil en veille, app fermée) : on insiste jusqu'à la fin du programme,
+                // le réseau se réveille ou l'autre appareil libère la connexion.
+                if (cnt.n == 0L) { cnt.why = why(ex); alone = alone || !RecService.seen; if (++fails >= (if ((out as? DiskOut)?.s != null) 8 else 3) && !alone) throw ex; last = ex }
             }
             if (cnt.n > before) fails = 0
-            if (System.currentTimeMillis() < endAt - 3000L) kotlinx.coroutines.delay(2000)
+            if (System.currentTimeMillis() < endAt - 3000L) kotlinx.coroutines.delay(if (fails > 10) 15000 else 2000)
         }
-        if (cnt.n == 0L) throw IOException("No data received")
+        if (cnt.n == 0L) throw last ?: IOException("No data received")
     }
 
     private suspend fun recordOnce(url: String, out: OutputStream, endAt: Long, cnt: Counter) {

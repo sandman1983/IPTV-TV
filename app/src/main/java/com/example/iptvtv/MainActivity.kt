@@ -586,6 +586,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() { super.onStart(); RecService.seen = true }
+    override fun onStop() { RecService.seen = false; super.onStop() }
+
     // Compose can throw while moving focus during a fast scroll (a known library bug).
     // Ignore that single key press instead of closing the app.
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
@@ -638,6 +641,19 @@ fun ReminderBox(r: Rec, modifier: Modifier, head: String = "Reminder", yes: Stri
             FocusRow(onWatch, Modifier.width(140.dp).focusRequester(fr), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text(yes, color = fcolor(Th.w), fontSize = 16.sp) }
             FocusRow(onClose, Modifier.width(140.dp), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text(no, color = fcolor(Th.w), fontSize = 16.sp) }
         }
+    }
+}
+
+// Même boîte que le rappel, sans boutons : elle s'en va toute seule.
+@Composable
+fun RecNewsCard(r: Rec, more: Int, modifier: Modifier) {
+    DarkZone()
+    Column(modifier.width(360.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)) {
+        Text(if (r.state == "failed") "Not recorded" else "Recorded in part", color = Th.sel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(r.title, color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(niceName(r.chName) + " · " + hm(r.start), color = MUTED, fontSize = 14.sp, modifier = Modifier.padding(bottom = 2.dp))
+        Text(r.note.removePrefix("Incomplete: ").replaceFirstChar { it.uppercase() }, color = Th.text, fontSize = 13.sp)
+        if (more > 0) Text("+ $more more in Recordings", color = MUTED, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -1070,19 +1086,9 @@ fun App() {
             for (r in loadRecs(ctx)) {
                 if (r.state != "scheduled") continue
                 if (r.kind == "rec") {
-                    if (now >= r.stop + c.recStop * 60000L) {
-                        Dvr.update(ctx, r.id) { it.copy(state = "failed", note = if (r.id in OneLine.waited) "Missed (another recording was using your connection)" else "Missed (app was not running)") }
-                    } else if (now >= r.start - c.recStart * 60000L) {
-                        val h = OneLine.holder(r.url)
-                        if (h != null) {
-                            // Une seule connexion : l'autre enregistrement finit d'abord ; dans sa marge de fin, il laisse la place.
-                            OneLine.waited.add(r.id)
-                            val o = loadRecs(ctx).firstOrNull { it.id == h.id }
-                            if (h.id != r.id && o != null && now >= o.stop) Dvr.stop(h.id)
-                        } else {
-                            if (recWarn?.id == r.id) recWarn = null
-                            Dvr.start(ctx, r, c)
-                        }
+                    if (now >= r.start - c.recStart * 60000L || now >= r.stop + c.recStop * 60000L) {
+                        // Même règle que le service d'arrière-plan (clé absente, connexion prise, programme fini).
+                        if (withContext(Dispatchers.IO) { Dvr.due(ctx, r, c) } && recWarn?.id == r.id) recWarn = null
                     } else if (now >= r.start - c.recStart * 60000L - 65000L && r.id !in warned) {
                         warned.add(r.id)
                         if (((full && screen == "") || screen == "catchplay") && OneLine.holder(r.url) == null && OneLine.inUse(r.url)) recWarn = r
@@ -1097,6 +1103,16 @@ fun App() {
                 }
             }
             delay(10000)
+        }
+    }
+    // Enregistrement manqué ou incomplet pendant l'absence : dit une fois, sans prendre la sélection.
+    var recNews by remember { mutableStateOf<List<Rec>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2500)
+            if (!SplashState.done || !RecService.seen || crash != null) continue
+            val l = withContext(Dispatchers.IO) { RecNews.take(ctx) }
+            if (l.isNotEmpty()) { recNews = l; delay(12000); recNews = emptyList() }
         }
     }
     LaunchedEffect(reminder) {
@@ -1134,6 +1150,7 @@ fun App() {
                 stopped[0] = true
                 // On quitte l'app : la rangée de l'accueil de la Shield se met à jour.
                 ShieldRow.soon(ctx)
+                RecAlarm.plan(ctx)      // marges changées dans les réglages : le réveil suit
                 // L'enregistrement continue sans l'app : un court message le dit.
                 if (activityOf(ctx)?.isChangingConfigurations != true) Dvr.running(ctx).firstOrNull()?.let {
                     Toast.makeText(ctx.applicationContext, "Still recording: " + it.title, Toast.LENGTH_LONG).show()
@@ -1833,6 +1850,8 @@ fun App() {
                     }
                 }
             }
+            val rn = recNews.firstOrNull()
+            if (rn != null && recWarn == null && reminder == null) RecNewsCard(rn, recNews.size - 1, Modifier.align(Alignment.TopEnd).padding(24.dp))
             val rw = recWarn
             if (rw != null) {
                 ReminderBox(
