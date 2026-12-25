@@ -2628,13 +2628,13 @@ private fun DetailPage(
         if (t == null) Pair(if (d == null) "Loading episodes…" else "No episodes", {})
         else {
             val x = w(t)
-            val lbl = if (part(x)) "Resume S${t.season} · E${t.num} · ${((x!!.second - x.first) / 60000L).coerceAtLeast(1L)} min left"
+            val lbl = if (part(x)) "Resume S${t.season} · E${t.num} · ${barDur((x!!.second - x.first).coerceAtLeast(60000L))} left"
                       else "Play S${t.season} · E${t.num}"
             Pair(lbl, { onPlayEp(v, t, !part(x)) })
         }
     } else {
         val x = Watch.get(ctx, vodRecId(v))
-        if (part(x)) Pair("Resume · ${((x!!.second - x.first) / 60000L).coerceAtLeast(1L)} min left", { onPlayMovie(v, false) })
+        if (part(x)) Pair("Resume · ${barDur((x!!.second - x.first).coerceAtLeast(60000L))} left", { onPlayMovie(v, false) })
         else Pair("Play", { onPlayMovie(v, true) })
     }
     val movieResumable = !ser && part(Watch.get(ctx, vodRecId(v)))
@@ -2949,7 +2949,7 @@ private fun DetailPage(
                                 val durTxt = listOfNotNull(
                                     if (le.durMs > 0L) durLabel(le.durMs) else null,
                                     airTxt,
-                                    if (part(lx)) "${((lx!!.second - lx.first) / 60000L).coerceAtLeast(1L)} min left" else if (done(lx)) "Watched" else null
+                                    if (part(lx)) "${barDur((lx!!.second - lx.first).coerceAtLeast(60000L))} left" else if (done(lx)) "Watched" else null
                                 ).joinToString(" · ")
                                 if (durTxt.isNotBlank()) Text("  ·  $durTxt", color = Th.sub, fontSize = 13.sp, maxLines = 1, softWrap = false)
                             }
@@ -3458,7 +3458,7 @@ private fun SeriesPanel(v: Vod, s: Source?, onPlay: (Ep, Boolean) -> Unit, onClo
                         val done = w != null && w.second > 0L && w.first >= w.second * 0.95
                         val part = w != null && w.first > 5000L && !done
                         val left = if (part) ((w!!.second - w.first) / 60000L).coerceAtLeast(1L) else 0L
-                        val sub = listOfNotNull(durLabel(dur).ifBlank { null }, if (done) "✓ Watched" else if (part) "$left min left" else null).joinToString(" · ")
+                        val sub = listOfNotNull(durLabel(dur).ifBlank { null }, if (done) "✓ Watched" else if (part) "${barDur(left * 60000L)} left" else null).joinToString(" · ")
                         PItem(
                             "E${e.num} · " + e.title.ifBlank { "Episode ${e.num}" }, sub, { onPlay(e, !part) },
                             autoFocus = if (target != null && target.season == season) e.id == target.id else idx == 0,

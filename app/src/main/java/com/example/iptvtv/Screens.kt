@@ -1439,7 +1439,7 @@ fun SearchScreen(
                                 c, n, p?.title ?: "No information",
                                 if (p != null) "${hm(p.start)} – ${hm(p.stop)}" else "",
                                 if (p != null) fracOf(p, now) else null,
-                                if (p != null) "+${((p.stop - now) / 60000L).coerceAtLeast(0)} min" else null,
+                                if (p != null) "+" + barDur(p.stop - now) else null,
                                 false, p?.icon ?: "", { onPlay(c) },
                                 if (prev.pvId == c.id) prev.player else null, prev.ready, { if (it) focIdx = ix; if (p != null) prev.focus(c.id, it) }
                             )
@@ -1453,7 +1453,7 @@ fun SearchScreen(
                             Box(Modifier.focusRequester(resReq(ix))) {
                             SearchRow(
                                 c, n, p.title, "$day${hm(p.start)} – ${hm(p.stop)}",
-                                if (live) fracOf(p, now) else null, if (live) "+${((p.stop - now) / 60000L).coerceAtLeast(0)} min" else null, live, p.icon, { if (live) onPlay(c) else dvrFor = Pair(c, p) },
+                                if (live) fracOf(p, now) else null, if (live) "+" + barDur(p.stop - now) else null, live, p.icon, { if (live) onPlay(c) else dvrFor = Pair(c, p) },
                                 if (live && prev.pvId == c.id) prev.player else null, prev.ready, { if (it) focIdx = ix; if (live) prev.focus(c.id, it) },
                                 recs.any { it.id == "${c.id}_${p.start}_rec" && (it.state == "scheduled" || it.state == "recording") }
                             )

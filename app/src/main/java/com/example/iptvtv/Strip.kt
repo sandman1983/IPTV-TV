@@ -392,7 +392,7 @@ private fun StripHero(ch: Channel, p: Prog?, num: Int, showNums: Boolean, playin
     Row(Modifier.width(250.dp).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(hm(p.start), color = Th.sub, fontSize = 14.sp)
         Bar(fracOf(p, nowMs), Modifier.weight(1f).padding(horizontal = 10.dp), 5.dp)
-        Text("+${((p.stop - nowMs) / 60000L).coerceAtLeast(0L)} min", color = Th.sub, fontSize = 14.sp, maxLines = 1, softWrap = false)
+        Text("+" + barDur(p.stop - nowMs), color = Th.sub, fontSize = 14.sp, maxLines = 1, softWrap = false)
     }
     val d = remember(p.desc, p.sub) { dropCredits(p.desc).ifBlank { p.sub } }
     // 6 lignes ; s'il y a plus de texte, il défile très lentement (comme dans le guide).

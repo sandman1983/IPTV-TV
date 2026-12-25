@@ -580,7 +580,7 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
                     if (pr.start <= nowMs && nowMs < pr.stop) {
                         Text(dayHm(pr.start), color = G_GOLD, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         Bar(fracOf(pr, nowMs), Modifier.padding(horizontal = 10.dp).width(130.dp), 6.dp)
-                        Text("+${((pr.stop - nowMs) / 60000L).coerceAtLeast(0L)} min", color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1, softWrap = false)
+                        Text("+" + barDur(pr.stop - nowMs), color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1, softWrap = false)
                     } else {
                         Text("${dayHm(pr.start)} - ${hm(pr.stop)}", color = G_GOLD, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
@@ -646,7 +646,7 @@ private fun InfoCard(ch: Channel, pr: Prog, nowMs: Long, st: androidx.compose.fo
                         Text("${dayHm(pr.start)} - ${hm(pr.stop)}", color = G_GOLD, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         if (pr.start <= nowMs && nowMs < pr.stop) {
                             Bar(fracOf(pr, nowMs), Modifier.padding(horizontal = 10.dp).width(110.dp), 6.dp)
-                            Text("+${((pr.stop - nowMs) / 60000L).coerceAtLeast(0L)} min", color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1, softWrap = false)
+                            Text("+" + barDur(pr.stop - nowMs), color = Th.text.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1, softWrap = false)
                         }
                     }
                     val min = (pr.stop - pr.start) / 60000L
@@ -1861,8 +1861,7 @@ fun ProgTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsPos: Lo
         Text(hm(start), color = M_GRAY, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopStart).below(7.dp))
         Text(hm(stop), color = M_GRAY, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopEnd).below(7.dp))
         if (canTs) {
-            val bm = ((nowMs - tsPos) / 60000L).coerceAtLeast(0L)
-            val lab = if (behind) "−$bm min" else "NOW"
+            val lab = if (behind) "−" + barDur(nowMs - tsPos) else "NOW"
             val f = if (behind) fPos else fLive
             Text(
                 lab, color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
@@ -2103,9 +2102,9 @@ fun PlayBar(
                             ) {
                                 Text("${hm(sp.start)} - ${hm(sp.stop)}", color = Th.text, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, softWrap = false)
                                 if (sp.start <= nowMs && nowMs < sp.stop) {
-                                    Text("   +${((sp.stop - nowMs) / 60000L).coerceAtLeast(0)} min", color = Th.sel, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, softWrap = false)
+                                    Text("   +" + barDur(sp.stop - nowMs), color = Th.sel, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, softWrap = false)
                                 } else if (sp.start > nowMs) {
-                                    Text("   in ${((sp.start - nowMs) / 60000L).coerceAtLeast(0)} min", color = Th.sub, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, softWrap = false)
+                                    Text("   in " + barDur(sp.start - nowMs), color = Th.sub, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, softWrap = false)
                                 }
                                 if (badges.isNotEmpty()) Spacer(Modifier.width(4.dp))
                                 for (b in badges) Badge(b)
@@ -2146,10 +2145,9 @@ private fun PbTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsP
             // Sous le curseur : « ● LIVE › » ou le retard ; sans replay, le message ⏪ ⏩ (ligne assez haute : jamais coupé).
             Box(Modifier.fillMaxWidth().height(15.dp)) {
                 if (canTs) {
-                    val bm = ((nowMs - tsPos) / 60000L).coerceAtLeast(0L)
                     Text(
                         // Au direct : « NOW » (plus de « LIVE » rouge en dehors de Football).
-                        if (behind) "−$bm min" else "NOW ›", color = Th.text,
+                        if (behind) "−" + barDur(nowMs - tsPos) else "NOW ›", color = Th.text,
                         fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, lineHeight = 13.sp,
                         modifier = Modifier.offset(x = (w * fPos - 22.dp).coerceIn(0.dp, (w - 60.dp).coerceAtLeast(0.dp)))
                     )
@@ -2162,6 +2160,12 @@ private fun PbTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsP
             }
         }
     }
+}
+
+// Durée lisible, partout la même (barre d'info, accueil, guide, listes, films) : « 45 min », « 2 h », « 2 h 15 min ».
+fun barDur(ms: Long): String {
+    val m = (ms / 60000L).coerceAtLeast(0L)
+    return if (m < 60) "$m min" else "${m / 60} h" + (if (m % 60 > 0) " ${m % 60} min" else "")
 }
 
 // Carte « NEXT · 14:30 » du bandeau d'info (même place que les boutons du mini lecteur).

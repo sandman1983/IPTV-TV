@@ -1682,6 +1682,9 @@ fun ChannelEditor(
     var page by remember { mutableStateOf(startPage.ifEmpty { if (quick) "quick" else "edit" }) }
     val navFocus = remember { booleanArrayOf(true) }
     var navAt by remember { mutableStateOf("edit") }
+    // « Edit channel » : au retour d'une de ses pages (EPG ID, logo, nom…), la sélection revient sur la ligne quittée.
+    val editMem = remember { PMem { "edit" } }
+    var catNew by remember { mutableStateOf(false) }   // Category : retour de « New category » sans enregistrer
     // Mode "placer" : les chaînes cochées vont juste après la chaîne choisie (null = tout en haut).
     var placing by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
@@ -1724,7 +1727,7 @@ fun ChannelEditor(
             page == "move" && placing -> placing = false
             page == "move" -> toNav("move")
             page in listOf("rename", "logo", "epgtxt", "epg", "logosearch", "shift", "rshift") -> page = "edit"
-            page == "newcat" -> page = "cat"
+            page == "newcat" -> { catNew = true; page = "cat" }
             page == "bulkcat" -> page = "move"
             page == "bulknew" -> page = "bulkcat"
             page == "quick" || !quick || (page == "ver" && startPage == "ver") -> onClose()
@@ -1857,7 +1860,7 @@ fun ChannelEditor(
                         { onVersion?.invoke(v); onClose() }, icon = v.icon, autoFocus = on)
                 }
             }
-            "edit" -> CompositionLocalProvider(LocalGlide provides true) { PanelShell("Edit channel", { back() }, false) {
+            "edit" -> CompositionLocalProvider(LocalGlide provides true, LocalPMem provides editMem) { PanelShell("Edit channel", { back() }, false) {
                 // Favoris : dans le menu rapide ; ici seulement depuis les réglages (pas de menu rapide).
                 val isFav = e.id in Favs.ids
                 // Favoris : seulement dans le menu rapide (plus en tête d'Edit channel).
@@ -1978,6 +1981,7 @@ fun ChannelEditor(
                                     onCfg(g.copy(ov = g.ov + (id to (g.ov[id] ?: Ov()).copy(cat = v)), order = orderToCat(all, setOf(id), v)))
                                 }
                             }
+                            catNew = false
                             page = if (page == "newcat") "cat" else "edit"
                         })
                         PButton("Cancel", { back() })
@@ -2018,12 +2022,12 @@ fun ChannelEditor(
                     }
                 }
             }
-            "cat" -> PanelShell("Category", { back() }, false, scrollTo = 1 + cats.indexOf(e.cat).coerceAtLeast(0)) {
-                item { PItem("New category", "", { open("newcat", "") }) }
+            "cat" -> PanelShell("Category", { back() }, false, scrollTo = if (catNew) 0 else 1 + cats.indexOf(e.cat).coerceAtLeast(0)) {
+                item { PItem("New category", "", { open("newcat", "") }, autoFocus = catNew) }
                 items(cats) { cat ->
                     PItem(cat, if (cat == e.cat) "Current category" else "", {
                         if (cat != e.cat) onCfg(cfg.copy(ov = cfg.ov + (id to (cfg.ov[id] ?: Ov()).copy(cat = cat)), order = orderToCat(all, setOf(id), cat)))
-                    }, autoFocus = cat == e.cat)
+                    }, autoFocus = !catNew && cat == e.cat)
                 }
             }
             "shift" -> PickList(
@@ -2111,6 +2115,8 @@ fun CategoryEditor(
     val visCats = remember(all) { all.filter { !it.hidden }.map { it.cat }.distinct() }
     val catShown = remember(all) { all.groupBy { it.cat }.mapValues { e -> e.value.any { !it.hidden } } }
 
+    // Country : au retour de « Add a country » / « Remove a country », la sélection revient sur la ligne quittée.
+    val coMem = remember { PMem { "country" } }
     fun back() {
         when (page) {
             "rename" -> page = "edit"
@@ -2162,7 +2168,7 @@ fun CategoryEditor(
         }
         CompositionLocalProvider(LocalPSide provides pside, LocalEdgeScroll provides false, LocalSNav provides (if (page == "move") null else snav)) {
         when (page) {
-            "country" -> PanelShell("Country", { back() }, false) {
+            "country" -> CompositionLocalProvider(LocalPMem provides coMem) { PanelShell("Country", { back() }, false) {
                 item { PItem("Automatic", "Detected from the name (FR, UK, ES...)", { setCountry(cur, "auto"); onClose() }, autoFocus = true) }
                 for (code in allCountryCodes(cfg)) {
                     item { PItem(countryLabel(code), if (isOwnCountry(code)) "Added by you" else "", { setCountry(cur, code); onClose() }) }
@@ -2170,7 +2176,7 @@ fun CategoryEditor(
                 // Pays ajoutés à la main (comme les groupes de TiviMate) : créés ici, gardés avec les réglages des chaînes.
                 item { PItem("Add a country\u2026", "Create your own and put this category in it", { text = ""; page = "addco" }) }
                 if (cfg.countries.isNotEmpty()) item { PItem("Remove a country\u2026", "Its categories go back to Automatic", { page = "delco" }) }
-            }
+            } }
             "addco" -> PanelShell("Add a country", { back() }, false,
                 actions = {
                     PButton("Save", {
@@ -2198,6 +2204,7 @@ fun CategoryEditor(
                             catCountry = cfg.catCountry.filterValues { it != code },
                             country = if (cfg.country == code) "" else cfg.country
                         ))
+                        if (cfg.countries.size <= 1) { coMem.last.clear(); coMem.pos.clear() }   // la ligne « Remove a country » disparaît avec le dernier
                         page = "country"
                     }, autoFocus = i == 0)
                 }

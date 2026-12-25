@@ -220,7 +220,7 @@ fun HeroGuide(
                 )
                 if (sp != null) {
                     val live = sp.start <= nowMs && nowMs < sp.stop
-                    val extra = if (live) "  ·  ${((sp.stop - nowMs) / 60000L).coerceAtLeast(0)} min left" else if (sp.start > nowMs) "  ·  in ${((sp.start - nowMs) / 60000L)} min" else ""
+                    val extra = if (live) "  ·  " + barDur(sp.stop - nowMs) + " left" else if (sp.start > nowMs) "  ·  in " + barDur(sp.start - nowMs) else ""
                     Text(
                         "${dayHm(sp.start)} - ${hm(sp.stop)}$extra", color = Th.sel, fontSize = 15.sp, fontWeight = FontWeight.Medium,
                         maxLines = 1, modifier = Modifier.padding(top = 4.dp)
