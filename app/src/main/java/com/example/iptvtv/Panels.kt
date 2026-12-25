@@ -394,6 +394,22 @@ fun CatSideCard(name: String, country: String, total: Int, hidden: Int) {
     }
 }
 
+// Chaînes en cours d'enregistrement : lues par la même étiquette « ● REC » partout (bandeau, listes, guide, accueil).
+object RecNow { var ids by mutableStateOf(emptySet<Int>()) }
+
+// Un point ET un mot : l'étiquette se reconnaît sans dépendre de la couleur.
+@Composable
+fun RecTag(modifier: Modifier = Modifier) {
+    Row(
+        modifier.clip(RoundedCornerShape(5.dp)).background(Color(0xFFC4302B)).padding(horizontal = 6.dp, vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(5.dp).clip(CircleShape).background(Color.White))
+        Spacer(Modifier.width(4.dp))
+        Text("REC", color = Color.White, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+    }
+}
+
 // Carte de l'enregistrement : image, chaîne, horaire, état REC / REMINDER.
 @Composable
 fun RecSideCard(ch: Channel, p: Prog, rec: Boolean, rem: Boolean) {

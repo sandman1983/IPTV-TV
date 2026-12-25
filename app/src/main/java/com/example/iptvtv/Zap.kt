@@ -491,6 +491,7 @@ private fun ZRowSlot(ch: Channel?, epg: Epg, numOf: Map<Int, Int>, showNums: Boo
         Column(Modifier.widthIn(max = textW)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(niceName(ch.name), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (ch.id in RecNow.ids) RecTag(Modifier.padding(start = 7.dp))
                 if (ch.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 6.dp))
                 if (ch.id == curId) Text("  ▶", color = Th.sel, fontSize = 11.sp)
             }
@@ -589,6 +590,7 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                     Row(Modifier.height(18.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (showNums) Text("$num  ", color = acc, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
                         Text(niceName(ch.name), color = inkSub, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if ((live || p == null) && ch.id in RecNow.ids) RecTag(Modifier.padding(start = 7.dp))
                         if (ch.arch > 0) ReplayIcon(acc, 11.dp, Modifier.padding(start = 6.dp))
                         if (!live && p != null) Text("NEXT", color = acc, fontSize = 11.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
                     }

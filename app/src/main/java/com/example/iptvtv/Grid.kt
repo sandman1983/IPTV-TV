@@ -514,6 +514,8 @@ private fun GBlock(
                 if (mark == "R") {
                     // Replay disponible
                     ReplayIcon(if (f && Th.solidFocus) Th.focusText else Th.sel, 12.dp, Modifier.padding(end = 6.dp))
+                } else if (mark == "REC") {
+                    RecTag(Modifier.padding(end = 7.dp))
                 } else if (mark == "●") {
                     // Enregistrement programmé : point rouge qui clignote.
                     val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "recdot")
@@ -528,7 +530,7 @@ private fun GBlock(
                         .clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFE5242B)))
                 }
                 Text(
-                    (if (mark.isNotEmpty() && mark != "●" && mark != "R") "$mark " else "") + (p?.title ?: "No information"),
+                    (if (mark.isNotEmpty() && mark != "●" && mark != "R" && mark != "REC") "$mark " else "") + (p?.title ?: "No information"),
                     // Tuile choisie en Contraste élevé : texte presque noir et gras (comme la carte choisie). Pas de défilement.
                     color = if (f && Th.solidFocus) Th.onFocus else if (past && !f) M_GRAY else Th.text,
                     fontSize = 14.sp, fontWeight = if (f) FontWeight.ExtraBold else FontWeight.Bold, maxLines = 1, softWrap = false,
@@ -1651,7 +1653,7 @@ fun EpgGrid(
                                         }
                                         if (progs.isEmpty()) {
                                             GBlock(
-                                                null, ((nowSlot - winStart) / 60000f * DPM).dp, (guideMin * DPM).dp, nowMs, rr, "",
+                                                null, ((nowSlot - winStart) / 60000f * DPM).dp, (guideMin * DPM).dp, nowMs, rr, if (ch.id in RecNow.ids) "REC" else "",
                                                 { sel = Pair(ch, null); mids[0] = -1f; mids[1] = -1f; mids[2] = 0f }, { play(ch) }, { onEdit(ch) }
                                             )
                                         }
@@ -1691,9 +1693,10 @@ fun EpgGrid(
                                             val ePx = with(density) { (x + w).toPx().toInt() }
                                             if (!useReq && (ePx < loPx || xPx > hiPx)) continue
                                             val mk = recs.firstOrNull {
-                                                it.chId == ch.id && it.start == p.start &&
-                                                    (it.state == "scheduled" || it.state == "recording")
-                                            }?.let { if (it.kind == "rec") "●" else "⏰" } ?: (if (Catchup.can(ch, p, nowMs)) "R" else "")
+                                                // Par l'identifiant du programme : l'heure de début d'un enregistrement lancé en cours de route est la sienne.
+                                                it.chId == ch.id && (it.state == "scheduled" || it.state == "recording") &&
+                                                    it.id == "${ch.id}_${p.start}_${it.kind}"
+                                            }?.let { if (it.kind != "rec") "⏰" else if (it.state == "recording") "REC" else "●" } ?: (if (Catchup.can(ch, p, nowMs)) "R" else "")
                                             androidx.compose.runtime.key(pi) {
                                             if (realSet != null && pi !in realSet) LightBlock(p, x, w, nowMs, mk) { hs.value }
                                             else GBlock(
@@ -1963,9 +1966,10 @@ private fun LightBlock(p: Prog?, x: Dp, w: Dp, nowMs: Long, mark: String, scroll
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (mark == "R") ReplayIcon(Th.sel, 12.dp, Modifier.padding(end = 6.dp))
+            else if (mark == "REC") RecTag(Modifier.padding(end = 7.dp))
             else if (mark == "●") Box(Modifier.padding(end = 6.dp).size(9.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFE5242B)))
             Text(
-                (if (mark.isNotEmpty() && mark != "●" && mark != "R") "$mark " else "") + (p?.title ?: "No information"),
+                (if (mark.isNotEmpty() && mark != "●" && mark != "R" && mark != "REC") "$mark " else "") + (p?.title ?: "No information"),
                 color = if (past) M_GRAY else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis
             )
@@ -2081,6 +2085,7 @@ fun PlayBar(
                                 "NOW", color = Color(0xFF111111), fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 13.sp,
                                 modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(50)).background(Color(0xFFE6E6E6)).padding(horizontal = 8.dp, vertical = 1.dp)
                             )
+                            if ((live || sp == null) && c.id in RecNow.ids) RecTag(Modifier.padding(start = 8.dp))
                             if (c.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 8.dp))
                             if (inVod) VodBadge(Modifier.padding(start = 10.dp))
                         }

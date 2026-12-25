@@ -854,6 +854,7 @@ fun ChannelPanel(
                                                 )
                                             }
                                         }
+                                        if (c.id in RecNow.ids) RecTag(Modifier.padding(start = 8.dp))
                                     }
                                     Text(
                                         pr?.title ?: "", color = fcolor(GRAY, Color(0xFF45557A)), fontSize = 13.sp, lineHeight = 16.sp,

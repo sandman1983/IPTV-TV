@@ -494,6 +494,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             }
             // Chaîne avec replay : pastille fixe en haut à droite de l'image (comme les badges de Sky / Prime Video).
             if (ch.arch > 0) ReplayBadge(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp))
+            if (ch.id in RecNow.ids) RecTag(Modifier.align(if (ch.arch > 0) Alignment.TopStart else Alignment.TopEnd).padding(5.dp))
         }
         // Barre d'avancement : en Contraste élevé, sur la carte blanche, elle passe en sombre (sinon blanc sur blanc).
         if (p != null) {

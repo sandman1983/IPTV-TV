@@ -79,6 +79,10 @@ object Watch {
 
 private val X_GOLD: Color get() = Th.sel
 
+// « Titre (part 2) » : le titre seul, et « Part 2 · » pour la deuxième ligne (en fin de titre, il était coupé).
+private val RX_PART = Regex("^(.*) \\(part (\\d+)\\)$")
+private fun partOf(t: String): Pair<String, String> = RX_PART.find(t)?.let { Pair(it.groupValues[1], "Part ${it.groupValues[2]} · ") } ?: Pair(t, "")
+
 private fun durTxt(ms: Long): String {
     val m = (ms / 60000L).coerceAtLeast(0L)
     return if (m < 60) "$m min" else "${m / 60} h ${"%02d".format(m % 60)}"
@@ -402,10 +406,10 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
                 w4, chById[r.chId], r, thumbOf(r),
                 if (rec) (if (live) "● Recording" else "● Record") else "⏰ Reminder", if (rec) 2 else 0,
                 "${hm(r.start)} - ${hm(r.stop)}", null,
-                r.title,
+                partOf(r.title).first,
                 androidx.compose.ui.text.buildAnnotatedString {
                     withStyle(androidx.compose.ui.text.SpanStyle(color = X_GOLD)) { append(if (live) "Now" else whenTxt(r.start)) }
-                    append(" · " + r.chName)
+                    append(" · " + partOf(r.title).second + r.chName)
                 },
                 { menu = r }, { menu = r },
                 showPlay = false, req = reqs.getOrPut("s" + r.id) { FocusRequester() },
@@ -422,8 +426,8 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
                 w4, chById[r.chId], r, thumbOf(r),
                 if (r.state == "failed") "FAILED" else if (r.note.startsWith("Incomplete")) "INCOMPLETE" else if (isNew) "NEW" else "", if (isNew && !r.note.startsWith("Incomplete")) 1 else 0,
                 durTxt(((if (r.trimOut > 0L) r.trimOut else r.stop - r.start) - r.trimIn).coerceAtLeast(0L)), null,
-                r.title,
-                androidx.compose.ui.text.AnnotatedString("${r.chName} · ${dfRec.format(Date(r.start))}"),
+                partOf(r.title).first,
+                androidx.compose.ui.text.AnnotatedString(partOf(r.title).second + "${r.chName} · ${dfRec.format(Date(r.start))}"),
                 { if (r.state == "done" && r.path.isNotBlank()) onAct("play", r.id) else menu = r }, { menu = r },
                 req = reqs.getOrPut("d" + r.id) { FocusRequester() },
                 onFocus = { if (it) { focusList = lst; focusPre = "d"; memo(rk, "d" + r.id); if (ix >= 0) snap(ls, ix, n); reveal(li) } }
@@ -552,7 +556,8 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
                 if (showSched) {
                     if (tab == 0) item(key = "sched") {
                         Column {
-                            SecHead("Scheduled", "${sched.size} upcoming")
+                            val on = sched.count { it.state == "recording" }
+                            SecHead("Scheduled", listOfNotNull(if (on > 0) "$on recording now" else null, if (sched.size > on || on == 0) "${sched.size - on} upcoming" else null).joinToString(" · "))
                             androidx.compose.foundation.lazy.LazyRow(state = lsSched, modifier = Modifier.fadeEnd(lsSched).focusProperties { enter = { rowEnter("sched") } }.focusGroup().endBump("sched", sched.lastOrNull()?.let { "s" + it.id }), horizontalArrangement = Arrangement.spacedBy(gap), contentPadding = rowPad) {
                                 itemsIndexed(sched, key = { _, it -> it.id }) { ix, r -> SchedCard(cw, r, ix, 0, lsSched, idxSched, sched, "sched") }
                             }

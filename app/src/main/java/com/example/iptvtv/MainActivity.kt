@@ -716,6 +716,7 @@ fun App() {
     }
     var reminder by remember { mutableStateOf<Rec?>(null) }
     val recs = remember(Dvr.tick) { loadRecs(ctx) }
+    LaunchedEffect(recs) { RecNow.ids = recs.filter { it.kind == "rec" && it.state == "recording" }.map { it.chId }.toSet() }
     val cfgNow by rememberUpdatedState(cfg)
 
     val mainHdr = remember { HdrHolder().also { StreamStats.main = it } }
@@ -2529,6 +2530,7 @@ fun ChannelCard(
                 }
                 // Chaîne en cours de lecture : petite étiquette « ON » avec barres animées (coin haut gauche).
                 if (c.id == HomeNow.id) OnTag(Modifier.align(Alignment.TopStart).padding(6.dp))
+                if (c.id in RecNow.ids) RecTag(Modifier.align(Alignment.TopEnd).padding(6.dp))
                 if (c.icon.isNotBlank()) {
                     CornerShade()
                     // Tous les logos de la même taille (celle de la liste horizontale), posés en bas à gauche.
