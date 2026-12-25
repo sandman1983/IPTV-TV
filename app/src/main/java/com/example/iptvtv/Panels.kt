@@ -28,6 +28,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
@@ -2587,7 +2588,17 @@ fun SettingsHub(
     }
     SideEffect { if (page.isNotEmpty()) SetMem.sec = sec }
     val snav = if (page.isEmpty()) null else SNav(sec, navFocus, focusGo = true) { page = it }
+    // Appui long qui change de page : la ligne choisie disparaît. La sélection attend ici (point invisible, jamais atteint avec
+    // les flèches) le temps que la nouvelle page la prenne ; sinon elle partait dans l'écran derrière, qui défilait ou ouvrait son menu.
+    val park = remember { FocusRequester() }
+    val parkOn = remember { booleanArrayOf(false) }
+    fun hold() {
+        parkOn[0] = true
+        try { park.requestFocus() } catch (e: Exception) { }
+        parkOn[0] = false
+    }
     CompositionLocalProvider(LocalPMem provides pmem, LocalEdgeScroll provides true) { SNavFrame(snav) {
+    Box(Modifier.size(1.dp).focusRequester(park).focusProperties { canFocus = parkOn[0] }.focusable())
     when (page) {
         "" -> PanelShell("Settings", { back() }) {
             item { PItem("Sources", "${sources.size} source(s) configured", { page = "sources" }, autoFocus = true) }
@@ -2716,7 +2727,7 @@ fun SettingsHub(
                 PItem(
                     s.name, (if (s.type == "m3u") "M3U · " + s.url else "Xtream · " + s.host) + "  (hold OK: options)",
                     { onSources(sources.map { if (it.id == s.id) it.copy(enabled = !it.enabled) else it }) },
-                    onLong = { selSrc = s; page = "src_menu" },
+                    onLong = { hold(); selSrc = s; page = "src_menu" },
                     leading = { f ->
                         val c = if (f && Th.solidFocus) Th.focusText else Th.text
                         Box(
