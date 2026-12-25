@@ -2463,6 +2463,20 @@ fun SettingsHub(
             }
         }
     }
+    // Sauvegardes automatiques : la liste (null = lecture en cours), celle choisie, et l'interrupteur.
+    var bkOn by remember { mutableStateOf(AutoBackup.on(ctx)) }
+    var bkList by remember { mutableStateOf<List<BkFile>?>(null) }
+    var bkErr by remember { mutableStateOf("") }
+    var bkSel by remember { mutableStateOf<BkFile?>(null) }
+    var bkBusy by remember { mutableStateOf(false) }
+    val bkScope = rememberCoroutineScope()
+    LaunchedEffect(page) {
+        if (page == "src_bk" && bkList == null) {
+            bkErr = ""
+            bkList = try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AutoBackup.list(ctx) } }
+                catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; bkErr = e.message.orEmpty(); emptyList() }
+        }
+    }
     val m3uExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri ->
         if (uri != null) {
             try {
@@ -2519,7 +2533,8 @@ fun SettingsHub(
             "pick_recstart", "pick_recstop" -> page = "dvr"
             "sync", "setup" -> page = "sources"
             "theme", "pick_chsel" -> page = "display"
-            "src_menu" -> page = "setup"
+            "src_menu", "src_bk" -> page = "setup"
+            "src_bkok" -> if (!bkBusy) page = "src_bk"
             "src_cats", "src_acc" -> page = "src_menu"
             "src_type" -> if (canExit) page = "setup"
             "src_form" -> page = if (editingId != null) "src_menu" else "src_type"
@@ -2774,6 +2789,10 @@ fun SettingsHub(
                 )
             }
             item {
+                PSwitch("Automatic backup", if (bkOn) AutoBackup.status(ctx, cfg.dvrUri) else "Once a day, the last 7 days are kept", bkOn, { bkOn = !bkOn; AutoBackup.setOn(ctx, bkOn) })
+            }
+            item { PItem("Go back to an earlier day", "Restore one of the automatic backups", { bkList = null; page = "src_bk" }) }
+            item {
                 PItem(
                     "Back up everything", "Sources, settings, watch history and progress (contains your credentials)",
                     {
@@ -2790,6 +2809,42 @@ fun SettingsHub(
                 )
             }
             if (msg.isNotBlank()) item { PInfo(msg) }
+        }
+        "src_bk" -> PanelShell("Go back to an earlier day", { back() }) {
+            val l = bkList
+            if (l == null) item { PInfo("Looking for your backups…") }
+            else if (l.isEmpty()) item { PItem("No backup yet", bkErr.ifBlank { "The first one is made when you leave the app" }, { back() }, autoFocus = true) }
+            else items(l.size) { i ->
+                val b = l[i]
+                PItem(AutoBackup.label(b.time), if (b.undo) "Before your last restore" else "", { bkSel = b; bkErr = ""; page = "src_bkok" }, autoFocus = i == 0)
+            }
+        }
+        "src_bkok" -> {
+            val b = bkSel
+            if (b != null) PanelShell(AutoBackup.label(b.time), { back() }) {
+                item { PInfo("Your sources, channels and settings go back to this moment. Your recordings stay. The current state is saved first, so you can undo this. Elite TV restarts by itself.") }
+                item {
+                    PItem(if (bkBusy) "Restoring…" else "Yes, restore", "", {
+                        if (bkBusy) { }
+                        else if (Dvr.active()) bkErr = "A recording is in progress. Restore when it has ended."
+                        else {
+                            bkBusy = true; bkErr = ""
+                            bkScope.launch {
+                                try {
+                                    val go = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AutoBackup.prepare(ctx, b) }
+                                    go()
+                                } catch (e: Exception) {
+                                    if (e is kotlinx.coroutines.CancellationException) throw e
+                                    bkErr = e.message.orEmpty().ifBlank { "This backup can't be restored." }
+                                }
+                                bkBusy = false
+                            }
+                        }
+                    })
+                }
+                item { PItem("No, keep everything as it is", "", { back() }, autoFocus = true) }
+                if (bkErr.isNotBlank()) item { PInfo(bkErr, true) }
+            }
         }
         "src_menu" -> {
             val s = selSrc

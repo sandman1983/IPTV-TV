@@ -1105,6 +1105,12 @@ fun App() {
             delay(10000)
         }
     }
+    // Sauvegarde automatique en panne depuis une semaine (clé absente) : un court message.
+    LaunchedEffect(Unit) {
+        while (!SplashState.done) delay(1000)
+        delay(6000)
+        withContext(Dispatchers.IO) { AutoBackup.warning(ctx) }?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
+    }
     // Enregistrement manqué ou incomplet pendant l'absence : dit une fois, sans prendre la sélection.
     var recNews by remember { mutableStateOf<List<Rec>>(emptyList()) }
     LaunchedEffect(Unit) {
@@ -1150,6 +1156,7 @@ fun App() {
                 stopped[0] = true
                 // On quitte l'app : la rangée de l'accueil de la Shield se met à jour.
                 ShieldRow.soon(ctx)
+                if (activityOf(ctx)?.isChangingConfigurations != true) AutoBackup.run(ctx)
                 RecAlarm.plan(ctx)      // marges changées dans les réglages : le réveil suit
                 // L'enregistrement continue sans l'app : un court message le dit.
                 if (activityOf(ctx)?.isChangingConfigurations != true) Dvr.running(ctx).firstOrNull()?.let {
@@ -1528,7 +1535,9 @@ fun App() {
                         ShieldRow.soon(ctx)
                         activityOf(ctx)?.finishAndRemoveTask()
                         // Un enregistrement continue en arrière-plan : l'écran se ferme, l'app reste en vie pour lui.
-                        if (!exitBg[0]) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 400)
+                        // Sauvegarde automatique : l'écran se ferme tout de suite, l'app s'arrête quand elle est écrite.
+                        AutoBackup.run(ctx)
+                        if (!exitBg[0]) AutoBackup.thenStop()
                     }
                 }
             }
