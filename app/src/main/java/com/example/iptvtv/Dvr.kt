@@ -113,19 +113,141 @@ object Dvr {
         tick++
     }
 
-    // Au démarrage de l'app : ce qui était en cours dans un ancien processus est marqué interrompu.
-    @Synchronized
-    fun cleanup(ctx: Context) {
+    // Écrit tout de suite sur le disque : l'app peut être fermée juste après.
+    private fun flush(ctx: Context) { try { ctx.getSharedPreferences("rec", 0).edit().commit() } catch (e: Exception) { } }
+
+    // Au démarrage de l'app : un enregistrement en cours dans un ancien processus garde ce qui est déjà sur le disque,
+    // et reprend si le programme n'est pas fini. Les fichiers perdus par les anciennes versions reviennent dans la liste.
+    fun cleanup(ctx: Context, cfg: Cfg) {
         val now = System.currentTimeMillis()
-        val l = loadRecs(ctx).mapNotNull {
-            when {
-                it.state == "recording" && !jobs.containsKey(it.id) -> it.copy(state = "failed", note = "Interrupted")
-                it.kind == "rem" && it.state != "scheduled" && it.stop < now - 86400000L -> null
-                else -> it
+        synchronized(this) {
+            saveRecs(ctx, loadRecs(ctx).filter { !(it.kind == "rem" && it.state != "scheduled" && it.stop < now - 86400000L) })
+        }
+        for (r in loadRecs(ctx)) if (r.state == "recording" && !jobs.containsKey(r.id)) closePart(ctx, r.id, "Incomplete: the app was closed during the recording", cfg)
+        try { findLost(ctx, cfg) } catch (e: Exception) { }
+        tick++
+    }
+
+    // Taille (-1 = illisible, ex. clé USB pas encore prête) et heure de la dernière écriture (0 = inconnue).
+    private fun sizeOf(ctx: Context, path: String): Pair<Long, Long> {
+        if (path.isBlank()) return Pair(0L, 0L)
+        return try {
+            val u = Uri.parse(path)
+            if (u.scheme == "file") File(u.path ?: "").let { Pair(it.length(), it.lastModified()) }
+            else ctx.contentResolver.query(
+                u, arrayOf(DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null
+            )?.use { q -> if (q.moveToFirst()) Pair(if (q.isNull(0)) -1L else q.getLong(0), if (q.isNull(1)) 0L else q.getLong(1)) else null } ?: Pair(-1L, 0L)
+        } catch (e: Exception) { Pair(-1L, 0L) }
+    }
+
+    private fun deleteFile(ctx: Context, path: String) {
+        if (path.isBlank()) return
+        try {
+            val u = Uri.parse(path)
+            if (u.scheme == "file") File(u.path ?: "").delete()
+            else DocumentsContract.deleteDocument(ctx.contentResolver, u)
+        } catch (ex: Exception) { }
+    }
+
+    // Enregistrement coupé : la partie déjà écrite devient un enregistrement terminé. S'il reste du temps, la suite est
+    // programmée tout de suite dans un nouveau fichier (elle garde l'identifiant du programme : « Stop recording » marche partout).
+    @Synchronized
+    private fun closePart(ctx: Context, id: String, why: String, cfg: Cfg) {
+        val l = loadRecs(ctx)
+        val r = l.firstOrNull { it.id == id } ?: return
+        val now = System.currentTimeMillis()
+        val (size, wrote) = sizeOf(ctx, r.path)
+        val more = r.stop + cfg.recStop * 60000L - now > 60000L
+        val end = (if (wrote > 0L) minOf(wrote, now) else minOf(now, r.stop)).coerceAtLeast(r.start + 60000L)
+        val new: List<Rec> = when {
+            size == 0L -> {
+                deleteFile(ctx, r.path)
+                listOf(if (more) r.copy(state = "scheduled", path = "", start = maxOf(r.start, now)) else r.copy(state = "failed", path = "", note = "Interrupted"))
+            }
+            !more -> listOf(r.copy(state = "done", note = why, stop = end))
+            else -> {
+                val n = l.count { it.id.startsWith(id + "_p") } + 1
+                val base = r.title.replace(Regex(" \\(part \\d+\\)$"), "")
+                val pid = id + "_p" + now
+                var th = r.thumb
+                // Sa propre copie de l'image : effacer une partie ne touche pas l'autre.
+                try {
+                    val f = thumbFile(ctx, id)
+                    if (r.thumb.startsWith("file") && f.exists()) { val g = thumbFile(ctx, pid); f.copyTo(g, true); th = Uri.fromFile(g).toString() }
+                } catch (e: Exception) { }
+                listOf(
+                    r.copy(id = pid, title = "$base (part $n)", state = "done", note = why, stop = end, thumb = th),
+                    r.copy(title = "$base (part ${n + 1})", state = "scheduled", path = "", note = "", start = maxOf(r.start, now), trimIn = 0L, trimOut = 0L)
+                )
             }
         }
-        saveRecs(ctx, l)
+        saveRecs(ctx, l.flatMap { if (it.id == id) new else listOf(it) })
+        flush(ctx)
         tick++
+    }
+
+    // Fichiers d'enregistrement que l'app ne connaît plus (avant, un enregistrement interrompu perdait son fichier).
+    private val LOST = Regex("^(.+?) - (.+) - (\\d{8}_\\d{4})(?: ?\\(\\d+\\))?\\.ts$")
+    private class Found(val name: String, val path: String, val key: String, val size: Long, val wrote: Long)
+
+    private fun findLost(ctx: Context, cfg: Cfg) {
+        val files = ArrayList<Found>()
+        File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "Recordings").listFiles()?.forEach { f ->
+            if (f.isFile) files.add(Found(f.name, Uri.fromFile(f).toString(), f.path, f.length(), f.lastModified()))
+        }
+        if (cfg.dvrUri.isNotBlank()) try {
+            val tree = Uri.parse(cfg.dvrUri)
+            val kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+            ctx.contentResolver.query(
+                kids, arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED
+                ), null, null, null
+            )?.use { q ->
+                while (q.moveToNext()) {
+                    val d = q.getString(0) ?: continue
+                    files.add(Found(q.getString(1).orEmpty(), DocumentsContract.buildDocumentUriUsingTree(tree, d).toString(), d, q.getLong(2), q.getLong(3)))
+                }
+            }
+        } catch (e: Exception) { }
+        val now = System.currentTimeMillis()
+        val df = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US)
+        synchronized(this) {
+            var l = loadRecs(ctx)
+            val known = l.mapNotNull { r ->
+                if (r.path.isBlank()) null
+                else try { val u = Uri.parse(r.path); if (u.scheme == "file") u.path else DocumentsContract.getDocumentId(u) } catch (e: Exception) { null }
+            }.toHashSet()
+            var changed = false
+            for (f in files) {
+                // Trop petit pour être regardé, ou écrit à l'instant (peut-être en cours) : ignoré.
+                if (f.key in known || f.size < 500_000L || now - f.wrote < 120_000L) continue
+                val m = LOST.find(f.name) ?: continue
+                val at = try { df.parse(m.groupValues[3])?.time } catch (e: Exception) { null } ?: continue
+                val end = if (f.wrote > at && f.wrote < at + 12 * 3600_000L) f.wrote else at + 3600_000L
+                val old = l.firstOrNull { it.kind == "rec" && it.state == "failed" && it.path.isBlank() && fileName(it) == f.name }
+                l = if (old != null) l.map { if (it.id == old.id) it.copy(state = "done", path = f.path, stop = end, note = "Incomplete: the app was closed during the recording") else it }
+                else l + Rec(
+                    "found_" + Integer.toHexString(f.key.hashCode()), Int.MIN_VALUE, m.groupValues[1], "", m.groupValues[2], at, end, "rec", "done",
+                    path = f.path, note = "Incomplete: recovered from the disk"
+                )
+                changed = true
+            }
+            if (changed) saveRecs(ctx, l)
+        }
+    }
+
+    // Enregistrements en cours (question posée avant de quitter).
+    fun running(ctx: Context): List<Rec> = loadRecs(ctx).filter { it.state == "recording" && jobs.containsKey(it.id) }
+
+    // On quitte l'app : ce qui est enregistré est gardé, et la suite n'est pas reprise au prochain lancement.
+    @Synchronized
+    fun closeAll(ctx: Context) {
+        val now = System.currentTimeMillis()
+        val ids = running(ctx).map { it.id }.toHashSet()
+        saveRecs(ctx, loadRecs(ctx).map { if (it.id in ids) it.copy(state = "done", stop = now.coerceAtMost(it.stop).coerceAtLeast(it.start + 60000L)) else it })
+        flush(ctx)
+        for (id in ids) jobs[id]?.cancel()
     }
 
     @Synchronized
@@ -169,36 +291,76 @@ object Dvr {
         remove(ctx, r.id)
     }
 
+    // Écriture sur le disque : ses erreurs (plein, clé retirée) ne sont pas des coupures du flux, inutile de se reconnecter.
+    private class DiskError(val e: IOException) : IOException(e.message, e) {
+        private val t = (e.message.orEmpty() + " " + e.cause?.message.orEmpty())
+        val full = t.contains("ENOSPC") || t.contains("No space", true)
+        val tooBig = t.contains("EFBIG") || t.contains("File too large", true)
+    }
+    private class DiskOut(private val o: OutputStream) : OutputStream() {
+        override fun write(b: Int) { try { o.write(b) } catch (e: IOException) { throw DiskError(e) } }
+        override fun write(b: ByteArray, off: Int, len: Int) { try { o.write(b, off, len) } catch (e: IOException) { throw DiskError(e) } }
+        override fun flush() = o.flush()
+        override fun close() = o.close()
+    }
+
+    private fun say(app: Context, text: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            try { android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_LONG).show() } catch (e: Exception) { }
+        }
+    }
+
     fun start(ctx: Context, r: Rec, cfg: Cfg) {
         if (jobs.containsKey(r.id)) return
         val app = ctx.applicationContext
-        val job = scope.launch {
-            update(app, r.id) { it.copy(state = "recording") }
+        val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            update(app, r.id) { it.copy(state = "recording", note = "") }
             var path = ""
+            val cnt = Counter()
+            // Arrêt avant l'heure : ce qui est écrit reste un enregistrement qu'on peut lire, marqué incomplet.
+            fun cut(why: String) {
+                val now = System.currentTimeMillis()
+                if (cnt.n > 0L) update(app, r.id) { it.copy(state = "done", path = path, note = "Incomplete: $why", stop = now.coerceAtMost(it.stop).coerceAtLeast(it.start + 60000L)) }
+                else { deleteFile(app, path); update(app, r.id) { it.copy(state = "failed", path = "", note = why) } }
+            }
             try {
                 val endAt = r.stop + cfg.recStop * 60000L
                 val (os, p) = openOut(app, cfg, r)
                 path = p
+                // L'emplacement du fichier est noté dès le début : si l'app s'arrête, ce qui est écrit n'est pas perdu.
+                update(app, r.id) { it.copy(path = p) }
+                flush(app)
                 val su = StreamHdr.split(r.url)
-                os.use { out -> kotlinx.coroutines.withContext(recHdr.asContextElement(su.second)) { recordStream(su.first, out, endAt) } }
+                os.use { out -> kotlinx.coroutines.withContext(recHdr.asContextElement(su.second)) { recordStream(su.first, DiskOut(out), endAt, cnt) } }
                 update(app, r.id) { it.copy(state = "done", path = path) }
             } catch (ce: CancellationException) {
                 update(app, r.id) { it.copy(state = "done", path = path) }
                 throw ce
+            } catch (ex: DiskError) {
+                // Disque qui limite la taille d'un fichier (4 Go en FAT32) : la suite va dans un nouveau fichier.
+                if (ex.tooBig && cnt.n > 0L) closePart(app, r.id, "Long recording, saved in several files", cfg)
+                else {
+                    val why = if (ex.full) "The disk is full" else "The disk stopped responding"
+                    cut(why)
+                    say(app, "$why. Recording stopped: ${r.title}")
+                }
             } catch (ex: Exception) {
-                update(app, r.id) { it.copy(state = "failed", path = path, note = ex.message ?: "Error") }
+                cut(ex.message ?: "Error")
             } finally {
                 jobs.remove(r.id)
             }
         }
         jobs[r.id] = job
+        job.start()
     }
 
     private fun safe(s: String): String = s.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(40).trim()
 
+    private fun fileName(r: Rec): String =
+        safe(r.chName) + " - " + safe(r.title) + " - " + SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date(r.start)) + ".ts"
+
     private fun openOut(ctx: Context, cfg: Cfg, r: Rec): Pair<OutputStream, String> {
-        val name = safe(r.chName) + " - " + safe(r.title) + " - " +
-            SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date(r.start)) + ".ts"
+        val name = fileName(r)
         if (cfg.dvrUri.isNotBlank()) {
             val tree = Uri.parse(cfg.dvrUri)
             val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
@@ -209,7 +371,10 @@ object Dvr {
         }
         val dir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "Recordings")
         dir.mkdirs()
-        val f = File(dir, name)
+        // Jamais par-dessus un fichier existant.
+        var f = File(dir, name)
+        var k = 1
+        while (f.exists()) f = File(dir, name.removeSuffix(".ts") + " (${k++}).ts")
         return Pair(FileOutputStream(f), Uri.fromFile(f).toString())
     }
 
@@ -268,8 +433,7 @@ object Dvr {
 
     // Coupure pendant l'enregistrement : on se reconnecte tout de suite et on continue dans le même fichier jusqu'à
     // l'heure de fin (comme TiviMate) ; un petit trou vaut mieux qu'un enregistrement coupé en deux.
-    private suspend fun recordStream(url: String, out: OutputStream, endAt: Long) {
-        val cnt = Counter()
+    private suspend fun recordStream(url: String, out: OutputStream, endAt: Long, cnt: Counter) {
         var fails = 0
         while (System.currentTimeMillis() < endAt - 3000L) {
             currentCoroutineContext().ensureActive()
@@ -277,6 +441,7 @@ object Dvr {
             try {
                 recordOnce(url, out, endAt, cnt)
             } catch (ce: CancellationException) { throw ce
+            } catch (ex: DiskError) { throw ex
             } catch (ex: IOException) {
                 // Rien reçu du tout et plusieurs échecs de suite : le flux ne répond pas, on abandonne.
                 if (cnt.n == 0L && ++fails >= 3) throw ex
@@ -295,7 +460,7 @@ object Dvr {
                 recordRaw(url.removeSuffix(".m3u8") + ".ts", out, endAt, cnt)
                 return
             } catch (ex: IOException) {
-                if (cnt.n > 0) throw ex
+                if (cnt.n > 0 || ex is DiskError) throw ex
             }
         }
         if (url.contains("m3u8", true)) recordHls(url, out, endAt, cnt) else recordRaw(url, out, endAt, cnt)

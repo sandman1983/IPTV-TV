@@ -420,7 +420,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
         CardWrap(w4) {
             RecCard(
                 w4, chById[r.chId], r, thumbOf(r),
-                if (r.state == "failed") "FAILED" else if (isNew) "NEW" else "", if (isNew) 1 else 0,
+                if (r.state == "failed") "FAILED" else if (r.note.startsWith("Incomplete")) "INCOMPLETE" else if (isNew) "NEW" else "", if (isNew && !r.note.startsWith("Incomplete")) 1 else 0,
                 durTxt(((if (r.trimOut > 0L) r.trimOut else r.stop - r.start) - r.trimIn).coerceAtLeast(0L)), null,
                 r.title,
                 androidx.compose.ui.text.AnnotatedString("${r.chName} · ${dfRec.format(Date(r.start))}"),

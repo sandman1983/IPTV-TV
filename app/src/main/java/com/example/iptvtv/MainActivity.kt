@@ -1008,7 +1008,12 @@ fun App() {
                     
     }
 
-    LaunchedEffect(Unit) { Dvr.cleanup(ctx); Tshift.cleanup(ctx) }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Dvr.cleanup(ctx, cfg) } }
+    LaunchedEffect(Unit) { Tshift.cleanup(ctx) }
+    // Exit pendant un enregistrement : on demande d'abord.
+    var exitRec by remember { mutableStateOf<Rec?>(null) }
+    val exitOk = remember { booleanArrayOf(false) }
+    var exitKept by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { Favs.load(ctx) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -1380,7 +1385,11 @@ fun App() {
             RailNav.hasVod = sources.any { it.enabled && it.type == "xtream" }
             RailNav.countryName = countryLabel(cfg.country)
             RailNav.onCountry = onCycleCountry
-            RailNav.go = { d ->
+            RailNav.go = go@{ d ->
+                if (d == "exit" && !exitOk[0]) {
+                    val on = Dvr.running(ctx).firstOrNull()
+                    if (on != null) { exitRec = on; return@go }
+                }
                 // Navigation par le menu : ce n'est pas un retour du lecteur. La carte « lancée » ne doit plus être restaurée
                 // (sinon, au retour de Recherche / Réglages, l'accueil revenait sur « Continue watching »).
                 if (d != "home") HomeNav.cardId = HomeNav.NONE
@@ -1605,6 +1614,26 @@ fun App() {
                     sources.isNotEmpty(),
                     { screen = menuFrom; menuFrom = ""; setClosed++ }
                 ) }
+            }
+            // Exit pendant un enregistrement : la sélection est sur « Keep recording ».
+            val xr = exitRec
+            if (xr != null) {
+                val keep = { exitRec = null; exitKept++ }
+                PanelDialog("Recording in progress", { keep() }, side = PSide("Recording") { _ -> RecItemCard(xr) }) {
+                    item { PItem("Keep recording", "Stay in Elite TV", { keep() }, autoFocus = true, leading = { f -> VMenuIcon("rec", f) }) }
+                    item { PItem("Stop it and exit", "What is already recorded is kept", { exitRec = null; exitOk[0] = true; Dvr.closeAll(ctx); RailNav.go("exit") }, leading = { f -> VMenuIcon("stop", f) }) }
+                }
+            }
+            // On reste : la sélection retourne sur « Exit » dans le menu.
+            LaunchedEffect(exitKept) {
+                if (exitKept > 0) {
+                    for (t in 0 until 24) {
+                        delay(40)
+                        RailNav.focusItem?.invoke("exit")
+                        if (RailNav.hasFocus) break
+                    }
+                    RailNav.back = ""
+                }
             }
             // Fermeture : la sélection revient sur l'icône Réglages du menu (Retour la referme sur l'écran, Droite y retourne).
             LaunchedEffect(setClosed) {
