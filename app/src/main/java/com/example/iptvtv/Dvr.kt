@@ -240,6 +240,10 @@ object Dvr {
     // Enregistrements en cours (question posée avant de quitter).
     fun running(ctx: Context): List<Rec> = loadRecs(ctx).filter { it.state == "recording" && jobs.containsKey(it.id) }
 
+    // Pour le service qui garde l'app en vie pendant un enregistrement.
+    fun active(): Boolean = jobs.isNotEmpty()
+    fun current(ctx: Context): List<Rec> = loadRecs(ctx).filter { jobs.containsKey(it.id) }
+
     // On quitte l'app : ce qui est enregistré est gardé, et la suite n'est pas reprise au prochain lancement.
     @Synchronized
     fun closeAll(ctx: Context) {
@@ -349,6 +353,7 @@ object Dvr {
         }
     }
 
+    @Synchronized
     fun start(ctx: Context, r: Rec, cfg: Cfg) {
         if (jobs.containsKey(r.id)) return
         // Une seule connexion, déjà prise par un autre enregistrement : on attend son tour.
@@ -361,6 +366,7 @@ object Dvr {
             val t0 = System.currentTimeMillis()
             update(app, r.id) { it.copy(state = "recording", note = "", start = if (t0 > it.start + 60000L) minOf(t0, maxOf(it.start, it.stop - 60000L)) else it.start) }
             var path = ""
+            var again = false
             val cnt = Counter()
             // Arrêt avant l'heure : ce qui est écrit reste un enregistrement qu'on peut lire, marqué incomplet.
             fun cut(why: String) {
@@ -385,7 +391,7 @@ object Dvr {
                 throw ce
             } catch (ex: DiskError) {
                 // Disque qui limite la taille d'un fichier (4 Go en FAT32) : la suite va dans un nouveau fichier.
-                if (ex.tooBig && cnt.n > 0L) closePart(app, r.id, "Long recording, saved in several files", cfg)
+                if (ex.tooBig && cnt.n > 0L) { closePart(app, r.id, "Long recording, saved in several files", cfg); again = true }
                 else {
                     val why = if (ex.full) "The disk is full" else "The disk stopped responding"
                     cut(why)
@@ -396,10 +402,14 @@ object Dvr {
             } finally {
                 if (sess != null) OneLine.release(sess)
                 jobs.remove(r.id)
+                // La suite dans un nouveau fichier part tout de suite : l'écran de l'app n'est peut-être plus là pour la lancer.
+                if (again) loadRecs(app).firstOrNull { it.id == r.id && it.state == "scheduled" }?.let { start(app, it, cfg) }
+                RecService.sync()
             }
         }
         jobs[r.id] = job
         job.start()
+        RecService.on(app)
     }
 
     private fun safe(s: String): String = s.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(40).trim()

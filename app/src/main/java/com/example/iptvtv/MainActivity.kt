@@ -1056,6 +1056,7 @@ fun App() {
     // Exit pendant un enregistrement : on demande d'abord.
     var exitRec by remember { mutableStateOf<Rec?>(null) }
     val exitOk = remember { booleanArrayOf(false) }
+    val exitBg = remember { booleanArrayOf(false) }   // Exit, mais l'enregistrement continue en arrière-plan
     var exitKept by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { Favs.load(ctx) }
     // Un enregistrement prévu va prendre la connexion de ce qu'on regarde : prévenu une minute avant.
@@ -1133,6 +1134,10 @@ fun App() {
                 stopped[0] = true
                 // On quitte l'app : la rangée de l'accueil de la Shield se met à jour.
                 ShieldRow.soon(ctx)
+                // L'enregistrement continue sans l'app : un court message le dit.
+                if (activityOf(ctx)?.isChangingConfigurations != true) Dvr.running(ctx).firstOrNull()?.let {
+                    Toast.makeText(ctx.applicationContext, "Still recording: " + it.title, Toast.LENGTH_LONG).show()
+                }
             } else if (event == Lifecycle.Event.ON_START && stopped[0]) {
                 stopped[0] = false
                 resumeTick++
@@ -1505,7 +1510,8 @@ fun App() {
                         AppMem.channels = emptyList(); AppMem.epg = null; AppMem.key = ""
                         ShieldRow.soon(ctx)
                         activityOf(ctx)?.finishAndRemoveTask()
-                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 400)
+                        // Un enregistrement continue en arrière-plan : l'écran se ferme, l'app reste en vie pour lui.
+                        if (!exitBg[0]) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 400)
                     }
                 }
             }
@@ -1692,13 +1698,14 @@ fun App() {
                     { screen = menuFrom; menuFrom = ""; setClosed++ }
                 ) }
             }
-            // Exit pendant un enregistrement : la sélection est sur « Keep recording ».
+            // Exit pendant un enregistrement : la sélection est sur « Exit and keep recording » (rien n'est perdu).
             val xr = exitRec
             if (xr != null) {
                 val keep = { exitRec = null; exitKept++ }
                 PanelDialog("Recording in progress", { keep() }, side = PSide("Recording") { _ -> RecItemCard(xr) }) {
-                    item { PItem("Keep recording", "Stay in Elite TV", { keep() }, autoFocus = true, leading = { f -> VMenuIcon("rec", f) }) }
+                    item { PItem("Exit and keep recording", "It continues in the background", { exitRec = null; exitOk[0] = true; exitBg[0] = true; RailNav.go("exit") }, autoFocus = true, leading = { f -> VMenuIcon("rec", f) }) }
                     item { PItem("Stop it and exit", "What is already recorded is kept", { exitRec = null; exitOk[0] = true; Dvr.closeAll(ctx); RailNav.go("exit") }, leading = { f -> VMenuIcon("stop", f) }) }
+                    item { PItem("Stay in Elite TV", "The recording continues", { keep() }, leading = { f -> VMenuIcon("play", f) }) }
                 }
             }
             // On reste : la sélection retourne sur « Exit » dans le menu.
