@@ -619,7 +619,7 @@ object AppMem {
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-fun ReminderBox(r: Rec, modifier: Modifier, onWatch: () -> Unit, onClose: () -> Unit) {
+fun ReminderBox(r: Rec, modifier: Modifier, head: String = "Reminder", yes: String = "Watch", no: String = "Dismiss", note: String = "", onWatch: () -> Unit, onClose: () -> Unit) {
     DarkZone()
     val fr = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -630,12 +630,13 @@ fun ReminderBox(r: Rec, modifier: Modifier, onWatch: () -> Unit, onClose: () -> 
     }
     // Même chose que la boîte de sortie : la sélection reste dans la boîte.
     Column(modifier.focusProperties { exit = { FocusRequester.Cancel } }.focusGroup().width(360.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)) {
-        Text("Reminder", color = Th.sel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(head, color = Th.sel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text(r.title, color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(r.chName + " · " + hm(r.start), color = MUTED, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
+        Text(niceName(r.chName) + " · " + hm(r.start), color = MUTED, fontSize = 14.sp, modifier = Modifier.padding(bottom = if (note.isEmpty()) 8.dp else 2.dp))
+        if (note.isNotEmpty()) Text(note, color = MUTED, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FocusRow(onWatch, Modifier.width(140.dp).focusRequester(fr), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text("Watch", color = fcolor(Th.w), fontSize = 16.sp) }
-            FocusRow(onClose, Modifier.width(140.dp), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text("Dismiss", color = fcolor(Th.w), fontSize = 16.sp) }
+            FocusRow(onWatch, Modifier.width(140.dp).focusRequester(fr), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text(yes, color = fcolor(Th.w), fontSize = 16.sp) }
+            FocusRow(onClose, Modifier.width(140.dp), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text(no, color = fcolor(Th.w), fontSize = 16.sp) }
         }
     }
 }
@@ -644,6 +645,7 @@ fun ReminderBox(r: Rec, modifier: Modifier, onWatch: () -> Unit, onClose: () -> 
 @Composable
 fun App() {
     val ctx = LocalContext.current
+    remember { OneLine.load(ctx); 0 }
     var sources by remember { mutableStateOf(loadSources(ctx)) }
     var cfg by remember { mutableStateOf(loadCfg(ctx)) }
     var hist by remember { mutableStateOf(loadHist(ctx)) }
@@ -746,10 +748,11 @@ fun App() {
         ExoPlayer.Builder(ctx, renderers)
             .setLoadControl(load)
             .setMediaSourceFactory(
-                DefaultMediaSourceFactory(StreamHdr.factory(ctx, mainHdr), extractors)
+                OneLine.gate(DefaultMediaSourceFactory(StreamHdr.factory(ctx, mainHdr), extractors))
             )
             .build()
     }
+    DisposableEffect(exo) { OneLine.join(exo) { }; onDispose { OneLine.leave(exo) } }
     // Reconnexion automatique (3 essais espacés de 3 s) sauf erreurs 4xx (accès refusé, introuvable).
     val retries = remember { intArrayOf(0) }
     DisposableEffect(exo) {
@@ -783,6 +786,11 @@ fun App() {
             }
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY) { retries[0] = 0; playErr = "" }
+                // Chaîne regardée dans son enregistrement : coupure du flux, on reprend à la suite.
+                if (state == Player.STATE_ENDED && !Tshift.active) {
+                    val u = exo.currentMediaItem?.localConfiguration?.uri?.toString().orEmpty()
+                    if (OneLine.own(u) != null) handler.postDelayed({ resumeTick++ }, 400L)
+                }
             }
         }
         exo.addListener(l)
@@ -924,7 +932,7 @@ fun App() {
                 for (p in epg.progs[ch.epgId] ?: emptyList()) {
                     if (p.start > now && mkey(p.title) == k) {
                         val id = "${ch.id}_${p.start}_rec"
-                        if (id !in have && id !in skip) { Dvr.schedule(ctx, ch, p, "rec"); have.add(id) }
+                        if (id !in have && id !in skip) { Dvr.schedule(ctx, ch, p, "rec", ask = false); have.add(id) }
                     }
                 }
             }
@@ -971,7 +979,39 @@ fun App() {
     // Replay d'un programme passé (lu dans le lecteur des enregistrements).
     var catchRec by remember { mutableStateOf<Rec?>(null) }
     var catchBack by remember { mutableStateOf("guide") }
+    // ----- Abonnement à une seule connexion (OneLine.kt) -----
+    // Une autre chaîne, un film ou un replay est demandé pendant un enregistrement : on demande avant de l'arrêter.
+    var lineAsk by remember { mutableStateOf<LineAsk?>(null) }
+    val lineScope = rememberCoroutineScope()
+    val switching = remember { booleanArrayOf(false) }
+    // L'écran où l'on est (pour y rester si l'on garde l'enregistrement).
+    fun place(): () -> Unit {
+        val a = screen; val b = full; val c = menuFrom; val d = miniStart; val e = quietStart
+        val f = fromGuide; val g = fromReplay; val h = fromSports; val i = guideFromMini; val j = guideFromPlayer
+        return {
+            screen = a; full = b; menuFrom = c; miniStart = d; quietStart = e
+            fromGuide = f; fromReplay = g; fromSports = h; guideFromMini = i; guideFromPlayer = j
+        }
+    }
+    // Vrai : la connexion est prise par un enregistrement ; « go » sera lancé si l'on accepte de l'arrêter.
+    fun lineBusy(url: String, name: String, go: () -> Unit): Boolean {
+        val s = OneLine.blocks(url) ?: return false
+        val before = place()
+        // Celui qui a demandé la chaîne change d'écran juste après cet appel : on revient aussitôt où l'on était.
+        android.os.Handler(android.os.Looper.getMainLooper()).postAtFrontOfQueue {
+            val after = place()
+            before()
+            lineAsk = LineAsk(s, name) { after(); go() }
+        }
+        return true
+    }
+    // Film, épisode ou programme passé.
+    fun watchCatch(r: Rec, back: String) {
+        if (lineBusy(r.path, r.title) { watchCatch(r, back) }) return
+        catchRec = r; catchBack = back; screen = "catchplay"
+    }
     fun play(c: Channel) {
+        if (lineBusy(all.firstOrNull { it.id == c.id }?.url ?: c.url, niceName(c.name)) { play(c) }) return
         // Chaîne « Only in Football » : ni changement de pays, ni historique (elle reste dans l'écran Football).
         if (c.cat in cfg.footOnly) { bg = c; return }
         // Chaîne d'un autre pays (ex. ouverte depuis le Replay ou la recherche) : l'app passe sur ce pays,
@@ -991,6 +1031,7 @@ fun App() {
         val c = cur ?: return@LaunchedEffect
         if (c.cat !in cfg.footOnly) return@LaunchedEffect
         if (screen == "sports" || (screen == "" && full && fromSports)) return@LaunchedEffect
+        if (OneLine.own(c.url) != null) return@LaunchedEffect   // en cours d'enregistrement : c'est la seule qu'on puisse regarder
         bg = hist.firstNotNullOfOrNull { id -> shown.firstOrNull { it.id == id } }
     }
 
@@ -1017,6 +1058,10 @@ fun App() {
     val exitOk = remember { booleanArrayOf(false) }
     var exitKept by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { Favs.load(ctx) }
+    // Un enregistrement prévu va prendre la connexion de ce qu'on regarde : prévenu une minute avant.
+    var recWarn by remember { mutableStateOf<Rec?>(null) }
+    val warned = remember { HashSet<String>() }
+    LaunchedEffect(recWarn) { if (recWarn != null) { delay(75000); recWarn = null } }
     LaunchedEffect(Unit) {
         while (true) {
             val now = System.currentTimeMillis()
@@ -1025,9 +1070,21 @@ fun App() {
                 if (r.state != "scheduled") continue
                 if (r.kind == "rec") {
                     if (now >= r.stop + c.recStop * 60000L) {
-                        Dvr.update(ctx, r.id) { it.copy(state = "failed", note = "Missed (app was not running)") }
+                        Dvr.update(ctx, r.id) { it.copy(state = "failed", note = if (r.id in OneLine.waited) "Missed (another recording was using your connection)" else "Missed (app was not running)") }
                     } else if (now >= r.start - c.recStart * 60000L) {
-                        Dvr.start(ctx, r, c)
+                        val h = OneLine.holder(r.url)
+                        if (h != null) {
+                            // Une seule connexion : l'autre enregistrement finit d'abord ; dans sa marge de fin, il laisse la place.
+                            OneLine.waited.add(r.id)
+                            val o = loadRecs(ctx).firstOrNull { it.id == h.id }
+                            if (h.id != r.id && o != null && now >= o.stop) Dvr.stop(h.id)
+                        } else {
+                            if (recWarn?.id == r.id) recWarn = null
+                            Dvr.start(ctx, r, c)
+                        }
+                    } else if (now >= r.start - c.recStart * 60000L - 65000L && r.id !in warned) {
+                        warned.add(r.id)
+                        if (((full && screen == "") || screen == "catchplay") && OneLine.holder(r.url) == null && OneLine.inUse(r.url)) recWarn = r
                     }
                 } else if (c.remOn) {
                     if (now >= r.stop) {
@@ -1101,10 +1158,20 @@ fun App() {
     LaunchedEffect(bg?.id) { bg?.let { AudioSync.use(ctx, "ch_${it.id}") } }
     // Clé : le flux de la chaîne en cours (changer de version relance la lecture, renommer ne la relance pas).
     val bgUrl = bg?.let { b -> all.firstOrNull { it.id == b.id }?.url ?: b.url }
-    LaunchedEffect(bg?.id, resumeTick, bgUrl, Tshift.back) {
+    // Un enregistrement tient la connexion : la chaîne de fond est la chaîne enregistrée (la seule qu'on puisse regarder).
+    val held = bgUrl?.let { OneLine.blocks(it) }
+    LaunchedEffect(held?.id, bg?.id, all) {
+        val h = held ?: return@LaunchedEffect
+        val ch = all.firstOrNull { it.id == h.chId } ?: return@LaunchedEffect
+        if (ch.id == bg?.id) return@LaunchedEffect
+        if (full && screen == "") Toast.makeText(ctx, "Recording " + niceName(ch.name) + ": it uses your connection", Toast.LENGTH_LONG).show()
+        bg = ch
+    }
+    LaunchedEffect(bg?.id, resumeTick, bgUrl, Tshift.back, OneLine.stateOf(bgUrl)) {
         // Une carte de la Shield attend : on ne lance pas l'ancienne chaîne juste avant la nouvelle (une seule connexion).
         if (ShieldRow.open != null) return@LaunchedEffect
         ranBg[0] = bg?.id
+        if (switching[0]) return@LaunchedEffect   // l'enregistrement s'arrête pour laisser la place à autre chose
         // Timeshift lancé : sa connexion est fermée avant d'ouvrir la chaîne (une seule connexion). Sinon, ne fait rien.
         Tshift.stopWait()
         // Pas de chaîne en direct pendant les enregistrements (ex. retour de l'écran d'accueil Android)
@@ -1113,6 +1180,18 @@ fun App() {
             resetTracks(exo)
             retries[0] = 0
             playErr = ""
+            val lu = all.firstOrNull { it.id == c.id }?.url ?: c.url
+            if (OneLine.blocks(lu) != null) { exo.stop(); return@LaunchedEffect }
+            val own = OneLine.own(lu)
+            if (own != null) {
+                // Chaîne en cours d'enregistrement : on attend ses premières secondes, puis on la lit dans le fichier.
+                exo.stop()
+                val ok = kotlinx.coroutines.withTimeoutOrNull(45000L) { while (!own.ready && !own.bad && !own.done) delay(100); own.ready } ?: false
+                if (!ok) {
+                    if (own.bad) Toast.makeText(ctx, "This channel can't be watched while it is recording", Toast.LENGTH_LONG).show()
+                    return@LaunchedEffect
+                }
+            } else if (OneLine.key(lu).isNotEmpty()) OneLine.settle()
             try {
                 // Flux à jour (une autre version a pu être choisie depuis : voir « Other version »).
                 val su = StreamHdr.split(all.firstOrNull { it.id == c.id }?.url ?: c.url)
@@ -1476,7 +1555,7 @@ fun App() {
                 liveScreen == "movies" || liveScreen == "series" || liveScreen == "vod" -> CompositionLocalProvider(LocalThemed provides true) {
                     // Films et Séries : deux entrées du menu, même écran.
                     val vk = if (liveScreen == "series") "series" else "movie"
-                    VodScreen(vk, sources.filter { it.enabled && it.type == "xtream" }, cfg, { r -> catchRec = r; if (screen != "catchplay") catchBack = screen; screen = "catchplay" }) {
+                    VodScreen(vk, sources.filter { it.enabled && it.type == "xtream" }, cfg, { r -> watchCatch(r, if (screen != "catchplay") screen else catchBack) }) {
                         // Ouvert depuis le guide (touche Lecture) : Retour y ramène.
                         // Retour au guide : il revient sur le programme et la catégorie quittés (pas sur la chaîne en cours).
                         GuideState.fromVod = LiveVod.backTo == "guide"
@@ -1489,9 +1568,7 @@ fun App() {
                     ReplayScreen(if (rc.isEmpty()) shown else filterCountry(shown, rc, cfg), epg, { ch -> FavZap.on = false; play(ch); full = true; quietStart = false; miniStart = false; fromGuide = false; fromReplay = true; screen = "" }, { ch, p ->
                         val u = Catchup.url(ch, p)
                         if (u != null) {
-                            catchRec = Rec("cu_${ch.id}_${p.start}", ch.id, ch.name, u, p.title, p.start, p.stop, "catchup", "done", path = u, thumb = p.icon, logo = ch.icon)
-                            catchBack = "replay"
-                            screen = "catchplay"
+                            watchCatch(Rec("cu_${ch.id}_${p.start}", ch.id, ch.name, u, p.title, p.start, p.stop, "catchup", "done", path = u, thumb = p.icon, logo = ch.icon), "replay")
                         }
                     }, countryName = if (replayCountries.size <= 1) "" else countryLabel(rc), onCountry = onCycleReplayCountry) { screen = "" }
                 }
@@ -1501,7 +1578,7 @@ fun App() {
                 liveScreen == "sports" -> CompositionLocalProvider(LocalThemed provides true) {
                     SportsScreen(footChans, epg, recs, cfg, cur, { FavZap.on = false; play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; fromSports = true; screen = "" },
                         // Mini téléviseur : la chaîne joue sans changer le pays ni l'historique.
-                        { ch -> bg = ch },
+                        { ch -> if (OneLine.blocks(ch.url) == null) bg = ch },
                         { ch, p, act ->
                             when (act) {
                                 "rec" -> Dvr.schedule(ctx, ch, p, "rec")
@@ -1534,9 +1611,7 @@ fun App() {
                     onCatchup = { ch, p ->
                         val u = Catchup.url(ch, p)
                         if (u != null) {
-                            catchRec = Rec("cu_${ch.id}_${p.start}", ch.id, ch.name, u, p.title, p.start, p.stop, "catchup", "done", path = u, thumb = p.icon, logo = ch.icon)
-                            catchBack = "guide"
-                            screen = "catchplay"
+                            watchCatch(Rec("cu_${ch.id}_${p.start}", ch.id, ch.name, u, p.title, p.start, p.stop, "catchup", "done", path = u, thumb = p.icon, logo = ch.icon), "guide")
                         }
                     },
                     backDirect = guideFromMini || guideFromPlayer,
@@ -1566,7 +1641,7 @@ fun App() {
                     },
                     sources,
                     // Chaîne lancée depuis « ★ Favorites » : Haut / Bas zappent seulement entre les favoris (numéros normaux gardés).
-                    cur, exo, (if (FavZap.on && Favs.has(cur.id)) Favs.list(shownC).ifEmpty { shownC } else shownC), epg, all, cfg, reminder != null, weather, miniStart, quietStart, hist, { cfg = it; saveCfg(ctx, it) }, { play(it) }, { guideFromMini = true; screen = "guide" },
+                    cur, exo, (if (FavZap.on && Favs.has(cur.id)) Favs.list(shownC).ifEmpty { shownC } else shownC), epg, all, cfg, reminder != null || recWarn != null, weather, miniStart, quietStart, hist, { cfg = it; saveCfg(ctx, it) }, { play(it) }, { guideFromMini = true; screen = "guide" },
                     { hist = it; saveHist(ctx, it) },
                     panelAll = shown,
                     numList = shownC,
@@ -1708,11 +1783,62 @@ fun App() {
                     }
                 }
             }
+            // Enregistrement en cours et autre chose demandé sur la même connexion : la sélection est sur « Keep recording ».
+            val la = lineAsk
+            if (la != null) {
+                val lr = recs.firstOrNull { it.id == la.s.id }
+                if (lr == null || lr.state != "recording") LaunchedEffect(la) { delay(300); lineAsk = null }
+                else PanelDialog("Recording until " + hm(lr.stop), { lineAsk = null }, side = PSide("Recording") { _ -> RecItemCard(lr) }) {
+                    item { PItem("Keep recording", "Stay where you are", { lineAsk = null }, autoFocus = true, leading = { f -> VMenuIcon("rec", f) }) }
+                    item {
+                        PItem("Stop it and watch", la.name, {
+                            lineAsk = null
+                            switching[0] = true
+                            lineScope.launch {
+                                Dvr.stop(la.s.id)
+                                kotlinx.coroutines.withTimeoutOrNull(6000L) { while (OneLine.live[la.s.key] === la.s) delay(100) }
+                                delay(1200)
+                                switching[0] = false
+                                la.go()
+                            }
+                        }, leading = { f -> VMenuIcon("stop", f) })
+                    }
+                    item { PInfo("Your subscription allows one connection at a time. What is already recorded is kept.") }
+                }
+            }
+            // Deux enregistrements en même temps sur une seule connexion : lequel garder. Retour : le premier passe d'abord.
+            val cl = OneLine.clash
+            if (cl != null) {
+                val nw = recs.firstOrNull { it.id == cl.first }
+                val od = recs.firstOrNull { it.id == cl.second }
+                if (nw == null || od == null) LaunchedEffect(cl) { delay(600); if (OneLine.clash == cl) OneLine.clash = null }
+                else {
+                    fun line(x: Rec) = niceName(x.chName) + " · " + hm(x.start) + " – " + hm(x.stop)
+                    PanelDialog("Two recordings at the same time", { OneLine.clash = null }, side = PSide("Recording") { _ -> RecItemCard(nw) }) {
+                        item { PItem("Keep " + od.title, line(od), { OneLine.clash = null; Dvr.remove(ctx, nw.id) }, autoFocus = true, leading = { f -> VMenuIcon("rec", f) }) }
+                        item {
+                            PItem("Record " + nw.title + " instead", line(nw), {
+                                OneLine.clash = null
+                                Dvr.unrec(ctx, od.id)
+                            }, leading = { f -> VMenuIcon("rec", f) })
+                        }
+                        item { PInfo("Your subscription allows one connection at a time.") }
+                    }
+                }
+            }
+            val rw = recWarn
+            if (rw != null) {
+                ReminderBox(
+                    rw, Modifier.align(Alignment.TopEnd).padding(24.dp), head = "Recording in 1 minute", yes = "Record", no = "Skip",
+                    note = "What you are watching will stop",
+                    onWatch = { recWarn = null }, onClose = { recWarn = null; Dvr.remove(ctx, rw.id) }
+                )
+            }
             val rm = reminder
             if (rm != null) {
                 ReminderBox(
                     rm, Modifier.align(Alignment.TopEnd).padding(24.dp),
-                    {
+                    onWatch = {
                         val ch = all.firstOrNull { it.id == rm.chId }
                         reminder = null
                         if (ch != null) {
@@ -1722,12 +1848,15 @@ fun App() {
                             screen = ""
                         }
                     },
-                    { reminder = null }
+                    onClose = { reminder = null }
                 )
             }
         }
     }
 }
+
+// Ce qui est demandé pendant un enregistrement qui tient la seule connexion.
+class LineAsk(val s: RecSess, val name: String, val go: () -> Unit)
 
 class HomeRow(val header: Boolean, val title: String, val chans: List<Channel>)
 
@@ -2670,7 +2799,10 @@ fun PlayerScreen(
     // Chaque saut redemande le flux au serveur à la bonne heure (1 à 2 s de chargement).
     // Timeshift lancé à la main sur cette chaîne (Tshift.kt) : mêmes commandes que le replay, mais lues dans nos fichiers.
     val shiftOn = Tshift.on && Tshift.chId == c.id
-    val canTs = Catchup.liveOk(c) || shiftOn
+    // Chaîne en cours d'enregistrement (abonnement à une connexion) : pause et retour se font dans l'enregistrement.
+    val recUrl = all.firstOrNull { it.id == c.id }?.url ?: c.url
+    val recOn = OneLine.own(recUrl)?.ready == true
+    val canTs = Catchup.liveOk(c) || shiftOn || recOn
     var tsLocal by remember { mutableStateOf(false) }      // tsT0 vient du timeshift (et non du replay du fournisseur)
     var tsT0 by remember { mutableStateOf(0L) }            // heure de début du flux en replay (0 = direct)
     var tsPend by remember { mutableStateOf<Long?>(null) } // heure demandée, chargée après une courte pause
@@ -2709,7 +2841,7 @@ fun PlayerScreen(
             val err = Tshift.start(lvCtx, cfg, id, all.firstOrNull { it.id == id }?.url ?: cNow.url)
             // Chaîne changée ou lecteur quitté pendant le démarrage : rien à faire ici.
             if (cNow.id != id || err == "") return@launch
-            val x = if (err == null) Tshift.at(0L) else null
+            val x = if (err == null) Tshift.at(Tshift.startAt()) else null
             if (x != null) { shiftLoad(x); tsShow = true; tsUi++ }
             else {
                 Toast.makeText(lvCtx, err ?: "Timeshift could not start", Toast.LENGTH_LONG).show()
@@ -2748,7 +2880,7 @@ fun PlayerScreen(
                 return
             }
         }
-        tsPend = if (tsLocal) t.coerceAtLeast(Tshift.first()) else t.coerceAtLeast(now - c.arch * 86400000L + 60000L)
+        tsPend = if (tsLocal) t.coerceAtLeast(Tshift.first()) else if (recOn) t.coerceAtLeast(OneLine.own(recUrl)?.firstTime() ?: t) else t.coerceAtLeast(now - c.arch * 86400000L + 60000L)
         show = false
         tsShow = true
         tsUi++
@@ -2758,6 +2890,12 @@ fun PlayerScreen(
         if (tsLocal) {
             delay(400)
             val x = Tshift.at(t)
+            if (x != null) shiftLoad(x) else tsPend = null
+            return@LaunchedEffect
+        }
+        if (recOn) {
+            delay(400)
+            val x = if (Tshift.start(lvCtx, cfg, c.id, recUrl) == null) Tshift.at(t) else null
             if (x != null) shiftLoad(x) else tsPend = null
             return@LaunchedEffect
         }
@@ -3486,6 +3624,7 @@ fun friendlyError(e: androidx.media3.common.PlaybackException): String {
             else -> "Server answered with error $c"
         }
     }
+    if (e.cause?.message == OneLine.BUSY) return "Recording in progress\nYour subscription allows one connection at a time"
     return when (e.errorCode) {
         androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
             "No response from the server\nThe stream is offline or too slow"

@@ -688,8 +688,8 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
     val players = remember {
         List(4) { pi ->
             ExoPlayer.Builder(ctx, PlayerPrefs.renderers(ctx))
-                .setMediaSourceFactory(DefaultMediaSourceFactory(StreamHdr.factory(ctx, mvHdr[pi])))
-                .build()
+                .setMediaSourceFactory(OneLine.gate(DefaultMediaSourceFactory(StreamHdr.factory(ctx, mvHdr[pi]))))
+                .build().also { p -> OneLine.join(p) { } }
         }
     }
     // Le lecteur principal se met en pause pendant le multiview, et reprend à la sortie.
@@ -939,10 +939,11 @@ fun rememberCardPreview(ch: List<Channel>, curId: Int?): CardPreview {
             .setReadTimeoutMs(15000)
         val p = ExoPlayer.Builder(ctx)
             .setMediaSourceFactory(
-                androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
+                OneLine.gate(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
                     StreamHdr.factory(ctx, hdrH)
-                )
+                ))
             ).build()
+        OneLine.join(p) { }
         p.volume = 0f
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()

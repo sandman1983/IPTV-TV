@@ -46,7 +46,9 @@ class MatchShift(private val ctx: Context, private val exo: ExoPlayer, private v
 
     val engaged: Boolean get() = t0 != 0L || pend != null || pauseAt != 0L
     val replay: Boolean get() = Catchup.liveOk(ch)
-    val can: Boolean get() = replay || (Tshift.on && Tshift.chId == ch.id)
+    // Chaîne en cours d'enregistrement : pause et retour dans l'enregistrement.
+    private val recOn: Boolean get() = OneLine.own(url)?.ready == true
+    val can: Boolean get() = replay || recOn || (Tshift.on && Tshift.chId == ch.id)
 
     fun cur(): Long {
         val now = System.currentTimeMillis()
@@ -85,7 +87,7 @@ class MatchShift(private val ctx: Context, private val exo: ExoPlayer, private v
         scope.launch {
             val err = Tshift.start(ctx, g, id, url)
             if (ch.id != id || err == "") return@launch
-            val x = if (err == null) Tshift.at(0L) else null
+            val x = if (err == null) Tshift.at(Tshift.startAt()) else null
             if (x != null) { load(x); touch = System.currentTimeMillis() }
             else {
                 Toast.makeText(ctx, err ?: "Timeshift could not start", Toast.LENGTH_LONG).show()
@@ -130,7 +132,7 @@ class MatchShift(private val ctx: Context, private val exo: ExoPlayer, private v
                 return
             }
         }
-        pend = if (local) t.coerceAtLeast(Tshift.first()) else t.coerceAtLeast(now - ch.arch * 86400000L + 60000L)
+        pend = if (local) t.coerceAtLeast(Tshift.first()) else if (recOn) t.coerceAtLeast(OneLine.own(url)?.firstTime() ?: t) else t.coerceAtLeast(now - ch.arch * 86400000L + 60000L)
     }
 
     // ⏪ ⏩ : saut réglé dans Settings ; maintenu : 5 fois plus.
@@ -148,7 +150,7 @@ class MatchShift(private val ctx: Context, private val exo: ExoPlayer, private v
         val at = pauseAt
         pauseAt = 0L; paused = false
         val long = touch - at > 5000L
-        if (long && replay) jump(at)
+        if (long && (replay || recOn)) jump(at)
         else if (long) loadLive()
         else exo.playWhenReady = true
     }
@@ -158,6 +160,11 @@ class MatchShift(private val ctx: Context, private val exo: ExoPlayer, private v
         if (local) {
             delay(400)
             val x = Tshift.at(t)
+            if (x != null) load(x) else pend = null
+            return
+        }
+        if (recOn) {
+            val x = if (Tshift.start(ctx, cfg ?: return, ch.id, url) == null) Tshift.at(t) else null
             if (x != null) load(x) else pend = null
             return
         }

@@ -1819,13 +1819,14 @@ fun ChannelEditor(
                         if (on != null) "Stop recording" else "Record",
                         if (on != null) "What is already recorded is kept" else if (now != null) "Starts now, until ${hm(now.stop)}" else "Starts now, for 2 hours",
                         {
+                            var ok = true
                             if (on != null) Dvr.unrec(lctx, on.id)
                             else {
                                 val t = System.currentTimeMillis()
                                 val p = now?.takeIf { it.stop > t } ?: Prog(niceName(e.name), "", "", "", t, t + 2 * 3600_000L)
-                                Dvr.startNow(lctx, e, p, cfg)
+                                ok = Dvr.startNow(lctx, e, p, cfg)
                             }
-                            android.widget.Toast.makeText(lctx, if (on != null) "Recording stopped" else "Recording started", android.widget.Toast.LENGTH_SHORT).show()
+                            if (ok) android.widget.Toast.makeText(lctx, if (on != null) "Recording stopped" else "Recording started", android.widget.Toast.LENGTH_SHORT).show()
                             onClose()
                         },
                         leading = { f -> VMenuIcon(if (on != null) "stop" else "rec", f) }

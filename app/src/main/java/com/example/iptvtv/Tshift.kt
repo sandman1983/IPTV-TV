@@ -36,6 +36,23 @@ import java.net.URL
 // Timeshift lancé à la main (comme sur Vu+), pour les chaînes sans replay.
 // Une seule connexion au fournisseur : elle remplit des fichiers (clé USB du dossier DVR, sinon stockage de l'app),
 // et le lecteur lit ces fichiers. Tant qu'il n'est pas lancé, rien ici ne sert et le direct est inchangé.
+// Ce que le lecteur lit en timeshift : nos fichiers (TsSess), ou un enregistrement en cours (RecView, OneLine.kt).
+interface TsData {
+    val closed: CompletableDeferred<Unit>
+    val head: Long
+    val err: String
+    val stopped: Boolean
+    val folder: String
+    fun begin(scope: CoroutineScope)
+    fun end(scope: CoroutineScope)
+    fun firstTime(): Long
+    fun find(t: Long): LongArray?
+    fun next(): LongArray?
+    fun read(from: Long, pos: Long, b: ByteArray, off: Int, len: Int): Int
+    fun enter() { }
+    fun exit() { }
+}
+
 object Tshift {
     // Lancé et prêt (le lecteur lit les fichiers).
     var on by mutableStateOf(false)
@@ -45,8 +62,12 @@ object Tshift {
     // Augmenté pour demander au lecteur principal de revenir au direct normal.
     var back by mutableStateOf(0)
 
-    @Volatile private var sess: TsSess? = null
-    private var closing: TsSess? = null
+    @Volatile private var sess: TsData? = null
+    private var closing: TsData? = null
+    // Compte utilisé (abonnement à une connexion), et enregistrement lu le cas échéant.
+    @Volatile var key = ""
+        private set
+    fun watches(r: RecSess): Boolean = (sess as? RecView)?.s === r
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // En cours de démarrage ou lancé.
@@ -55,6 +76,14 @@ object Tshift {
     // Lance l'enregistrement. Le lecteur doit déjà être arrêté (une seule connexion). null = prêt, sinon le message d'erreur.
     suspend fun start(ctx: Context, cfg: Cfg, id: Int, url: String): String? {
         stopWait()
+        // Chaîne en cours d'enregistrement : on lit l'enregistrement, sans rien ouvrir chez le fournisseur.
+        val r = OneLine.own(url)
+        if (r != null && r.ready) {
+            sess = RecView(r); chId = id; key = ""; on = true
+            return null
+        }
+        if (OneLine.holder(url) != null) return OneLine.BUSY
+        key = OneLine.key(url)
         val su = StreamHdr.split(url)
         val s = TsSess(ctx.applicationContext, cfg.dvrUri, su.first, su.second)
         sess = s
@@ -88,6 +117,9 @@ object Tshift {
         if (closing === s) closing = null
     }
 
+    // Où commencer : le début de nos fichiers ; dans un enregistrement déjà en cours, presque au direct.
+    fun startAt(): Long = if (sess is RecView) System.currentTimeMillis() - 6000L else 0L
+
     // Plus ancien moment gardé.
     fun first(): Long = sess?.firstTime() ?: System.currentTimeMillis()
 
@@ -97,7 +129,7 @@ object Tshift {
     // Le lecteur a fini un morceau (coupure du flux, ou trop vieux et effacé) : la suite, ou null s'il n'y en a plus.
     fun after(): Pair<MediaSource, Long>? = sess?.let { s -> s.next()?.let { source(s, it[0]) to it[1] } }
 
-    private fun source(s: TsSess, off: Long): MediaSource {
+    private fun source(s: TsData, off: Long): MediaSource {
         // Mêmes réglages de lecture que le direct.
         val extractors = androidx.media3.extractor.DefaultExtractorsFactory()
             .setTsExtractorFlags(
@@ -147,16 +179,16 @@ private class TsChunk(val pfd: ParcelFileDescriptor, val del: () -> Unit) {
     @Synchronized fun close() { if (!shut) { shut = true; try { pfd.close() } catch (e: Exception) { } } }
 }
 
-class TsSess(private val app: Context, private val dvrUri: String, private val url: String, hdr: Map<String, String>) {
+class TsSess(private val app: Context, private val dvrUri: String, private val url: String, hdr: Map<String, String>) : TsData {
     private val hdrs = mapOf("User-Agent" to "VLC/3.0.18 LibVLC/3.0.18") + hdr
-    val closed = CompletableDeferred<Unit>()
-    @Volatile var head = 0L           // octets écrits depuis le début
+    override val closed = CompletableDeferred<Unit>()
+    @Volatile override var head = 0L           // octets écrits depuis le début
         private set
-    @Volatile var err = ""
+    @Volatile override var err = ""
         private set
-    @Volatile var stopped = false
+    @Volatile override var stopped = false
         private set
-    @Volatile var folder = ""
+    @Volatile override var folder = ""
         private set
     @Volatile private var failed = false
     @Volatile private var readEnd = 0L // où le lecteur s'est arrêté
@@ -173,7 +205,7 @@ class TsSess(private val app: Context, private val dvrUri: String, private val u
     private val breaks = ArrayList<Long>()       // début de chaque connexion (les heures du flux y repartent de zéro)
     private val idx = ArrayList<LongArray>()     // [octet, heure] toutes les 0,5 s
 
-    fun begin(scope: CoroutineScope) {
+    override fun begin(scope: CoroutineScope) {
         if (stopped) return
         job = scope.launch {
             try {
@@ -189,7 +221,7 @@ class TsSess(private val app: Context, private val dvrUri: String, private val u
         }
     }
 
-    fun end(scope: CoroutineScope) {
+    override fun end(scope: CoroutineScope) {
         stopped = true
         val j = job
         if (j == null) closed.complete(Unit)
@@ -384,10 +416,10 @@ class TsSess(private val app: Context, private val dvrUri: String, private val u
 
     // ---- Lecture ----
 
-    fun firstTime(): Long = synchronized(lock) { idx.firstOrNull()?.get(1) } ?: System.currentTimeMillis()
+    override fun firstTime(): Long = synchronized(lock) { idx.firstOrNull()?.get(1) } ?: System.currentTimeMillis()
 
     // Point de départ pour l'heure t : [octet (début d'un paquet), heure].
-    fun find(t: Long): LongArray? = synchronized(lock) {
+    override fun find(t: Long): LongArray? = synchronized(lock) {
         if (idx.isEmpty()) return@synchronized null
         var lo = 0
         var hi = idx.size - 1
@@ -404,7 +436,7 @@ class TsSess(private val app: Context, private val dvrUri: String, private val u
         return longArrayOf(p, e[1])
     }
 
-    fun next(): LongArray? = synchronized(lock) {
+    override fun next(): LongArray? = synchronized(lock) {
         val e = readEnd
         if (stopped || idx.isEmpty()) return@synchronized null
         if (e < first) return@synchronized spot(idx[0])
@@ -412,7 +444,7 @@ class TsSess(private val app: Context, private val dvrUri: String, private val u
     }
 
     // Lecture à la position « pos » d'un morceau commencé à « from ». Attend les données au bord du direct ; -1 = fin du morceau.
-    fun read(from: Long, pos: Long, b: ByteArray, off: Int, len: Int): Int {
+    override fun read(from: Long, pos: Long, b: ByteArray, off: Int, len: Int): Int {
         while (true) {
             var c: TsChunk? = null
             var n = 0
@@ -445,7 +477,7 @@ class TsSess(private val app: Context, private val dvrUri: String, private val u
 }
 
 // Donne au lecteur les fichiers du timeshift comme un flux continu, à partir d'un octet.
-private class TsReader(private val s: TsSess, private val from: Long) : BaseDataSource(false) {
+class TsReader(private val s: TsData, private val from: Long) : BaseDataSource(false) {
     private var pos = 0L
     private var spec: DataSpec? = null
 
@@ -453,6 +485,7 @@ private class TsReader(private val s: TsSess, private val from: Long) : BaseData
         transferInitializing(dataSpec)
         pos = from + dataSpec.position
         spec = dataSpec
+        s.enter()
         transferStarted(dataSpec)
         return C.LENGTH_UNSET.toLong()
     }
@@ -468,5 +501,5 @@ private class TsReader(private val s: TsSess, private val from: Long) : BaseData
 
     override fun getUri(): Uri? = spec?.uri
 
-    override fun close() { if (spec != null) { spec = null; transferEnded() } }
+    override fun close() { if (spec != null) { spec = null; s.exit(); transferEnded() } }
 }

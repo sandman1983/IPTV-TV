@@ -159,6 +159,7 @@ suspend fun loadSource(ctx: Context, s: Source): Pair<List<Channel>, String> = w
         // Replay : l'heure demandée au serveur est dans SON fuseau horaire ; on le lit une fois.
         if (r.first.any { it.arch > 0 }) try {
             val j = org.json.JSONObject(openUrl("${s.host}/player_api.php?username=${s.user}&password=${s.pass}", s.userAgent).bufferedReader().use { it.readText() })
+            OneLine.setMax(ctx, s.host, s.user, j.optJSONObject("user_info")?.optString("max_connections")?.toIntOrNull() ?: 0)
             Catchup.setTz(ctx, s.id, j.optJSONObject("server_info")?.optString("timezone") ?: "")
         } catch (e: Exception) { }
     }
@@ -173,6 +174,7 @@ suspend fun fetchAccount(s: Source): String = withContext(Dispatchers.IO) {
         val j = org.json.JSONObject(get("${s.host}/player_api.php?username=${s.user}&password=${s.pass}"))
         val u = j.optJSONObject("user_info") ?: return@withContext "No answer from the server: wrong host, username or password."
         if (u.optInt("auth", 1) == 0) return@withContext "Login refused: wrong username or password."
+        OneLine.setMax(null, s.host, s.user, u.optString("max_connections").toIntOrNull() ?: 0)
         val st = u.optString("status")
         val exp = u.optString("exp_date")
         val expTxt = if (exp.isBlank() || exp == "null") "Unlimited"

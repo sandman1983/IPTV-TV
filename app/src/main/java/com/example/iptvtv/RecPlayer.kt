@@ -96,8 +96,16 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     val ctx = LocalContext.current
     val player = remember(rec.id) {
         ExoPlayer.Builder(ctx, PlayerPrefs.renderers(ctx))
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx)))
+            .setMediaSourceFactory(OneLine.gate(DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx))))
             .build()
+    }
+    // Un enregistrement prend la connexion (abonnement à une seule) : le film ou le replay se ferme, à la même place pour la reprise.
+    DisposableEffect(player) {
+        OneLine.join(player) {
+            android.widget.Toast.makeText(ctx, "Stopped: a recording started", android.widget.Toast.LENGTH_LONG).show()
+            onBack()
+        }
+        onDispose { OneLine.leave(player) }
     }
     // La chaîne en direct s'arrête pendant la lecture de l'enregistrement et ne reprend pas à la sortie.
     LaunchedEffect(Unit) { try { main.stop() } catch (e: Exception) { } }

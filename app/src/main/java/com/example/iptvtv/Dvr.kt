@@ -251,7 +251,7 @@ object Dvr {
     }
 
     @Synchronized
-    fun schedule(ctx: Context, ch: Channel, p: Prog, kind: String) {
+    fun schedule(ctx: Context, ch: Channel, p: Prog, kind: String, ask: Boolean = true) {
         val id = "${ch.id}_${p.start}_$kind"
         if (jobs.containsKey(id)) return     // déjà en cours d'enregistrement
         // Même programme déjà enregistré en partie (arrêté, puis repris) : l'ancien enregistrement reste dans la liste, sous un autre identifiant.
@@ -260,6 +260,15 @@ object Dvr {
             ctx,
             l + Rec(id, ch.id, ch.name, ch.url, p.title, p.start, p.stop, kind, "scheduled", thumb = p.icon, logo = ch.icon)
         )
+        // Deux enregistrements en même temps avec une seule connexion : l'app demande lequel garder (les marges ne comptent pas).
+        val k = if (kind == "rec" && ask) OneLine.key(ch.url) else ""
+        if (k.isNotEmpty()) {
+            val from = maxOf(p.start, System.currentTimeMillis())
+            l.firstOrNull {
+                it.kind == "rec" && (it.state == "scheduled" || it.state == "recording") && OneLine.key(it.url) == k &&
+                    minOf(it.stop, p.stop) - maxOf(it.start, from) > 60000L
+            }?.let { OneLine.clash = Pair(id, it.id) }
+        }
         tick++
         if (p.icon.startsWith("http")) cacheThumb(ctx, id)
     }
@@ -277,9 +286,12 @@ object Dvr {
     }
 
     // Enregistrer un programme déjà commencé : tout de suite, sans attendre le prochain passage du minuteur.
-    fun startNow(ctx: Context, ch: Channel, p: Prog, cfg: Cfg) {
+    // Faux : un autre enregistrement tient la connexion (l'app demande lequel garder).
+    fun startNow(ctx: Context, ch: Channel, p: Prog, cfg: Cfg): Boolean {
         schedule(ctx, ch, p, "rec")
+        if (OneLine.holder(ch.url) != null) return false
         loadRecs(ctx).firstOrNull { it.id == "${ch.id}_${p.start}_rec" && it.state == "scheduled" }?.let { start(ctx, it, cfg) }
+        return true
     }
 
     // « Cancel / Stop recording » d'un menu : en cours, on arrête et on garde ce qui est enregistré ; pas commencé, on annule.
@@ -320,9 +332,13 @@ object Dvr {
         val full = t.contains("ENOSPC") || t.contains("No space", true)
         val tooBig = t.contains("EFBIG") || t.contains("File too large", true)
     }
-    private class DiskOut(private val o: OutputStream) : OutputStream() {
+    // s : enregistrement regardé pendant qu'il s'écrit (abonnement à une seule connexion).
+    private class DiskOut(private val o: OutputStream, val s: RecSess?) : OutputStream() {
         override fun write(b: Int) { try { o.write(b) } catch (e: IOException) { throw DiskError(e) } }
-        override fun write(b: ByteArray, off: Int, len: Int) { try { o.write(b, off, len) } catch (e: IOException) { throw DiskError(e) } }
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            try { o.write(b, off, len) } catch (e: IOException) { throw DiskError(e) }
+            s?.wrote(b, off, len)
+        }
         override fun flush() = o.flush()
         override fun close() = o.close()
     }
@@ -335,6 +351,10 @@ object Dvr {
 
     fun start(ctx: Context, r: Rec, cfg: Cfg) {
         if (jobs.containsKey(r.id)) return
+        // Une seule connexion, déjà prise par un autre enregistrement : on attend son tour.
+        val key = OneLine.key(r.url)
+        if (key.isNotEmpty() && OneLine.live.containsKey(key)) return
+        val sess = if (key.isEmpty()) null else RecSess(r.id, r.chId, r.url, key).also { OneLine.live[key] = it }
         val app = ctx.applicationContext
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             // Commencé en cours de programme : la durée affichée est celle de l'enregistrement.
@@ -349,14 +369,15 @@ object Dvr {
                 else { deleteFile(app, path); update(app, r.id) { it.copy(state = "failed", path = "", note = why) } }
             }
             try {
+                if (sess != null) OneLine.claim(sess)
                 val endAt = r.stop + cfg.recStop * 60000L
-                val (os, p) = openOut(app, cfg, r)
+                val (os, p) = openOut(app, cfg, r, sess)
                 path = p
                 // L'emplacement du fichier est noté dès le début : si l'app s'arrête, ce qui est écrit n'est pas perdu.
                 update(app, r.id) { it.copy(path = p) }
                 flush(app)
                 val su = StreamHdr.split(r.url)
-                os.use { out -> kotlinx.coroutines.withContext(recHdr.asContextElement(su.second)) { recordStream(su.first, DiskOut(out), endAt, cnt) } }
+                os.use { out -> kotlinx.coroutines.withContext(recHdr.asContextElement(su.second)) { recordStream(su.first, DiskOut(out, sess), endAt, cnt) } }
                 update(app, r.id) { it.copy(state = "done", path = path) }
             } catch (ce: CancellationException) {
                 val t = System.currentTimeMillis()
@@ -373,6 +394,7 @@ object Dvr {
             } catch (ex: Exception) {
                 cut(ex.message ?: "Error")
             } finally {
+                if (sess != null) OneLine.release(sess)
                 jobs.remove(r.id)
             }
         }
@@ -385,14 +407,26 @@ object Dvr {
     private fun fileName(r: Rec): String =
         safe(r.chName) + " - " + safe(r.title) + " - " + SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date(r.start)) + ".ts"
 
-    private fun openOut(ctx: Context, cfg: Cfg, r: Rec): Pair<OutputStream, String> {
+    // Fichier ouvert en écriture ET en lecture, pour regarder la chaîne pendant l'enregistrement. null = pas possible ici : écriture simple.
+    private fun shared(s: RecSess?, open: () -> android.os.ParcelFileDescriptor?): OutputStream? {
+        if (s == null) return null
+        return try {
+            val p = open() ?: throw IOException("No access")
+            val r = try { android.os.ParcelFileDescriptor.dup(p.fileDescriptor) } catch (e: Exception) { null }
+            s.attach(r)
+            android.os.ParcelFileDescriptor.AutoCloseOutputStream(p)
+        } catch (e: Exception) { s.attach(null); null }
+    }
+
+    private fun openOut(ctx: Context, cfg: Cfg, r: Rec, sess: RecSess? = null): Pair<OutputStream, String> {
         val name = fileName(r)
         if (cfg.dvrUri.isNotBlank()) {
             val tree = Uri.parse(cfg.dvrUri)
             val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
             val doc = DocumentsContract.createDocument(ctx.contentResolver, parent, "application/octet-stream", name)
                 ?: throw IOException("Cannot create a file in the DVR folder")
-            val os = ctx.contentResolver.openOutputStream(doc) ?: throw IOException("Cannot write in the DVR folder")
+            val os = shared(sess) { ctx.contentResolver.openFileDescriptor(doc, "rw") }
+                ?: ctx.contentResolver.openOutputStream(doc) ?: throw IOException("Cannot write in the DVR folder")
             return Pair(os, doc.toString())
         }
         val dir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "Recordings")
@@ -401,7 +435,10 @@ object Dvr {
         var f = File(dir, name)
         var k = 1
         while (f.exists()) f = File(dir, name.removeSuffix(".ts") + " (${k++}).ts")
-        return Pair(FileOutputStream(f), Uri.fromFile(f).toString())
+        val os = shared(sess) {
+            android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_WRITE or android.os.ParcelFileDescriptor.MODE_CREATE or android.os.ParcelFileDescriptor.MODE_TRUNCATE)
+        }
+        return Pair(os ?: FileOutputStream(f), Uri.fromFile(f).toString())
     }
 
     private val recHdr = ThreadLocal<Map<String, String>>()
@@ -464,13 +501,15 @@ object Dvr {
         while (System.currentTimeMillis() < endAt - 3000L) {
             currentCoroutineContext().ensureActive()
             val before = cnt.n
+            (out as? DiskOut)?.s?.cut()
             try {
                 recordOnce(url, out, endAt, cnt)
             } catch (ce: CancellationException) { throw ce
             } catch (ex: DiskError) { throw ex
             } catch (ex: IOException) {
                 // Rien reçu du tout et plusieurs échecs de suite : le flux ne répond pas, on abandonne.
-                if (cnt.n == 0L && ++fails >= 3) throw ex
+                // Une seule connexion : le fournisseur met parfois plus de temps à voir l'ancienne fermée.
+                if (cnt.n == 0L && ++fails >= (if ((out as? DiskOut)?.s != null) 8 else 3)) throw ex
             }
             if (cnt.n > before) fails = 0
             if (System.currentTimeMillis() < endAt - 3000L) kotlinx.coroutines.delay(2000)
