@@ -253,7 +253,9 @@ object Dvr {
     @Synchronized
     fun schedule(ctx: Context, ch: Channel, p: Prog, kind: String) {
         val id = "${ch.id}_${p.start}_$kind"
-        val l = loadRecs(ctx).filter { it.id != id }
+        if (jobs.containsKey(id)) return     // déjà en cours d'enregistrement
+        // Même programme déjà enregistré en partie (arrêté, puis repris) : l'ancien enregistrement reste dans la liste, sous un autre identifiant.
+        val l = loadRecs(ctx).mapNotNull { if (it.id != id) it else if (kind == "rec" && it.path.isNotBlank()) aside(ctx, it) else null }
         saveRecs(
             ctx,
             l + Rec(id, ch.id, ch.name, ch.url, p.title, p.start, p.stop, kind, "scheduled", thumb = p.icon, logo = ch.icon)
@@ -261,6 +263,27 @@ object Dvr {
         tick++
         if (p.icon.startsWith("http")) cacheThumb(ctx, id)
     }
+
+    private fun aside(ctx: Context, r: Rec): Rec {
+        val pid = r.id + "_p" + System.currentTimeMillis()
+        var th = r.thumb
+        try {
+            val f = thumbFile(ctx, r.id)
+            if (r.thumb.startsWith("file") && f.exists()) { val g = thumbFile(ctx, pid); f.copyTo(g, true); th = Uri.fromFile(g).toString() }
+        } catch (e: Exception) { }
+        // Où on en était dans sa lecture : suit l'ancien enregistrement, le nouveau commence à zéro.
+        Watch.get(ctx, r.id)?.let { w -> Watch.set(ctx, pid, w.first, w.second); Watch.clear(ctx, r.id) }
+        return r.copy(id = pid, thumb = th)
+    }
+
+    // Enregistrer un programme déjà commencé : tout de suite, sans attendre le prochain passage du minuteur.
+    fun startNow(ctx: Context, ch: Channel, p: Prog, cfg: Cfg) {
+        schedule(ctx, ch, p, "rec")
+        loadRecs(ctx).firstOrNull { it.id == "${ch.id}_${p.start}_rec" && it.state == "scheduled" }?.let { start(ctx, it, cfg) }
+    }
+
+    // « Cancel / Stop recording » d'un menu : en cours, on arrête et on garde ce qui est enregistré ; pas commencé, on annule.
+    fun unrec(ctx: Context, id: String) { if (jobs.containsKey(id)) stop(id) else remove(ctx, id) }
 
     @Synchronized
     fun remove(ctx: Context, id: String) {
@@ -314,7 +337,9 @@ object Dvr {
         if (jobs.containsKey(r.id)) return
         val app = ctx.applicationContext
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
-            update(app, r.id) { it.copy(state = "recording", note = "") }
+            // Commencé en cours de programme : la durée affichée est celle de l'enregistrement.
+            val t0 = System.currentTimeMillis()
+            update(app, r.id) { it.copy(state = "recording", note = "", start = if (t0 > it.start + 60000L) minOf(t0, maxOf(it.start, it.stop - 60000L)) else it.start) }
             var path = ""
             val cnt = Counter()
             // Arrêt avant l'heure : ce qui est écrit reste un enregistrement qu'on peut lire, marqué incomplet.
@@ -334,7 +359,8 @@ object Dvr {
                 os.use { out -> kotlinx.coroutines.withContext(recHdr.asContextElement(su.second)) { recordStream(su.first, DiskOut(out), endAt, cnt) } }
                 update(app, r.id) { it.copy(state = "done", path = path) }
             } catch (ce: CancellationException) {
-                update(app, r.id) { it.copy(state = "done", path = path) }
+                val t = System.currentTimeMillis()
+                update(app, r.id) { it.copy(state = "done", path = path, stop = t.coerceAtMost(it.stop).coerceAtLeast(it.start + 60000L)) }
                 throw ce
             } catch (ex: DiskError) {
                 // Disque qui limite la taille d'un fichier (4 Go en FAT32) : la suite va dans un nouveau fichier.

@@ -331,6 +331,7 @@ fun DvrMenu(
 ) {
     val hasRec = recs.any { it.id == "${ch.id}_${p.start}_rec" && (it.state == "scheduled" || it.state == "recording") }
     val hasRem = recs.any { it.id == "${ch.id}_${p.start}_rem" && it.state == "scheduled" }
+    val isOn = recs.any { it.id == "${ch.id}_${p.start}_rec" && it.state == "recording" }
     val live = p.start <= nowMs && nowMs < p.stop
     PanelDialog(p.title, onClose, actions = { PButton("Close", onClose) }, side = PSide("Record") { _ -> RecSideCard(ch, p, hasRec, hasRem) }) {
         // En cours : regarder d'abord.
@@ -348,10 +349,10 @@ fun DvrMenu(
         }
         item {
             PItem(
-                if (hasRec) "Cancel recording" else "Record",
-                if (hasRec) "" else if (live) "Starts now" else "Recorded automatically at start time",
-                { onDvr(ch, p, if (hasRec) "unrec" else "rec"); onDone(if (hasRec) "Removed schedule" else "Scheduled recording"); onClose() },
-                autoFocus = !live && !remind && onVod == null, leading = { f -> VMenuIcon(if (hasRec) "unrec" else "rec", f) }
+                if (isOn) "Stop recording" else if (hasRec) "Cancel recording" else "Record",
+                if (isOn) "What is already recorded is kept" else if (hasRec) "" else if (live) "Starts now" else "Recorded automatically at start time",
+                { onDvr(ch, p, if (hasRec) "unrec" else "rec"); onDone(if (isOn) "Recording stopped" else if (hasRec) "Removed schedule" else "Scheduled recording"); onClose() },
+                autoFocus = !live && !remind && onVod == null, leading = { f -> VMenuIcon(if (isOn) "stop" else if (hasRec) "unrec" else "rec", f) }
             )
         }
         item {
@@ -1792,6 +1793,27 @@ fun ChannelEditor(
                 val first = quickAt.isEmpty()
                 item { PItem(if (isFav) "Remove from Favorites" else "Add to Favorites", "", { Favs.toggle(lctx, e.id) },
                     autoFocus = first, leading = { f -> VMenuIcon(if (isFav) "remove" else "add", f) }) }
+                // Enregistrer ce qui passe en ce moment (sans guide : 2 heures, à arrêter quand on veut).
+                item {
+                    val on = remember(Dvr.tick) {
+                        loadRecs(lctx).firstOrNull { it.kind == "rec" && it.chId == e.id && (it.state == "recording" || (it.state == "scheduled" && now != null && it.id == "${e.id}_${now.start}_rec")) }
+                    }
+                    PItem(
+                        if (on != null) "Stop recording" else "Record",
+                        if (on != null) "What is already recorded is kept" else if (now != null) "Starts now, until ${hm(now.stop)}" else "Starts now, for 2 hours",
+                        {
+                            if (on != null) Dvr.unrec(lctx, on.id)
+                            else {
+                                val t = System.currentTimeMillis()
+                                val p = now?.takeIf { it.stop > t } ?: Prog(niceName(e.name), "", "", "", t, t + 2 * 3600_000L)
+                                Dvr.startNow(lctx, e, p, cfg)
+                            }
+                            android.widget.Toast.makeText(lctx, if (on != null) "Recording stopped" else "Recording started", android.widget.Toast.LENGTH_SHORT).show()
+                            onClose()
+                        },
+                        leading = { f -> VMenuIcon(if (on != null) "stop" else "rec", f) }
+                    )
+                }
                 if (vers.isNotEmpty()) item { PItem("Other version", "", { page = "ver" }, autoFocus = quickAt == "ver", leading = { f -> VMenuIcon("versions", f) }) }
                 if (nowTitle.isNotBlank()) item { PItem("Find better picture", "", { PicFind.title = nowTitle; onClose() }, leading = { f -> VMenuIcon("image", f) }) }
                 val rr = recRemove

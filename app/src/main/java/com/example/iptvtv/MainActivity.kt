@@ -1435,7 +1435,7 @@ fun App() {
                     when (act) {
                         "rec" -> Dvr.schedule(ctx, ch, p, "rec")
                         "rem" -> Dvr.schedule(ctx, ch, p, "rem")
-                        "unrec" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rec")
+                        "unrec" -> Dvr.unrec(ctx, "${ch.id}_${p.start}_rec")
                         "unrem" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rem")
                         "series" -> { cfg = toggleSeries(cfg, ch, p.title, true); saveCfg(ctx, cfg) }
                         "unseries" -> { cfg = toggleSeries(cfg, ch, p.title, false); saveCfg(ctx, cfg) }
@@ -1503,7 +1503,7 @@ fun App() {
                         { ch, p, act ->
                             when (act) {
                                 "rec" -> Dvr.schedule(ctx, ch, p, "rec")
-                                "unrec" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rec")
+                                "unrec" -> Dvr.unrec(ctx, "${ch.id}_${p.start}_rec")
                                 "stoprec" -> Dvr.stop("${ch.id}_${p.start}_rec")   // garde ce qui est déjà enregistré
                                 "rem" -> Dvr.schedule(ctx, ch, p, "rem")
                                 "unrem" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rem")
@@ -1518,7 +1518,7 @@ fun App() {
                         when (act) {
                             "rec" -> Dvr.schedule(ctx, ch, p, "rec")
                             "rem" -> Dvr.schedule(ctx, ch, p, "rem")
-                            "unrec" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rec")
+                            "unrec" -> Dvr.unrec(ctx, "${ch.id}_${p.start}_rec")
                             "unrem" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rem")
                             "series" -> { cfg = toggleSeries(cfg, ch, p.title, true); saveCfg(ctx, cfg) }
                             "unseries" -> { cfg = toggleSeries(cfg, ch, p.title, false); saveCfg(ctx, cfg) }
@@ -1556,7 +1556,7 @@ fun App() {
                         when (act) {
                             "rec" -> Dvr.schedule(ctx, ch, p, "rec")
                             "rem" -> Dvr.schedule(ctx, ch, p, "rem")
-                            "unrec" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rec")
+                            "unrec" -> Dvr.unrec(ctx, "${ch.id}_${p.start}_rec")
                             "unrem" -> Dvr.remove(ctx, "${ch.id}_${p.start}_rem")
                             "series" -> { cfg = toggleSeries(cfg, ch, p.title, true); saveCfg(ctx, cfg) }
                             "unseries" -> { cfg = toggleSeries(cfg, ch, p.title, false); saveCfg(ctx, cfg) }
