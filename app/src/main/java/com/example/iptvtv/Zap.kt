@@ -127,6 +127,9 @@ fun ChannelZap(
     val allC = remember(all, selCo, cfgG.catCountry) { filterCountry(all, selCo, cfgG) }
     val favIds = Favs.ids
     val cats = remember(allC, favIds) { Favs.cats(allC, allC.map { it.cat }.distinct()) }
+    // Catégories verrouillées (cadenas), à la fin ; « want » : celle qu'on vient d'ouvrir avec le code.
+    val lockTags = Lock.tags(selCo, cats)
+    var want by remember { mutableStateOf("") }
     val numOf = remember(all) { all.withIndex().associate { it.value.id to it.index + 1 } }
 
     var cat by remember {
@@ -165,15 +168,16 @@ fun ChannelZap(
 
     // Colonne des catégories : [pays] (s'il y en a plusieurs), All, catégories.
     val hasCo = coList.size > 1
-    val chips = remember(cats, hasCo) { (if (hasCo) listOf("#co") else emptyList()) + listOf("") + cats }
+    val chips = remember(cats, hasCo, lockTags) { (if (hasCo) listOf("#co") else emptyList()) + listOf("") + cats + lockTags }
     var inCats by remember { mutableStateOf(false) }
     var catIdx by remember { mutableStateOf(0) }
     fun catOfIdx() = chips.indexOf(cat).coerceAtLeast(0)
+    LaunchedEffect(want, cats) { if (want.isNotEmpty() && want in cats) { cat = want; selId = startOf(want); ev = 0; want = "" } }
     // Comme partout : la catégorie s'ouvre quand on s'y pose 0,3 s (le pays reste sur OK).
     LaunchedEffect(catIdx, inCats) {
         if (!inCats) return@LaunchedEffect
         val c = chips.getOrNull(catIdx) ?: return@LaunchedEffect
-        if (c == "#co" || c == cat) return@LaunchedEffect
+        if (c == "#co" || c == cat || isLocked(c)) return@LaunchedEffect
         delay(300)
         cat = c
         selId = startOf(c)
@@ -251,8 +255,8 @@ fun ChannelZap(
     }
     val okHint = if (remOn) "OK: reminder / record" else "OK: record"
     val rootFr = remember { FocusRequester() }
-    LaunchedEffect(editing, dvr) {
-        if (!editing && dvr == null) {
+    LaunchedEffect(editing, dvr, Lock.ask) {
+        if (!editing && dvr == null && Lock.ask == null) {
             delay(80)
             try { rootFr.requestFocus() } catch (e: Exception) { }
         }
@@ -281,6 +285,7 @@ fun ChannelZap(
                 isOk && inCats -> {
                     val c = chips.getOrNull(catIdx)
                     if (c == null) true
+                    else if (isLocked(c)) okLong(e, okFired, { Lock.gate(true) { want = c.drop(1); inCats = false } }, { })
                     else if (c == "#co") {
                         okLong(e, okFired, {
                             val ci = coList.indexOf(selCo).coerceAtLeast(0)
@@ -372,8 +377,9 @@ fun ChannelZap(
                                 // Marque dorée : suit la sélection (la catégorie ouverte garde un liseré plus discret).
                                 Box(Modifier.width(4.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(if (hcF) Th.focusText else if (f) Th.sel else if (on) Th.sel.copy(alpha = 0.35f) else Color.Transparent))
                                 Spacer(Modifier.width(10.dp))
+                                if (isLocked(c)) { LockIcon(if (hcF) Th.focusText else if (f) Th.text else Th.sub, Modifier.size(13.dp)); Spacer(Modifier.width(7.dp)) }
                                 Text(
-                                    if (c == "#co") "◍  " + countryLabel(selCo) else if (c.isEmpty()) tr("All") else catName(c),
+                                    if (isLocked(c)) c.drop(1) else if (c == "#co") "◍  " + countryLabel(selCo) else if (c.isEmpty()) tr("All") else catName(c),
                                     color = if (hcF) Th.focusText else if (f || on) Th.text else Th.sub, fontSize = 14.sp,
                                     fontWeight = if (f) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )

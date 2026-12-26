@@ -101,7 +101,7 @@ class SNav(
     val go: (String) -> Unit
 )
 val LocalSNav = androidx.compose.runtime.compositionLocalOf<SNav?> { null }
-val SNAV_ITEMS = listOf("sources" to "Sources", "guides" to "Guides (EPG)", "channels" to "Channels", "player" to "Player", "dvr" to "Recording", "display" to "Display", "remote" to "Remote control", "about" to "About")
+val SNAV_ITEMS = listOf("sources" to "Sources", "guides" to "Guides (EPG)", "channels" to "Channels", "player" to "Player", "dvr" to "Recording", "display" to "Display", "remote" to "Remote control", "lock" to "Parental lock", "about" to "About")
 
 // Petites icônes au trait des sections.
 @Composable
@@ -130,6 +130,12 @@ private fun SNavIcon(id: String, col: Color) {
             "display" -> { rr(0.08f, 0.14f, 0.84f, 0.56f); ln(0.5f, 0.7f, 0.5f, 0.86f); ln(0.32f, 0.88f, 0.68f, 0.88f) }
             // Télécommande : boîtier allongé, croix de direction (rond) et deux touches.
             "remote" -> { rr(0.28f, 0.06f, 0.44f, 0.88f); drawCircle(col, w * 0.11f, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.32f), style = st); ln(0.42f, 0.6f, 0.58f, 0.6f); ln(0.42f, 0.74f, 0.58f, 0.74f) }
+            // Contrôle parental : cadenas.
+            "lock" -> {
+                rr(0.16f, 0.44f, 0.68f, 0.48f)
+                drawArc(col, 180f, 180f, false, androidx.compose.ui.geometry.Offset(w * 0.3f, w * 0.08f), androidx.compose.ui.geometry.Size(w * 0.4f, w * 0.44f), style = st)
+                ln(0.3f, 0.3f, 0.3f, 0.44f); ln(0.7f, 0.3f, 0.7f, 0.44f)
+            }
             // Audio / sous-titres
             "audio" -> {
                 val p = androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.12f, w * 0.38f); lineTo(w * 0.3f, w * 0.38f); lineTo(w * 0.52f, w * 0.18f); lineTo(w * 0.52f, w * 0.82f); lineTo(w * 0.3f, w * 0.62f); lineTo(w * 0.12f, w * 0.62f); close() }
@@ -1630,11 +1636,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                             PRadio(if (endId == SleepTimer.END) "At the end of this programme" else "When this video ends",
                                 if (endId == SleepTimer.END) at(progEnd) else "The next episode doesn't start", on == endId, { SleepTimer.set(endId, progEnd) }, autoFocus = on == endId)
                         }
-                        SleepTimer.MINUTES.forEach { m ->
-                            item { PRadio(if (m < 60) "$m minutes" else if (m % 60 == 0) (if (m == 60) "1 hour" else "${m / 60} hours") else "${m / 60} h ${m % 60} min",
-                                if (on == m) at(SleepTimer.at) else "", on == m, { SleepTimer.set(m) }, autoFocus = on == m) }
-                        }
-                        item { PInfo("The sound fades out and the screen goes black. The Shield then goes to sleep by itself. A recording continues.") }
+                        sleepMinutes()
                     }
                     sec == "shift" -> PanelShell("Timeshift", onClose, false) {
                         item {
@@ -1763,6 +1765,8 @@ fun ChannelEditor(
     val navFocus = remember { booleanArrayOf(true) }
     var navAt by remember { mutableStateOf("edit") }
     val navFoc = remember { NavFoc() }
+    // Contrôle parental refermé pendant qu'on modifiait la chaîne : le panneau se ferme.
+    LaunchedEffect(Lock.tick) { if (Lock.needSet && page !in setOf("quick", "ver", "clearrec")) onClose() }
     // « Edit channel » : au retour d'une de ses pages (EPG ID, logo, nom…), la sélection revient sur la ligne quittée.
     val editMem = remember { PMem { "edit" } }
     var catNew by remember { mutableStateOf(false) }   // Category : retour de « New category » sans enregistrer
@@ -1923,7 +1927,7 @@ fun ChannelEditor(
                 val rr = recRemove
                 if (rr != null) item { PItem("Remove from Recent channels", "", { onClose(); rr() }, leading = { f -> VMenuIcon("remove", f) }) }
                 if (recClear != null) item { PItem("Clear Recent channels", "", { page = "clearrec" }, autoFocus = quickAt == "clearrec", leading = { f -> VMenuIcon("clear", f) }) }
-                item { PItem("Edit channel", "", { navAt = "edit"; navFocus[0] = true; page = "edit" }, autoFocus = quickAt == "edit", leading = { f -> VMenuIcon("list", f) }) }
+                item { PItem("Edit channel", "", { Lock.gate(Lock.needSet) { navAt = "edit"; navFocus[0] = true; page = "edit" } }, autoFocus = quickAt == "edit", leading = { f -> VMenuIcon("list", f) }) }
             }
             "clearrec" -> PanelShell("Clear Recent channels?", { back() }, false) {
                 item { PItem("Yes, clear the row", "", { val c = recClear; onClose(); c?.invoke() }, leading = { f -> VMenuIcon("clear", f) }) }
@@ -2165,6 +2169,64 @@ fun ChannelEditor(
     }
 }
 
+// Minuterie de sommeil : les durées, les mêmes dans le lecteur et dans les réglages.
+private fun LazyListScope.sleepMinutes() {
+    val on = SleepTimer.choice
+    SleepTimer.MINUTES.forEach { m ->
+        item { PRadio(if (m < 60) "$m minutes" else if (m % 60 == 0) (if (m == 60) "1 hour" else "${m / 60} hours") else "${m / 60} h ${m % 60} min",
+            if (on == m) "Stops at " + hm(SleepTimer.at) else "", on == m, { SleepTimer.set(m) }, autoFocus = on == m) }
+    }
+    item { PInfo("The sound fades out and the screen goes black. The Shield then goes to sleep by itself. A recording continues.") }
+}
+
+// Réglages > Parental lock. Le code est demandé d'abord si l'app est verrouillée (les réglages ont pu rester libres).
+@Composable
+private fun LockPage(cfg: Cfg, onCfg: (Cfg) -> Unit, back: () -> Unit, go: (String) -> Unit) {
+    val ctx = LocalContext.current
+    remember { VodPrefs.load(ctx); 0 }
+    var vod by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    LaunchedEffect(VodPrefs.lockCats) {
+        val s = vodCatList(ctx, "series", cfg).count { it.first in VodPrefs.lockCats }
+        val m = vodCatList(ctx, "movie", cfg).count { it.first in VodPrefs.lockCats }
+        vod = m to s
+    }
+    fun n(k: Int?) = if (k == null) "" else if (k == 0) "None locked" else "$k locked"
+    PanelShell("Parental lock", back) {
+        if (Lock.need) {
+            item(key = "main") { PItem("Enter the code", "To see and change what is locked", { Lock.gate(true) { } }, autoFocus = true) }
+            return@PanelShell
+        }
+        item(key = "main") {
+            PSwitch("Parental lock", if (Lock.on) "" else "A 4-digit code for what children shouldn't see", Lock.on, { if (Lock.on) Lock.off(ctx) else Lock.create { } }, autoFocus = true)
+        }
+        if (!Lock.on) {
+            item { PInfo("You choose the code, then the categories to lock. They disappear from every screen until the code is typed.") }
+            return@PanelShell
+        }
+        item { PItem("Change the code", "", { Lock.create { } }) }
+        item { PHeader("What is locked") }
+        item { PSwitch("Settings", "And hiding, renaming or moving channels", Lock.sets, { Lock.setSets(ctx, !Lock.sets) }) }
+        item { PValue("Channel categories", n(cfg.lockCats.size), { go("lock_tv") }) }
+        item { PValue("Movie categories", n(vod?.first), { go("lock_mv") }) }
+        item { PValue("Series categories", n(vod?.second), { go("lock_sr") }) }
+        item { PItem("Lock now", "Automatic when you leave the app or the device sleeps", { Lock.close() }) }
+        item { PInfo("Code forgotten: clear the app's data in the device settings, then restore your backup. The code is never in a backup.") }
+    }
+}
+
+// Liste de catégories à verrouiller : interrupteur allumé = verrouillée.
+@Composable
+private fun LockList(title: String, l: List<Triple<String, String, String>>?, on: Set<String>, empty: String, back: () -> Unit, set: (String, Boolean) -> Unit) {
+    PanelShell(title, back) {
+        if (l == null) item { PInfo("Loading…") }
+        else if (l.isEmpty()) item { PInfo(empty.ifEmpty { "None locked" }) }
+        else {
+            item { PInfo("On = locked, a code is needed to see it.") }
+            items(l.size) { i -> val (k, name, co) = l[i]; PSwitch(own(name), co, k in on, { set(k, k !in on) }, autoFocus = i == 0) }
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Options d'une catégorie : Move / Edit category / Show-Hide
 // ---------------------------------------------------------------------------
@@ -2220,6 +2282,7 @@ fun CategoryEditor(
         cc.remove(from)?.let { cc[to] = it }
         onCfg(cfg.copy(ov = ov, cats = cfg.cats.map { if (it == from) to else it }.distinct(), catCountry = cc,
             footOnly = cfg.footOnly.map { if (it == from) to else it }.distinct(),
+            lockCats = cfg.lockCats.map { if (it == from) to else it }.distinct(),
             liveOnly = cfg.liveOnly.map { if (it == from) to else it }.distinct()))
     }
     fun setCountry(name: String, code: String) {
@@ -2310,6 +2373,13 @@ fun CategoryEditor(
                 // Visible seulement dans Football : ses chaînes servent aux matchs (Watch on…), nulle part ailleurs.
                 item { PSwitch("Only in Football", if (cur in cfg.footOnly) "Hidden from Home, Guide, lists and search" else "Show these channels only in the Football hub",
                     cur in cfg.footOnly, { onCfg(cfg.copy(footOnly = if (cur in cfg.footOnly) cfg.footOnly - cur else cfg.footOnly + cur)) }) }
+                item {
+                    val lk = Lock.on && cur in cfg.lockCats
+                    PSwitch("Lock with the code", if (lk) "Closes again when you leave the app" else "", lk, {
+                        if (Lock.on) onCfg(cfg.copy(lockCats = if (lk) cfg.lockCats - cur else (cfg.lockCats + cur).distinct()))
+                        else Lock.create { onCfg(cfg.copy(lockCats = (cfg.lockCats + cur).distinct())) }
+                    })
+                }
             }
             "rename" -> PanelShell(
                 "Rename category", { page = "edit" }, false,
@@ -2593,9 +2663,10 @@ fun SettingsHub(
     fun back() {
         msg = ""
         when (page) {
-            "", "sources", "guides", "channels", "player", "dvr", "display", "remote", "about" -> if (!navFoc.toNav()) onExit()
+            "", "sources", "guides", "channels", "player", "dvr", "display", "remote", "lock", "about" -> if (!navFoc.toNav()) onExit()
             "rc_pick", "rc_learn" -> page = "remote"
-            "pick_tsjump" -> page = "player"
+            "pick_tsjump", "sleep" -> page = "player"
+            "lock_tv", "lock_mv", "lock_sr" -> page = "lock"
             "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad", "pick_skip" -> page = "player"
             "logos" -> page = "channels"
             "pick_recstart", "pick_recstop" -> page = "dvr"
@@ -2693,10 +2764,13 @@ fun SettingsHub(
         page in listOf("dvr", "series", "recs", "rec_menu", "pick_recstart", "pick_recstop") -> "dvr"
         page == "about" -> "about"
         page in listOf("remote", "rc_pick", "rc_learn") -> "remote"
-        page == "pick_tsjump" -> "player"
+        page == "pick_tsjump" || page == "sleep" -> "player"
+        page == "lock" || page.startsWith("lock_") -> "lock"
         else -> "display"
     }
     SideEffect { if (page.isNotEmpty()) SetMem.sec = sec }
+    // Reverrouillé pendant qu'une liste du contrôle parental était ouverte : retour à sa page, qui redemande le code.
+    LaunchedEffect(Lock.tick) { if (Lock.need && page.startsWith("lock_")) page = "lock" }
     val snav = if (page.isEmpty()) null else SNav(sec, navFocus, focusGo = true, foc = navFoc) { page = it }
     // Appui long qui change de page : la ligne choisie disparaît. La sélection attend ici (point invisible, jamais atteint avec
     // les flèches) le temps que la nouvelle page la prenne ; sinon elle partait dans l'écran derrière, qui défilait ou ouvrait son menu.
@@ -2727,6 +2801,7 @@ fun SettingsHub(
             item { PItem("Recording", "Recordings, reminders, storage", { page = "dvr" }) }
             item { PItem("Display", "Theme, channel numbers", { page = "display" }) }
             item { PItem("Remote control", "Buttons in full-screen live TV, timeshift jump", { page = "remote" }) }
+            item { PItem("Parental lock", "", { page = "lock" }) }
             item { PItem("About", "", { page = "about" }) }
         }
         // Règle de la 4e ligne (comme Sparkle / les listes de chaînes) : la sélection s'arrête vers la 4e ligne et la liste glisse dessous.
@@ -3378,6 +3453,8 @@ fun SettingsHub(
             // Saut du timeshift (⏪ ⏩ en direct) : réglage du lecteur, comme dans Sparkle / TiviMate (avant : page Remote control).
             item { PHeader("Live TV") }
             item { PSwitch("Start on the last channel", "Full screen when the app opens", cfg.startLast, { onCfg(cfg.copy(startLast = !cfg.startLast)) }) }
+            // La même minuterie que dans le lecteur (une seule pour toute l'app).
+            item { PValue("Sleep timer", if (SleepTimer.choice == SleepTimer.OFF || SleepTimer.at <= 0L) "Off" else "Stops at " + hm(SleepTimer.at), { page = "sleep" }) }
             item { PValue("Timeshift jump", KeyMap.tsLabel(KeyMap.tsJump(ctx)), { page = "pick_tsjump" }) }
             item { PHeader("Video") }
             item { PValue("Video decoder", if (PlayerPrefs.str(ctx, "vdec", "hw") == "sw") "Software" else "Hardware", { page = "pick_vdec" }) }
@@ -3408,6 +3485,28 @@ fun SettingsHub(
             item { PHeader("Advanced") }
             item { PrefSwitch("Allow insecure streams", "", "insecure", false) }
         } }
+        "sleep" -> PanelShell("Sleep timer", { back() }) {
+            val on = SleepTimer.choice
+            // « When this video ends » n'existe que dans le lecteur : ici, aucune vidéo n'est ouverte.
+            item { PRadio("Off", "", on == SleepTimer.OFF, { SleepTimer.set(SleepTimer.OFF) }, autoFocus = on <= 0 && on != SleepTimer.END) }
+            if (on == SleepTimer.END) item { PRadio("At the end of this programme", "Stops at " + hm(SleepTimer.at), true, { }, autoFocus = true) }
+            sleepMinutes()
+        }
+        "lock" -> LockPage(cfg, onCfg, { back() }) { page = it }
+        "lock_tv" -> {
+            // Catégories visibles seulement (une catégorie masquée n'est nulle part) ; celles déjà verrouillées restent dans la liste.
+            val l = remember(all) { all.filter { !it.hidden }.map { it.cat }.distinct() }
+            LockList("Channel categories", l.map { Triple(it, it, countryLabel(countryOf(it, cfg))) }, cfg.lockCats.toSet(), "", { back() }) { k, on ->
+                onCfg(cfg.copy(lockCats = if (on) (cfg.lockCats + k).distinct() else cfg.lockCats - k))
+            }
+        }
+        "lock_mv", "lock_sr" -> {
+            val kind = if (page == "lock_sr") "series" else "movie"
+            var l by remember(page) { mutableStateOf<List<Triple<String, String, String>>?>(null) }
+            LaunchedEffect(page) { l = vodCatList(ctx, kind, cfg) }
+            LockList(if (kind == "series") "Series categories" else "Movie categories", l, VodPrefs.lockCats,
+                if (kind == "series") "Open Series once first: the list comes from there." else "Open Movies once first: the list comes from there.", { back() }) { k, on -> VodPrefs.lockCat(ctx, k, on) }
+        }
         // Listes de choix du lecteur (la remarque "redémarrer l'app" est ici, sous les choix).
         "pick_vdec", "pick_adec" -> {
             val key = if (page == "pick_vdec") "vdec" else "adec"

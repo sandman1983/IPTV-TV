@@ -69,6 +69,9 @@ fun ChannelStrip(
     val allC = remember(all, selCo, cfgG.catCountry) { filterCountry(all, selCo, cfgG) }
     val favIds = Favs.ids
     val cats = remember(allC, favIds) { Favs.cats(allC, allC.map { it.cat }.distinct()) }
+    // Catégories verrouillées (cadenas), à la fin ; « want » : celle qu'on vient d'ouvrir avec le code.
+    val lockTags = Lock.tags(selCo, cats)
+    var want by remember { mutableStateOf("") }
     val numOf = remember(all) { all.withIndex().associate { it.value.id to it.index + 1 } }
 
     // Ouverture : catégorie mémorisée si la chaîne en cours en fait partie, sinon celle de la chaîne en cours.
@@ -102,7 +105,7 @@ fun ChannelStrip(
 
     // Barre du bas : [pays] (s'il y en a plusieurs), All, catégories.
     val hasCo = coList.size > 1
-    val chips = remember(cats, hasCo) { (if (hasCo) listOf("#co") else emptyList()) + listOf("") + cats }
+    val chips = remember(cats, hasCo, lockTags) { (if (hasCo) listOf("#co") else emptyList()) + listOf("") + cats + lockTags }
     var inCats by remember { mutableStateOf(false) }
     var chipIdx by remember { mutableStateOf(0) }
     fun chipOfCat() = chips.indexOf(cat).coerceAtLeast(0)
@@ -190,20 +193,21 @@ fun ChannelStrip(
     }
     // Catégorie choisie : la chaîne en cours si elle en fait partie (comme Sky / TiviMate), sinon la première.
     fun startOf(c: String): Int = listFor(c).let { l -> if (l.any { it.id == current.id }) current.id else l.firstOrNull()?.id ?: Int.MIN_VALUE }
+    LaunchedEffect(want, cats) { if (want.isNotEmpty() && want in cats) { cat = want; selId = startOf(want); want = "" } }
     // Comme le guide : la catégorie s'ouvre quand on s'y pose (0,3 s), sans OK ; les chaînes repartent de la première.
     // Le pays reste sur OK (il change la liste des catégories). OK sur une catégorie descend sur les chaînes.
     LaunchedEffect(chipIdx, inCats) {
         if (!inCats) return@LaunchedEffect
         val c = chips.getOrNull(chipIdx) ?: return@LaunchedEffect
-        if (c == "#co" || c == cat) return@LaunchedEffect
+        if (c == "#co" || c == cat || isLocked(c)) return@LaunchedEffect
         delay(300)
         cat = c
         selId = startOf(c)
     }
 
     val rootFr = remember { FocusRequester() }
-    LaunchedEffect(editing) {
-        if (!editing) {
+    LaunchedEffect(editing, Lock.ask) {
+        if (!editing && Lock.ask == null) {
             delay(80)
             try { rootFr.requestFocus() } catch (e: Exception) { }
         }
@@ -229,6 +233,7 @@ fun ChannelStrip(
                 isOk && inCats -> {
                     val c = chips.getOrNull(chipIdx)
                     if (c == null) true
+                    else if (isLocked(c)) okLong(ev, okFired, { Lock.gate(true) { want = c.drop(1); inCats = false } }, { })
                     else if (c == "#co") {
                         // Pays suivant : la liste repart sur "All".
                         okLong(ev, okFired, {
@@ -361,7 +366,8 @@ fun ChannelStrip(
                                 PillDivider()
                             }
                         } else {
-                            PillTab(if (c.isEmpty()) tr("All") else catName(c), c == cat, inCats && i == chipIdx, active = inCats)
+                            PillTab(if (c.isEmpty()) tr("All") else if (isLocked(c)) c.drop(1) else catName(c), c == cat, inCats && i == chipIdx, active = inCats,
+                                leading = if (isLocked(c)) ({ LockIcon(if (inCats && i == chipIdx) pillInk() else Th.text.copy(alpha = 0.72f), Modifier.size(13.dp)) }) else null)
                         }
                     }
                 }

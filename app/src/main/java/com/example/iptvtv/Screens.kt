@@ -342,7 +342,10 @@ fun ChannelPanel(
     // « ★ Favorites » en tête des catégories de chaque source qui a au moins un favori.
     val favIds = Favs.ids
     val pairs = remember(allC, favIds) { srcIds.flatMap { s -> val sl = allC.filter { it.src == s }; listOf(s to "") + Favs.cats(sl, sl.map { it.cat }.distinct()).map { s to it } } }
-    val srcCats = remember(allC, selSrc, favIds) { val sl = allC.filter { it.src == selSrc }; Favs.cats(sl, sl.map { it.cat }.distinct()) }
+    val openCats = remember(allC, selSrc, favIds) { val sl = allC.filter { it.src == selSrc }; Favs.cats(sl, sl.map { it.cat }.distinct()) }
+    // Catégories verrouillées (cadenas), à la fin ; « want » : celle qu'on vient d'ouvrir avec le code.
+    val srcCats = openCats + Lock.tags(selCo, openCats)
+    var want by remember { mutableStateOf("") }
     // Nombre de chaînes (visibles) par catégorie, affiché en petit à droite dans la colonne des catégories.
     val catCount = remember(allC, selSrc, favIds) { val sl = allC.filter { it.src == selSrc }; sl.groupingBy { it.cat }.eachCount() + (Favs.CAT to Favs.list(sl).size) }
     val allCount = remember(allC, selSrc) { allC.count { it.src == selSrc } }
@@ -494,6 +497,9 @@ fun ChannelPanel(
             }
             wrapTo = null
         }
+    }
+    LaunchedEffect(want, srcCats) {
+        if (want.isNotEmpty() && want in srcCats) { selCat = want; listCat = want; want = ""; cols = false; enterList() }
     }
     LaunchedEffect(goList) {
         if (goList > 0) {
@@ -753,17 +759,18 @@ fun ChannelPanel(
                         itemsIndexed(srcCats) { k, cat ->
                             FocusRow(
                                 {
-                                    cols = false
-                                    enterList()
+                                    if (isLocked(cat)) Lock.gate(true) { want = cat.drop(1) }
+                                    else { cols = false; enterList() }
                                 },
                                 (if (cat == selCat) Modifier.focusRequester(catFr) else Modifier)
                                     .then(if (k == srcCats.size - 1) Modifier.focusRequester(catLastReq) else Modifier).focusRequester(catReq(k + 2)).height(rowH2),
-                                { inSrc = false; selCat = cat; catFoc = k + 2 },
-                                { if (cat != Favs.CAT) { if (selCo != country) onCountryNow(selCo); onEditCat(cat) } },
+                                { inSrc = false; if (!isLocked(cat)) selCat = cat; catFoc = k + 2 },
+                                { if (cat != Favs.CAT && !isLocked(cat)) { if (selCo != country) onCountryNow(selCo); onEditCat(cat) } },
                                 tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf, glass = true
                             ) {
-                                Text(cat, color = fcolor(if (cat == selCat) Th.w else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                CatCount(catCount[cat] ?: 0)
+                                if (isLocked(cat)) { LockIcon(fcolor(GRAY), Modifier.size(14.dp)); Spacer(Modifier.width(8.dp)) }
+                                Text(if (isLocked(cat)) cat.drop(1) else cat, color = fcolor(if (cat == selCat) Th.w else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                if (!isLocked(cat)) CatCount(catCount[cat] ?: 0)
                             }
                         }
                     }

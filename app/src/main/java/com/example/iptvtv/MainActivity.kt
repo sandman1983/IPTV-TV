@@ -574,6 +574,7 @@ class MainActivity : ComponentActivity() {
         Th.load(this)
         Lang.load(this)
         Catchup.load(this)
+        Lock.load(this)
         // Retour après que le système a fermé l'écran (mais pas l'app) : si les chaînes ne sont plus en mémoire,
         // on remontre l'écran de démarrage plutôt qu'un accueil vide qui ne répond pas.
         if (SplashState.done && AppMem.channels.isEmpty()) SplashState.done = false
@@ -600,6 +601,13 @@ class MainActivity : ComponentActivity() {
     private var sleepKey = -1
     override fun onStart() { super.onStart(); RecService.seen = true }
     override fun onStop() { RecService.seen = false; super.onStop() }
+    // Sélecteur de fichiers ou de dossier ouvert par l'app : ce n'est pas « quitter l'app », le contrôle parental ne se referme pas.
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        if (requestCode >= 0) Lock.away = true
+        super.startActivityForResult(intent, requestCode, options)
+    }
 
     // Compose can throw while moving focus during a fast scroll (a known library bug).
     // Ignore that single key press instead of closing the app.
@@ -927,16 +935,26 @@ fun App() {
     }
     // Catégories « Only in Football » : absentes de l'accueil, du guide, des listes, de la recherche, du replay…
     // seul l'écran Football les voit (footChans).
-    val shown = remember(all, cfg.footOnly) { val fo = cfg.footOnly.toHashSet(); all.filter { !it.hidden && it.cat !in fo } }
-    val footChans = remember(all) { all.filter { !it.hidden } }
-    // Historique : jamais de chaîne « Only in Football » (Recent, Continue watching, dernière chaîne).
-    LaunchedEffect(cfg.footOnly, all) {
-        if (cfg.footOnly.isNotEmpty()) {
-            val fo = cfg.footOnly.toHashSet()
+    // Catégories verrouillées (contrôle parental) : retirées ici, donc absentes de tous les écrans tant que le code n'est pas donné.
+    val lockSet = remember(cfg.lockCats, Lock.on) { if (Lock.on) cfg.lockCats.toHashSet() else hashSetOf<String>() }
+    val shut = if (Lock.open) emptySet<String>() else lockSet
+    val shown = remember(all, cfg.footOnly, shut) { val fo = cfg.footOnly.toHashSet(); all.filter { !it.hidden && it.cat !in fo && it.cat !in shut } }
+    val footChans = remember(all, shut) { all.filter { !it.hidden && it.cat !in shut } }
+    // Leurs noms, montrés avec un cadenas à la fin des listes de catégories.
+    val lockNames = remember(all, cfg.footOnly, cfg.catCountry, shut) {
+        if (shut.isEmpty()) emptyList() else all.filter { !it.hidden && it.cat in shut && it.cat !in cfg.footOnly }.map { it.cat }.distinct().map { it to countryOf(it, cfg) }
+    }
+    SideEffect { if (Lock.names != lockNames) Lock.names = lockNames }
+    // Historique : jamais de chaîne « Only in Football » ni verrouillée (Recent, Continue watching, dernière chaîne, accueil de la Shield).
+    LaunchedEffect(cfg.footOnly, lockSet, all) {
+        if (cfg.footOnly.isNotEmpty() || lockSet.isNotEmpty()) {
+            val fo = cfg.footOnly.toHashSet().also { it.addAll(lockSet) }
             val bad = all.filter { it.cat in fo }.map { it.id }.toHashSet()
             if (hist.any { it in bad }) { hist = hist.filter { it !in bad }; saveHist(ctx, hist) }
         }
     }
+    // Enregistrements des catégories verrouillées : cachés aussi.
+    val recsV = remember(recs, all, shut) { if (shut.isEmpty()) recs else { val ids = all.filter { it.cat in shut }.map { it.id }.toHashSet(); recs.filter { it.chId !in ids } } }
     val shownC = remember(shown, cfg.country, cfg.catCountry) { filterCountry(shown, cfg.country, cfg).ifEmpty { shown } }
     // Replay : à chaque mise à jour du guide, les programmes des chaînes avec archive sont mémorisés
     // (le guide XML ne garde pas les jours passés ; l'écran Replay les retrouve ainsi avec leurs vignettes).
@@ -1063,6 +1081,7 @@ fun App() {
             saveCfg(ctx, cfg)
         }
         bg = c
+        if (c.cat in lockSet) return      // verrouillée : jamais dans l'historique
         hist = pushHist(hist, c.id)
         saveHist(ctx, hist)
     }
@@ -1187,6 +1206,22 @@ fun App() {
         val c = cfgNow
         if (c.syncHours > 0 && lastSync > 0L && System.currentTimeMillis() - lastSync >= c.syncHours * 3600_000L && !SyncState.busy) wakeTick++
     })
+    // Contrôle parental refermé : rien de verrouillé ne reste à l'écran (chaîne, film, réglages).
+    val relock by rememberUpdatedState({
+        if (Lock.need) {
+            val b = bg
+            if (b != null && (all.firstOrNull { it.id == b.id } ?: b).cat in lockSet) {
+                bg = hist.firstNotNullOfOrNull { id -> all.firstOrNull { it.id == id && !it.hidden && it.cat !in lockSet && it.cat !in cfg.footOnly } }
+                full = false; fromSports = false
+            }
+            if (Lock.sets) {
+                editCh = null; editCat = null
+                if (screen == "settings") { screen = menuFrom; menuFrom = "" }
+            }
+            if (Lock.film && screen == "catchplay") screen = catchBack
+        }
+    })
+    LaunchedEffect(Lock.tick) { if (Lock.tick > 0) relock() }
     DisposableEffect(lifecycleOwner) {
         val stopped = BooleanArray(1)
         val obs = LifecycleEventObserver { _, event ->
@@ -1196,6 +1231,7 @@ fun App() {
                 try { exo.stop() } catch (e: Exception) { }
                 Tshift.stop()
                 stopped[0] = true
+                if (!Lock.away && activityOf(ctx)?.isChangingConfigurations != true) { Lock.close(); relock() }
                 // On quitte l'app : la rangée de l'accueil de la Shield se met à jour.
                 ShieldRow.soon(ctx)
                 if (activityOf(ctx)?.isChangingConfigurations != true) AutoBackup.run(ctx)
@@ -1206,6 +1242,7 @@ fun App() {
                 }
             } else if (event == Lifecycle.Event.ON_START && stopped[0]) {
                 stopped[0] = false
+                Lock.away = false
                 resumeTick++
                 wakeCheck()
             }
@@ -1227,6 +1264,11 @@ fun App() {
             }
         }
     }
+    // Films verrouillés ou déverrouillés : l'index « Direct → VOD » est refait sans (ou avec) eux.
+    remember { VodPrefs.load(ctx); 0 }
+    val lockV = if (Lock.on) VodPrefs.lockCats else emptySet()
+    val lockV0 = remember { arrayOf(lockV) }
+    LaunchedEffect(lockV) { if (lockV0[0] != lockV) { lockV0[0] = lockV; LiveVod.forget(ctx); delay(1500); LiveVod.warm(ctx) } }
     // Direct → VOD : petit index préparé en tâche de fond (basse priorité, seulement après quelques secondes sans touche).
     LaunchedEffect(Unit) { delay(4000); LiveVod.warm(ctx) }
     // Format d'image retenu pour cette chaîne.
@@ -1571,7 +1613,7 @@ fun App() {
                         if (menuFrom in setOf("movies", "series", "vod", "recs", "sports")) { RailNav.back = ""; RailNav.returnFocus?.invoke() }
                         screen = "search"
                     }
-                    "settings" -> { menuFrom = fromScreen(screen); settingsPage = ""; screen = "settings" }
+                    "settings" -> Lock.gate(Lock.needSet, { RailNav.back = "" }) { menuFrom = fromScreen(screen); settingsPage = ""; screen = "settings" }
                     // Quitter (menu de gauche) : l'app se ferme tout de suite.
                     "exit" -> {
                         // Sortie complète : l'écran se ferme puis l'app s'arrête vraiment (rien ne reste en mémoire,
@@ -1631,7 +1673,7 @@ fun App() {
                     sources.isNotEmpty(),
                     { screen = menuFrom; menuFrom = "" }
                 ) }
-                liveScreen == "recs" -> CompositionLocalProvider(LocalThemed provides true) { RecordingsScreen(recs, all, epg, cfg.dvrUri, { a, i -> recAct(a, i) }) { screen = "" } }
+                liveScreen == "recs" -> CompositionLocalProvider(LocalThemed provides true) { RecordingsScreen(recsV, all, epg, cfg.dvrUri, { a, i -> recAct(a, i) }) { screen = "" } }
                 liveScreen == "movies" || liveScreen == "series" || liveScreen == "vod" -> CompositionLocalProvider(LocalThemed provides true) {
                     // Films et Séries : deux entrées du menu, même écran.
                     val vk = if (liveScreen == "series") "series" else "movie"
@@ -1687,7 +1729,7 @@ fun App() {
                     { editCat = it },
                     editCh != null || PicFind.title != null,
                     // Onglet pays dans la barre du guide seulement s'il y a des pays à choisir.
-                    countryName = if (countriesPresent(shown, cfg).isEmpty()) "" else countryLabel(cfg.country), onCountry = onCycleCountry,
+                    country = cfg.country, countryName = if (countriesPresent(shown, cfg).isEmpty()) "" else countryLabel(cfg.country), onCountry = onCycleCountry,
                     onCatchup = { ch, p ->
                         val u = Catchup.url(ch, p)
                         if (u != null) {
@@ -1735,7 +1777,7 @@ fun App() {
                 else -> CompositionLocalProvider(LocalThemed provides true) { Home(
                     shownC, sources, epg, status, hist, cur,
                     { play(it); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false; fromSports = false },
-                    { screen = "search" }, { settingsPage = ""; screen = "settings" }, { settingsPage = "sources"; screen = "settings" },
+                    { screen = "search" }, { Lock.gate(Lock.needSet) { settingsPage = ""; screen = "settings" } }, { Lock.gate(Lock.needSet) { settingsPage = "sources"; screen = "settings" } },
                     { editCh = it.id },
                     { screen = "guide" },
                     { screen = "recs" }, { screen = "multi" },
@@ -1804,6 +1846,7 @@ fun App() {
                     RailNav.back = ""
                 }
             }
+            PinHost()
             // Voile noir du passage plein écran ↔ accueil (par-dessus tout).
             if (veilA > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = veilA }.background(Color.Black))
             val ec = editCh
@@ -1820,7 +1863,7 @@ fun App() {
                     }) { editCh = null }
             }
             val ecat = editCat
-            if (ecat != null) {
+            if (ecat != null) LockGate({ editCat = null }) {
                 CategoryEditor(ecat, all, cfg, { cfg = it; saveCfg(ctx, it) }) { editCat = null }
             }
             // "Find better picture" (ouvert depuis le menu d'un programme ou d'une carte de l'accueil).
@@ -3537,7 +3580,7 @@ fun PlayerScreen(
                 onShift = { if (Tshift.active) shiftEnd() else shiftStart() }, startSec = tracksSec, live = true, progEnd = epg.now(c.epgId)?.stop ?: 0L) { tracksOpen = false; tracksSec = "" }
         }
         val ecp = editCatP
-        if (ecp != null) CategoryEditor(ecp, all, cfg, onCfg) { editCatP = null; refocus++ }
+        if (ecp != null) LockGate({ editCatP = null; refocus++ }) { CategoryEditor(ecp, all, cfg, onCfg) { editCatP = null; refocus++ } }
         val ed = editId
         if (ed != null) {
             val vctx = LocalContext.current

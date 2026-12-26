@@ -369,7 +369,7 @@ private val ACCENT: Color get() = Th.sel
 private val G_GOLD: Color get() = Th.sel
 
 @Composable
-private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null, req: FocusRequester? = null, onFocused: () -> Unit = {}, active: Boolean = true, onBlur: () -> Unit = {}, bar: BarGlide? = null, onClick: () -> Unit) {
+private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null, req: FocusRequester? = null, onFocused: () -> Unit = {}, active: Boolean = true, onBlur: () -> Unit = {}, bar: BarGlide? = null, locked: Boolean = false, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val fired = remember { booleanArrayOf(true) }
     Box(
@@ -382,7 +382,8 @@ private fun GChip(label: String, selected: Boolean, onLong: (() -> Unit)? = null
             .padding(horizontal = 2.dp)
     ) {
         // Barre de verre : la catégorie choisie est une pastille pleine de la couleur du thème.
-        PillTab(label, selected, f, active = active)
+        PillTab(label, selected, f, active = active,
+            leading = if (locked) ({ LockIcon(if (f) pillInk() else Th.text.copy(alpha = 0.72f), Modifier.size(13.dp)) }) else null)
     }
 }
 
@@ -701,7 +702,7 @@ fun SlowDesc(text: String, modifier: Modifier) {
 fun EpgGrid(
     chans: List<Channel>, epg: Epg, current: Channel?, showNums: Boolean,
     recs: List<Rec>, remOn: Boolean, dvrSet: Boolean,
-    onPlay: (Channel) -> Unit, onDvr: (Channel, Prog, String) -> Unit, onEdit: (Channel) -> Unit, onEditCat: (String) -> Unit, editing: Boolean = false, countryName: String = "", onCountry: () -> Unit = {},
+    onPlay: (Channel) -> Unit, onDvr: (Channel, Prog, String) -> Unit, onEdit: (Channel) -> Unit, onEditCat: (String) -> Unit, editing: Boolean = false, country: String = "", countryName: String = "", onCountry: () -> Unit = {},
     onCatchup: (Channel, Prog) -> Unit = { _, _ -> }, backDirect: Boolean = false, onVod: (LiveHit) -> Unit = {}, onBack: () -> Unit
 ) {
     var dvrFor by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
@@ -754,6 +755,8 @@ fun EpgGrid(
     val play: (Channel) -> Unit = { ch -> GuideState.cat = cat; played[0] = true; FavZap.on = cat == Favs.CAT; onPlay(ch) }
     val favIds = Favs.ids
     val cats = remember(chans, favIds) { Favs.cats(chans, chans.map { it.cat }.distinct()) }
+    val lockTags = Lock.tags(country, cats)
+    var want by remember { mutableStateOf("") }      // catégorie qu'on vient d'ouvrir avec le code
     if (cat.isNotEmpty() && cat !in cats) cat = ""
     val rows = remember(chans, cat, favIds) { if (cat.isEmpty()) chans else Favs.inCat(chans, cat) }
     val numOf = remember(chans) { chans.withIndex().associate { it.value.id to it.index + 1 } }
@@ -855,6 +858,16 @@ fun EpgGrid(
     val chipReq = remember { FocusRequester() }
     // Catégories du guide : la grille change quand on s'arrête 0,3 s sur une pastille (sans OK).
     val chipJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    // Catégorie ouverte avec le code : elle a repris sa place dans la barre, la sélection la suit.
+    LaunchedEffect(want, cats) {
+        val w = want
+        if (w.isEmpty() || w !in cats) return@LaunchedEffect
+        cat = w
+        delay(60)
+        try { chipState.scrollToItem((cats.indexOf(w) + 1 + (if (countryName.isNotEmpty()) 1 else 0) - 2).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+        for (k in 0 until 6) { try { chipReq.requestFocus(); break } catch (e: Exception) { }; delay(30) }
+        want = ""
+    }
     fun chipGo(c: String) {
         chipJob[0]?.cancel()
         if (cat != c) chipJob[0] = scope.launch { delay(300); cat = c }
@@ -1195,7 +1208,8 @@ fun EpgGrid(
                 // La catégorie qui a le focus reste en 3e position : jamais collée au bord (ni dans le fondu).
                 // Catégorie ouverte en s'y posant (0,3 s, comme Google TV) ; le pays reste sur OK (il ouvre un choix).
                 item { GChip(tr("All"), cat.isEmpty(), null, if (cat.isEmpty()) chipReq else null, { chipGo(""); chipBar.go(scope, chipState, 0) }, chipsFocus, onBlur = { chipJob[0]?.cancel() }, bar = chipBar) { cat = "" } }
-                itemsIndexed(cats) { ci, c2 -> GChip(catName(c2), cat == c2, { if (c2 != Favs.CAT) onEditCat(c2) }, if (cat == c2) chipReq else null, { chipGo(c2); chipBar.go(scope, chipState, (ci + 1 + (if (countryName.isNotEmpty()) 1 else 0) - 2).coerceAtLeast(0)) }, chipsFocus, onBlur = { chipJob[0]?.cancel() }, bar = chipBar) { cat = c2 } }
+                // Catégories verrouillées (cadenas) à la fin : OK demande le code. Même clé verrouillée ou ouverte : la sélection reste dessus.
+                itemsIndexed(cats + lockTags, key = { _, c -> "c_" + c.removePrefix(Lock.TAG.toString()) }) { ci, c2 -> GChip(if (isLocked(c2)) c2.drop(1) else catName(c2), cat == c2, { if (c2 != Favs.CAT && !isLocked(c2)) onEditCat(c2) }, if (cat == c2) chipReq else null, { if (isLocked(c2)) chipJob[0]?.cancel() else chipGo(c2); chipBar.go(scope, chipState, (ci + 1 + (if (countryName.isNotEmpty()) 1 else 0) - 2).coerceAtLeast(0)) }, chipsFocus, onBlur = { chipJob[0]?.cancel() }, bar = chipBar, locked = isLocked(c2)) { if (isLocked(c2)) Lock.gate(true) { want = c2.drop(1) } else cat = c2 } }
             }
             }
         }

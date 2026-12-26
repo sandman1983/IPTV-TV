@@ -82,6 +82,7 @@ data class Cfg(
     val footOnly: List<String> = emptyList(),       // catégories « Only in Football » : vues seulement par l'écran Football
     val epgForget: Map<String, List<String>> = emptyMap(),  // guide -> ID de chaînes qu'il doit ignorer (« Forget in this guide »)
     val liveOnly: List<String> = emptyList(),       // catégories « Live matches only » : jamais utilisées pour les rediffusions
+    val lockCats: List<String> = emptyList(),       // catégories verrouillées par le code (Lock.kt)
     val startLast: Boolean = false                  // l'app s'ouvre sur la dernière chaîne, en plein écran
 )
 
@@ -162,6 +163,7 @@ fun cfgToJson(g: Cfg): JSONObject {
     j.put("cc", JSONObject().also { o -> for ((k, v) in g.catCountry) o.put(k, v) })
     j.put("cty", JSONArray(g.countries))
     j.put("fo", JSONArray(g.footOnly))
+    j.put("lk", JSONArray(g.lockCats))
     j.put("lo", JSONArray(g.liveOnly))
     j.put("efg", JSONObject().apply { for ((u, l) in g.epgForget) if (l.isNotEmpty()) put(u, JSONArray(l)) })
     j.put("sr", JSONArray().also { a -> for (r in g.series) a.put(JSONObject().put("c", r.chId).put("t", r.title).put("n", r.chName)) })
@@ -196,6 +198,7 @@ fun cfgFromJson(j: JSONObject): Cfg {
         epgShift = j.optJSONObject("sh")?.let { o -> o.keys().asSequence().associateWith { k -> o.optInt(k) } } ?: emptyMap(),
         catCountry = j.optJSONObject("cc")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
         countries = j.optJSONArray("cty")?.let { d -> (0 until d.length()).map { d.getString(it) }.filter { it.startsWith("@") } } ?: emptyList(),
+        lockCats = j.optJSONArray("lk")?.let { d -> (0 until d.length()).map { d.getString(it) } } ?: emptyList(),
         footOnly = j.optJSONArray("fo")?.let { d -> (0 until d.length()).map { d.getString(it) } } ?: emptyList(),
         liveOnly = j.optJSONArray("lo")?.let { d -> (0 until d.length()).map { d.getString(it) } } ?: emptyList(),
         epgForget = j.optJSONObject("efg")?.let { o -> o.keys().asSequence().associateWith { u -> o.optJSONArray(u)?.let { d -> (0 until d.length()).map { d.getString(it) } } ?: emptyList() } } ?: emptyMap(),
@@ -240,7 +243,8 @@ fun exportConfig(sources: List<Source>, cfg: Cfg, prefs: JSONObject? = null): St
 // Sauvegarde complète : tout ce que l'app garde sur l'appareil (historique, progression des films et séries,
 // titres cachés, enregistrements, menu, réglages du lecteur…), en plus des sources et des réglages.
 // Les sources et la configuration ("src", "cfg") ont leur propre partie du fichier.
-private val PREFS_SKIP = setOf("cfg", "src")
+// "lock" (le code du contrôle parental) ne part jamais dans une sauvegarde, et une restauration ne le remplace pas.
+private val PREFS_SKIP = setOf("cfg", "src", "lock")
 fun exportPrefs(c: Context): JSONObject {
     val out = JSONObject()
     val dir = java.io.File(c.applicationInfo.dataDir, "shared_prefs")
@@ -632,10 +636,11 @@ object Versions {
     fun of(c: Channel, all: List<Channel>, g: Cfg): List<Channel> {
         val k = key(c.name)
         if (k.isBlank()) return emptyList()
+        val shut = if (Lock.need) g.lockCats.toHashSet() else emptySet<String>()   // versions rangées dans une catégorie verrouillée : pas proposées
         val co = countryOf(c.cat, g)
         val coMemo = HashMap<String, String>()   // pays par catégorie, calculé une fois
         return all.filter {
-            it.id != c.id && key(it.name) == k && coMemo.getOrPut(it.cat) { countryOf(it.cat, g) } == co &&
+            it.id != c.id && it.cat !in shut && key(it.name) == k && coMemo.getOrPut(it.cat) { countryOf(it.cat, g) } == co &&
                 (c.epgId.isBlank() || it.epgId.isBlank() || c.epgId.equals(it.epgId, true))
         }.distinctBy { it.url }
     }

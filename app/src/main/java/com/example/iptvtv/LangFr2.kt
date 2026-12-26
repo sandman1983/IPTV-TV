@@ -279,4 +279,32 @@ No channels found. Check the address and try again. => Aucune chaîne trouvée. 
 Getting everything ready => Tout se prépare
 {n} channels found => {} chaînes trouvées
 Loading guide {n} of {n}… => Chargement du guide {} sur {}…
+# Contrôle parental (Lock.kt)
+Parental lock => Contrôle parental
+Parental lock (nav) => Verrouillage
+Enter the code => Saisir le code
+To see and change what is locked => Pour voir et changer ce qui est verrouillé
+A 4-digit code for what children shouldn't see => Un code à 4 chiffres pour protéger les enfants
+You choose the code, then the categories to lock. They disappear from every screen until the code is typed. => Choisir un code, puis les catégories à verrouiller. Elles disparaissent de tous les écrans tant que le code n'est pas saisi.
+Change the code => Changer le code
+What is locked => Ce qui est verrouillé
+And hiding, renaming or moving channels => Et masquer, renommer ou déplacer les chaînes
+Channel categories => Catégories de chaînes
+Movie categories => Catégories de films
+Series categories => Catégories de séries
+None locked => Aucune
+{n} locked => {} verrouillée(s)
+Lock now => Verrouiller maintenant
+Automatic when you leave the app or the device sleeps => Automatique en quittant l'app ou en veille
+Code forgotten: clear the app's data in the device settings, then restore your backup. The code is never in a backup. => Code oublié : effacer les données de l'app dans les réglages de l'appareil, puis restaurer la sauvegarde. Le code n'est jamais dans une sauvegarde.
+On = locked, a code is needed to see it. => Activé = verrouillé, le code est demandé pour la voir.
+Open Movies once first: the list comes from there. => Ouvrir d'abord Films une fois : la liste vient de là.
+Open Series once first: the list comes from there. => Ouvrir d'abord Séries une fois : la liste vient de là.
+Lock with the code => Verrouiller avec le code
+Closes again when you leave the app => Se referme en quittant l'app
+Choose a 4-digit code => Choisir un code à 4 chiffres
+Type it again => Le saisir à nouveau
+The two codes are different. Start again. => Les deux codes sont différents. Recommencer.
+Wrong code => Code incorrect
+Too many tries. Wait {n} s. => Trop d'essais. Attendre {} s.
 """
