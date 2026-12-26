@@ -294,7 +294,7 @@ fun ChanSideCard(e: Channel, now: Prog?, compact: Boolean) {
 // En-tête simple (titre jaune) pour la colonne de gauche.
 @Composable
 fun PanelHead(t: String) {
-    Text(t, color = Th.sel, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(tr(t), color = Th.sel, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
 // Carte d'un enregistrement de la liste : image, chaîne, horaire, état.

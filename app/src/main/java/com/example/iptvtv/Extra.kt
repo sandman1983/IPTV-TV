@@ -81,7 +81,7 @@ private val X_GOLD: Color get() = Th.sel
 
 // « Titre (part 2) » : le titre seul, et « Part 2 · » pour la deuxième ligne (en fin de titre, il était coupé).
 private val RX_PART = Regex("^(.*) \\(part (\\d+)\\)$")
-private fun partOf(t: String): Pair<String, String> = RX_PART.find(t)?.let { Pair(it.groupValues[1], "Part ${it.groupValues[2]} · ") } ?: Pair(t, "")
+private fun partOf(t: String): Pair<String, String> = RX_PART.find(t)?.let { Pair(it.groupValues[1], tr("Part ${it.groupValues[2]}") + " · ") } ?: Pair(t, "")
 
 private fun durTxt(ms: Long): String {
     val m = (ms / 60000L).coerceAtLeast(0L)
@@ -89,7 +89,7 @@ private fun durTxt(ms: Long): String {
 }
 
 private fun bytesTxt(b: Long): String =
-    if (b >= 1_000_000_000L) "%.1f GB".format(b / 1e9) else "${b / 1_000_000L} MB"
+    if (b >= 1_000_000_000L) "%.1f ".format(b / 1e9) + tr("GB") else "${b / 1_000_000L} " + tr("MB")
 
 // Logo de chaîne, sans fond, en bas à gauche de la vignette
 @Composable
@@ -200,8 +200,8 @@ private fun RecCard(
 @Composable
 private fun SecHead(title: String, sub: String) {
     Row(Modifier.padding(start = 14.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
-        Text(title.uppercase(), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Text(sub, color = Th.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp))
+        Text(trNav(title).uppercase(), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(tr(sub), color = Th.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp))
     }
 }
 
@@ -304,14 +304,14 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
             try { ls.animateScrollToItem((idx - 1).coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
         }
     }
-    val dfDay = remember { SimpleDateFormat("EEE d", Locale.ENGLISH) }
-    val dfRec = remember { SimpleDateFormat("EEE d MMM", Locale.ENGLISH) }
+    val dfDay = remember(Lang.code) { SimpleDateFormat("EEE d", Lang.loc) }
+    val dfRec = remember(Lang.code) { SimpleDateFormat("EEE d MMM", Lang.loc) }
     val dfKey = remember { SimpleDateFormat("yyyyMMdd", Locale.US) }
     fun whenTxt(t: Long): String {
         val k = dfKey.format(Date(t))
         val day = when (k) {
-            dfKey.format(Date(clock)) -> "Today"
-            dfKey.format(Date(clock + 86400000L)) -> "Tomorrow"
+            dfKey.format(Date(clock)) -> tr("Today")
+            dfKey.format(Date(clock + 86400000L)) -> tr("Tomorrow")
             else -> dfDay.format(Date(t))
         }
         return "$day · ${hm(t)}"
@@ -433,11 +433,11 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
         CardWrap(w4) {
             RecCard(
                 w4, chById[r.chId], r, thumbOf(r),
-                if (rec) (if (live) "● Recording" else "○ Record") else "⏰ Reminder", if (rec) 2 else 0,
+                tr(if (rec) (if (live) "● Recording" else "○ Record") else "⏰ Reminder"), if (rec) 2 else 0,
                 "${hm(r.start)} - ${hm(r.stop)}", null,
                 partOf(r.title).first,
                 androidx.compose.ui.text.buildAnnotatedString {
-                    withStyle(androidx.compose.ui.text.SpanStyle(color = X_GOLD)) { append(if (live) "Now" else whenTxt(r.start)) }
+                    withStyle(androidx.compose.ui.text.SpanStyle(color = X_GOLD)) { append(if (live) tr("Now") else whenTxt(r.start)) }
                     append(" · " + partOf(r.title).second + r.chName)
                 },
                 { menu = r }, { menu = r },
@@ -453,7 +453,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
         CardWrap(w4) {
             RecCard(
                 w4, chById[r.chId], r, thumbOf(r),
-                if (r.state == "failed") "FAILED" else if (r.note.startsWith("Incomplete")) "INCOMPLETE" else if (isNew) "NEW" else "", if (isNew && !r.note.startsWith("Incomplete")) 1 else 0,
+                tr(if (r.state == "failed") "FAILED" else if (r.note.startsWith("Incomplete")) "INCOMPLETE" else if (isNew) "NEW" else ""), if (isNew && !r.note.startsWith("Incomplete")) 1 else 0,
                 durTxt(((if (r.trimOut > 0L) r.trimOut else r.stop - r.start) - r.trimIn).coerceAtLeast(0L)), null,
                 partOf(r.title).first,
                 androidx.compose.ui.text.AnnotatedString(partOf(r.title).second + "${r.chName} · ${dfRec.format(Date(r.start))}"),
@@ -484,7 +484,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Recordings", color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+            Text(tr("Recordings"), color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
             Spacer(Modifier.width(18.dp))
             // Même barre de verre que le reste de l'app ; l'onglet s'ouvre quand on s'y pose (0,3 s, comme Google TV),
             // l'onglet actif garde son soulignement. En remontant, on revient sur l'onglet actif.
@@ -503,16 +503,16 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
                                     if (it.isFocused && tab != v) tabJob[0] = scope.launch { delay(300); tab = v }
                                 }
                                 .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { tab = v }
-                        ) { PillTab(l, tab == v, tf, hPad = 12.dp) }
+                        ) { PillTab(trNav(l), tab == v, tf, hPad = 12.dp) }
                     }
                 }
             }
             Spacer(Modifier.weight(1f))
             Column(Modifier.width(172.dp)) {
                 Row(Modifier.fillMaxWidth()) {
-                    Text("Storage", color = Th.sub, fontSize = 10.sp)
+                    Text(tr("Storage"), color = Th.sub, fontSize = 10.sp)
                     Spacer(Modifier.weight(1f))
-                    Text("${bytesTxt(used)} of ${bytesTxt(total)}", color = Th.sub, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                    Text("${bytesTxt(used)} ${tr("of")} ${bytesTxt(total)}", color = Th.sub, fontSize = 10.sp, maxLines = 1, softWrap = false)
                 }
                 Box(Modifier.padding(top = 3.dp).fillMaxWidth().height(3.dp).background(Th.barTrack)) {
                     Box(Modifier.fillMaxWidth(if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f).fillMaxHeight().background(X_GOLD))
@@ -523,8 +523,8 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
 
         if (!showCont && !showSched && !showDone) {
             Text(
-                if (recs.none { it.kind == "rec" }) "No recordings yet. In the guide, select a future programme to record it."
-                else "Nothing here yet.",
+                tr(if (recs.none { it.kind == "rec" }) "No recordings yet. In the guide, select a future programme to record it."
+                else "Nothing here yet."),
                 color = Th.sub, fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp)
             )
         }
@@ -532,9 +532,9 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
         fun dayLabel(t: Long, past: Boolean): String {
             val k = dfKey.format(Date(t))
             return when {
-                k == dfKey.format(Date(clock)) -> "Today"
-                !past && k == dfKey.format(Date(clock + 86400000L)) -> "Tomorrow"
-                past && k == dfKey.format(Date(clock - 86400000L)) -> "Yesterday"
+                k == dfKey.format(Date(clock)) -> tr("Today")
+                !past && k == dfKey.format(Date(clock + 86400000L)) -> tr("Tomorrow")
+                past && k == dfKey.format(Date(clock - 86400000L)) -> tr("Yesterday")
                 else -> dfDay.format(Date(t))
             }
         }
@@ -570,8 +570,8 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
                                         r.title,
                                         androidx.compose.ui.text.buildAnnotatedString {
                                             append(r.chName + " · ")
-                                            withStyle(androidx.compose.ui.text.SpanStyle(color = X_GOLD)) { append("$pct% watched") }
-                                            append(" · ${durTxt(left)} left")
+                                            withStyle(androidx.compose.ui.text.SpanStyle(color = X_GOLD)) { append(tr("$pct% watched")) }
+                                            append(" · " + tr("${durTxt(left)} left"))
                                         },
                                         { onAct("play", r.id) }, { menu = r },
                                         req = reqs.getOrPut("c" + r.id) { FocusRequester() },
@@ -838,7 +838,7 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
                     .padding(horizontal = 16.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("+  Add view", color = if (pf) Th.bgBottom else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(tr("+  Add view"), color = if (pf) Th.bgBottom else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -859,7 +859,7 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
         var mvCat by remember(pi) { mutableStateOf(slots[pi]?.cat?.takeIf { it in mvCats } ?: mvCats.firstOrNull().orEmpty()) }
         val mvNavF = remember(pi) { booleanArrayOf(false) }
         val viewNo = order.indexOf(pi).let { if (it >= 0) it + 1 else order.size + 1 }
-        val mvNav = SNav(mvCat, mvNavF, mvCats.map { it to it }, head = { PanelHead("View $viewNo") }, icons = false, focusGo = true) { mvCat = it }
+        val mvNav = SNav(mvCat, mvNavF, mvCats.map { it to own(it) }, head = { PanelHead("View $viewNo") }, icons = false, focusGo = true) { mvCat = it }
         DarkZone()
         PanelDialogHost({ picking = -1 }) {
             SNavFrame(mvNav) {
@@ -932,7 +932,7 @@ private fun MvCell(
             }
         } else {
             Text(
-                "+  Add a channel", color = Th.sub, fontSize = 18.sp, textAlign = TextAlign.Center,
+                tr("+  Add a channel"), color = Th.sub, fontSize = 18.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.Center)
             )
         }

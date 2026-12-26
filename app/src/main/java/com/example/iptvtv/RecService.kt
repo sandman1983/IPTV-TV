@@ -120,7 +120,7 @@ class RecService : Service() {
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHAN) else Notification.Builder(this)
         val open = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return b.setSmallIcon(dot())
-            .setContentTitle(if (on.size > 1) "${on.size} recordings in progress" else on.firstOrNull()?.let { "Recording " + it.title } ?: "Preparing a recording")
+            .setContentTitle(if (on.size > 1) tr("${on.size} recordings in progress") else on.firstOrNull()?.let { tr("Recording") + " · " + it.title } ?: tr("Preparing a recording"))
             .setContentText(if (on.size > 1) on.joinToString(" · ") { it.title } else on.firstOrNull()?.chName.orEmpty())
             .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             .setOngoing(true)

@@ -324,7 +324,7 @@ private class SplashView(ctx: android.content.Context) : android.view.SurfaceVie
         if (wait > 0f) {
             val old = text.textSize
             text.textSize = 30f; text.color = 0xFF8E8A80.toInt(); text.alpha = a255(wait)
-            val msg = "Getting everything ready\u2026"
+            val msg = tr("Getting everything ready\u2026")
             c.drawText(msg, 960f - text.measureText(msg) / 2f, 960f, text)
             text.textSize = old
         }

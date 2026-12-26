@@ -102,7 +102,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     // Un enregistrement prend la connexion (abonnement à une seule) : le film ou le replay se ferme, à la même place pour la reprise.
     DisposableEffect(player) {
         OneLine.join(player) {
-            android.widget.Toast.makeText(ctx, "Stopped: a recording started", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(ctx, tr("Stopped: a recording started"), android.widget.Toast.LENGTH_LONG).show()
             onBack()
         }
         onDispose { OneLine.leave(player); SleepTimer.leaveVideo() }
@@ -360,7 +360,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
     // Réglage « Skip automatically » : passe tout seul, avec un petit message (comme l'option de Plex).
     LaunchedEffect(curSeg?.kind) {
         val sg = curSeg
-        if (sg != null && skipMode == "auto") { skipNow(sg); skipToast = if (sg.kind == "recap") "Recap skipped" else "Intro skipped" }
+        if (sg != null && skipMode == "auto") { skipNow(sg); skipToast = tr(if (sg.kind == "recap") "Recap skipped" else "Intro skipped") }
     }
 
     // Chargement, reprise et suivi de la position
@@ -509,7 +509,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
         poke()
     }
 
-    val df = remember { SimpleDateFormat("EEE d MMM · HH:mm", Locale.ENGLISH) }
+    val df = remember { SimpleDateFormat("EEE d MMM · HH:mm", Lang.loc) }
     val hm = remember { SimpleDateFormat("HH:mm", Locale.ENGLISH) }
     Box(
         Modifier.fillMaxSize().background(Color.Black)
@@ -638,7 +638,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = RP_GOLD, strokeWidth = 3.dp)
         }
         if (err.isNotEmpty()) {
-            Text(err, color = Th.text, fontSize = 18.sp, modifier = Modifier.align(Alignment.Center))
+            Text(tr(err), color = Th.text, fontSize = 18.sp, modifier = Modifier.align(Alignment.Center))
         }
         // Le panneau audio / sous-titres cache les commandes (comme Netflix) : plus de textes qui se chevauchent.
         if ((show || trimOpen) && !tracksOpen) {
@@ -661,7 +661,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     // Comme Netflix : film = le titre seul ; épisode = « S1 · E3 · titre de l'épisode » sous le logo.
                     val isEp = rec.kind == "vod" && RX_EP_LINE.containsMatchIn(rec.chName)
                     if (rec.kind != "vod" || isEp) Text(
-                        (if (rec.kind == "vod") rec.chName else rec.chName + " · " + df.format(Date(rec.start))) + (if (rec.trimIn > 0L || rec.trimOut > 0L) " · Trimmed" else ""), color = Th.sub, fontSize = 13.sp,
+                        (if (rec.kind == "vod") rec.chName else rec.chName + " · " + df.format(Date(rec.start))) + (if (rec.trimIn > 0L || rec.trimOut > 0L) " · " + tr("Trimmed") else ""), color = Th.sub, fontSize = 13.sp,
                         // Un vrai espace sous le logo du film (sinon le texte le touche).
                         modifier = Modifier.padding(top = if (rec.kind == "vod" && rec.note.startsWith("http")) 10.dp else 2.dp)
                     )
@@ -689,7 +689,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                 if (trimOpen) {
                     // Mode découpe : une ligne d'état au-dessus de la barre.
                     Text(
-                        "Trim  ·  Start " + clockTxt(vs) + "  ·  End " + clockTxt(ve) + "  ·  the file is not changed",
+                        tr("Trim") + "  ·  " + tr("Start") + " " + clockTxt(vs) + "  ·  " + tr("End") + " " + clockTxt(ve) + "  ·  " + tr("the file is not changed"),
                         color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp)
                     )
                 }
@@ -698,7 +698,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                 if (vdur > 0L) {
                     val endAt = System.currentTimeMillis() + ((vdur - vpos).coerceAtLeast(0L) / speed).toLong()
                     Text(
-                        "Ends at " + hm.format(Date(endAt)), color = Th.sub, fontSize = 13.sp,
+                        tr("Ends at " + hm.format(Date(endAt))), color = Th.sub, fontSize = 13.sp,
                         modifier = Modifier.align(Alignment.End).padding(bottom = 4.dp)
                     )
                 }
@@ -830,7 +830,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("UP NEXT", color = RP_GOLD, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Text(tr("UP NEXT"), color = RP_GOLD, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                         Text(up.label, color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
                         if (up.title.isNotBlank()) Text(up.title, color = Th.sub, fontSize = 12.sp, maxLines = 2, lineHeight = 15.sp, overflow = TextOverflow.Ellipsis)
                     }
@@ -869,7 +869,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     }
             ) {
                 SkipPill(
-                    if (sg.kind == "recap") "Skip recap" else "Skip intro",
+                    tr(if (sg.kind == "recap") "Skip recap" else "Skip intro"),
                     selected = skipFocused || (!show && rootFocused),
                     canQuiet = !show,
                     drainOf = { skipDrain.value },
@@ -895,7 +895,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     Modifier.clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(horizontal = 24.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("Stop playing?", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("Stop playing?"), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Text(rec.title, color = Th.sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp).widthIn(max = 260.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         RpPill("Continue watching", contReq) { confirm = false }
@@ -927,7 +927,7 @@ private fun RpPill(label: String, req: FocusRequester?, icon: Int = -1, onClick:
                 Canvas(Modifier.size(13.dp)) { rpGlyph(icon, ink) }
                 Spacer(Modifier.width(7.dp))
             }
-            Text(label, color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(trNav(label), color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -954,7 +954,7 @@ private fun UpBtn(label: String, fill: Float, req: FocusRequester?, modifier: Mo
             Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 5.dp).fillMaxWidth().height(3.dp)
                 .clip(RoundedCornerShape(2.dp)).background(Th.w.copy(alpha = 0.18f))
         ) { Box(Modifier.fillMaxHeight().fillMaxWidth(fill).background(Th.sel)) }
-        Text(label, color = if (f && Th.solidFocus) Th.focusText else if (f) Th.w else Th.text.copy(alpha = 0.6f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
+        Text(tr(label), color = if (f && Th.solidFocus) Th.focusText else if (f) Th.w else Th.text.copy(alpha = 0.6f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
     }
 }
 

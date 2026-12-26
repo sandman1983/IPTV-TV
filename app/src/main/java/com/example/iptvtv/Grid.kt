@@ -148,7 +148,7 @@ private fun CtrlIcon(kind: Int, col: Color, modifier: Modifier = Modifier) {
 fun VodBadge(modifier: Modifier = Modifier) {
     Text(
         // Petit et plat : il reste dans la hauteur de la ligne de la chaîne, sans toucher le titre en dessous.
-        "IN YOUR VOD", color = Th.sel, fontSize = 8.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, maxLines = 1, softWrap = false,
+        tr("IN YOUR VOD"), color = Th.sel, fontSize = 8.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, maxLines = 1, softWrap = false,
         modifier = modifier.border(1.dp, Th.sel.copy(alpha = 0.8f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 0.dp)
     )
 }
@@ -166,7 +166,7 @@ private fun VodBtn(selected: Boolean, onClick: () -> Unit) {
     ) {
         CtrlIcon(0, if (selected) pillInk() else Th.text)
         Spacer(Modifier.width(6.dp))
-        Text("From the start", color = if (selected) pillInk() else Th.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        Text(tr("From the start"), color = if (selected) pillInk() else Th.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -342,7 +342,7 @@ private fun mergeShorts(l: List<Prog>): List<Prog> {
         val same = g.all { it.title == p.title }
         out.add(
             Prog(
-                title = if (same) p.title else "${g.size} short programmes",
+                title = if (same) p.title else tr("${g.size} short programmes"),
                 sub = "", cat = p.cat, icon = g.firstOrNull { it.icon.isNotBlank() }?.icon ?: "",
                 start = p.start, stop = g.last().stop,
                 desc = g.joinToString("\n") { hm(it.start) + "  " + it.title }
@@ -521,7 +521,7 @@ private fun GBlock(
                     RecRing(Modifier.padding(end = 6.dp), onLight = f && Th.solidFocus)
                 }
                 Text(
-                    (if (mark.isNotEmpty() && mark != "●" && mark != "R" && mark != "REC") "$mark " else "") + (p?.title ?: "No information"),
+                    (if (mark.isNotEmpty() && mark != "●" && mark != "R" && mark != "REC") "$mark " else "") + (p?.title ?: tr("No information")),
                     // Tuile choisie en Contraste élevé : texte presque noir et gras (comme la carte choisie). Pas de défilement.
                     color = if (f && Th.solidFocus) Th.onFocus else if (past && !f) M_GRAY else Th.text,
                     fontSize = 14.sp, fontWeight = if (f) FontWeight.ExtraBold else FontWeight.Bold, maxLines = 1, softWrap = false,
@@ -582,7 +582,7 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
                 }
             }
             Text(
-                pr?.title ?: "No information", color = Th.text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                pr?.title ?: tr("No information"), color = Th.text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)
             )
             if (pr != null) {
@@ -607,7 +607,7 @@ private fun InfoHint(modifier: Modifier = Modifier) {
         Column(Modifier.width(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             for (i in 0 until 3) Box(Modifier.fillMaxWidth().height(1.5.dp).background(c))
         }
-        Text("Info", color = c, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 6.dp))
+        Text(tr("Info"), color = c, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 6.dp))
     }
 }
 
@@ -658,7 +658,7 @@ private fun InfoCard(ch: Channel, pr: Prog, nowMs: Long, st: androidx.compose.fo
                     )
                 }
             }
-            if (st.maxValue in 1 until Int.MAX_VALUE) Text("Up / Down to read more", color = Th.text.copy(alpha = 0.55f), fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            if (st.maxValue in 1 until Int.MAX_VALUE) Text(tr("Up / Down to read more"), color = Th.text.copy(alpha = 0.55f), fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
@@ -1194,8 +1194,8 @@ fun EpgGrid(
                 if (countryName.isNotEmpty()) item { GCountry(countryName, onCountry) }
                 // La catégorie qui a le focus reste en 3e position : jamais collée au bord (ni dans le fondu).
                 // Catégorie ouverte en s'y posant (0,3 s, comme Google TV) ; le pays reste sur OK (il ouvre un choix).
-                item { GChip("All", cat.isEmpty(), null, if (cat.isEmpty()) chipReq else null, { chipGo(""); chipBar.go(scope, chipState, 0) }, chipsFocus, onBlur = { chipJob[0]?.cancel() }, bar = chipBar) { cat = "" } }
-                itemsIndexed(cats) { ci, c2 -> GChip(c2, cat == c2, { if (c2 != Favs.CAT) onEditCat(c2) }, if (cat == c2) chipReq else null, { chipGo(c2); chipBar.go(scope, chipState, (ci + 1 + (if (countryName.isNotEmpty()) 1 else 0) - 2).coerceAtLeast(0)) }, chipsFocus, onBlur = { chipJob[0]?.cancel() }, bar = chipBar) { cat = c2 } }
+                item { GChip(tr("All"), cat.isEmpty(), null, if (cat.isEmpty()) chipReq else null, { chipGo(""); chipBar.go(scope, chipState, 0) }, chipsFocus, onBlur = { chipJob[0]?.cancel() }, bar = chipBar) { cat = "" } }
+                itemsIndexed(cats) { ci, c2 -> GChip(catName(c2), cat == c2, { if (c2 != Favs.CAT) onEditCat(c2) }, if (cat == c2) chipReq else null, { chipGo(c2); chipBar.go(scope, chipState, (ci + 1 + (if (countryName.isNotEmpty()) 1 else 0) - 2).coerceAtLeast(0)) }, chipsFocus, onBlur = { chipJob[0]?.cancel() }, bar = chipBar) { cat = c2 } }
             }
             }
         }
@@ -1204,7 +1204,7 @@ fun EpgGrid(
             Box(Modifier.weight(1f).fillMaxHeight().onSizeChanged { vw = it.width }.horizontalScroll(hs, enabled = false)) {
                 Box(Modifier.padding(start = 3.dp).width((span * DPM).dp).fillMaxHeight()) {
                     Text(
-                        "ON NOW", color = ACCENT, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                        tr("ON NOW"), color = ACCENT, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
                         modifier = Modifier.align(Alignment.CenterStart).offset(x = nowX + 4.dp)
                     )
                     val first = ((winStart + slot - 1) / slot) * slot
@@ -1219,9 +1219,9 @@ fun EpgGrid(
                             val newDay = k > 0 && ymd.format(Date(t)) != ymd.format(Date(t - slot))
                             if (newDay) skipK = k + 1
                             Text(
-                                if (newDay) SimpleDateFormat("EEE d MMM, HH:mm", Locale.ENGLISH).format(Date(t)).uppercase()
+                                if (newDay) SimpleDateFormat("EEE d MMM, HH:mm", Lang.loc).format(Date(t)).uppercase()
                                 else if (ymd.format(Date(t)) != todayKey && Date(t).minutes == 0)
-                                    SimpleDateFormat("EEE d, HH:mm", Locale.ENGLISH).format(Date(t)).uppercase()
+                                    SimpleDateFormat("EEE d, HH:mm", Lang.loc).format(Date(t)).uppercase()
                                 else SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(t)),
                                 color = M_GRAY, fontSize = 13.sp,
                                 modifier = Modifier.align(Alignment.CenterStart)
@@ -1852,7 +1852,7 @@ fun ProgTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsPos: Lo
         Text(hm(start), color = M_GRAY, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopStart).below(7.dp))
         Text(hm(stop), color = M_GRAY, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopEnd).below(7.dp))
         if (canTs) {
-            val lab = if (behind) "−" + barDur(nowMs - tsPos) else "NOW"
+            val lab = if (behind) "−" + barDur(nowMs - tsPos) else tr("NOW")
             val f = if (behind) fPos else fLive
             Text(
                 lab, color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
@@ -1860,7 +1860,7 @@ fun ProgTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsPos: Lo
             )
         } else if (noTsMsg) {
             Text(
-                "Timeshift is off · start it in Settings", color = Th.text.copy(alpha = 0.85f), fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+                tr("Timeshift is off · start it in Settings"), color = Th.text.copy(alpha = 0.85f), fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
                 modifier = Modifier.align(Alignment.TopCenter).below(4.dp)
             )
         }
@@ -1896,7 +1896,7 @@ private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp, inVod: Boolean = false)
             Column(Modifier.weight(1f).padding(start = 14.dp, end = 44.dp)) {
                 Row(Modifier.padding(end = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        pr?.title ?: "No information", color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                        pr?.title ?: tr("No information"), color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                     )
                     // Disponible dans le VOD : même badge que le bandeau d'info (Lecture ▶ de la télécommande l'ouvre).
@@ -1959,7 +1959,7 @@ private fun LightBlock(p: Prog?, x: Dp, w: Dp, nowMs: Long, mark: String, scroll
             else if (mark == "REC") RecTag(Modifier.padding(end = 7.dp))
             else if (mark == "●") RecRing(Modifier.padding(end = 6.dp))
             Text(
-                (if (mark.isNotEmpty() && mark != "●" && mark != "R" && mark != "REC") "$mark " else "") + (p?.title ?: "No information"),
+                (if (mark.isNotEmpty() && mark != "●" && mark != "R" && mark != "REC") "$mark " else "") + (p?.title ?: tr("No information")),
                 color = if (past) M_GRAY else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis
             )
@@ -1979,7 +1979,7 @@ private fun GapTile(x: Dp, w: Dp, scroll: () -> Int = { 0 }) {
         contentAlignment = Alignment.CenterStart
     ) {
         if (w > 70.dp) Text(
-            (if (cutLeft) "‹  " else "") + "No information", color = M_GRAY, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            (if (cutLeft) "‹  " else "") + tr("No information"), color = M_GRAY, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.layout { m, c ->
                 val want = (scroll() - xPx).coerceIn(0, c.maxWidth)
                 val pl = m.measure(c.copy(minWidth = 0, maxWidth = (c.maxWidth - want).coerceAtLeast(0)))
@@ -2072,7 +2072,7 @@ fun PlayBar(
                             )
                             // Pastille NOW (claire, neutre) ; plus de pastille LIVE rouge (pas fiable).
                             if (live) Text(
-                                "NOW", color = Color(0xFF111111), fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 13.sp,
+                                tr("NOW"), color = Color(0xFF111111), fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 13.sp,
                                 modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(50)).background(Color(0xFFE6E6E6)).padding(horizontal = 8.dp, vertical = 1.dp)
                             )
                             if ((live || sp == null) && c.id in RecNow.ids) RecTag(Modifier.padding(start = 8.dp))
@@ -2080,7 +2080,7 @@ fun PlayBar(
                             if (inVod) VodBadge(Modifier.padding(start = 10.dp))
                         }
                         if (sp == null) {
-                            Text("No guide information", color = Th.sub, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
+                            Text(tr("No guide information"), color = Th.sub, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
                         } else {
                             Text(sp.title, color = Th.text, fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
                             // Pastille des horaires : son fond déborde à gauche, le texte reste aligné sur le titre ;
@@ -2138,13 +2138,13 @@ private fun PbTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsP
                 if (canTs) {
                     Text(
                         // Au direct : « NOW » (plus de « LIVE » rouge en dehors de Football).
-                        if (behind) "−" + barDur(nowMs - tsPos) else "NOW ›", color = Th.text,
+                        if (behind) "−" + barDur(nowMs - tsPos) else tr("NOW") + " ›", color = Th.text,
                         fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, lineHeight = 13.sp,
-                        modifier = Modifier.offset(x = (w * fPos - 22.dp).coerceIn(0.dp, (w - 60.dp).coerceAtLeast(0.dp)))
+                        modifier = Modifier.offset(x = (w * fPos - 22.dp).coerceIn(0.dp, (w - (if (Lang.code == "en") 60.dp else 76.dp)).coerceAtLeast(0.dp)))
                     )
                 } else if (noTsMsg) {
                     Text(
-                        "Timeshift is off · start it in Settings", color = Th.text.copy(alpha = 0.85f), fontSize = 10.sp, lineHeight = 13.sp,
+                        tr("Timeshift is off · start it in Settings"), color = Th.text.copy(alpha = 0.85f), fontSize = 10.sp, lineHeight = 13.sp,
                         maxLines = 1, softWrap = false, modifier = Modifier.align(Alignment.Center)
                     )
                 }
@@ -2174,7 +2174,7 @@ fun NextCard(n: Prog?) {
             else ArtBg(title = n.title, cat = n.cat)
         }
         Column(Modifier.weight(1f).padding(start = 8.dp)) {
-            Text("NEXT · ${hm(n.start)}", color = Th.sel, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = 12.sp)
+            Text(tr("NEXT") + " · ${hm(n.start)}", color = Th.sel, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = 12.sp)
             Text(n.title, color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
             if (n.sub.isNotBlank()) Text(n.sub, color = Th.sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp)
         }
@@ -2197,7 +2197,7 @@ private fun LabelBtn(kind: Int, label: String, selected: Boolean, onClick: () ->
             CtrlIcon(kind, if (selected) (if (Th.white) Color.White else Color(0xFF111111)) else Th.w.copy(alpha = 0.85f))
         }
         Text(
-            label, color = Th.w.copy(alpha = if (selected) 0.95f else 0f), fontSize = 10.sp, lineHeight = 12.sp,
+            trNav(label), color = Th.w.copy(alpha = if (selected) 0.95f else 0f), fontSize = 10.sp, lineHeight = 12.sp,
             fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
             modifier = Modifier.padding(top = 4.dp).wrapContentWidth(unbounded = true)
         )

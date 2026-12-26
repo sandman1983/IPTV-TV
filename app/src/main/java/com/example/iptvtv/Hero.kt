@@ -220,7 +220,7 @@ fun HeroGuide(
                 )
                 if (sp != null) {
                     val live = sp.start <= nowMs && nowMs < sp.stop
-                    val extra = if (live) "  ·  " + barDur(sp.stop - nowMs) + " left" else if (sp.start > nowMs) "  ·  in " + barDur(sp.start - nowMs) else ""
+                    val extra = if (live) "  ·  " + tr(barDur(sp.stop - nowMs) + " left") else if (sp.start > nowMs) "  ·  " + tr("in " + barDur(sp.start - nowMs)) else ""
                     Text(
                         "${dayHm(sp.start)} - ${hm(sp.stop)}$extra", color = Th.sel, fontSize = 15.sp, fontWeight = FontWeight.Medium,
                         maxLines = 1, modifier = Modifier.padding(top = 4.dp)
@@ -234,7 +234,7 @@ fun HeroGuide(
                         )
                     }
                 } else if (sc != null) {
-                    Text("No guide information", color = Th.dark(Color(0xFFBBBBBB)), fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
+                    Text(tr("No guide information"), color = Th.dark(Color(0xFFBBBBBB)), fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
                 }
             }
             // Petite grille
@@ -248,7 +248,7 @@ fun HeroGuide(
                         horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically
                     ) {
                         itemsIndexed(chips) { i, c ->
-                            val label = when (c) { "#co" -> countryName; "" -> "All"; else -> c }
+                            val label = when (c) { "#co" -> countryName; "" -> tr("All"); else -> catName(c) }
                             HeroChip(label, c != "#co" && c == cat, inHead && i == chipIdx)
                         }
                     }
@@ -352,7 +352,7 @@ fun HeroGuide(
                 PItem(
                     if (hasRec) "Cancel recording" else "Record",
                     if (hasRec) "" else "Recorded automatically at start time",
-                    { onDvr(dch, dp, if (hasRec) "unrec" else "rec"); toast = Pair(if (hasRec) "Removed schedule" else "Scheduled recording", dp.title); dvrFor = null },
+                    { onDvr(dch, dp, if (hasRec) "unrec" else "rec"); toast = Pair(tr(if (hasRec) "Removed schedule" else "Scheduled recording"), dp.title); dvrFor = null },
                     autoFocus = true
                 )
             }

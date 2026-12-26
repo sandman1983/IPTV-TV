@@ -61,7 +61,7 @@ class SleepActivity : Activity() {
         t.setTextColor(Color.rgb(0x6A, 0x6A, 0x6A))
         t.textSize = 14f
         t.gravity = Gravity.CENTER
-        t.text = "Good night. Press any key to continue."
+        t.text = tr("Good night. Press any key to continue.")
         setContentView(t)
         @Suppress("DEPRECATION")
         t.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY

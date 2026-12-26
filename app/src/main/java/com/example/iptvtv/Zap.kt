@@ -351,9 +351,9 @@ fun ChannelZap(
                 if (catW > 4.dp) Column(Modifier.width(if (glass) 206.dp else 220.dp).fillMaxHeight()) {
                     // Titre sur la même ligne que celui de la liste des chaînes (même hauteur, même style).
                     if (glass) Box(Modifier.padding(start = 12.dp, top = 12.dp).width(182.dp).height(34.dp), contentAlignment = Alignment.Center) {
-                        Text("Categories", color = Th.sel, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(tr("Categories"), color = Th.sel, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     } else Box(Modifier.padding(start = 24.dp).height(Z_HEAD), contentAlignment = Alignment.CenterStart) {
-                        Text("CATEGORIES", color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp, maxLines = 1)
+                        Text(tr("CATEGORIES"), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp, maxLines = 1)
                     }
                     LazyColumn(state = cs, modifier = Modifier.padding(start = if (glass) 12.dp else 0.dp, bottom = if (glass) 16.dp else 0.dp).width(if (glass) 182.dp else 220.dp).fillMaxHeight()) {
                         itemsIndexed(chips) { i, c ->
@@ -373,7 +373,7 @@ fun ChannelZap(
                                 Box(Modifier.width(4.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(if (hcF) Th.focusText else if (f) Th.sel else if (on) Th.sel.copy(alpha = 0.35f) else Color.Transparent))
                                 Spacer(Modifier.width(10.dp))
                                 Text(
-                                    if (c == "#co") "◍  " + countryLabel(selCo) else if (c.isEmpty()) "All" else c,
+                                    if (c == "#co") "◍  " + countryLabel(selCo) else if (c.isEmpty()) tr("All") else catName(c),
                                     color = if (hcF) Th.focusText else if (f || on) Th.text else Th.sub, fontSize = 14.sp,
                                     fontWeight = if (f) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
@@ -395,7 +395,7 @@ fun ChannelZap(
                         Text("‹", color = Th.sub.copy(alpha = 0.6f), fontSize = 15.sp)
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            if (cat.isEmpty()) "All" else cat, color = Th.sel, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                            if (cat.isEmpty()) tr("All") else catName(cat), color = Th.sel, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                         )
                         Spacer(Modifier.width(12.dp))
@@ -407,7 +407,7 @@ fun ChannelZap(
                     Text("‹", color = Th.sub, fontSize = 16.sp)
                     Spacer(Modifier.width(16.dp))
                     Text(
-                        (if (cat.isEmpty()) "All" else cat).uppercase(), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        (if (cat.isEmpty()) tr("All") else catName(cat)).uppercase(), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         letterSpacing = 3.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                     )
                     Spacer(Modifier.width(16.dp))
@@ -593,15 +593,15 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                         Text(niceName(ch.name), color = inkSub, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if ((live || p == null) && ch.id in RecNow.ids) RecTag(Modifier.padding(start = 7.dp))
                         if (ch.arch > 0) ReplayIcon(acc, 11.dp, Modifier.padding(start = 6.dp))
-                        if (!live && p != null) Text("NEXT", color = acc, fontSize = 11.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
+                        if (!live && p != null) Text(tr("NEXT"), color = acc, fontSize = 11.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
                     }
                     // Titre immobile (il défilait : on arrivait toujours au milieu d'un mot).
                     Text(
-                        p?.title ?: "No guide information", color = ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
+                        p?.title ?: tr("No guide information"), color = ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
                         minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        if (p == null) "" else "${hm(p.start)} – ${hm(p.stop)}  ·  " + (if (live) zDur(p.stop - nowMs) + " left" else "in " + zDur(p.start - nowMs)),
+                        if (p == null) "" else "${hm(p.start)} – ${hm(p.stop)}  ·  " + (if (live) tr(zDur(p.stop - nowMs) + " left") else tr("in " + zDur(p.start - nowMs))),
                         color = Th.desc, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                     Box(Modifier.fillMaxWidth().height(18.dp), contentAlignment = Alignment.CenterStart) {
@@ -612,7 +612,7 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                         } else if (p != null) {
                             // Rappel ou enregistrement déjà prévu : on le voit ici, à la place de l'aide.
                             Text(
-                                mark.ifEmpty { hint }, color = if (mark.isEmpty()) inkSub else ink, fontSize = 12.sp, lineHeight = 16.sp,
+                                tr(mark.ifEmpty { hint }), color = if (mark.isEmpty()) inkSub else ink, fontSize = 12.sp, lineHeight = 16.sp,
                                 fontWeight = if (mark.isEmpty()) FontWeight.Normal else FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }

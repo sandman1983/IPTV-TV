@@ -228,7 +228,7 @@ fun hm(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format
 fun dayHm(ms: Long): String {
     val f = SimpleDateFormat("yyyyMMdd", Locale.US)
     return if (f.format(Date(ms)) == f.format(Date())) hm(ms)
-    else SimpleDateFormat("EEE d MMM HH:mm", Locale.ENGLISH).format(Date(ms))
+    else SimpleDateFormat("EEE d MMM HH:mm", Lang.loc).format(Date(ms))
 }
 
 fun parseDate(f: SimpleDateFormat, s: String?): Long =
@@ -638,13 +638,13 @@ fun ReminderBox(r: Rec, modifier: Modifier, head: String = "Reminder", yes: Stri
     }
     // Même chose que la boîte de sortie : la sélection reste dans la boîte.
     Column(modifier.focusProperties { exit = { FocusRequester.Cancel } }.focusGroup().width(360.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)) {
-        Text(head, color = Th.sel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(tr(head), color = Th.sel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text(r.title, color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(niceName(r.chName) + " · " + hm(r.start), color = MUTED, fontSize = 14.sp, modifier = Modifier.padding(bottom = if (note.isEmpty()) 8.dp else 2.dp))
-        if (note.isNotEmpty()) Text(note, color = MUTED, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
+        if (note.isNotEmpty()) Text(tr(note), color = MUTED, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FocusRow(onWatch, Modifier.width(140.dp).focusRequester(fr), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text(yes, color = fcolor(Th.w), fontSize = 16.sp) }
-            FocusRow(onClose, Modifier.width(140.dp), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text(no, color = fcolor(Th.w), fontSize = 16.sp) }
+            FocusRow(onWatch, Modifier.width(140.dp).focusRequester(fr), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text(tr(yes), color = fcolor(Th.w), fontSize = 16.sp) }
+            FocusRow(onClose, Modifier.width(140.dp), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text(tr(no), color = fcolor(Th.w), fontSize = 16.sp) }
         }
     }
 }
@@ -653,9 +653,9 @@ fun ReminderBox(r: Rec, modifier: Modifier, head: String = "Reminder", yes: Stri
 fun SleepCard(modifier: Modifier) {
     DarkZone()
     Column(modifier.width(300.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)) {
-        Text("Sleep timer", color = Th.sel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Text("Stops in ${SleepTimer.warn} s", color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text("Press any key for ${SleepTimer.MORE} more minutes", color = MUTED, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+        Text(tr("Sleep timer"), color = Th.sel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(tr("Stops in ${SleepTimer.warn} s"), color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(tr("Press any key for ${SleepTimer.MORE} more minutes"), color = MUTED, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -664,11 +664,11 @@ fun SleepCard(modifier: Modifier) {
 fun RecNewsCard(r: Rec, more: Int, modifier: Modifier) {
     DarkZone()
     Column(modifier.width(360.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)) {
-        Text(if (r.state == "failed") "Not recorded" else "Recorded in part", color = Th.sel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(tr(if (r.state == "failed") "Not recorded" else "Recorded in part"), color = Th.sel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text(r.title, color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(niceName(r.chName) + " · " + hm(r.start), color = MUTED, fontSize = 14.sp, modifier = Modifier.padding(bottom = 2.dp))
-        Text(r.note.removePrefix("Incomplete: ").replaceFirstChar { it.uppercase() }, color = Th.text, fontSize = 13.sp)
-        if (more > 0) Text("+ $more more in Recordings", color = MUTED, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+        Text(tr(r.note.removePrefix("Incomplete: ")).replaceFirstChar { it.uppercase() }, color = Th.text, fontSize = 13.sp)
+        if (more > 0) Text(tr("+ $more more in Recordings"), color = MUTED, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -1192,7 +1192,7 @@ fun App() {
                 RecAlarm.plan(ctx)      // marges changées dans les réglages : le réveil suit
                 // L'enregistrement continue sans l'app : un court message le dit.
                 if (activityOf(ctx)?.isChangingConfigurations != true) Dvr.running(ctx).firstOrNull()?.let {
-                    Toast.makeText(ctx.applicationContext, "Still recording: " + it.title, Toast.LENGTH_LONG).show()
+                    Toast.makeText(ctx.applicationContext, tr("Still recording: " + own(it.title)), Toast.LENGTH_LONG).show()
                 }
             } else if (event == Lifecycle.Event.ON_START && stopped[0]) {
                 stopped[0] = false
@@ -1231,7 +1231,7 @@ fun App() {
         val h = held ?: return@LaunchedEffect
         val ch = all.firstOrNull { it.id == h.chId } ?: return@LaunchedEffect
         if (ch.id == bg?.id) return@LaunchedEffect
-        if (full && screen == "") Toast.makeText(ctx, "Recording " + niceName(ch.name) + ": it uses your connection", Toast.LENGTH_LONG).show()
+        if (full && screen == "") Toast.makeText(ctx, tr("Recording " + own(niceName(ch.name)) + ": it uses your connection"), Toast.LENGTH_LONG).show()
         bg = ch
     }
     LaunchedEffect(bg?.id, resumeTick, bgUrl, Tshift.back, OneLine.stateOf(bgUrl)) {
@@ -1255,7 +1255,7 @@ fun App() {
                 exo.stop()
                 val ok = kotlinx.coroutines.withTimeoutOrNull(45000L) { while (!own.ready && !own.bad && !own.done) delay(100); own.ready } ?: false
                 if (!ok) {
-                    if (own.bad) Toast.makeText(ctx, "This channel can't be watched while it is recording", Toast.LENGTH_LONG).show()
+                    if (own.bad) Toast.makeText(ctx, tr("This channel can't be watched while it is recording"), Toast.LENGTH_LONG).show()
                     return@LaunchedEffect
                 }
             } else if (OneLine.key(lu).isNotEmpty()) OneLine.settle()
@@ -1269,7 +1269,7 @@ fun App() {
             } catch (e: IllegalStateException) {
                 // e.g. a DASH (.mpd) stream: this player build cannot open it. Do not crash.
                 exo.stop()
-                Toast.makeText(ctx, "This channel's stream type is not supported (" + c.name + ")", Toast.LENGTH_LONG).show()
+                Toast.makeText(ctx, tr("This channel's stream type is not supported (" + c.name + ")"), Toast.LENGTH_LONG).show()
             }
         } else {
             exo.pause()
@@ -1805,7 +1805,7 @@ fun App() {
                         if (ch != null) {
                             cfg = cfg.copy(ov = setOvMany(cfg.ov, listOf(ch)) { it.copy(src = if (v.id == ch.id) 0 else v.id) }); saveCfg(ctx, cfg)
                             play(ch); full = true; quietStart = false; miniStart = true; fromGuide = false; fromReplay = false
-                            Toast.makeText(ctx, if (v.id == ch.id) "Original version" else "Now using: " + niceName(v.name), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, tr(if (v.id == ch.id) "Original version" else "Now using: " + own(niceName(v.name))), Toast.LENGTH_SHORT).show()
                         }
                     }) { editCh = null }
             }
@@ -1832,12 +1832,12 @@ fun App() {
                     Modifier.align(Alignment.Center).width(760.dp).clip(RoundedCornerShape(12.dp))
                         .background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(18.dp)
                 ) {
-                    Text("The app closed unexpectedly last time", color = Th.err, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Text("Please take a photo of this and send it to Claude:", color = MUTED, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
+                    Text(tr("The app closed unexpectedly last time"), color = Th.err, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("Please take a photo of this and send it to Claude:"), color = MUTED, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
                     Text(cr.take(1400), color = Th.text, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 28, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(10.dp))
                     FocusRow({ crash = null }, Modifier.width(160.dp).focusRequester(fr2), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) {
-                        Text("Close", color = fcolor(Th.w), fontSize = 16.sp)
+                        Text(tr("Close"), color = fcolor(Th.w), fontSize = 16.sp)
                     }
                 }
             }
@@ -1847,10 +1847,10 @@ fun App() {
                     Modifier.align(Alignment.TopEnd).padding(24.dp).width(440.dp)
                         .clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)
                 ) {
-                    Text("Stream problem", color = Th.sel, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text(parts.first(), color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
+                    Text(tr("Stream problem"), color = Th.sel, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(tr(parts.first()), color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
                     if (parts.size > 1) {
-                        Text(parts.drop(1).joinToString(" "), color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+                        Text(tr(parts.drop(1).joinToString(" ")), color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
             }
@@ -2319,7 +2319,7 @@ fun Home(
                     Row(Modifier.align(Alignment.BottomEnd).zIndex(1f).offset(y = 14.dp).padding(end = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFE5484D)))
                         Text(
-                            "  Playing · ${niceName(playing.name)}" + (if (pp != null) " — ${pp.title}" else ""),
+                            "  " + tr("Playing") + " · ${niceName(playing.name)}" + (if (pp != null) " — ${pp.title}" else ""),
                             color = Th.sub.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.widthIn(max = 360.dp)
                         )
@@ -2355,7 +2355,7 @@ fun Home(
                             // 3e ligne : le programme suivant, en gris discret (toujours la même place).
                             val nx = epg.upcoming(cur.epgId, 1).firstOrNull()
                             Text(
-                                if (nx != null) "Next ${hm(nx.start)} · ${nx.title}" else "", color = Th.dark(Color(0xFFB4B4B4)).copy(alpha = 0.75f), fontSize = 12.sp,
+                                if (nx != null) nextWord() + " ${hm(nx.start)} · ${nx.title}" else "", color = Th.dark(Color(0xFFB4B4B4)).copy(alpha = 0.75f), fontSize = 12.sp,
                                 maxLines = 1, minLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(380.dp).padding(top = 10.dp)
                             )
                         }
@@ -2390,13 +2390,13 @@ fun Home(
                 contentPadding = PaddingValues(start = 32.dp, end = 0.dp, top = 4.dp, bottom = maxHeight)
             ) {
                 if (status.isNotBlank()) {
-                    item { Text(status, color = Th.err, fontSize = 13.sp) }
+                    item { Text(tr(status), color = Th.err, fontSize = 13.sp) }
                 }
                 if (recent.isNotEmpty()) {
                     item {
                         Column(Modifier.homeFade(baseIdx - 1).then(ownBarScroll(colBar)).heightIn(min = rowH)) {
                             Text(
-                                "RECENT CHANNELS", color = Th.w, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                tr("RECENT CHANNELS"), color = Th.w, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 2.dp)
                             )
                             key(recent.map { it.id }) {
@@ -2408,14 +2408,14 @@ fun Home(
                 itemsIndexed(rows) { ri, r ->
                     if (r.header) {
                         Text(
-                            r.title.uppercase(), color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                            catName(r.title).uppercase(), color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)
                         )
                         Box(Modifier.fillMaxWidth().height(2.dp).background(Th.sel))
                     } else {
                         Column(Modifier.homeFade(baseIdx + ri, ri > 0 && rows[ri - 1].header).then(ownBarScroll(colBar)).heightIn(min = rowH)) {
                             Text(
-                                r.title.uppercase(), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                catName(r.title).uppercase(), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 2.dp)
                             )
                             CardRow(r.chans, epg, onPlay, { cardMenu(it, false) }, { rowFocus(baseIdx + ri - (if (ri > 0 && rows[ri - 1].header) 1 else 0)) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = rowNums.getOrElse(ri) { -1 }, reqs = rowReqs, ready = rowReady, rowTitle = r.title, colBar = colBar) { c, fo -> pvc.focus(c.id, fo); if (fo) heroFocus(c) }
@@ -2569,7 +2569,7 @@ fun progIsLive(p: Prog?): Boolean = p != null && (LIVE_RX.containsMatchIn(p.titl
 // Temps restant écrit en clair : « 2 min left », « 1 h 05 left ».
 fun leftTxt(stop: Long): String {
     val left = ((stop - System.currentTimeMillis()) / 60000L).coerceAtLeast(0)
-    return (if (left >= 60) "${left / 60} h ${"%02d".format(left % 60)}" else "$left min") + " left"
+    return tr((if (left >= 60) "${left / 60} h ${"%02d".format(left % 60)}" else "$left min") + " left")
 }
 
 // Accueil : largeur de la fenêtre vidéo (part de l'écran, en haut à droite).
@@ -2911,7 +2911,7 @@ fun PlayerScreen(
         val id = cNow.id
         tsPend = null; tsT0 = 0L; tsPaused = false; livePauseAt = 0L
         try { exo.stop() } catch (e: Exception) { }
-        Toast.makeText(lvCtx, "Starting timeshift…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(lvCtx, tr("Starting timeshift…"), Toast.LENGTH_SHORT).show()
         miniScope.launch {
             val err = Tshift.start(lvCtx, cfg, id, all.firstOrNull { it.id == id }?.url ?: cNow.url)
             // Chaîne changée ou lecteur quitté pendant le démarrage : rien à faire ici.
@@ -2919,7 +2919,7 @@ fun PlayerScreen(
             val x = if (err == null) Tshift.at(Tshift.startAt()) else null
             if (x != null) { shiftLoad(x); tsShow = true; tsUi++ }
             else {
-                Toast.makeText(lvCtx, err ?: "Timeshift could not start", Toast.LENGTH_LONG).show()
+                Toast.makeText(lvCtx, tr(err ?: "Timeshift could not start"), Toast.LENGTH_LONG).show()
                 shiftEnd()
             }
         }
@@ -3039,7 +3039,7 @@ fun PlayerScreen(
                 if (!Tshift.on) return
                 val x = Tshift.after()
                 if (x != null) shiftLoad(x)
-                else { Toast.makeText(lvCtx, "Timeshift stopped", Toast.LENGTH_LONG).show(); shiftEnd() }
+                else { Toast.makeText(lvCtx, tr("Timeshift stopped"), Toast.LENGTH_LONG).show(); shiftEnd() }
             }
             // Passage abîmé dans les fichiers : on reprend 2 s plus loin.
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -3319,7 +3319,7 @@ fun PlayerScreen(
                 horizontalAlignment = Alignment.End
             ) {
                 Text(numBuf, color = Th.text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                Text(target?.name ?: "No channel", color = if (target != null) Th.sub else Th.sub.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
+                Text(target?.name ?: tr("No channel"), color = if (target != null) Th.sub else Th.sub.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
             }
         }
         // Timeshift au bord du direct : pastille seulement quelques secondes au lancement (rien sur l'image ensuite).
@@ -3336,7 +3336,7 @@ fun PlayerScreen(
             ) {
                 if (tsPaused) TsGlyph(1, Th.sel, Modifier.padding(end = 8.dp).size(12.dp))
                 else ReplayIcon(Th.sel, 14.dp, Modifier.padding(end = 8.dp))
-                Text(if (tsLocal && !tsPaused && cur >= nowMs - 30000L) "Timeshift on" else (if (tsPaused) "Paused · " else "") + bTxt, color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(if (tsLocal && !tsPaused && cur >= nowMs - 30000L) tr("Timeshift on") else (if (tsPaused) tr("Paused") + " · " else "") + bTxt, color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         }
         // Bandeau -> mini lecteur (OK) : même mise en page, il "grandit" sur place, sans transition (comme Apple TV / Google TV).
@@ -3429,7 +3429,7 @@ fun PlayerScreen(
                 ) {
                     Row(Modifier.padding(start = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         ReplayIcon(fc, 18.dp, Modifier.padding(end = 10.dp))
-                        Text("Recent", color = Th.w, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(tr("Recent"), color = Th.w, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     }
                     recent.forEachIndexed { i, ch ->
                         val sel = i == recSel
@@ -3475,7 +3475,7 @@ fun PlayerScreen(
                                             fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    Text(pr?.title ?: "No guide information", color = Th.w.copy(alpha = if (sel) 0.8f else 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(pr?.title ?: tr("No guide information"), color = Th.w.copy(alpha = if (sel) 0.8f else 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (pr != null) Bar(fracOf(pr, nowMs), Modifier.padding(top = 4.dp).fillMaxWidth(), 3.dp)
                                 }
                             }
@@ -3539,7 +3539,7 @@ fun PlayerScreen(
                     if (ch != null) {
                         onCfg(cfg.copy(ov = setOvMany(cfg.ov, listOf(ch)) { it.copy(src = if (v.id == ch.id) 0 else v.id) }))
                         if (ch.id != c.id) onZap(ch)
-                        Toast.makeText(vctx, if (v.id == ch.id) "Original version" else "Now using: " + niceName(v.name), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(vctx, tr(if (v.id == ch.id) "Original version" else "Now using: " + own(niceName(v.name))), Toast.LENGTH_SHORT).show()
                     }
                 }) {
                 editId = null
@@ -3579,7 +3579,7 @@ suspend fun fetchWeather(city: String): String = withContext(Dispatchers.IO) {
         val cur = w.getJSONObject("current")
         val t = Math.round(cur.getDouble("temperature_2m")).toInt()
         val txt = wmoText(cur.getInt("weather_code"))
-        label + "  ·  " + t + "°C" + (if (txt.isNotEmpty()) "  ·  " + txt else "")
+        label + "  ·  " + t + "°C" + (if (txt.isNotEmpty()) "  ·  " + (if (Lang.code == "en") txt else tr(if (txt == "Clear") "Clear sky" else txt)) else "")
     } catch (ex: Exception) {
         ""
     }
@@ -3749,7 +3749,7 @@ fun HeaderClock() {
     LaunchedEffect(Unit) { while (true) { t = System.currentTimeMillis(); delay(1000) } }
     Column(horizontalAlignment = Alignment.End) {
         Text(hm(t), color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-        Text(SimpleDateFormat("EEE dd MMM", Locale.ENGLISH).format(Date(t)), color = Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false)
+        Text(SimpleDateFormat("EEE dd MMM", Lang.loc).format(Date(t)), color = Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false)
     }
 }
 

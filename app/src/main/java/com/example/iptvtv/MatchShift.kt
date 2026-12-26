@@ -83,14 +83,14 @@ class MatchShift(private val ctx: Context, private val exo: ExoPlayer, private v
         val id = ch.id
         reset()
         try { exo.stop() } catch (e: Exception) { }
-        Toast.makeText(ctx, "Starting timeshift…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, tr("Starting timeshift…"), Toast.LENGTH_SHORT).show()
         scope.launch {
             val err = Tshift.start(ctx, g, id, url)
             if (ch.id != id || err == "") return@launch
             val x = if (err == null) Tshift.at(Tshift.startAt()) else null
             if (x != null) { load(x); touch = System.currentTimeMillis() }
             else {
-                Toast.makeText(ctx, err ?: "Timeshift could not start", Toast.LENGTH_LONG).show()
+                Toast.makeText(ctx, tr(err ?: "Timeshift could not start"), Toast.LENGTH_LONG).show()
                 end()
             }
         }
@@ -204,7 +204,7 @@ class MatchShift(private val ctx: Context, private val exo: ExoPlayer, private v
             if (!Tshift.on) return
             val x = Tshift.after()
             if (x != null) load(x)
-            else { Toast.makeText(ctx, "Timeshift stopped", Toast.LENGTH_LONG).show(); end() }
+            else { Toast.makeText(ctx, tr("Timeshift stopped"), Toast.LENGTH_LONG).show(); end() }
         }
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
             if (local && Tshift.on) pend = cur() + 2000L
@@ -251,10 +251,10 @@ fun MatchLine(from: Long, to: Long, now: Long, pos: Long, paused: Boolean, off: 
     val behind = pos < now - 25000L
     if (off || to <= from) {
         Box(modifier.height(40.dp), contentAlignment = Alignment.Center) {
-            if (off) Text("Timeshift is off · press Timeshift below", color = Th.w, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            if (off) Text(tr("Timeshift is off · press Timeshift below"), color = Th.w, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             else Row(verticalAlignment = Alignment.CenterVertically) {
                 TsGlyph(1, Th.w, Modifier.padding(end = 6.dp).size(10.dp))
-                Text("Paused", color = Th.w, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(tr("Paused"), color = Th.w, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
         return
@@ -270,7 +270,7 @@ fun MatchLine(from: Long, to: Long, now: Long, pos: Long, paused: Boolean, off: 
             Box(Modifier.offset(x = (w * fPos - lw / 2).coerceIn(0.dp, w - lw)).width(lw).height(17.dp), contentAlignment = Alignment.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (paused) TsGlyph(1, Th.w, Modifier.padding(end = 6.dp).size(10.dp))
-                    Text(if (behind) behindTxt(now - pos) else "NOW ›", color = Th.w, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    Text(if (behind) behindTxt(now - pos) else tr("NOW") + " ›", color = Th.w, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             }
             Box(Modifier.fillMaxWidth().height(18.dp)) {
@@ -301,6 +301,6 @@ fun MatchShiftPill(late: Long, paused: Boolean, modifier: Modifier = Modifier) {
     ) {
         if (paused) TsGlyph(1, Th.sel, Modifier.padding(end = 8.dp).size(12.dp))
         else ReplayIcon(Th.sel, 14.dp, Modifier.padding(end = 8.dp))
-        Text((if (paused) "Paused · " else "") + behindTxt(late), color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text((if (paused) tr("Paused") + " · " else "") + behindTxt(late), color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }

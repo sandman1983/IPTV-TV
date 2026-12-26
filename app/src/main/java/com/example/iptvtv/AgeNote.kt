@@ -129,7 +129,7 @@ fun AgeNoteView(cert: String, why: String, visible: Boolean, modifier: Modifier 
         Box(Modifier.width(2.5.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(if (Th.solidFocus) Color.White else Th.sel))
         Spacer(Modifier.width(12.dp))
         Column {
-            Text(cert, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, style = TextStyle(shadow = sh))
+            Text(tr(cert), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, style = TextStyle(shadow = sh))
             if (why.isNotBlank()) Text(why, color = Color(0xE6FFFFFF), fontSize = 13.sp, maxLines = 1, style = TextStyle(shadow = sh), modifier = Modifier.padding(top = 2.dp))
         }
     }

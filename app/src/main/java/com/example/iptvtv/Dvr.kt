@@ -289,7 +289,7 @@ object Dvr {
         }
         if (!diskReady(ctx, cfg)) {
             // Jamais ailleurs que dans le dossier choisi : on attend la clé jusqu'à la fin du programme.
-            if (waits.put(r.id, NO_DISK) == null && RecService.seen) say(ctx.applicationContext, "$NO_DISK. Waiting for it to record: ${r.title}")
+            if (waits.put(r.id, NO_DISK) == null && RecService.seen) say(ctx.applicationContext, tr(NO_DISK) + ". " + tr("Waiting for it to record: " + own(r.title)))
             return false
         }
         start(ctx, r, cfg)
@@ -489,7 +489,7 @@ object Dvr {
                 else {
                     val why = if (ex.full) "The disk is full" else "The disk stopped responding"
                     cut(why)
-                    say(app, "$why. Recording stopped: ${r.title}")
+                    say(app, tr(why) + ". " + tr("Recording stopped: " + own(r.title)))
                 }
             } catch (ex: Exception) {
                 cut(why(ex))

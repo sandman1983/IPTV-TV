@@ -348,7 +348,8 @@ fun allCountryCodes(g: Cfg): List<String> = COUNTRY_CODES.dropLast(1) + g.countr
 fun countryOrder(has: Set<String>): List<String> =
     (COUNTRY_CODES.dropLast(1) + has.filter { isOwnCountry(it) }.sortedBy { it.lowercase() } + "OTHER").filter { it in has }
 
-fun countryLabel(c: String): String = when (c) {
+fun countryLabel(c: String): String = if (isOwnCountry(c)) c.drop(1) else tr(countryEn(c))
+private fun countryEn(c: String): String = when (c) {
     "" -> "All countries"
     "UK" -> "UK"
     "ES" -> "Spain"
@@ -359,7 +360,7 @@ fun countryLabel(c: String): String = when (c) {
     "IT" -> "Italy"
     "NL" -> "Netherlands"
     "TR" -> "Turkey"
-    else -> if (isOwnCountry(c)) c.drop(1) else "Other"
+    else -> "Other"
 }
 
 // EN / ENG / ENGLISH / US : films et séries en anglais (VOD) rangés avec le Royaume-Uni.

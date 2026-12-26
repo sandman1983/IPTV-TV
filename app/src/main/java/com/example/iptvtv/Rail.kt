@@ -263,7 +263,7 @@ private fun RailRow(item: RailItem, active: Boolean, open: Boolean, req: FocusRe
         ) {
             Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { RailGlyph(item.glyph, col) }
             if (open) Text(
-                item.label, color = if (solid) Th.focusText else if (f) Th.text else Th.sub,
+                tr(item.label), color = if (solid) Th.focusText else if (f) Th.text else Th.sub,
                 fontSize = 15.sp, fontWeight = if (f) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 14.dp)
             )

@@ -145,7 +145,7 @@ object ShieldRow {
                     put("type", 6)                          // une chaîne
                     put("poster_art_aspect_ratio", 0)       // 16:9
                     put("title", card.title.ifBlank { card.name })
-                    put("short_description", if (card.title.isBlank()) "" else card.name + " · until " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(card.stop)))
+                    put("short_description", if (card.title.isBlank()) "" else card.name + " · " + tr("until " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(card.stop))))
                     put("internal_provider_id", card.id.toString())
                     put("intent_uri", open.toUri(Intent.URI_INTENT_SCHEME))
                     put("weight", 1000 - k)                 // la dernière chaîne regardée d'abord
@@ -177,7 +177,7 @@ object ShieldRow {
         val home = Intent(Intent.ACTION_MAIN).setComponent(ComponentName(c, MainActivity::class.java)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val v = ContentValues().apply {
             put("type", "TYPE_PREVIEW")
-            put("display_name", "Recent channels")
+            put("display_name", tr("Recent channels"))
             put("internal_provider_id", KEY)
             put("app_link_intent_uri", home.toUri(Intent.URI_INTENT_SCHEME))
         }

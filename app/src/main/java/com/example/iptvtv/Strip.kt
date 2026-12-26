@@ -361,7 +361,7 @@ fun ChannelStrip(
                                 PillDivider()
                             }
                         } else {
-                            PillTab(if (c.isEmpty()) "All" else c, c == cat, inCats && i == chipIdx, active = inCats)
+                            PillTab(if (c.isEmpty()) tr("All") else catName(c), c == cat, inCats && i == chipIdx, active = inCats)
                         }
                     }
                 }
@@ -385,7 +385,7 @@ private fun StripHero(ch: Channel, p: Prog?, num: Int, showNums: Boolean, playin
         }
     }
     Text(
-        p?.title?.ifBlank { null } ?: "No guide information", color = if (p != null) Th.text else Th.sub, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+        p?.title?.ifBlank { null } ?: tr("No guide information"), color = if (p != null) Th.text else Th.sub, fontSize = 20.sp, fontWeight = FontWeight.Bold,
         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)
     )
     if (p == null) return
@@ -399,7 +399,7 @@ private fun StripHero(ch: Channel, p: Prog?, num: Int, showNums: Boolean, playin
     if (d.isNotBlank()) SlowDesc(d, Modifier.padding(top = 10.dp).fillMaxWidth().height(115.dp))
     // Programme suivant, en gris clair discret, sous la description.
     if (next != null) Text(
-        "Next  ${hm(next.start)}  ${next.title}", color = Th.dark(Color(0xFFC9CED6)).copy(alpha = 0.62f), fontSize = 13.sp,
+        nextWord() + "  ${hm(next.start)}  ${next.title}", color = Th.dark(Color(0xFFC9CED6)).copy(alpha = 0.62f), fontSize = 13.sp,
         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)
     )
 }
@@ -520,7 +520,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
         }
         // Titre sur une seule ligne, discret.
         CardLine(
-            p?.title ?: "No guide information", titleCol, 13, FontWeight.Normal, focused,
+            p?.title ?: tr("No guide information"), titleCol, 13, FontWeight.Normal, focused,
             Modifier.fillMaxWidth().padding(top = 1.dp, start = 12.dp, end = 12.dp)
         )
     }

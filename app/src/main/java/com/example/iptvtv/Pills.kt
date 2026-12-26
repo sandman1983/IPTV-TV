@@ -43,9 +43,9 @@ fun pillInk(): Color = if (Th.solidFocus) Th.focusText else if (Th.sel.luminance
 @Composable
 fun PillTitle(title: String, nowMs: Long) {
     Column {
-        Text(title, color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, lineHeight = 26.sp)
+        Text(tr(title), color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, lineHeight = 26.sp)
         Text(
-            SimpleDateFormat("EEE d MMM · HH:mm", Locale.ENGLISH).format(Date(nowMs)),
+            SimpleDateFormat("EEE d MMM · HH:mm", Lang.loc).format(Date(nowMs)),
             color = Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false
         )
     }

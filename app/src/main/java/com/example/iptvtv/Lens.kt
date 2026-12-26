@@ -223,7 +223,7 @@ fun LensGuide(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 EliteLogo(Modifier.padding(end = 28.dp).size(44.dp))
-                TopTab("Guide", true, icon = 1) { }
+                TopTab(tr("Guide"), true, icon = 1) { }
                 Spacer(Modifier.width(10.dp))
                 LazyRow(
                     state = chipState, modifier = Modifier.weight(1f),
@@ -232,7 +232,7 @@ fun LensGuide(
                 ) {
                     itemsIndexed(chips) { i, c ->
                         if (c == "" || c == "#now") Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(22.dp).background(Th.divider))
-                        val label = when (c) { "#co" -> countryName; "#now" -> "Now"; "#prime" -> "Prime time"; "#tom" -> "Tomorrow"; "" -> "All"; else -> c }
+                        val label = when (c) { "#co" -> countryName; "#now" -> tr("Now"); "#prime" -> tr("Prime time"); "#tom" -> tr("Tomorrow"); "" -> tr("All"); else -> catName(c) }
                         LensChip(label, !c.startsWith("#") && c == cat, inHead && i == chipIdx, c.startsWith("#"))
                     }
                 }
@@ -271,7 +271,7 @@ fun LensGuide(
                             }
                             if (nowIn) {
                                 Text(
-                                    "NOW ${hm(nowMs)}", color = Color(0xFF1A1A1A), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                    tr("NOW") + " ${hm(nowMs)}", color = Color(0xFF1A1A1A), fontSize = 11.sp, fontWeight = FontWeight.Bold,
                                     modifier = Modifier.align(Alignment.CenterStart).offset(x = (nowX - 34.dp).coerceAtLeast(0.dp))
                                         .clip(RoundedCornerShape(5.dp)).background(L_GOLD).padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
@@ -351,7 +351,7 @@ fun LensGuide(
                 PItem(
                     if (hasRec) "Cancel recording" else "Record",
                     if (hasRec) "" else "Recorded automatically at start time",
-                    { onDvr(dch, dp, if (hasRec) "unrec" else "rec"); toast = Pair(if (hasRec) "Removed schedule" else "Scheduled recording", dp.title); dvrFor = null },
+                    { onDvr(dch, dp, if (hasRec) "unrec" else "rec"); toast = Pair(tr(if (hasRec) "Removed schedule" else "Scheduled recording"), dp.title); dvrFor = null },
                     autoFocus = true
                 )
             }

@@ -234,7 +234,7 @@ fun leftText(p: Prog, nowMs: Long): String {
 fun ColTitle(t: String) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            t.uppercase(), color = GOLD, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+            tr(t).uppercase(), color = GOLD, fontSize = 15.sp, fontWeight = FontWeight.Bold,
             letterSpacing = 3.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
         )
     }
@@ -697,7 +697,7 @@ fun ChannelPanel(
                 }
             }
             Column(Modifier.width(220.dp).fillMaxHeight()) {
-                ColTitle(if (selCo.isEmpty()) "Categories" else countryLabel(selCo))
+                ColTitle(if (selCo.isEmpty()) "Categories" else own(countryLabel(selCo)))
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val rowH2 = maxHeight / 8
                     key(selSrc) {
@@ -746,7 +746,7 @@ fun ChannelPanel(
                                 { inSrc = false; selCat = ""; catFoc = 1 },
                                 tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf, glass = true
                             ) {
-                                Text("All channels", color = fcolor(if (selCat.isEmpty()) Th.w else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text(tr("All channels"), color = fcolor(if (selCat.isEmpty()) Th.w else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 CatCount(allCount)
                             }
                         }
@@ -778,7 +778,7 @@ fun ChannelPanel(
                 Text("‹", color = Th.sub, fontSize = 24.sp, lineHeight = 26.sp, modifier = Modifier.padding(horizontal = 8.dp))
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        (if (selCat.isEmpty()) (if (selCo.isEmpty()) "All channels" else countryLabel(selCo) + " · all") else selCat).uppercase(), color = GOLD, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        (if (selCat.isEmpty()) (if (selCo.isEmpty()) tr("All channels") else countryLabel(selCo) + " · " + tr("all")) else catName(selCat)).uppercase(), color = GOLD, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                         letterSpacing = 3.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
@@ -849,7 +849,7 @@ fun ChannelPanel(
                                                     Box(Modifier.width(2.dp).height(e3.dp).background(ec))
                                                 }
                                                 Text(
-                                                    " PLAYING", color = ec, fontSize = 10.sp, lineHeight = 12.sp,
+                                                    " " + tr("PLAYING"), color = ec, fontSize = 10.sp, lineHeight = 12.sp,
                                                     fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, softWrap = false
                                                 )
                                             }
@@ -896,7 +896,7 @@ fun ChannelPanel(
             Spacer(Modifier.height(12.dp))
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (shownP == null) {
-                    Text("No guide information", color = GRAY, fontSize = 16.sp)
+                    Text(tr("No guide information"), color = GRAY, fontSize = 16.sp)
                 } else {
                     Column(Modifier.fillMaxSize()) {
                         Row(Modifier.fillMaxWidth()) {
@@ -909,7 +909,7 @@ fun ChannelPanel(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        if (upIdx < 0) "NOW" else "UP NEXT", color = if (upIdx < 0) Th.text else GOLD,
+                                        tr(if (upIdx < 0) "NOW" else "UP NEXT"), color = if (upIdx < 0) Th.text else GOLD,
                                         fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1
                                     )
                                 }
@@ -925,7 +925,7 @@ fun ChannelPanel(
                                     if (upIdx < 0) {
                                         GoldBar(fracOf(shownP, nowMs), Modifier.padding(start = 12.dp).weight(1f), 4.dp, true)
                                         Text(
-                                            leftText(shownP, nowMs) + " left", color = GRAY, fontSize = 13.sp,
+                                            tr(leftText(shownP, nowMs) + " left"), color = GRAY, fontSize = 13.sp,
                                             maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 10.dp)
                                         )
                                     }
@@ -972,7 +972,7 @@ fun ChannelPanel(
                         .padding(horizontal = 12.dp, vertical = if (Th.upList) 6.dp else 12.dp)
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Up next", color = upTxt, fontSize = if (Th.upList) 18.sp else 20.sp, fontWeight = FontWeight.Bold)
+                        Text(tr("Up next"), color = upTxt, fontSize = if (Th.upList) 18.sp else 20.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.weight(1f))
                         if (Th.upList) {
                             val ref = ups.getOrNull(if (upIdx >= 0) upIdx else upState.firstVisibleItemIndex)
@@ -984,7 +984,7 @@ fun ChannelPanel(
                             }
                         } else {
                             Text(
-                                "OK ON A SHOW · REMIND OR RECORD", color = upSub, fontSize = 10.sp, letterSpacing = 1.sp,
+                                tr("OK ON A SHOW · REMIND OR RECORD"), color = upSub, fontSize = 10.sp, letterSpacing = 1.sp,
                                 maxLines = 1, softWrap = false
                             )
                         }
@@ -1018,7 +1018,7 @@ fun ChannelPanel(
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                                 )
                                 if (hasR) RecMark(fc.id, u, Modifier.padding(start = 8.dp), onLight = sel && Th.solidFocus)
-                                if (hasM) UpMark("REMIND", GOLD)
+                                if (hasM) UpMark(tr("REMIND"), GOLD)
                                 Spacer(Modifier.width(10.dp))
                                 Text(durTxt, color = if (sel && Th.solidFocus) Th.focusSub else upSub, fontSize = 12.sp, maxLines = 1, softWrap = false)
                             }
@@ -1104,7 +1104,7 @@ private fun SearchTab(label: String, count: String, sel: Boolean, req: FocusRequ
         Modifier.padding(horizontal = 2.dp).focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
             .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onFocus() }
-    ) { PillTab(label, sel, f, suffix = count, hPad = 13.dp, follows = false) }
+    ) { PillTab(tr(label), sel, f, suffix = count, hPad = 13.dp, follows = false) }
 }
 
 @Composable
@@ -1157,12 +1157,12 @@ private fun SearchRow(
             }
             if (live) {
                 Box(
-                    Modifier.align(Alignment.TopEnd).padding(5.dp).height(10.dp).width(30.dp)
-                        .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.9f)),
+                    Modifier.align(Alignment.TopEnd).padding(5.dp).height(10.dp).widthIn(min = 30.dp)
+                        .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.9f)).padding(horizontal = 5.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        "NOW", color = Color(0xFF111111), fontSize = 6.sp, fontWeight = FontWeight.Bold,
+                        tr("NOW"), color = Color(0xFF111111), fontSize = 6.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, softWrap = false,
                         style = androidx.compose.ui.text.TextStyle(
                             lineHeight = 6.sp,
@@ -1434,7 +1434,7 @@ fun SearchScreen(
                             val p = epg.now(c.epgId)
                             Box(Modifier.focusRequester(resReq(ix))) {
                             SearchRow(
-                                c, n, p?.title ?: "No information",
+                                c, n, p?.title ?: tr("No information"),
                                 if (p != null) "${hm(p.start)} – ${hm(p.stop)}" else "",
                                 if (p != null) fracOf(p, now) else null,
                                 if (p != null) "+" + barDur(p.stop - now) else null,
@@ -1447,7 +1447,7 @@ fun SearchScreen(
                             val live = p.start <= now && now < p.stop
                             val day = if (java.text.SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(java.util.Date(p.start)) ==
                                 java.text.SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(java.util.Date(now))) ""
-                                else java.text.SimpleDateFormat("EEE d  ", Locale.getDefault()).format(java.util.Date(p.start))
+                                else java.text.SimpleDateFormat("EEE d  ", Lang.loc).format(java.util.Date(p.start))
                             Box(Modifier.focusRequester(resReq(ix))) {
                             SearchRow(
                                 c, n, p.title, "$day${hm(p.start)} – ${hm(p.stop)}",
@@ -1462,7 +1462,7 @@ fun SearchScreen(
                             val c = chans.firstOrNull { it.id == r.chId }
                             Box(Modifier.focusRequester(resReq(ix))) {
                             SearchRow(
-                                c, 0, r.title, "${hm(r.start)} – ${hm(r.stop)}  ·  ${r.state}",
+                                c, 0, r.title, "${hm(r.start)} – ${hm(r.stop)}  ·  ${tr(r.state)}",
                                 null, null, false, r.thumb, { onRecs() },
                                 onFocusState = { if (it) focIdx = ix }
                             )
@@ -1507,9 +1507,9 @@ fun dayLabel(ms: Long, nowMs: Long): String {
     c.timeInMillis = ms
     val d = c.get(java.util.Calendar.YEAR) * 1000 + c.get(java.util.Calendar.DAY_OF_YEAR)
     return when (d) {
-        t -> "Today"
-        tm -> "Tomorrow"
-        else -> java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH).format(java.util.Date(ms))
+        t -> tr("Today")
+        tm -> tr("Tomorrow")
+        else -> java.text.SimpleDateFormat("EEE d MMM", Lang.loc).format(java.util.Date(ms))
     }
 }
 

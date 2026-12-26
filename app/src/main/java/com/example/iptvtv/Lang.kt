@@ -70,6 +70,11 @@ fun trNav(s: String): String {
     return Lang.dict()?.short(s) ?: tr(s)
 }
 
+// Nom de catégorie à l'affichage : seule « ★ Favorites », créée par l'app, se traduit ; les autres gardent leur nom.
+fun catName(c: String): String = if (c == Favs.CAT) tr(c) else c
+// « Next 14:30 · … » : le programme d'après (et non le bouton « Next »).
+fun nextWord(): String = if (Lang.code == "en") "Next" else tr("Up next")
+
 // Dictionnaire : une ligne « anglais => traduction ». Parties variables : {n} un nombre, {} un texte gardé tel quel, {t} un texte
 // traduit à son tour. À droite, {} les reprend dans l'ordre (ou {1}, {2}… pour en changer).
 class LangDict(src: String) {

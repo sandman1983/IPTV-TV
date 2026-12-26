@@ -321,7 +321,7 @@ fun DelayPillView(modifier: androidx.compose.ui.Modifier = androidx.compose.ui.M
         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
     ) {
         androidx.compose.material3.Text(
-            if (DelayPill.kind == "audio") "Audio delay" else "Subtitle delay",
+            tr(if (DelayPill.kind == "audio") "Audio delay" else "Subtitle delay"),
             color = Th.w.copy(alpha = 0.7f), fontSize = 12.sp
         )
         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -335,8 +335,8 @@ fun DelayPillView(modifier: androidx.compose.ui.Modifier = androidx.compose.ui.M
             androidx.compose.material3.Text("›", color = Th.w, fontSize = 26.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         }
         androidx.compose.material3.Text(
-            if (DelayPill.kind == "audio") "◀ ▶ sound earlier / later  ·  ▲ reset  ·  OK done"
-            else "◀ ▶ subtitles earlier / later  ·  ▲ reset  ·  OK done",
+            tr(if (DelayPill.kind == "audio") "◀ ▶ sound earlier / later  ·  ▲ reset  ·  OK done"
+            else "◀ ▶ subtitles earlier / later  ·  ▲ reset  ·  OK done"),
             color = Th.w.copy(alpha = 0.6f), fontSize = 11.sp
         )
     }

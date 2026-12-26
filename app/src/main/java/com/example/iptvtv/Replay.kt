@@ -433,7 +433,7 @@ fun ReplayScreen(
             }
             if (list.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("None of your channels offer replay.", color = Th.sub, fontSize = 18.sp)
+                    Text(tr("None of your channels offer replay."), color = Th.sub, fontSize = 18.sp)
                 }
                 return@Column
             }
@@ -452,14 +452,14 @@ fun ReplayScreen(
                     val ago = ((nowMs - p.stop) / 60000L).coerceAtLeast(0L)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         // Programme en cours : « NOW » (comme la liste des chaînes), plus de rouge « LIVE ».
-                        val badge = if (live) "NOW" else if (ago < 60) "AIRED ${ago} MIN AGO" else "AIRED ${ago / 60} H AGO"
+                        val badge = tr(if (live) "NOW" else if (ago < 60) "AIRED ${ago} MIN AGO" else "AIRED ${ago / 60} H AGO")
                         val bc = if (live) Th.text else Th.sel
                         Text(
                             badge, color = bc, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
                             modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(bc.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 3.dp)
                         )
                         Spacer(Modifier.width(10.dp))
-                        val dl = if (dayStart(p.start) == today) "" else "Yesterday · "
+                        val dl = if (dayStart(p.start) == today) "" else tr("Yesterday") + " · "
                         Text(dl + hm(p.start) + " – " + hm(p.stop) + (if (p.cat.isNotBlank()) " · " + p.cat else ""), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text(
@@ -473,8 +473,8 @@ fun ReplayScreen(
                     }
                 } else {
                     // Le message n'apparaît que si le chargement dure (plus de 0,4 s).
-                    if (api != null) Text("Nothing to replay yet on this channel.", color = Th.sub, fontSize = 16.sp)
-                    else if (slow) Text("Loading…", color = Th.sub, fontSize = 16.sp)
+                    if (api != null) Text(tr("Nothing to replay yet on this channel."), color = Th.sub, fontSize = 16.sp)
+                    else if (slow) Text(tr("Loading…"), color = Th.sub, fontSize = 16.sp)
                 }
             }
             if (foc != null) Box(Modifier.align(Alignment.BottomStart)) {
@@ -496,12 +496,12 @@ fun ReplayScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         when {
-                            live -> RBtn("Watch live", btnReq) { played[0] = true; onLive(c) }
+                            live -> RBtn(tr("Watch live"), btnReq) { played[0] = true; onLive(c) }
                             canResume -> {
-                                RBtn("Resume " + mmss(w!!.first), btnReq) { play() }
-                                RBtn("Play from start", null) { Watch.clear(ctx, "cu_${c.id}_${p.start}"); btnTick++; play() }
+                                RBtn(tr("Resume") + " " + mmss(w!!.first), btnReq) { play() }
+                                RBtn(tr("Play from start"), null) { Watch.clear(ctx, "cu_${c.id}_${p.start}"); btnTick++; play() }
                             }
-                            else -> RBtn("Play from start", btnReq) { play() }
+                            else -> RBtn(tr("Play from start"), btnReq) { play() }
                         }
                     }
             }
@@ -515,9 +515,9 @@ fun ReplayScreen(
                 val frac = if (fp == null) 1f else ((fp.start - ws).toFloat() / span).coerceIn(0f, 1f)
                 Column(Modifier.fillMaxWidth().padding(start = 48.dp, end = 48.dp, top = 8.dp).graphicsLayer { alpha = dimA }) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text((if (dayStart(ws) == today) "Today " else "Yesterday ") + hm(ws), color = Th.sub, fontSize = 12.sp)
+                        Text(tr(if (dayStart(ws) == today) "Today" else "Yesterday") + " " + hm(ws), color = Th.sub, fontSize = 12.sp)
                         Spacer(Modifier.weight(1f))
-                        Text("NOW", color = Th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(tr("NOW"), color = Th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp).height(13.dp)) {
                         Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Th.text.copy(alpha = 0.15f)))
@@ -638,8 +638,8 @@ private fun RCard(c: Channel, p: Prog, live: Boolean, dayLabel: String, w: Tripl
             }
         }
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (live) Text("NOW  ", color = Th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            else if (dayLabel.isNotEmpty()) Text("$dayLabel  ", color = Th.sub, fontSize = 12.sp)
+            if (live) Text(tr("NOW") + "  ", color = Th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            else if (dayLabel.isNotEmpty()) Text(tr(dayLabel) + "  ", color = Th.sub, fontSize = 12.sp)
             Text(hm(p.start), color = if (f) Th.sel else Th.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
         Text(
