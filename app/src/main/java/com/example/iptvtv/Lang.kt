@@ -12,12 +12,12 @@ import java.util.concurrent.ConcurrentHashMap
 // Un texte absent du dictionnaire reste en anglais.
 object Lang {
     // Langues proposées, chacune écrite dans sa propre langue.
-    val ALL = listOf("en" to "English", "fr" to "Français")
+    val ALL = listOf("en" to "English", "fr" to "Français", "es" to "Español")
     var pick by mutableStateOf("")      // "" = comme l'appareil
         private set
     var code by mutableStateOf("en")
         private set
-    val loc: Locale get() = if (code == "fr") Locale.FRENCH else Locale.ENGLISH
+    val loc: Locale get() = when (code) { "fr" -> Locale.FRENCH; "es" -> Locale("es", "ES"); else -> Locale.ENGLISH }
 
     fun load(c: Context) = apply(PlayerPrefs.str(c, "lang", ""))
     fun set(c: Context, v: String) {
@@ -36,7 +36,8 @@ object Lang {
     } catch (e: Exception) { "en" }
 
     private val fr by lazy { LangDict(LANG_FR + "\n" + LANG_FR2) }
-    internal fun dict(): LangDict? = if (code == "fr") fr else null
+    private val es by lazy { LangDict(LANG_ES + "\n" + LANG_ES2) }
+    internal fun dict(): LangDict? = when (code) { "fr" -> fr; "es" -> es; else -> null }
 }
 
 // Texte de l'utilisateur ou du fournisseur (nom de chaîne, de catégorie…) : affiché tel quel, jamais traduit
@@ -89,7 +90,7 @@ class LangDict(src: String) {
             val k = l.indexOf(" => ")
             if (k <= 0 || l.startsWith("#")) continue
             val en = l.substring(0, k).trimStart()
-            // Espace insécable devant : ? !
+            // Français : espace insécable devant : ? ! (l'espagnol n'en met pas).
             val to = l.substring(k + 4).trimEnd().replace(" :", "\u00A0:").replace(" ?", "\u00A0?").replace(" !", "\u00A0!")
             if (!hole.containsMatchIn(en)) { exact[en] = to; continue }
             val sb = StringBuilder(); val kinds = ArrayList<Boolean>(); var p = 0
