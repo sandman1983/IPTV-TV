@@ -575,6 +575,7 @@ class MainActivity : ComponentActivity() {
         Lang.load(this)
         Catchup.load(this)
         Lock.load(this)
+        MiniTv.load(this)
         WakeStart.load(this)
         WakeStart.service(this)
         if (savedInstanceState == null) WakeStart.take(intent)
@@ -604,11 +605,14 @@ class MainActivity : ComponentActivity() {
     private var sleepKey = -1
     override fun onStart() { super.onStart(); RecService.seen = true }
     override fun onStop() { RecService.seen = false; super.onStop() }
+    // Touche Home : la chaîne en plein écran continue dans la petite fenêtre (si c'est le réglage).
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); MiniTv.leave(this) }
     // Sélecteur de fichiers ou de dossier ouvert par l'app : ce n'est pas « quitter l'app », le contrôle parental ne se referme pas.
     @Deprecated("Deprecated in Java")
     @Suppress("DEPRECATION")
     override fun startActivityForResult(intent: android.content.Intent, requestCode: Int, options: Bundle?) {
         if (requestCode >= 0) Lock.away = true
+        MiniTv.skipAt = System.currentTimeMillis()
         super.startActivityForResult(intent, requestCode, options)
     }
 
@@ -1209,6 +1213,11 @@ fun App() {
         val c = cfgNow
         if (c.syncHours > 0 && lastSync > 0L && System.currentTimeMillis() - lastSync >= c.syncHours * 3600_000L && !SyncState.busy) wakeTick++
     })
+    // Chaîne que la touche Home garderait dans la petite fenêtre : en plein écran seulement, jamais une chaîne verrouillée.
+    SideEffect {
+        val c = bg
+        MiniTv.now = if (c != null && cur != null && full && screen == "" && c.cat !in lockSet) all.firstOrNull { it.id == c.id }?.url ?: c.url else null
+    }
     // Contrôle parental refermé : rien de verrouillé ne reste à l'écran (chaîne, film, réglages).
     val relock by rememberUpdatedState({
         if (Lock.need) {
@@ -1247,7 +1256,9 @@ fun App() {
                 Lock.away = false      // l'app est revenue devant (même si la fenêtre du système ne la cachait pas entièrement)
             } else if (event == Lifecycle.Event.ON_START && stopped[0]) {
                 stopped[0] = false
-                resumeTick++
+                // La petite fenêtre se ferme d'abord : la chaîne principale attend que la connexion soit libre.
+                if (MiniTv.stop(ctx)) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ resumeTick++ }, 700L)
+                else resumeTick++
                 wakeCheck()
             }
         }

@@ -57,6 +57,15 @@
             android:stopWithTask="false"
             android:foregroundServiceType="dataSync" />
         <service
+            android:name=".MiniTvService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the TV channel visible in a small window after Home, if the user asked for it" />
+        </service>
+        <service
             android:name=".WakeService"
             android:exported="false"
             android:stopWithTask="false"

@@ -340,4 +340,8 @@ Start with the TV => Démarrer avec la TV
 Opens when the device wakes up => S'ouvre quand l'appareil sort de veille
 Permission needed => Autorisation nécessaire
 Allow Elite TV in: Display over other apps => Autoriser Elite TV dans : Superposition aux autres applis
+# Mini TV
+Mini TV with the Home button => Mini TV avec la touche Home
+The channel stays in a corner, without sound => La chaîne reste dans un coin, sans le son
+OK closes it => OK pour fermer
 """

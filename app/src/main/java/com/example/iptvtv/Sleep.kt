@@ -49,6 +49,7 @@ object SleepTimer {
         fired = at > 0L && RecService.seen
         set(OFF)
         if (!RecService.seen) return
+        MiniTv.skipAt = System.currentTimeMillis()
         try { c.startActivity(Intent(c, SleepActivity::class.java)) } catch (e: Exception) { }
     }
 }

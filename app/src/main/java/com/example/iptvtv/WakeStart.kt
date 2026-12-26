@@ -33,7 +33,7 @@ object WakeStart {
     var go by mutableStateOf(false)            // ouverte par le réveil : la dernière chaîne, si c'est le réglage
 
     fun load(c: Context) { on = PlayerPrefs.bool(c, "wake", false); look(c) }
-    fun look(c: Context) { allowed = Build.VERSION.SDK_INT < 29 || Settings.canDrawOverlays(c) }
+    fun look(c: Context) { allowed = (Build.VERSION.SDK_INT < 29 && !MiniTv.on) || Settings.canDrawOverlays(c) }
     fun set(c: Context, v: Boolean) {
         PlayerPrefs.sp(c).edit().putBoolean("wake", v).apply()
         on = v; look(c)
@@ -106,10 +106,14 @@ class WakeService : Service() {
 fun LazyListScope.wakeItems() {
     item {
         val ctx = LocalContext.current
-        LaunchedEffect(WakeStart.on, WakeStart.allowed) { while (WakeStart.on && !WakeStart.allowed) { delay(700); WakeStart.look(ctx) } }
+        LaunchedEffect(WakeStart.on, MiniTv.on, WakeStart.allowed) { while ((WakeStart.on || MiniTv.on) && !WakeStart.allowed) { delay(700); WakeStart.look(ctx) } }
         PSwitch("Start with the TV", "Opens when the device wakes up", WakeStart.on, { WakeStart.set(ctx, !WakeStart.on) })
     }
-    if (WakeStart.on && !WakeStart.allowed) item {
+    item {
+        val ctx = LocalContext.current
+        PSwitch("Mini TV with the Home button", "The channel stays in a corner, without sound", MiniTv.on, { MiniTv.set(ctx, !MiniTv.on) })
+    }
+    if ((WakeStart.on || MiniTv.on) && !WakeStart.allowed) item {
         val ctx = LocalContext.current
         PItem("Permission needed", "Allow Elite TV in: Display over other apps", { WakeStart.allow(ctx) })
     }
