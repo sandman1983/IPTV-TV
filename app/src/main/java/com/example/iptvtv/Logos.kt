@@ -27,8 +27,41 @@ object LogoDb {
     private val FOLDERS = mapOf("UK" to "united-kingdom", "FR" to "france", "ES" to "spain", "BE" to "belgium", "PT" to "portugal", "DE" to "germany")
     private val SUFFIX = Regex("-(uk|gb|fr|es|ie|be|pt|de)$")
 
+    // Logos de l'utilisateur d'abord (LogoPacks.kt), puis les logos intégrés.
+    suspend fun paths(ctx: Context, force: Boolean): List<String> = LogoPacks.lines(ctx) + builtIn(ctx, force)
+
+    // Ligne d'un dossier de l'utilisateur : « pk, n° du dossier, son nom, nom du logo, adresse, sous-dossier ».
+    private fun isPk(p: String) = p.startsWith("pk\t")
+    private fun pk(p: String, i: Int) = p.split('\t').getOrElse(i) { "" }
+
+    // Meilleur logo de ces dossiers pour chaque chaîne : le premier dossier qui l'a ; dedans, le même pays, puis sans pays, puis un autre.
+    fun matchPacks(all: List<Channel>, g: Cfg, lines: List<String>): Map<Int, String> {
+        class L(val code: String, val url: String)
+        val packs = LinkedHashMap<String, HashMap<String, ArrayList<L>>>()
+        for (p in lines) {
+            if (!isPk(p)) continue
+            val f = p.split('\t'); if (f.size < 5) continue
+            val name = f[3].lowercase()
+            val end = SUFFIX.find(name)?.groupValues?.get(1).orEmpty()
+            val dirs = f.getOrElse(5) { "" }.lowercase().split('/')
+            val code = if (end.isNotEmpty()) (if (end == "gb") "UK" else end.uppercase()) else FOLDERS.entries.firstOrNull { it.value in dirs || it.key.lowercase() in dirs }?.key.orEmpty()
+            val k = lk(name.replace(SUFFIX, "").replace('_', ' '))
+            if (k.isNotEmpty()) packs.getOrPut(f[1]) { HashMap() }.getOrPut(k) { ArrayList(1) }.add(L(code, f[4]))
+        }
+        if (packs.isEmpty()) return emptyMap()
+        val prefixes = detectPrefixes(all)
+        val out = HashMap<Int, String>()
+        for (c in all) {
+            val code = countryOf(c.cat, g)
+            val keys = listOf(lk(stripPrefixes(c.name, prefixes)), lk(c.name), lk(c.name.substringAfterLast('|').substringAfterLast(':'))).filter { it.isNotEmpty() }.distinct()
+            val l = packs.values.firstNotNullOfOrNull { m -> keys.firstNotNullOfOrNull { m[it] } } ?: continue
+            out[c.id] = (l.firstOrNull { it.code == code && code.isNotEmpty() } ?: l.firstOrNull { it.code.isEmpty() } ?: l.first()).url
+        }
+        return out
+    }
+
     // Liste des fichiers .png des dossiers UK / France / Spain, gardée 7 jours dans le cache de l'application.
-    suspend fun paths(ctx: Context, force: Boolean): List<String> = withContext(Dispatchers.IO) {
+    suspend fun builtIn(ctx: Context, force: Boolean): List<String> = withContext(Dispatchers.IO) {
         val f = File(ctx.cacheDir, "tvlogos3.txt")
         if (!force && f.exists() && System.currentTimeMillis() - f.lastModified() < 7L * 24 * 3600 * 1000) {
             val l = f.readLines().filter { it.isNotBlank() }
@@ -75,7 +108,7 @@ object LogoDb {
         return out
     }
 
-    private fun fetchTree(url: String, onPath: (String) -> Unit) {
+    fun fetchTree(url: String, onPath: (String) -> Unit) {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 20000
         c.readTimeout = 60000
@@ -110,11 +143,11 @@ object LogoDb {
         if (q.isEmpty()) return emptyList()
         val hits = ArrayList<Triple<Int, String, String>>()
         for (p in paths) {
-            val base = if (isPc(p)) pcName(p) else p.substringAfterLast('/').replace(Regex("\\.png$", RegexOption.IGNORE_CASE), "")
+            val base = if (isPk(p)) pk(p, 3) else if (isPc(p)) pcName(p) else p.substringAfterLast('/').replace(Regex("\\.png$", RegexOption.IGNORE_CASE), "")
             val k = lk(base.lowercase().replace(SUFFIX, ""))
             if (k.contains(q)) {
-                val folder = if (isPc(p)) "picons" else if (p.startsWith("icon/")) "dobleM" else (p.split('/').getOrNull(1) ?: "")
-                hits.add(Triple(k.length, "$base  ($folder)", rawOf(p)))
+                val folder = if (isPk(p)) pk(p, 2) else if (isPc(p)) "picons" else if (p.startsWith("icon/")) "dobleM" else (p.split('/').getOrNull(1) ?: "")
+                hits.add(Triple(k.length, "$base  ($folder)", if (isPk(p)) pk(p, 4) else rawOf(p)))
             }
         }
         return hits.sortedBy { it.first }.take(limit).map { it.second to it.third }
@@ -128,6 +161,7 @@ object LogoDb {
         // Les picons passent après tv-logos et dobleM (seulement si aucun autre logo n'est trouvé).
         val pcs = ArrayList<Pair<String, String>>()
         for (p in paths) {
+            if (isPk(p)) continue
             if (isPc(p)) { val k = lk(pcName(p)); if (k.isNotEmpty()) pcs.add(k to pcUrl(p)); continue }
             val parts = p.split('/')
             val dm = p.startsWith("icon/")

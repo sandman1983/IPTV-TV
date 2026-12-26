@@ -291,6 +291,7 @@ fun importPrefs(c: Context, all: JSONObject) {
         }
         ed.commit()
     }
+    LogoPacks.load(c, true)
 }
 
 fun importConfig(text: String): Pair<List<Source>, Cfg>? {
@@ -325,7 +326,7 @@ fun applyCfg(src: List<Channel>, g: Cfg, icons: Map<String, String>): List<Chann
         val v = o?.src?.takeIf { it != 0 && it != c.id }?.let { byId[it] }
         val c2 = c.copy(
             name = (o?.name ?: "").ifBlank { c.name },
-            icon = (o?.logo ?: "").ifBlank { auto },
+            icon = (o?.logo ?: "").let { if (it.isBlank() || LogoPacks.gone(it)) auto else it },
             epgId = eid,
             cat = (o?.cat ?: "").ifBlank { c.cat },
             hidden = o?.hidden ?: false,

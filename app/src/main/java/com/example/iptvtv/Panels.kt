@@ -2521,7 +2521,8 @@ fun SettingsHub(
         logoScope.launch {
             try {
                 val p = LogoDb.paths(ctx, false)
-                val m = LogoDb.match(subset, cur, p, onlyMissing)
+                // Les dossiers de logos de l'utilisateur passent avant les logos intégrés.
+                val m = LogoDb.match(subset, cur, p, onlyMissing) + LogoPacks.apply(ctx, subset, cur, onlyMissing)
                 if (m.isNotEmpty()) onCfg(cur.copy(ov = setLogos(cur.ov, m)))
                 val miss = subset.count { it.icon.isBlank() }
                 logoMsg = "${m.size} logo(s) set" + (if (subset.size < all.size) " for ${subset.size} chosen channel(s)" else "") + ". " +
@@ -2530,6 +2531,35 @@ fun SettingsHub(
                 logoMsg = "Failed: ${e.message}"
             }
             logoBusy = false
+        }
+    }
+    // Dossiers de logos (LogoPacks.kt) : ajouter, relire, retirer ; les chaînes sont mises à jour aussitôt.
+    var logoLink by remember { mutableStateOf("") }
+    var selPack by remember { mutableStateOf("") }
+    val cfgLive by rememberUpdatedState(cfg)
+    val allLive by rememberUpdatedState(all)
+    LaunchedEffect(page) { if (page == "logos") LogoPacks.load(ctx) }
+    fun logoWork(start: String, job: suspend () -> LogoPack?) {
+        if (logoBusy) return
+        logoBusy = true
+        logoMsg = start
+        logoScope.launch {
+            try {
+                val p = job()
+                val m = LogoPacks.apply(ctx, allLive, cfgLive, false)
+                if (m.isNotEmpty()) onCfg(cfgLive.copy(ov = setLogos(cfgLive.ov, m)))
+                logoMsg = if (p == null) "" else "${p.n} logo(s) found. ${m.size} channel(s) changed."
+                if (p != null && page == "logo_link") { logoLink = ""; page = "logos" }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                logoMsg = if (e is LogoPacks.Bad) e.message.orEmpty() else "The list can't be read right now. Try again in a moment."
+            } finally { logoBusy = false }
+        }
+    }
+    val logoFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            LogoPacks.allow(ctx, uri)
+            logoWork("Copying the logos…") { LogoPacks.addFolder(ctx, uri.toString()) { n -> logoMsg = "Copying the logos… $n" } }
         }
     }
     var selSrc by remember { mutableStateOf<Source?>(null) }
@@ -2670,6 +2700,7 @@ fun SettingsHub(
             "lock_tv", "lock_mv", "lock_sr" -> page = "lock"
             "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad", "pick_skip" -> page = "player"
             "logos" -> page = "channels"
+            "logo_link", "logo_pack" -> page = "logos"
             "pick_recstart", "pick_recstop", "pick_remlead" -> page = "dvr"
             "sync", "setup" -> page = "sources"
             "theme", "pick_chsel" -> page = "display"
@@ -2776,7 +2807,7 @@ fun SettingsHub(
     val sec = when {
         page in listOf("sources", "sync", "setup") || page.startsWith("src_") -> "sources"
         page == "guides" || page.startsWith("guide_") || page == "pick_gdays" -> "guides"
-        page in listOf("channels", "logos", "delhidden", "newcat", "chlist") -> "channels"
+        page in listOf("channels", "logos", "logo_link", "logo_pack", "delhidden", "newcat", "chlist") -> "channels"
         page in listOf("player", "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad", "pick_skip") -> "player"
         page in listOf("dvr", "series", "recs", "rec_menu", "pick_recstart", "pick_recstop", "pick_remlead") -> "dvr"
         page == "about" -> "about"
@@ -3393,7 +3424,55 @@ fun SettingsHub(
                     { onCfg(cfg.copy(logoPrio = if (cfg.logoPrio == "xmltv") "playlist" else "xmltv")) }
                 )
             }
+            item { PHeader("Your own logos") }
+            item { PItem("Add a link", "A folder of logos on GitHub", { if (!logoBusy) logoMsg = ""; page = "logo_link" }) }
+            item {
+                PItem("Add a folder", "Logos from a drive, copied into the app", {
+                    if (!logoBusy) try { logoFolder.launch(null) } catch (ex: Exception) { logoMsg = "No folder picker on this TV." }
+                })
+            }
+            items(LogoPacks.list, key = { "lp_" + it.id }) { p ->
+                PValue2(own(p.name), if (!LogoPacks.here(ctx, p)) "Not on this TV: add the folder again" else if (p.dir) "${p.n} logo(s) · folder" else "${p.n} logo(s) · GitHub") { selPack = p.id; page = "logo_pack" }
+            }
             if (logoMsg.isNotBlank()) item { PInfo(logoMsg) }
+        }
+        "logo_link" -> PanelShell(
+            "Add a link", { back() },
+            actions = {
+                PButton("Save", { if (logoLink.isNotBlank()) { val l = logoLink; logoWork("Reading the list…") { LogoPacks.addLink(ctx, l) } } })
+                PButton("Back", { back() })
+            }
+        ) {
+            item { PInput("GitHub link", logoLink, { logoLink = it }, autoFocus = true) }
+            item { PInfo("A whole repository, or one folder. Logos are matched by channel name: bbc one.png, bbc-one.svg") }
+            if (logoMsg.isNotBlank()) item { PInfo(logoMsg) }
+        }
+        "logo_pack" -> {
+            val p = LogoPacks.list.firstOrNull { it.id == selPack }
+            if (p == null) LaunchedEffect(Unit) { page = "logos" }
+            else PanelShell(own(p.name), { back() }, actions = { PButton("Back", { back() }) }) {
+                item {
+                    PItem("Update", if (p.dir) "Copy the folder again" else "Read the list again", {
+                        logoWork(if (p.dir) "Copying the logos…" else "Reading the list…") { LogoPacks.again(ctx, p) { n -> logoMsg = "Copying the logos… $n" } }
+                    }, autoFocus = true)
+                }
+                if (LogoPacks.list.size > 1 && LogoPacks.list.first().id != p.id) item {
+                    PItem("Move to top (priority)", "", { if (!logoBusy) { LogoPacks.top(ctx, p); page = "logos"; logoWork("") { null } } })
+                }
+                item {
+                    PItem("Remove these logos", "Channels get their previous logo back", {
+                        if (!logoBusy) {
+                            // Au retour, la sélection va sur le voisin de la ligne retirée.
+                            val i = LogoPacks.list.indexOfFirst { it.id == p.id }
+                            pmem.last["logos"] = (LogoPacks.list.getOrNull(i + 1) ?: LogoPacks.list.getOrNull(i - 1))?.let { own(it.name) } ?: "Add a folder"
+                            page = "logos"
+                            logoWork("") { val m = LogoPacks.remove(ctx, p, cfgLive.ov); if (m.isNotEmpty()) { onCfg(cfgLive.copy(ov = setLogos(cfgLive.ov, m))); delay(300) }; null }
+                        }
+                    })
+                }
+                if (!p.dir) item { PInfo(own(p.src)) }
+                if (logoMsg.isNotBlank()) item { PInfo(logoMsg) }
+            }
         }
         "delhidden" -> {
             // Chaînes masquées gardées : versions d'une chaîne visible (SD / HD / FHD…) et versions en cours d'utilisation.
