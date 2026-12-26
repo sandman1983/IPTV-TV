@@ -173,6 +173,8 @@ private fun PinPad(a: Lock.Ask) {
     }
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).onPreviewKeyEvent { e ->
+            // Ouvert par un appui long : tant que OK n'est pas relâché, il n'écrit pas de chiffre.
+            if (holdGuard(e)) return@onPreviewKeyEvent true
             // Télécommande ou clavier avec des chiffres : ils marchent aussi.
             val k = e.nativeKeyEvent.keyCode
             val d = if (k in 7..16) k - 7 else if (k in 144..153) k - 144 else -1

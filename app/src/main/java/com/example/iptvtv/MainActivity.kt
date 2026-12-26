@@ -604,7 +604,7 @@ class MainActivity : ComponentActivity() {
     // Sélecteur de fichiers ou de dossier ouvert par l'app : ce n'est pas « quitter l'app », le contrôle parental ne se referme pas.
     @Deprecated("Deprecated in Java")
     @Suppress("DEPRECATION")
-    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+    override fun startActivityForResult(intent: android.content.Intent, requestCode: Int, options: Bundle?) {
         if (requestCode >= 0) Lock.away = true
         super.startActivityForResult(intent, requestCode, options)
     }
