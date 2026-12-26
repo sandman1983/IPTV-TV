@@ -1240,9 +1240,10 @@ fun App() {
                 if (activityOf(ctx)?.isChangingConfigurations != true) Dvr.running(ctx).firstOrNull()?.let {
                     Toast.makeText(ctx.applicationContext, tr("Still recording: " + own(it.title)), Toast.LENGTH_LONG).show()
                 }
+            } else if (event == Lifecycle.Event.ON_RESUME) {
+                Lock.away = false      // l'app est revenue devant (même si la fenêtre du système ne la cachait pas entièrement)
             } else if (event == Lifecycle.Event.ON_START && stopped[0]) {
                 stopped[0] = false
-                Lock.away = false
                 resumeTick++
                 wakeCheck()
             }
