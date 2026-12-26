@@ -332,4 +332,12 @@ Done! Look at the TV. => C'est fait ! Regarder la TV.
 Type the login here, the TV does the rest. => Saisir les identifiants ici, la TV fait le reste.
 Server address => Adresse du serveur
 Or a playlist link => Ou un lien de playlist
+# Son de nuit, démarrage avec la TV
+Night sound => Son de nuit
+Quieter loud scenes, clearer voices => Scènes fortes adoucies, voix plus claires
+Not here: the amplifier decodes this sound => Sans effet ici : l'ampli décode ce son
+Start with the TV => Démarrer avec la TV
+Opens when the device wakes up => S'ouvre quand l'appareil sort de veille
+Permission needed => Autorisation nécessaire
+Allow Elite TV in: Display over other apps => Autoriser Elite TV dans : Superposition aux autres applis
 """

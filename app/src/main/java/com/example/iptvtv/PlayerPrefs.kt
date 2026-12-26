@@ -33,13 +33,20 @@ object PlayerPrefs {
     fun renderers(c: Context): DefaultRenderersFactory {
         val passthrough = c.getSharedPreferences("iptv_audio", Context.MODE_PRIVATE).getBoolean("pt", false)
         AudioSync.load(c)
+        Night.load(c)
         val f = if (passthrough) {
             // Passthrough : sortie audio d'origine, avec le décalage audio (Audio delay) appliqué.
             object : DefaultRenderersFactory(c) {
                 override fun buildAudioSink(
                     context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean
                 ): androidx.media3.exoplayer.audio.AudioSink? =
-                    super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)?.let { SyncSink(it) }
+                    // Comme la sortie d'origine de Media3, plus le son de nuit (sans effet sur le Dolby envoyé tel quel).
+                    androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                        .setEnableFloatOutput(enableFloatOutput)
+                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        .setAudioProcessors(arrayOf<androidx.media3.common.audio.AudioProcessor>(NightProcessor()))
+                        .build()
+                        .let { SyncSink(it) }
             }.setEnableDecoderFallback(true)
         } else {
             // Passthrough désactivé : le son est décodé en PCM stéréo par l'app (pas de Dolby envoyé à l'ampli).
@@ -49,6 +56,7 @@ object PlayerPrefs {
                 ): androidx.media3.exoplayer.audio.AudioSink? =
                     androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
                         .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+                        .setAudioProcessors(arrayOf<androidx.media3.common.audio.AudioProcessor>(NightProcessor()))
                         .setEnableFloatOutput(enableFloatOutput)
                         .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                         .build()

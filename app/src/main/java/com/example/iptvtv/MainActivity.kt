@@ -575,12 +575,15 @@ class MainActivity : ComponentActivity() {
         Lang.load(this)
         Catchup.load(this)
         Lock.load(this)
+        WakeStart.load(this)
+        WakeStart.service(this)
+        if (savedInstanceState == null) WakeStart.take(intent)
         // Retour après que le système a fermé l'écran (mais pas l'app) : si les chaînes ne sont plus en mémoire,
         // on remontre l'écran de démarrage plutôt qu'un accueil vide qui ne répond pas.
         if (SplashState.done && AppMem.channels.isEmpty()) SplashState.done = false
         // Ouverte par une carte de l'accueil de la Shield : pas d'écran de démarrage, la chaîne tout de suite.
         if (savedInstanceState == null && ShieldRow.take(intent)) SplashState.done = true
-        addOnNewIntentListener { i -> ShieldRow.take(i) }
+        addOnNewIntentListener { i -> ShieldRow.take(i); WakeStart.take(i) }
         if (!SplashState.done) SplashState.ready = false
         SplashState.cover = !SplashState.done
         setContent {
@@ -1270,6 +1273,16 @@ fun App() {
     val lockV = if (Lock.on) VodPrefs.lockCats else emptySet()
     val lockV0 = remember { arrayOf(lockV) }
     LaunchedEffect(lockV) { if (lockV0[0] != lockV) { lockV0[0] = lockV; LiveVod.forget(ctx); delay(1500); LiveVod.warm(ctx) } }
+    // Ouverte par le réveil de l'appareil, app encore en mémoire : la dernière chaîne en plein écran si c'est le réglage,
+    // sinon l'app reste où elle était. (App fermée : l'écran de démarrage s'en charge, juste au-dessus.)
+    LaunchedEffect(WakeStart.go, bg?.id, shown) {
+        if (!WakeStart.go) return@LaunchedEffect
+        if (!cfg.startLast) { WakeStart.go = false; return@LaunchedEffect }
+        if (bg == null || shown.isEmpty()) return@LaunchedEffect
+        WakeStart.go = false
+        if (shown.none { it.id == bg?.id }) return@LaunchedEffect
+        editCh = null; editCat = null; menuFrom = ""; screen = ""; full = true; quietStart = true
+    }
     // Direct → VOD : petit index préparé en tâche de fond (basse priorité, seulement après quelques secondes sans touche).
     LaunchedEffect(Unit) { delay(4000); LiveVod.warm(ctx) }
     // Format d'image retenu pour cette chaîne.

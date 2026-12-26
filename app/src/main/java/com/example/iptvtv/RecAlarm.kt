@@ -61,6 +61,9 @@ class RecWake : BroadcastReceiver() {
             // Coupure de courant pendant un enregistrement : il reprend.
             if (l.any { it.state == "recording" }) RecService.on(c)
             RecAlarm.plan(c, l, true)
+            // « Start with the TV » : le service attend de nouveau les réveils ; après un redémarrage, l'app s'ouvre.
+            WakeStart.service(c)
+            if (a == Intent.ACTION_BOOT_COMPLETED) WakeStart.open(c)
         }
     }
 }

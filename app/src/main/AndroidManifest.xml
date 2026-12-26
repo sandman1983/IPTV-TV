@@ -13,6 +13,9 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Mise à jour depuis Settings > About (Android demande toujours l'accord) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- « Start with the TV » : attendre le réveil de l'appareil, et s'ouvrir seule (autorisation à donner dans ses réglages) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <queries>
         <provider android:authorities="android.media.tv" />
         <intent><action android:name="android.speech.RecognitionService" /></intent>
@@ -53,6 +56,15 @@
             android:exported="false"
             android:stopWithTask="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".WakeService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Opens the TV app when the device wakes up, if the user asked for it" />
+        </service>
         <!-- Réveil des enregistrements programmés, reposé après un redémarrage -->
         <receiver
             android:name=".RecWake"

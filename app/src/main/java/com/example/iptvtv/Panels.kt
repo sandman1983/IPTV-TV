@@ -1540,6 +1540,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                             PValue("Audio delay", if (AudioSync.offsetMs == 0) "Off" else (if (AudioSync.offsetMs > 0) "+" else "") + AudioSync.offsetMs + " ms",
                                 { DelayPill.openAudio(ctx); onClose() }, autoFocus = backTo == "delay")
                         }
+                        item { NightSwitch(playing = exo.isPlaying) }
                     }
                     sec == "subs" && sub == "slist" -> PanelShell("Subtitles", { closeSub() }, true) {
                         item { PRadio("Off", "", selT == 0, { textOff(); closeSub() }, autoFocus = selT == 0) }
@@ -3466,6 +3467,7 @@ fun SettingsHub(
             // Une ligne par réglage : valeur à droite (OK ouvre la liste) ou interrupteur.
             // Saut du timeshift (⏪ ⏩ en direct) : réglage du lecteur, comme dans Sparkle / TiviMate (avant : page Remote control).
             item { PHeader("Live TV") }
+            wakeItems()
             item { PSwitch("Start on the last channel", "Full screen when the app opens", cfg.startLast, { onCfg(cfg.copy(startLast = !cfg.startLast)) }) }
             // La même minuterie que dans le lecteur (une seule pour toute l'app).
             item { PValue("Sleep timer", if (SleepTimer.choice == SleepTimer.OFF || SleepTimer.at <= 0L) "Off" else "Stops at " + hm(SleepTimer.at), { page = "sleep" }) }
@@ -3483,6 +3485,7 @@ fun SettingsHub(
                     ap.edit().putBoolean("pt", pt).apply()
                 })
             }
+            item { NightSwitch() }
             item { PValue("Audio decoder", if (PlayerPrefs.str(ctx, "adec", "hw") == "sw") "Software" else "Hardware", { page = "pick_adec" }) }
             item { PValue("Preferred audio language", langLabel(PlayerPrefs.str(ctx, "alang", "")), { page = "pick_alang" }) }
             item { PHeader("Replay") }
