@@ -1806,7 +1806,7 @@ fun EpgGrid(
             offset = androidx.compose.ui.unit.IntOffset(0, with(density) { 120.dp.roundToPx() })
         ) {
             Column(
-                Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xE6262626)).padding(horizontal = 28.dp, vertical = 16.dp)
+                Modifier.clip(RoundedCornerShape(6.dp)).background(Th.dusk(Color(0xE6262626))).padding(horizontal = 28.dp, vertical = 16.dp)
             ) {
                 Text(tt.first, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Medium)
                 Text(tt.second, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
@@ -2087,7 +2087,7 @@ fun PlayBar(
                             // Pastille NOW (claire, neutre) ; plus de pastille LIVE rouge (pas fiable).
                             if (live) Text(
                                 tr("NOW"), color = Color(0xFF111111), fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 13.sp,
-                                modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(50)).background(Color(0xFFE6E6E6)).padding(horizontal = 8.dp, vertical = 1.dp)
+                                modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(50)).background(if (Th.sapphire) Color(0xFFDCE8FF) else Color(0xFFE6E6E6)).padding(horizontal = 8.dp, vertical = 1.dp)
                             )
                             if ((live || sp == null) && c.id in RecNow.ids) RecTag(Modifier.padding(start = 8.dp))
                             if (c.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 8.dp))

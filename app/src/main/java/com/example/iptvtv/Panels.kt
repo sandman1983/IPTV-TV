@@ -3716,7 +3716,7 @@ fun SettingsHub(
             sub = { v -> if (v.isEmpty()) "Same as this device" else "" }
         )
         "display" -> PanelShell("Display", { back() }, actions = { PButton("Done", { back() }) }) {
-            item { PValue("Theme", when (Th.mode) { 7 -> "High Contrast"; else -> "Original" }, { page = "theme" }, autoFocus = true) }
+            item { PValue("Theme", when (Th.mode) { 7 -> "High Contrast"; 9 -> "Midnight Sapphire"; else -> "Original" }, { page = "theme" }, autoFocus = true) }
             item { PValue("Language", Lang.ALL.firstOrNull { it.first == Lang.pick }?.let { own(it.second) } ?: "Automatic", { page = "pick_lang" }) }
             item {
                 val shown = RailPrefs.ALL.count { it !in RailPrefs.hidden }
@@ -3810,7 +3810,8 @@ fun SettingsHub(
             BackHandler { leave() }
             val opts = listOf(
                 Triple(2, "Original", "Pure black background, theme-coloured selections"),
-                Triple(7, "High Contrast", "Near-black, solid white selections")
+                Triple(7, "High Contrast", "Near-black, solid white selections"),
+                Triple(9, "Midnight Sapphire", "Deep navy, ice blue selections")
             )
             PanelShell("Theme", { leave() }, false) {
                 item { PInfo("Move through the themes to preview them live. OK keeps it, Back cancels.") }
@@ -3882,7 +3883,7 @@ fun ChSelPreview(m: Int) {
         if (m == 3) {
             // Liste "Zapping" : colonne compacte à gauche, carte fixe au 1er tiers, la vidéo reste visible.
             // (Version verre : la liste dans une pilule arrondie à liseré clair.)
-            Box(Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).fillMaxHeight().width(122.dp).clip(RoundedCornerShape(12.dp)).background(if (Th.white) Color(0xF0E9ECF0) else Color(0xC80E1016)).border(1.dp, Th.w(0x40), RoundedCornerShape(12.dp)))
+            Box(Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).fillMaxHeight().width(122.dp).clip(RoundedCornerShape(12.dp)).background(if (Th.white) Color(0xF0E9ECF0) else Th.dusk(Color(0xC80E1016))).border(1.dp, Th.w(0x40), RoundedCornerShape(12.dp)))
             Column(Modifier.padding(start = 10.dp, top = 10.dp).width(130.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.padding(start = 30.dp).width(60.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(pic))
                 for (i in 0..1) Row(verticalAlignment = Alignment.CenterVertically) {

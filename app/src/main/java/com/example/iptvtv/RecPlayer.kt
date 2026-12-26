@@ -881,7 +881,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             Text(
                 skipToast, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = if (show) 150.dp else 48.dp)
-                    .clip(RoundedCornerShape(50)).background(Color(0xA6141414)).padding(horizontal = 16.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(50)).background(Th.dusk(Color(0xA6141414))).padding(horizontal = 16.dp, vertical = 8.dp)
             )
         }
         // Pastille de décalage : les commandes du lecteur se cachent (comme Kodi / VLC), seuls l'image et les sous-titres restent.

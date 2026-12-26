@@ -611,4 +611,7 @@ Only a GitHub folder works here. For one logo: Edit channel, Change logo. => Aqu
 The folder can't be read. Is the drive connected? => No se puede leer la carpeta. ¿Está conectado el disco?
 Not enough space for the logos. => No hay espacio para los logos.
 The list can't be read right now. Try again in a moment. => No se puede leer la lista ahora. Intentar de nuevo en un momento.
+# Thème Midnight Sapphire
+Midnight Sapphire => Midnight Sapphire
+Deep navy, ice blue selections => Azul noche profundo, selección azul hielo
 """

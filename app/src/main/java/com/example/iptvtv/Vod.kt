@@ -3464,7 +3464,7 @@ private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long
         if (img.isNotBlank()) AsyncImage(model = img, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         if (!f) Box(Modifier.fillMaxSize().background(Color(0x26000000)))
         // Dégradé en bas : le titre reste lisible sur n'importe quelle image.
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().fillMaxHeight(0.6f).background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color(0xD9000000))))
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().fillMaxHeight(0.6f).background(Brush.verticalGradient(0f to Color.Transparent, 1f to Th.night(0xD9))))
         Text(
             "E${e.num}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.TopStart).padding(7.dp).clip(RoundedCornerShape(5.dp)).background(Color(0x99000000)).padding(horizontal = 7.dp, vertical = 2.dp)
@@ -3859,7 +3859,7 @@ private fun SearchPage(
                     // Halo doux qui suit la voix.
                     drawCircle(gold.copy(alpha = 0.16f), r0 * sc * 1.25f, c)
                     // Cercle de verre.
-                    drawCircle(Color(0xCC1E2227), r0 * sc, c)
+                    drawCircle(Th.dusk(Color(0xCC1E2227)), r0 * sc, c)
                     drawCircle(gold.copy(alpha = 0.85f), r0 * sc, c, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
                     // Le micro.
                     val w = r0 * 0.9f

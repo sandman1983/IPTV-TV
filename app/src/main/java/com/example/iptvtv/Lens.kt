@@ -331,7 +331,7 @@ fun LensGuide(
     val tt = toast
     if (tt != null) {
         androidx.compose.ui.window.Popup(alignment = Alignment.TopCenter, offset = androidx.compose.ui.unit.IntOffset(0, 240)) {
-            Column(Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xE6262626)).padding(horizontal = 28.dp, vertical = 16.dp)) {
+            Column(Modifier.clip(RoundedCornerShape(6.dp)).background(Th.dusk(Color(0xE6262626))).padding(horizontal = 28.dp, vertical = 16.dp)) {
                 Text(tt.first, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Medium)
                 Text(tt.second, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             }
@@ -376,7 +376,7 @@ fun LensGuide(
     }
 }
 
-private val L_GOLD: Color get() = if (Th.white) Th.sel else Color(0xFFF5B544)
+private val L_GOLD: Color get() = if (Th.white || Th.sapphire) Th.sel else Color(0xFFF5B544)
 
 @Composable
 private fun LensLabel(ch: Channel, num: Int, showNums: Boolean, level: Int, h: Dp) {
@@ -425,7 +425,7 @@ private fun LensCard(p: Prog, level: Int, sel: Boolean, rec: Boolean, nowMs: Lon
                     }
                     AsyncImage(model = req, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 } else ArtBg()
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color(0x55000000), 1f to Color(0xE6000000))))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Th.night(0x55), 1f to Th.night(0xE6))))
                 Column(Modifier.align(Alignment.BottomStart).padding(start = 10.dp + padStart, end = 10.dp, bottom = if (live) 12.dp else 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (live) {

@@ -37,6 +37,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -1551,7 +1552,8 @@ fun App() {
     }
 
     MaterialTheme(colorScheme = if (Th.light) androidx.compose.material3.lightColorScheme() else darkColorScheme()) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // Fond derrière tout : noir pour une vidéo en plein écran, sinon celui du thème.
+        Box(Modifier.fillMaxSize().background(if (screen == "" && cur != null && full) Color.Black else Th.night(255))) {
             // Lecteur vidéo toujours présent en fond : aperçu à l'accueil, plein écran en lecture.
             // Zoom / Fill : la zone vidéo est agrandie au-delà de l'écran (centrée).
             // Accueil : la vidéo se réduit en haut à droite (style Netflix) ; plein écran ailleurs. Passage animé dans les deux sens.
@@ -1598,6 +1600,8 @@ fun App() {
                 // Chaîne arrêtée (Films, Séries, enregistrements…) : la vue est cachée, sinon sa dernière image figée
                 // apparaissait un instant en sortant d'une vidéo.
                 update = {
+                    // Avant la première image : pas de rectangle noir sur l'accueil bleu nuit.
+                    it.setShutterBackgroundColor((if (heroShown) Th.night(255) else Color.Black).toArgb())
                     it.resizeMode = PicMode.resize(PicMode.main); SubStyle.size; SubStyle.bg; SubStyle.apply(it)
                     it.visibility = if (liveOff(liveScreen, cfg.bgSound)) android.view.View.INVISIBLE else android.view.View.VISIBLE
                 },

@@ -72,7 +72,7 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 private val GRAY: Color get() = Th.dark(Color(0xFFB0B8C8))
-private val CYAN: Color get() = if (Th.white) Th.accent else Color(0xFF1EB6E8)
+private val CYAN: Color get() = if (Th.white || Th.sapphire) Th.accent else Color(0xFF1EB6E8)
 private val GOLD: Color get() = Th.sel
 
 val LocalRowFocused = compositionLocalOf { false }
@@ -86,7 +86,7 @@ fun fcolor(normal: Color, focused: Color = Color(0xFF14213D)): Color =
     }
 
 // Tuile au repos des listes en verre (liste des chaînes, catégories, Up next) : noire, assez transparente pour laisser voir la vidéo.
-val TILE_DARK: Color get() = Color(0xD1000000)   // 82 %
+val TILE_DARK: Color get() = Th.night(0xD1)   // 82 %
 // Fond de la liste des chaînes : plus léger que les autres panneaux, la vidéo reste bien visible derrière.
 val CH_BG: Color get() = if (Th.perf) Th.guideBgP else Th.guideBg.copy(alpha = 0.82f)
 // Côté infos : le sombre de la liste s'efface vers la droite (vers la vignette du programme), la vidéo y reste bien visible.
@@ -942,7 +942,7 @@ fun ChannelPanel(
                                 val epTxt = epM?.value ?: ""
                                 val subRest = if (epM == null) shownP.sub else shownP.sub.substring(epM.range.last + 1).removePrefix(" · ").trim()
                                 if (subRest.isNotBlank() && subRest != shownP.desc) {
-                                    Text(subRest, color = Th.dark(Color(0xFFFFE9A8)), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(subRest, color = Th.warm(Th.dark(Color(0xFFFFE9A8))), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                                 val genreLine = listOf(epTxt, shownP.cat).filter { it.isNotBlank() }.joinToString("  ·  ")
                                 if (genreLine.isNotBlank()) {
