@@ -81,7 +81,8 @@ data class Cfg(
     val countries: List<String> = emptyList(),      // pays ajoutés à la main ("@Morocco"…)
     val footOnly: List<String> = emptyList(),       // catégories « Only in Football » : vues seulement par l'écran Football
     val epgForget: Map<String, List<String>> = emptyMap(),  // guide -> ID de chaînes qu'il doit ignorer (« Forget in this guide »)
-    val liveOnly: List<String> = emptyList()        // catégories « Live matches only » : jamais utilisées pour les rediffusions
+    val liveOnly: List<String> = emptyList(),       // catégories « Live matches only » : jamais utilisées pour les rediffusions
+    val startLast: Boolean = false                  // l'app s'ouvre sur la dernière chaîne, en plein écran
 )
 
 fun loadSources(c: Context): List<Source> {
@@ -150,6 +151,7 @@ fun cfgToJson(g: Cfg): JSONObject {
     j.put("rm", g.remOn)
     j.put("mg", g.merge)
     j.put("us", g.updateOnStart)
+    j.put("sl", g.startLast)
     j.put("em", g.epgMine)
     j.put("del", JSONArray(g.deleted))
     j.put("oe", g.ownEpgOnly)
@@ -187,6 +189,7 @@ fun cfgFromJson(j: JSONObject): Cfg {
         j.optJSONObject("en")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
         deleted = j.optJSONArray("del")?.let { d -> (0 until d.length()).map { d.getInt(it) } } ?: emptyList(),
         ownEpgOnly = j.optBoolean("oe", false),
+        startLast = j.optBoolean("sl", false),
         country = j.optString("co", ""),
         pics = j.optJSONObject("px")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
         guideShift = j.optJSONObject("gs")?.let { o -> o.keys().asSequence().associateWith { k -> o.optInt(k) } } ?: emptyMap(),

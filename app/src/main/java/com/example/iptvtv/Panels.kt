@@ -3377,6 +3377,7 @@ fun SettingsHub(
             // Une ligne par réglage : valeur à droite (OK ouvre la liste) ou interrupteur.
             // Saut du timeshift (⏪ ⏩ en direct) : réglage du lecteur, comme dans Sparkle / TiviMate (avant : page Remote control).
             item { PHeader("Live TV") }
+            item { PSwitch("Start on the last channel", "Full screen when the app opens", cfg.startLast, { onCfg(cfg.copy(startLast = !cfg.startLast)) }) }
             item { PValue("Timeshift jump", KeyMap.tsLabel(KeyMap.tsJump(ctx)), { page = "pick_tsjump" }) }
             item { PHeader("Video") }
             item { PValue("Video decoder", if (PlayerPrefs.str(ctx, "vdec", "hw") == "sw") "Software" else "Hardware", { page = "pick_vdec" }) }

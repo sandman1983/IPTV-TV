@@ -1203,11 +1203,17 @@ fun App() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
 
-    // Au démarrage : la dernière chaîne regardée joue en fond de l'accueil.
+    // Au démarrage : la dernière chaîne regardée joue en fond de l'accueil, ou en plein écran (« Start on the last channel »).
+    // Plein écran seulement derrière l'écran de démarrage, une seule fois : jamais au retour dans l'app, jamais sous les doigts.
+    val lastStart = remember { booleanArrayOf(SplashState.cover && cfg.startLast) }
     LaunchedEffect(all, ShieldRow.open) {
         if (bg == null && ShieldRow.open == null) {
             val id = hist.firstOrNull()
             if (id != null) bg = all.firstOrNull { it.id == id }
+            if (lastStart[0] && all.isNotEmpty()) {
+                lastStart[0] = false
+                if (SplashState.cover && screen == "" && bg != null && shown.any { it.id == bg?.id }) { full = true; quietStart = true }
+            }
         }
     }
     // Direct → VOD : petit index préparé en tâche de fond (basse priorité, seulement après quelques secondes sans touche).
@@ -3127,6 +3133,15 @@ fun PlayerScreen(
         // Court délai : un panneau qui se ferme (fondu 0,15 s) ne garde pas la sélection ni les touches.
         delay(16)
         if (!panel && !tracksOpen && editId == null && editCatP == null && !exitAsk && !mini) { try { fr.requestFocus() } catch (ex: Exception) { } }
+    }
+    // Ouvert derrière l'écran de démarrage : quand il s'efface, la barre d'info dit quelle chaîne joue.
+    val underSplash = remember { SplashState.cover }
+    LaunchedEffect(SplashState.cover) {
+        if (underSplash && !SplashState.cover && !panel && !tracksOpen && !exitAsk && !mini) {
+            try { fr.requestFocus() } catch (ex: Exception) { }
+            show = true
+            tick++
+        }
     }
     LaunchedEffect(Unit) { while (true) { nowMs = System.currentTimeMillis(); if (fpsM.fps > 0) vFps = fpsM.fps; delay(1000) } }
     LaunchedEffect(tick) { delay(8000L); show = false; evIdx = -1 }
