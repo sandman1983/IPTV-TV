@@ -694,6 +694,7 @@ fun RecNewsCard(r: Rec, more: Int, modifier: Modifier) {
 }
 
 @OptIn(UnstableApi::class)
+@kotlin.OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun App() {
     val ctx = LocalContext.current
