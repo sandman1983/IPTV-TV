@@ -247,11 +247,12 @@ private fun behindTxt(ms: Long): String {
 // Ligne au-dessus de la barre du match, à la place des buteurs : point = où l'on est, partie claire = jusqu'où va le direct.
 // from / to à 0 : simple pause, sans ligne.
 @Composable
-fun MatchLine(from: Long, to: Long, now: Long, pos: Long, paused: Boolean, off: Boolean, modifier: Modifier = Modifier, focus: Boolean = false) {
+fun MatchLine(from: Long, to: Long, now: Long, pos: Long, paused: Boolean, note: String, modifier: Modifier = Modifier, focus: Boolean = false) {
     val behind = pos < now - 25000L
-    if (off || to <= from) {
+    // note : court message à la place de la ligne (timeshift arrêté, aucun autre match…).
+    if (note.isNotEmpty() || to <= from) {
         Box(modifier.height(40.dp), contentAlignment = Alignment.Center) {
-            if (off) Text(tr("Timeshift is off · press Timeshift below"), color = Th.w, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            if (note.isNotEmpty()) Text(tr(note), color = Th.w, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             else Row(verticalAlignment = Alignment.CenterVertically) {
                 TsGlyph(1, Th.w, Modifier.padding(end = 6.dp).size(10.dp))
                 Text(tr("Paused"), color = Th.w, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)

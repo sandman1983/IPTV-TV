@@ -2141,6 +2141,11 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
         x.key != m?.key && airNow(x).isNotEmpty() && (x.fx.slug in FootPrefs.comps || fav(x))
     }.sortedWith(compareBy({ if (fav(it)) 0 else 1 }, { it.fx.kick }))
     val leftL = if (isRe) reNow else liveL
+    // « Other matches » sans autre match : le message reste 2,5 s, comme celui du timeshift arrêté.
+    var noOther by remember { mutableStateOf(0) }
+    LaunchedEffect(noOther) { if (noOther > 0) { delay(2500); noOther = 0 } }
+    val note = if (noOther > 0) (if (isRe) "No other re-airing on now" else "No other live match on your channels")
+        else if (shift.msg) "Timeshift is off \u00b7 press Timeshift below" else ""
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     // Live now / Re-airing now : lignes compactes de hauteur fixe ; la carte montre un nombre entier de lignes
@@ -2228,7 +2233,8 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
         when (lit) {
             "pause" -> { shift.toggle(); showBar() }
             "chan" -> { opts = emptyList(); vers = emptyList(); ready = false; panel = "watch" }
-            "others" -> { sel = 0; panel = "live" }
+            // Aucun autre match : un court message au-dessus du score, sans panneau.
+            "others" -> if (leftL.isEmpty()) { noOther++; showBar() } else { noOther = 0; sel = 0; panel = "live" }
             "now" -> { shift.goLive(); shift.touch = System.currentTimeMillis(); showBar() }
             // Le bouton éclairé devient Channels : un deuxième OK n'arrête pas le timeshift qu'on vient de lancer.
             "ts" -> { btn = "chan"; if (Tshift.active) shift.end() else shift.start(); showBar() }
@@ -2262,7 +2268,7 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
                                 if (ev.nativeKeyEvent.repeatCount == 0) {
                                     if (!ctlOn) openCtl()
                                     // Haut : la ligne de temps ; Bas : retour aux boutons (et aux buteurs).
-                                    else if (ev.key == Key.DirectionUp) { if (shift.can) zone = "line" else shift.msg = true; showBar() }
+                                    else if (ev.key == Key.DirectionUp) { noOther = 0; if (shift.can) zone = "line" else shift.msg = true; showBar() }
                                     else { if (onLine) shift.touch = 0L; zone = "btn"; showBar() }
                                 }
                             }
@@ -2378,15 +2384,20 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
                 }
             }
             // Pas de match trouvé pour cette chaîne : les boutons seuls.
-            if (fx == null) Box(Modifier.fillMaxWidth().background(Fade.bottom()).padding(top = 100.dp), contentAlignment = Alignment.Center) { foot() }
+            if (fx == null) Box(Modifier.fillMaxWidth().background(Fade.bottom()).padding(top = 100.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (noOther > 0) Text(tr(note), color = Th.w, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    foot()
+                }
+            }
             else {
                 // La ligne prend la place des buteurs : la barre ne bouge pas.
                 val pr = (m?.chans.orEmpty() + SportsMem.reairs.firstOrNull { it.key == m?.key }?.chans.orEmpty())
                     .filter { it.first.id == cur.id }.map { it.second }.firstOrNull { it.start <= tNow && tNow < it.stop }
                 val from = if (shift.local) Tshift.first() else if (shift.replay) minOf(pr?.start ?: (tNow - 7200000L), if (tPos > 0L) tPos else tNow) else 0L
                 val to = if (shift.local) tNow else if (shift.replay) (pr?.stop ?: tNow) else 0L
-                val ln: @Composable (Modifier) -> Unit = { md -> MatchLine(from, to, tNow, if (tPos > 0L) tPos else tNow, shift.paused, shift.msg, md, onLine) }
-                MatchBar(fx, live, clock, if (hideSc || noSpoil) emptyList() else goals, cur, hideSc, noSpoil, if (lineOn || shift.msg) ln else null, foot)
+                val ln: @Composable (Modifier) -> Unit = { md -> MatchLine(from, to, tNow, if (tPos > 0L) tPos else tNow, shift.paused, note, md, onLine) }
+                MatchBar(fx, live, clock, if (hideSc || noSpoil) emptyList() else goals, cur, hideSc, noSpoil, if (lineOn || note.isNotEmpty()) ln else null, foot)
             }
         }
         // Barre cachée : la pastille rappelle la pause ou le retard.
