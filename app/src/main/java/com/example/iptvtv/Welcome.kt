@@ -34,17 +34,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // Première ouverture (aucune source) : une page d'accueil simple à la place des Réglages.
-// 1) trois tuiles (identifiants, lien, restauration) ; 2) un formulaire court ; 3) le chargement, puis l'accueil.
+// 1) quatre tuiles (téléphone, identifiants, lien, restauration) ; 2) un formulaire court ; 3) le chargement, puis l'accueil.
 // Le reste (guides, sortie HLS/TS, User-Agent…) se règle plus tard dans Settings › Sources.
 object Welcome {
-    var page by mutableStateOf("")        // "" = les tuiles, "xtream" ou "m3u" = formulaire
-    var tile = 0                          // tuile quittée : Retour y revient
+    var page by mutableStateOf("")        // "" = les tuiles, "phone" = QR code, "xtream" ou "m3u" = formulaire
+    var tile = 3                          // tuile quittée : Retour y revient
     var host by mutableStateOf("")
     var user by mutableStateOf("")
     var pass by mutableStateOf("")
     var url by mutableStateOf("")
     var err by mutableStateOf("")
-    fun clear() { page = ""; tile = 0; host = ""; user = ""; pass = ""; url = ""; err = "" }
+    fun clear() { page = ""; tile = 3; host = ""; user = ""; pass = ""; url = ""; err = "" }
 }
 
 private val W_BG = Color(0xFF06070B)   // même fond que l'écran de démarrage
@@ -105,11 +105,13 @@ fun WelcomeScreen(onSource: (Source) -> Unit, onRestore: (List<Source>, Cfg, org
             Spacer(Modifier.height(4.dp))
             Text(tr("Add your TV subscription to start"), color = Th.sub, fontSize = 14.sp)
             Spacer(Modifier.height(26.dp))
-            val reqs = remember { List(3) { FocusRequester() } }
+            val reqs = remember { List(4) { FocusRequester() } }
             LaunchedEffect(Unit) {
                 for (k in 0 until 20) { try { reqs[Welcome.tile].requestFocus(); break } catch (e: Exception) { }; delay(40) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                // Le plus simple d'abord : taper sur un téléphone plutôt qu'à la télécommande.
+                WTile(3, "With a phone", "Scan a QR code", reqs[3]) { Welcome.err = ""; Welcome.page = "phone" }
                 WTile(0, "Username and password", "Xtream Codes", reqs[0]) { Welcome.err = ""; Welcome.page = "xtream" }
                 WTile(1, "Playlist link", "M3U link or file", reqs[1]) { Welcome.err = ""; Welcome.page = "m3u" }
                 WTile(2, "Restore from another device", "Saved backup file", reqs[2]) {
@@ -118,6 +120,21 @@ fun WelcomeScreen(onSource: (Source) -> Unit, onRestore: (List<Source>, Cfg, org
             }
             // Place toujours gardée : rien ne bouge quand un message apparaît.
             Box(Modifier.height(40.dp), contentAlignment = Alignment.Center) { WErr(Welcome.err) }
+        }
+        else if (Welcome.page == "phone") Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            BackHandler { Welcome.err = ""; Welcome.page = "" }
+            Text(tr("With a phone"), color = Th.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(18.dp))
+            PhoneBox(170) { l ->
+                // Gardé dans le formulaire : si le chargement échoue ensuite, tout est déjà tapé.
+                if (l.m3u) Welcome.url = l.url else { Welcome.host = l.host; Welcome.user = l.user; Welcome.pass = l.pass }
+                Welcome.page = if (l.m3u) "m3u" else "xtream"
+                onSource(phoneSource(l))
+            }
+            Spacer(Modifier.height(20.dp))
+            val fr = remember { FocusRequester() }
+            LaunchedEffect(Unit) { for (k in 0 until 20) { try { fr.requestFocus(); break } catch (e: Exception) { }; delay(40) } }
+            Box(Modifier.width(260.dp)) { WButton("Type with the remote", false, fr) { Welcome.page = "xtream" } }
         }
         else Box(Modifier.align(Alignment.TopCenter).padding(top = 44.dp)) {
             WelcomeForm(Welcome.page == "m3u", {
@@ -153,7 +170,7 @@ private fun WTile(kind: Int, title: String, sub: String, req: FocusRequester, on
     }
 }
 
-// Icônes au trait : 0 personne, 1 maillons d'un lien, 2 flèche vers un appareil.
+// Icônes au trait : 0 personne, 1 maillons d'un lien, 2 flèche vers un appareil, 3 téléphone.
 @Composable
 private fun WIcon(kind: Int, col: Color) {
     Canvas(Modifier.size(22.dp)) {
@@ -172,6 +189,10 @@ private fun WIcon(kind: Int, col: Color) {
                 ln(0.62f, 0.30f, 0.75f, 0.30f); ln(0.62f, 0.70f, 0.75f, 0.70f)
                 ln(0.34f, 0.50f, 0.66f, 0.50f)
             }
+            3 -> {
+                drawRoundRect(col, Offset(w * 0.25f, w * 0.06f), Size(w * 0.5f, w * 0.88f), androidx.compose.ui.geometry.CornerRadius(w * 0.1f), style = st)
+                ln(0.44f, 0.80f, 0.56f, 0.80f)
+            }
             else -> {
                 ln(0.5f, 0.10f, 0.5f, 0.58f); ln(0.32f, 0.42f, 0.5f, 0.60f); ln(0.68f, 0.42f, 0.5f, 0.60f)
                 ln(0.12f, 0.66f, 0.12f, 0.88f); ln(0.12f, 0.88f, 0.88f, 0.88f); ln(0.88f, 0.88f, 0.88f, 0.66f)
@@ -181,12 +202,12 @@ private fun WIcon(kind: Int, col: Color) {
 }
 
 @Composable
-private fun WButton(label: String, main: Boolean, onClick: () -> Unit) {
+private fun WButton(label: String, main: Boolean, req: FocusRequester? = null, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val sh = RoundedCornerShape(10.dp)
     val solid = f && Th.solidFocus
     Box(
-        Modifier.fillMaxWidth().height(38.dp).onFocusChanged { f = it.isFocused }.clip(sh)
+        Modifier.fillMaxWidth().height(38.dp).then(if (req != null) Modifier.focusRequester(req) else Modifier).onFocusChanged { f = it.isFocused }.clip(sh)
             .background(if (solid) Th.focusBg else Color.White.copy(alpha = if (f) 0.16f else if (main) 0.10f else 0.04f))
             .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.border(1.dp, Color.White.copy(alpha = 0.12f), sh))
             .clickable(remember { MutableInteractionSource() }, null) { onClick() },

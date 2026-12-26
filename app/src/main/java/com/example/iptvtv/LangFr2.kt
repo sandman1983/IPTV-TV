@@ -317,4 +317,19 @@ The download is not complete. Try again. => Téléchargement incomplet. Réessay
 Download failed. Try again. => Échec du téléchargement. Réessayer.
 New version available => Nouvelle version disponible
 To install it: Settings > About => Pour l'installer : Réglages > À propos
+# Avec un téléphone (PhoneBox.kt, PhoneServer.kt)
+With a phone => Avec un téléphone
+Scan a QR code => Scanner un QR code
+Scan a QR code and type the login on the phone => Scanner un QR code et saisir les identifiants sur le téléphone
+Type with the remote => Saisir à la télécommande
+This TV isn't connected to a network. => Cette TV n'est connectée à aucun réseau.
+Connect the phone to the same network as this TV => Connecter le téléphone au même réseau que cette TV
+Scan the code with the phone's camera => Scanner le code avec l'appareil photo du téléphone
+Type the login on the phone => Saisir les identifiants sur le téléphone
+Or open this address on the phone: => Ou ouvrir cette adresse sur le téléphone :
+Scan the code on the TV again. => Scanner à nouveau le code de la TV.
+Done! Look at the TV. => C'est fait ! Regarder la TV.
+Type the login here, the TV does the rest. => Saisir les identifiants ici, la TV fait le reste.
+Server address => Adresse du serveur
+Or a playlist link => Ou un lien de playlist
 """

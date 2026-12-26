@@ -62,5 +62,7 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.3.1")
     implementation("io.coil-kt:coil-compose:2.6.0")
     implementation("io.coil-kt:coil-svg:2.6.0")
+    // QR code de « With a phone » (3.3.3 : la dernière qui marche dès Android 6).
+    implementation("com.google.zxing:core:3.3.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

@@ -2678,6 +2678,7 @@ fun SettingsHub(
             "src_bkok" -> if (!bkBusy) page = "src_bk"
             "src_cats", "src_acc" -> page = "src_menu"
             "src_type" -> if (canExit) page = "setup"
+            "src_phone" -> page = "src_type"
             "src_form" -> page = if (editingId != null) "src_menu" else "src_type"
             "guide_menu", "guide_add", "pick_gdays", "guide_none" -> page = "guides"
             // Liste des chaînes d'un guide : retour sur « Channels » (guide ajouté) ou sur le guide du fournisseur.
@@ -3039,6 +3040,7 @@ fun SettingsHub(
         ) {
             item { PRadio("Playlist (m3u)", "M3U / M3U8 link or local file", type == "m3u", { type = "m3u" }, autoFocus = true) }
             item { PRadio("Xtream Codes", "Server, username and password", type == "xtream", { type = "xtream" }) }
+            item { PItem("With a phone", "Scan a QR code and type the login on the phone", { msg = ""; page = "src_phone" }) }
             item {
                 PItem(
                     "Restore configuration", "Use a file exported from another device (iptv-config.json)",
@@ -3046,6 +3048,18 @@ fun SettingsHub(
                 )
             }
             if (msg.isNotBlank()) item { PInfo(msg) }
+        }
+        "src_phone" -> PanelShell("With a phone", { back() }) {
+            item {
+                Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    PhoneBox(130) { l ->
+                        val first = sources.isEmpty()
+                        onSources(sources + phoneSource(l))
+                        page = if (first) "" else "setup"
+                    }
+                }
+            }
+            item { PItem("Type with the remote", "", { openForm(null) }, autoFocus = true) }
         }
         "src_form" -> PanelShell(
             if (type == "m3u") "Playlist (m3u)" else "Xtream Codes", { back() },
