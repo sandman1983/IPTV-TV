@@ -1068,10 +1068,10 @@ fun App() {
     }
     // Chaîne « Only in Football » en cours et on quitte Football (menu, guide…) : retour à la dernière chaîne normale,
     // pour que l'accueil, la barre d'info et le zapping continuent comme d'habitude.
-    LaunchedEffect(screen, full, fromSports, cur?.id, cfg.footOnly) {
+    LaunchedEffect(liveScreen, full, fromSports, cur?.id, cfg.footOnly) {
         val c = cur ?: return@LaunchedEffect
         if (c.cat !in cfg.footOnly) return@LaunchedEffect
-        if (screen == "sports" || (screen == "" && full && fromSports)) return@LaunchedEffect
+        if (liveScreen == "sports" || (liveScreen == "" && full && fromSports)) return@LaunchedEffect   // aussi sous Réglages / Recherche
         if (OneLine.own(c.url) != null) return@LaunchedEffect   // en cours d'enregistrement : c'est la seule qu'on puisse regarder
         bg = hist.firstNotNullOfOrNull { id -> shown.firstOrNull { it.id == id } }
     }
