@@ -935,7 +935,7 @@ fun SportsScreen(
         userMode = true
         navScope.launch {
             delay(200)
-            if (!RailNav.hasFocus && !heroF && !onPill && !gearF && cust.isEmpty() && pick == null) try { pillReq(filter).requestFocus() } catch (e: Exception) { }
+            if (!RailNav.over.value && !RailNav.hasFocus && !heroF && !onPill && !gearF && cust.isEmpty() && pick == null) try { pillReq(filter).requestFocus() } catch (e: Exception) { }
         }
     }
     // La compétition choisie n'a plus rien (dernière rediffusion terminée…) : sa pastille disparaît, on revient sur « All ».
@@ -943,10 +943,12 @@ fun SportsScreen(
         if (filter.isEmpty() || filter in comps || matches == null) return@LaunchedEffect
         filter = ""
         delay(80)
-        if (!RailNav.hasFocus && !heroF && !gearF && cust.isEmpty() && pick == null) try { pillReq("").requestFocus() } catch (e: Exception) { }
+        if (!RailNav.over.value && !RailNav.hasFocus && !heroF && !gearF && cust.isEmpty() && pick == null) try { pillReq("").requestFocus() } catch (e: Exception) { }
     }
     LaunchedEffect(matches != null) {
         if (matches == null) return@LaunchedEffect
+        // Réglages ouverts par-dessus pendant le chargement : la sélection reste dans les Réglages.
+        if (RailNav.over.value) return@LaunchedEffect
         // Retour du lecteur d'un match : la sélection revient sur la carte de ce match (rangée d'origine si elle y est encore).
         val w = SportsMem.backTo
         // Plein écran ouvert depuis le grand match : on y revient.
@@ -981,7 +983,7 @@ fun SportsScreen(
                 }
             }
         }
-        delay(150); if (!focusLast()) try { pillReq(filter).requestFocus() } catch (e: Exception) { }
+        delay(150); if (RailNav.over.value) return@LaunchedEffect; if (!focusLast()) try { pillReq(filter).requestFocus() } catch (e: Exception) { }
     }
     var custRet by remember { mutableStateOf("") }
     var league by remember { mutableStateOf("") }

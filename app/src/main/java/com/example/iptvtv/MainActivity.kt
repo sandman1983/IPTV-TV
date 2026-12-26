@@ -713,9 +713,9 @@ fun App() {
     var firstLoad by remember { mutableStateOf(false) }   // première source : écran de chargement avant l'accueil
     // Écran d'où l'on a ouvert Recherche / Réglages / Multiview depuis le menu : Retour y revient (et non toujours à l'accueil).
     var menuFrom by remember { mutableStateOf("") }
-    // Réglages ouverts depuis Films / Séries / Enregistrements : l'écran reste dessous (assombri), comme Netflix / Google TV ;
+    // Réglages ouverts depuis Films / Séries / Enregistrements / Football : l'écran reste dessous (assombri), comme Netflix / Google TV ;
     // pas de chaîne en direct qui démarre, rien ne se recharge à la fermeture.
-    val setOver = screen == "settings" && sources.isNotEmpty() && menuFrom in setOf("movies", "series", "vod", "recs")
+    val setOver = screen == "settings" && sources.isNotEmpty() && menuFrom in setOf("movies", "series", "vod", "recs", "sports")
     SideEffect { if (RailNav.over.value != setOver) RailNav.over.value = setOver }
     // Recherche ouverte depuis Films / Séries / Enregistrements / Football : même principe, l'écran reste dessous (assombri).
     // La chaîne en direct reste arrêtée derrière Films ; dans Football elle continue dans son petit téléviseur.
