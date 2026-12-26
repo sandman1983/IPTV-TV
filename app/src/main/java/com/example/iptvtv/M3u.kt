@@ -26,6 +26,25 @@ fun openUrl(url: String, ua: String = "", user: String = "", pass: String = ""):
     return c.inputStream
 }
 
+// Source M3U dont le lien contient les identifiants : rendue en Xtream si le fournisseur répond bien (compte reconnu et au moins
+// une catégorie de chaînes). Au moindre doute, la source M3U est rendue telle quelle.
+suspend fun smartSource(s: Source): Source = withContext(Dispatchers.IO) {
+    val l = if (s.type == "m3u" && !s.useAuth) loginInLink(s.url) else null
+    if (l == null) return@withContext s
+    try {
+        if (s.insecure) PlayerPrefs.applyInsecure(true)
+        fun ask(more: String): String {
+            val c = URL("${l[0]}/player_api.php?username=${l[1]}&password=${l[2]}$more").openConnection() as java.net.HttpURLConnection
+            c.connectTimeout = 8000; c.readTimeout = 12000
+            if (s.userAgent.isNotBlank()) c.setRequestProperty("User-Agent", s.userAgent)
+            return try { c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() }
+        }
+        val u = org.json.JSONObject(ask("")).optJSONObject("user_info")
+        if (u == null || u.optInt("auth", 1) == 0 || JSONArray(ask("&action=get_live_categories")).length() == 0) return@withContext s
+        s.copy(type = "xtream", name = if (s.name == "Playlist M3U") l[0] else s.name, host = l[0], user = l[1], pass = l[2], url = "", output = l[3])
+    } catch (e: Exception) { s }
+}
+
 // Lit une liste M3U / M3U8 depuis un lien (http, https) ou un fichier local (content://, file://).
 fun loadM3u(
     ctx: Context, src: String, sid: String, ua: String = "", user: String = "", pass: String = ""

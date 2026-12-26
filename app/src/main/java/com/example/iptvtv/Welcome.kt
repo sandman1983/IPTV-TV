@@ -227,7 +227,10 @@ private fun WelcomeForm(m3u: Boolean, onFile: () -> Unit, onSource: (Source) -> 
         if (m3u) {
             val t = Welcome.url.trim()
             if (t.isEmpty()) { Welcome.err = "Enter the link first."; return }
-            onSource(Source("s${System.currentTimeMillis()}", "Playlist M3U", "m3u", url = if (t.startsWith("http") || t.startsWith("content://") || t.startsWith("file://")) t else "http://$t"))
+            val s = Source("s${System.currentTimeMillis()}", "Playlist M3U", "m3u", url = if (t.startsWith("http") || t.startsWith("content://") || t.startsWith("file://")) t else "http://$t")
+            // Lien avec les identifiants : ajouté en Xtream si le fournisseur l'accepte.
+            if (loginInLink(s.url) == null) onSource(s)
+            else { busy = true; scope.launch { val r = smartSource(s); busy = false; onSource(r) } }
             return
         }
         if (Welcome.host.isBlank()) { Welcome.err = "Enter the server address."; return }

@@ -2715,6 +2715,8 @@ fun SettingsHub(
         msg = ""
         page = "src_form"
     }
+    var linkBusy by remember { mutableStateOf(false) }
+    val nowSources by rememberUpdatedState(sources)
     fun saveForm() {
         val id = editingId ?: "s${System.currentTimeMillis()}"
         val old = sources.firstOrNull { it.id == id }
@@ -2744,6 +2746,19 @@ fun SettingsHub(
                     userAgent = fUa.trim(), output = fOut
                 )
             }
+        }
+        // Nouveau lien avec les identifiants : ajouté en Xtream si le fournisseur l'accepte (vérifié d'abord).
+        if (s != null && editingId == null && !s.useAuth && s.type == "m3u" && loginInLink(s.url) != null) {
+            if (linkBusy) return
+            linkBusy = true; msg = "Checking\u2026"
+            bkScope.launch {
+                val r = smartSource(s)
+                linkBusy = false
+                if (page != "src_form" || editingId != null) return@launch      // formulaire quitté entre-temps : rien n'est ajouté
+                val l = nowSources
+                onSources(l + r); msg = ""; page = if (l.isEmpty()) "" else "setup"
+            }
+            return
         }
         if (s != null) {
             val first = sources.isEmpty()

@@ -45,9 +45,10 @@ private fun homeIp(): String? = try {
 
 // La même vérification que le formulaire de la TV, avec les mêmes messages.
 private fun checkPhone(l: PhoneLogin): String {
-    if (l.m3u) return ""
+    // Lien : s'il contient les identifiants, il sera ajouté en Xtream (essayé ici, pendant que le téléphone attend).
+    if (l.m3u) { phoneSmart = l to kotlinx.coroutines.runBlocking { smartSource(plainSource(l)) }; return "" }
     if (l.insecure) PlayerPrefs.applyInsecure(true)
-    val a = kotlinx.coroutines.runBlocking { fetchAccount(phoneSource(l)) }
+    val a = kotlinx.coroutines.runBlocking { fetchAccount(plainSource(l)) }
     return when {
         a.startsWith("Status:") -> ""
         a.startsWith("Login refused") -> "Wrong username or password."
@@ -57,7 +58,9 @@ private fun checkPhone(l: PhoneLogin): String {
     }
 }
 
-fun phoneSource(l: PhoneLogin): Source {
+@Volatile private var phoneSmart: Pair<PhoneLogin, Source>? = null
+fun phoneSource(l: PhoneLogin): Source = phoneSmart?.takeIf { it.first === l }?.second ?: plainSource(l)
+private fun plainSource(l: PhoneLogin): Source {
     val id = "s${System.currentTimeMillis()}"
     if (l.m3u) return Source(id, "Playlist M3U", "m3u", url = if (l.url.startsWith("http")) l.url else "http://${l.url}")
     val h = norm(l.host)
