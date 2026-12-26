@@ -146,8 +146,15 @@ object Updater {
             if (Dvr.active()) { msg = "Recording now: update when it is finished."; return }
             val uri = androidx.core.content.FileProvider.getUriForFile(c, c.packageName + ".update", f)
             Lock.away = true        // l'installateur passe devant : ce n'est pas « quitter l'app »
-            c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+            // CLEAR_TASK : l'installateur de la mise à jour précédente peut être resté ouvert derrière ; sans ça, Android le ramène
+            // devant au lieu d'en ouvrir un nouveau, il se ferme aussitôt, et il fallait un deuxième OK.
+            fun box() = c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            box()
+            // Elite TV encore (ou de nouveau) devant juste après : la fenêtre ne s'est pas ouverte, une seule nouvelle demande.
+            kotlinx.coroutines.delay(1500)
+            val me = activityOf(c) as? androidx.lifecycle.LifecycleOwner
+            if (me?.lifecycle?.currentState == androidx.lifecycle.Lifecycle.State.RESUMED) { Lock.away = true; box() }
         } catch (e: Exception) {
             if (e is CancellationException) { state = "new"; throw e }
             Lock.away = false
