@@ -76,7 +76,7 @@ object Comps {
     private val FIRST = listOf("World", "Europe", "Africa", "South America", "North America", "Asia", "Oceania")
     fun place(slug: String): String = PLACES[slug.substringBefore('.').lowercase()] ?: "Other"
     fun places(): List<Pair<String, List<String>>> = all().map { it.slug }.groupBy { place(it) }.toList()
-        .sortedWith(compareBy({ (p, _) -> val i = FIRST.indexOf(p); if (i >= 0) i else if (p == "Other") 999 else 100 }, { it.first }))
+        .sortedWith(compareBy({ (p, _) -> val i = FIRST.indexOf(p); if (i >= 0) i else if (p == "Other") 999 else 100 }, { tr(it.first) }))
         .map { (p, l) -> p to sorted(l) }
 
     private fun flat(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
@@ -85,7 +85,7 @@ object Comps {
         val w = flat(q).split(' ').filter { it.isNotBlank() }
         if (w.isEmpty()) return emptyList()
         val espn = dir.associate { it.slug to it.name }
-        return sorted(all().filter { c -> val t = flat(c.name + " " + espn[c.slug].orEmpty() + " " + place(c.slug) + " " + c.slug); w.all { t.contains(it) } }.map { it.slug })
+        return sorted(all().filter { c -> val t = flat(c.name + " " + espn[c.slug].orEmpty() + " " + place(c.slug) + " " + tr(place(c.slug)) + " " + tr(c.name) + " " + c.slug); w.all { t.contains(it) } }.map { it.slug })
     }
 
     // ---- Répertoire ----

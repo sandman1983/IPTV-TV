@@ -1556,7 +1556,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     fun liveGiveUp(msg: String) {
         liveWait = false
         VodState.detailKey = ""; LiveVod.pending = null; LiveVod.fromLive = false
-        android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(ctx, tr(msg), android.widget.Toast.LENGTH_SHORT).show()
         onBack()
     }
     LaunchedEffect(catalog, LiveVod.openTick) {
@@ -1866,7 +1866,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                     Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         // Note IMDb / RT (ou TMDB) à la place de celle du fournisseur.
                         ScoreChips(ser, i?.tmdbId.orEmpty())
-                        Text(meta.joinToString(" · "), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(tr(meta.joinToString(" · ")), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         // Âge conseillé : même petit cadre que sur la page du film.
                         if (heroCertFor == vodKey(v) && heroCert.isNotBlank()) {
                             Spacer(Modifier.width(10.dp))
@@ -1883,7 +1883,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             // Temps restant plutôt que l'heure de reprise (comme Netflix / Prime Video).
                             val wx = remember(v, watchTick) { Watch.get(ctx, vodRecId(v)) }
                             val leftMin = if (wx != null && wx.second > 0L) ((wx.second - wx.first) / 60000L).coerceAtLeast(1L) else -1L
-                            if (res) Text(if (leftMin > 0) "   ▶ " + (if (leftMin >= 60) "${leftMin / 60} h ${"%02d".format(leftMin % 60)}" else "$leftMin min") + " left" else "   ▶ Resume at " + vClock(at), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            if (res) Text("   ▶ " + (if (leftMin > 0) tr((if (leftMin >= 60) "${leftMin / 60} h ${"%02d".format(leftMin % 60)}" else "$leftMin min") + " left") else tr("Resume at " + vClock(at))), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
                     if (i != null && i.plot.isNotBlank()) Text(
@@ -1899,8 +1899,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
 
             when {
                 catalog == null && built == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (loadErr) Text("Couldn't load your $what. Check your connection.", color = Th.sub, fontSize = 16.sp)
-                    else VLoading("Loading your $what… the first time can take a little while")
+                    if (loadErr) Text(tr("Couldn't load your $what. Check your connection."), color = Th.sub, fontSize = 16.sp)
+                    else VLoading(tr("Loading your $what… the first time can take a little while"))
                 }
                 built == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { VLoading("") }
                 // Catégories et recherche : attendent la liste complète (quelques secondes au plus).
@@ -1908,10 +1908,10 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
 
                 // ---- Recherche : champ + grille de résultats ----
                 mode == "search" -> Column(Modifier.fillMaxSize()) {
-                    VSearchField(query, { query = it }, reqFor("search"), if (ser) "Search series" else "Search movies",
+                    VSearchField(query, { query = it }, reqFor("search"), tr(if (ser) "Search series" else "Search movies"),
                         Modifier.padding(start = 48.dp, top = 6.dp).width(420.dp), onFocus = { typing = it })
                     if (query.trim().length >= 2 && results.isEmpty())
-                        Text("No results" + (if (country.isNotEmpty()) " in " + countryLabel(country) else ""), color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(start = 52.dp, top = 16.dp))
+                        Text(tr("No results") + (if (country.isNotEmpty()) " · " + countryLabel(country) else ""), color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(start = 52.dp, top = 16.dp))
                     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
                         columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(6),
                         modifier = Modifier.fillMaxSize(),
@@ -1961,7 +1961,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         if (allCats.isEmpty()) item {
-                            Text("No categories to show.", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(8.dp))
+                            Text(tr("No categories to show."), color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(8.dp))
                             if (VodPrefs.hidCats.isNotEmpty()) {
                                 val r = remember { FocusRequester() }
                                 LaunchedEffect(Unit) { delay(150); try { r.requestFocus() } catch (e: Exception) { } }
@@ -2112,7 +2112,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
 
                 // ---- Page principale : quelques rangées fixes (+ catégories épinglées) ----
                 rows.isEmpty() -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Text("Nothing here yet. Open Categories to browse all your $what.", color = Th.sub, fontSize = 16.sp)
+                    Text(tr("Nothing here yet. Open Categories to browse all your $what."), color = Th.sub, fontSize = 16.sp)
                     Spacer(Modifier.height(14.dp))
                     val r = remember { FocusRequester() }
                     LaunchedEffect(Unit) { delay(150); try { r.requestFocus() } catch (e: Exception) { } }
@@ -2142,7 +2142,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             }
                         }) {
                             Text(
-                                row.title, color = if (focRowKey == row.key) Th.text else Th.sub, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                                tr(if (row.key.startsWith("cat_")) own(row.title) else row.title), color = if (focRowKey == row.key) Th.text else Th.sub, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 48.dp, top = 6.dp)
                             )
                             val rowState = rowStates.getOrPut(row.key) {
@@ -2686,7 +2686,7 @@ private fun DetailPage(
                     val cur = x.src == v.src && x.id == v.id
                     val lang = catLangs[x.cat].orEmpty()
                     val tags = verLabel(x).removePrefix("Standard · ")
-                    PItem((if (cur) "✓  " else "") + (if (lang.isNotEmpty()) "$lang · $tags" else verLabel(x)), catNames[x.cat].orEmpty(), {
+                    PItem((if (cur) "✓  " else "") + (if (lang.isNotEmpty()) tr(lang) + " · $tags" else verLabel(x)), catNames[x.cat].orEmpty(), {
                         verOpen = false
                         if (ser) { if (!cur) onSwitch(x) }
                         else {
@@ -2751,7 +2751,7 @@ private fun DetailPage(
                             i.plot, color = Th.text.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 8.dp).widthIn(max = 560.dp)
                         )
-                        val credits = listOfNotNull(director.ifBlank { null }?.let { "Director  $it" }, starring.ifBlank { null }?.let { "Starring  $it" }).joinToString("     ")
+                        val credits = listOfNotNull(director.ifBlank { null }?.let { tr("Director") + "  $it" }, starring.ifBlank { null }?.let { tr("Starring") + "  $it" }).joinToString("     ")
                         if (credits.isNotEmpty()) Text(credits, color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp).widthIn(max = 680.dp))
                         // Bas depuis les boutons : la dernière photo choisie dans la distribution (la 1re au début).
                         Row(Modifier.padding(top = 14.dp).onPreviewKeyEvent { ev ->
@@ -2785,7 +2785,7 @@ private fun DetailPage(
                     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (onScreen2) 1f else 0f }.padding(top = 18.dp)) {
                         // Écran 2 : même en-tête que partout (titre + date).
                         Box(Modifier.padding(start = 48.dp, end = 24.dp, bottom = 14.dp)) { PillTitle(if (ser) "Series" else "Movies", nowMs) }
-                        Text("Cast & crew", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
+                        Text(tr("Cast & crew"), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
                         // Une rangée qui tient à l'écran : 7 acteurs puis le réalisateur (8 acteurs s'il n'y en a pas).
                         val l = cast?.let { all ->
                             val actors = all.filter { !it.crew }
@@ -2794,7 +2794,7 @@ private fun DetailPage(
                         }
                         when {
                             l == null -> Box(Modifier.padding(start = 48.dp, top = 16.dp)) { VLoading("") }
-                            l.isEmpty() -> Text("No cast information found.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
+                            l.isEmpty() -> Text(tr("No cast information found."), color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
                             else -> Box(Modifier.fillMaxWidth()) {
                                 LazyRow(state = castRs, contentPadding = PaddingValues(start = 0.dp, end = 60.dp, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->
@@ -2825,11 +2825,11 @@ private fun DetailPage(
                 }
                 item(key = "sim") {
                     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (onScreen2) 1f else 0f }.padding(top = 20.dp)) {
-                        Text("More like this", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
+                        Text(tr("More like this"), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
                         val l = sims
                         when {
                             l == null -> Box(Modifier.padding(start = 48.dp, top = 16.dp)) { VLoading("") }
-                            l.isEmpty() -> Text("None of the similar titles are available from your provider.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
+                            l.isEmpty() -> Text(tr("None of the similar titles are available from your provider."), color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
                             else -> Box(Modifier.fillMaxWidth()) {
                                 LazyRow(state = simRs, contentPadding = PaddingValues(start = 8.dp, end = 200.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
                                     modifier = Modifier.padding(start = 40.dp).onPlaced { simBar.co[0] = it }.bump(simBump).onPreviewKeyEvent { ev ->
@@ -2939,19 +2939,19 @@ private fun DetailPage(
                         Row(Modifier.padding(top = 12.dp).widthIn(max = 680.dp).height(22.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (le != null) {
                                 Text(
-                                    (if (fe == null) "Next: " else "") + "S${le.season} · E${le.num} · " + (lm?.name?.ifBlank { null } ?: le.title.ifBlank { "Episode ${le.num}" }),
+                                    (if (fe == null) nextWord() + (if (Lang.code == "en") ": " else " · ") else "") + "S${le.season} · E${le.num} · " + (lm?.name?.ifBlank { null } ?: le.title.ifBlank { tr("Episode") + " ${le.num}" }),
                                     color = Th.sel, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
                                 // Date de diffusion (TMDB), comme Apple TV / Plex : « Oct 3, 2024 » ; pas encore diffusé : « Airs Dec 12, 2026 ».
                                 val air = lm?.air.orEmpty().take(10)
-                                val airTxt = if (air.length == 10) (if (air > java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())) "Airs " else "") + airLabel(air) else null
+                                val airTxt = if (air.length == 10) (if (air > java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())) tr("Airs") + " " else "") + airLabel(air) else null
                                 val durTxt = listOfNotNull(
                                     if (le.durMs > 0L) durLabel(le.durMs) else null,
                                     airTxt,
                                     if (part(lx)) "${barDur((lx!!.second - lx.first).coerceAtLeast(60000L))} left" else if (done(lx)) "Watched" else null
                                 ).joinToString(" · ")
-                                if (durTxt.isNotBlank()) Text("  ·  $durTxt", color = Th.sub, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                                if (durTxt.isNotBlank()) Text("  ·  " + tr(durTxt), color = Th.sub, fontSize = 13.sp, maxLines = 1, softWrap = false)
                             }
                         }
                         val plot = if (fe != null) (lm?.plot?.ifBlank { null } ?: fe.plot) else i?.plot.orEmpty()
@@ -3002,7 +3002,7 @@ private fun DetailPage(
                                         Modifier.padding(horizontal = 2.dp).focusRequester(rq("season#$sn"))
                                             .onFocusChanged { pf = it.isFocused; if (it.isFocused) { focEp = null; deep = true; if (season != sn) season = sn } }
                                             .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { if (eps.isNotEmpty()) goEp() }
-                                    ) { PillTab((if (allDone) "✓ " else "") + "Season $sn", sn == season, pf, hPad = 11.dp, compact = true) }
+                                    ) { PillTab((if (allDone) "✓ " else "") + tr("Season $sn"), sn == season, pf, hPad = 11.dp, compact = true) }
                                 }
                             }
                         }
@@ -3049,7 +3049,7 @@ private fun DetailPage(
                     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (onScreen2) 1f else 0f }.padding(top = 18.dp)) {
                         // Écran 2 : même en-tête que partout (titre + date).
                         Box(Modifier.padding(start = 48.dp, end = 24.dp, bottom = 14.dp)) { PillTitle(if (ser) "Series" else "Movies", nowMs) }
-                        Text("Cast & crew", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
+                        Text(tr("Cast & crew"), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
                         // 7 acteurs puis le créateur (8 acteurs s'il n'y en a pas) : la rangée tient à l'écran.
                         val l = cast?.let { a ->
                             val actors = a.filter { !it.crew }
@@ -3058,7 +3058,7 @@ private fun DetailPage(
                         }
                         when {
                             l == null -> Box(Modifier.padding(start = 48.dp, top = 16.dp)) { VLoading("") }
-                            l.isEmpty() -> Text("No cast information found.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
+                            l.isEmpty() -> Text(tr("No cast information found."), color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
                             else -> LazyRow(state = castRs, contentPadding = PaddingValues(start = 0.dp, end = 60.dp, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->
                                     if (ev.type != KeyEventType.KeyDown) false
@@ -3078,11 +3078,11 @@ private fun DetailPage(
                 }
                 item(key = "sim") {
                     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (onScreen2) 1f else 0f }.padding(top = 20.dp)) {
-                        Text("More like this", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
+                        Text(tr("More like this"), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
                         val l = sims
                         when {
                             l == null -> Box(Modifier.padding(start = 48.dp, top = 16.dp)) { VLoading("") }
-                            l.isEmpty() -> Text("None of the similar series are available from your provider.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
+                            l.isEmpty() -> Text(tr("None of the similar series are available from your provider."), color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
                             else -> Box(Modifier.fillMaxWidth()) {
                                 LazyRow(state = simRs, contentPadding = PaddingValues(start = 8.dp, end = 200.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
                                     modifier = Modifier.padding(start = 40.dp).onPlaced { simBar.co[0] = it }.bump(simBump).onPreviewKeyEvent { ev ->
@@ -3133,7 +3133,7 @@ private fun InfoMeta(v: Vod, i: VodInfo?, cert: String = "", have: Int? = null) 
     Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         // Note IMDb / RT (ou TMDB) à la place de celle du fournisseur.
         ScoreChips(v.kind == "series", i?.tmdbId.orEmpty())
-        Text(parts.joinToString(" · "), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(tr(parts.joinToString(" · ")), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         // Âge conseillé : petit cadre (comme Netflix / Apple TV).
         if (cert.isNotBlank()) {
             Spacer(Modifier.width(10.dp))
@@ -3275,7 +3275,7 @@ private fun isRecentAir(air: String?): Boolean {
 }
 
 private fun airLabel(s: String): String = try {
-    java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.ENGLISH).format(java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(s)!!)
+    java.text.SimpleDateFormat(if (Lang.code == "en") "MMM d, yyyy" else "d MMM yyyy", Lang.loc).format(java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(s)!!)
 } catch (e: Exception) { s }
 
 // Bouton de la page de détail : icône + texte à gauche, sélection verre (comme les panneaux).
@@ -3295,7 +3295,7 @@ private fun DBtn(label: String, icon: String, req: FocusRequester?, onFocused: (
     ) {
         DIcon(icon, ink)
         Spacer(Modifier.width(12.dp))
-        Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(tr(label), color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -3369,7 +3369,7 @@ private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long
         )
         // « NEW » : épisode diffusé ces 7 derniers jours et pas encore vu (comme Apple TV).
         if (isNew && !done) Text(
-            "NEW", color = if (Th.white) Color.White else Color(0xFF111418), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp,
+            tr("NEW"), color = if (Th.white) Color.White else Color(0xFF111418), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp,
             modifier = Modifier.align(Alignment.TopEnd).padding(7.dp).clip(RoundedCornerShape(5.dp)).background(Th.sel).padding(horizontal = 7.dp, vertical = 2.dp)
         )
         if (done) Box(
@@ -3378,7 +3378,7 @@ private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long
         ) { Text("\u2713", color = Th.selPic, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
         val showBar = w != null && w.second > 0L && w.first > 5000L && !done
         Text(
-            title.ifBlank { "Episode ${e.num}" }, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            title.ifBlank { tr("Episode") + " ${e.num}" }, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = if (showBar) 12.dp else 10.dp)
         )
@@ -3410,7 +3410,7 @@ private fun CastCard(p: CastP, req: FocusRequester, onFocused: () -> Unit) {
             if (p.photo.isNotBlank()) AsyncImage(model = p.photo, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
         Text(p.name, color = Th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-        if (p.role.isNotBlank()) Text(p.role, color = Th.sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (p.role.isNotBlank()) Text(if (p.crew) tr(p.role) else p.role, color = Th.sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (p.eps > 0) Text(if (p.eps == 1) "1 episode" else "${p.eps} episodes", color = Th.sub, fontSize = 11.sp, maxLines = 1)
     }
 }
@@ -3440,7 +3440,7 @@ private fun SeriesPanel(v: Vod, s: Source?, onPlay: (Ep, Boolean) -> Unit, onClo
     }
     var season by remember(d) { mutableStateOf(target?.season ?: seasons.firstOrNull() ?: 1) }
     val navF = remember(d) { booleanArrayOf(false) }
-    val nav = SNav(season.toString(), navF, seasons.map { it.toString() to "Season $it" }, head = { PanelHead(v.title) }, icons = false, focusGo = true) { season = it.toIntOrNull() ?: 1 }
+    val nav = SNav(season.toString(), navF, seasons.map { it.toString() to "Season $it" }, head = { PanelHead(own(v.title)) }, icons = false, focusGo = true) { season = it.toIntOrNull() ?: 1 }
     DarkZone()
     PanelDialogHost(onClose) {
         SNavFrame(nav) {
@@ -3611,10 +3611,10 @@ private fun SearchPage(
     val sr = remember { if (android.speech.SpeechRecognizer.isRecognitionAvailable(ctx)) android.speech.SpeechRecognizer.createSpeechRecognizer(ctx) else null }
     DisposableEffect(Unit) { onDispose { try { sr?.destroy() } catch (e: Exception) { } } }
     // Langue choisie avec la touche FR / ES / EN du clavier (les deux autres en plus, quand le service les accepte).
-    fun voiceIntent() = Voice.intent(if (ser) "Say a series title" else "Say a movie title", Voice.lang(ctx))
+    fun voiceIntent() = Voice.intent(tr(if (ser) "Say a series title" else "Say a movie title"), Voice.lang(ctx))
     fun startListen() {
         if (sr == null) {
-            try { mic.launch(voiceIntent()) } catch (e: Exception) { android.widget.Toast.makeText(ctx, "Voice search isn't available on this device", android.widget.Toast.LENGTH_SHORT).show() }
+            try { mic.launch(voiceIntent()) } catch (e: Exception) { android.widget.Toast.makeText(ctx, tr("Voice search isn't available on this device"), android.widget.Toast.LENGTH_SHORT).show() }
             return
         }
         sr.setRecognitionListener(object : android.speech.RecognitionListener {
@@ -3784,12 +3784,12 @@ private fun SearchPage(
                         KeyBtn("", 32.dp, rq("key#mic"), icon = "mic", active = listening, onFocused = { lastKey = "key#mic" }) { genre = null; listen() }
                         // Langue du micro (FR / ES / EN) : OK passe à la suivante ; gardée pour la prochaine fois (aussi dans Live TV).
                         KeyBtn(Voice.label(ctx), 33.dp, rq("key#lang"), onFocused = { lastKey = "key#lang" }) { Voice.cycle(ctx) }
-                        KeyBtn("space", 64.dp, rq("key#space"), onFocused = { lastKey = "key#space" }) { if (query.isNotEmpty() && !query.endsWith(" ")) onQuery("$query ") }
+                        KeyBtn(tr("space"), 64.dp, rq("key#space"), onFocused = { lastKey = "key#space" }) { if (query.isNotEmpty() && !query.endsWith(" ")) onQuery("$query ") }
                         // ⌫ : une lettre ; appui long : tout effacer
                         KeyBtn("", 69.dp, rq("key#del"), icon = "del", onLong = { onQuery("") }, onFocused = { lastKey = "key#del" }) { if (query.isNotEmpty()) onQuery(query.dropLast(1)) }
                     }
                 }
-                Text("Genres", color = Th.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp, start = 4.dp))
+                Text(tr("Genres"), color = Th.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp, start = 4.dp))
                 val gl = if (ser) TV_GENRES else MOVIE_GENRES
                 // La sélection reste vers le haut (3e ligne) : la liste glisse dessous, rien n'est coupé.
                 androidx.compose.foundation.lazy.LazyColumn(state = genreRs, modifier = Modifier.weight(1f).onPreviewKeyEvent { ev ->
@@ -3811,7 +3811,7 @@ private fun SearchPage(
                         var gf by remember { mutableStateOf(false) }
                         val sh = RoundedCornerShape(9.dp)
                         Text(
-                            g.second, color = if (gf && Th.solidFocus) Th.focusText else if (gf || genre?.first == g.first) Th.text else Th.sub,
+                            tr(g.second), color = if (gf && Th.solidFocus) Th.focusText else if (gf || genre?.first == g.first) Th.text else Th.sub,
                             fontSize = 15.sp, fontWeight = if (gf || genre?.first == g.first) FontWeight.Bold else FontWeight.Normal,
                             modifier = Modifier.fillMaxWidth().focusRequester(rq("genre#$gi")).onFocusChanged {
                                 gf = it.isFocused
@@ -3834,11 +3834,11 @@ private fun SearchPage(
                         Modifier.width(260.dp).clip(RoundedCornerShape(12.dp)).background(Th.text.copy(alpha = 0.08f))
                             .glassEdge(RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
-                        Text(if (query.isEmpty()) (if (ser) "Search series" else "Search movies") else "$query▏", color = if (query.isEmpty()) Th.sub else Th.text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (query.isEmpty()) tr(if (ser) "Search series" else "Search movies") else "$query▏", color = if (query.isEmpty()) Th.sub else Th.text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (recents.isNotEmpty()) {
                         Spacer(Modifier.width(16.dp))
-                        Text("Recent", color = Th.sub, fontSize = 13.sp)
+                        Text(tr("Recent"), color = Th.sub, fontSize = 13.sp)
                         Spacer(Modifier.width(8.dp))
                         // La pastille choisie se place au début (rien de coupé à gauche) ; à droite, un aperçu de la suivante dans un fondu.
                         val recState = rememberLazyListState()
@@ -3869,7 +3869,7 @@ private fun SearchPage(
                     }
                 }
                 if (typed && people.isNotEmpty()) {
-                    Text("People", color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+                    Text(tr("People"), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
                     LazyRow(modifier = Modifier.onPreviewKeyEvent { ev -> if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && lastFocus[0] == "ppl#0") { toSide(); true } else false },
                         contentPadding = PaddingValues(start = 2.dp, end = 60.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(people.size) { i ->
@@ -3886,13 +3886,13 @@ private fun SearchPage(
                 Row(Modifier.padding(top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(width = 4.dp, height = 18.dp).clip(RoundedCornerShape(2.dp)).background(Th.sel))
                     Spacer(Modifier.width(10.dp))
-                    Text(title, color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(tr(title), color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     if (countryName.isNotBlank()) Text("  ·  $countryName", color = Th.sub, fontSize = 13.sp)
                 }
                 when {
-                    typed && shown.isEmpty() && people.isEmpty() -> Text("No results" + (if (countryName.isNotBlank()) " in $countryName" else ""), color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
+                    typed && shown.isEmpty() && people.isEmpty() -> Text(tr("No results") + (if (countryName.isNotBlank()) " · $countryName" else ""), color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
                     genre != null && genreList == null -> Box(Modifier.padding(top = 30.dp, start = 30.dp)) { VLoading("") }
-                    genre != null && shown.isEmpty() -> Text("None of the popular ${genre!!.second.lowercase()} titles are available from your provider.", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
+                    genre != null && shown.isEmpty() -> Text(tr("None of the popular ${genre!!.second.lowercase()} titles are available from your provider."), color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
                 }
                 val sscope = rememberCoroutineScope()
                 val sdens = androidx.compose.ui.platform.LocalDensity.current
@@ -4068,7 +4068,7 @@ private fun ImagePicker(v: Vod, type: String, src: Source?, onClose: () -> Unit)
     LaunchedEffect(imgs != null) { if (imgs != null) { delay(120); try { first.requestFocus() } catch (e: Exception) { } } }
     Box(Modifier.fillMaxSize().background(base)) {
         Column(Modifier.fillMaxSize().padding(start = 48.dp, top = 22.dp, end = 32.dp)) {
-            Text(if (poster) "Choose a poster" else "Choose a background", color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            Text(tr(if (poster) "Choose a poster" else "Choose a background"), color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
             Text(v.title, color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp, bottom = 14.dp))
             val l = imgs
             when {
@@ -4084,7 +4084,7 @@ private fun ImagePicker(v: Vod, type: String, src: Source?, onClose: () -> Unit)
                             if (poster) VodPrefs.setPoster(ctx, k, "") else VodPrefs.setBack(ctx, k, ""); onClose()
                         }
                     }
-                    if (l.isEmpty()) item { Text("No other pictures found on TMDB.", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 20.dp)) }
+                    if (l.isEmpty()) item { Text(tr("No other pictures found on TMDB."), color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 20.dp)) }
                     items(l.size) { i ->
                         val fp = l[i]
                         PickTile(if (poster) 2f / 3f else 16f / 9f, "https://image.tmdb.org/t/p/" + (if (poster) "w342" else "w780") + fp, "", null) {
@@ -4137,7 +4137,7 @@ private fun HeadPill(label: String, selected: Boolean, globe: Boolean = false, r
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (globe) { GlobeIcon(ink, Modifier.size(15.dp)); Spacer(Modifier.width(7.dp)) }
-                Text(label, color = ink, fontSize = 15.sp, maxLines = 1, softWrap = false, fontWeight = if (f || mark) FontWeight.ExtraBold else FontWeight.Medium)
+                Text(tr(label), color = ink, fontSize = 15.sp, maxLines = 1, softWrap = false, fontWeight = if (f || mark) FontWeight.ExtraBold else FontWeight.Medium)
             }
             Box(Modifier.padding(top = 2.dp).width(24.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (!mark) Color.Transparent else if (f) ink else Th.sel))
         }
@@ -4190,7 +4190,7 @@ private fun SeeAllTile(total: Int, req: FocusRequester, onFocused: () -> Unit, o
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("See all", color = if (f && Th.solidFocus) Th.focusText else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(tr("See all"), color = if (f && Th.solidFocus) Th.focusText else Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Text("$total", color = if (f && Th.solidFocus) Th.focusText else Th.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
             }
         }
@@ -4231,7 +4231,7 @@ private fun VBtn(label: String, req: FocusRequester?, onClick: () -> Unit) {
             }, ink)
         }
         Spacer(Modifier.width(7.dp))
-        Text(label, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(tr(label), color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -4544,7 +4544,7 @@ private fun HBtn(label: String, icon: String, req: FocusRequester?, prog: Float 
         Row(Modifier.height(40.dp).padding(start = 16.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             DIcon(icon, ink)
             Spacer(Modifier.width(10.dp))
-            Text(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(tr(label), color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             if (badge.isNotEmpty()) {
                 Spacer(Modifier.width(8.dp))
                 Text(badge, color = Th.onSel, fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -4578,7 +4578,7 @@ private fun IconBtn(label: String, icon: String, req: FocusRequester? = null, ba
             DIcon(icon, ink)
             if (f) {
                 Spacer(Modifier.width(9.dp))
-                Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Text(tr(label), color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
             }
             if (badge.isNotEmpty()) {
                 Spacer(Modifier.width(6.dp))
@@ -4606,7 +4606,7 @@ private fun CastCircle(p: CastP, req: FocusRequester, onFocused: () -> Unit, onC
         }
         // Nom et rôle sur 2 lignes chacun (plus de « Christopher N… »), centrés sous la photo.
         Text(p.name, color = if (f) Th.text else Th.text.copy(alpha = 0.85f), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
-        if (p.role.isNotBlank()) Text(p.role, color = Th.sub, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 2.dp))
+        if (p.role.isNotBlank()) Text(if (p.crew) tr(p.role) else p.role, color = Th.sub, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -4699,28 +4699,28 @@ private fun PersonPage(p: CastP, kind: String, films: List<Vod>, hidden: Map<Str
                                 ed[0] - bd[0] - (if (ed[1] < bd[1] || (ed[1] == bd[1] && ed[2] < bd[2])) 1 else 0)
                             } catch (e: Exception) { -1 }
                             val facts = listOfNotNull(
-                                pi.dept.ifBlank { null }?.let { if (it == "Acting") "Actor" else it },
-                                pi.born.ifBlank { null }?.let { "Born " + airLabel(it) + (if (age > 0 && pi.died.isBlank()) " ($age)" else "") },
+                                pi.dept.ifBlank { null }?.let { tr(if (it == "Acting") "Actor" else it) },
+                                pi.born.ifBlank { null }?.let { tr("Born") + " " + airLabel(it) + (if (age > 0 && pi.died.isBlank()) " ($age)" else "") },
                                 pi.place.ifBlank { null },
-                                pi.died.ifBlank { null }?.let { "Died " + airLabel(it) + (if (age > 0) " ($age)" else "") }
+                                pi.died.ifBlank { null }?.let { tr("Died") + " " + airLabel(it) + (if (age > 0) " ($age)" else "") }
                             )
                             Text(facts.joinToString("  ·  "), color = Th.sub, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                             Text(
                                 // Premier paragraphe seulement (comme Apple TV / Netflix) : court, et jamais coupé au milieu.
-                                pi.bio.split(Regex("\\n\\s*\\n|\\n")).map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: "No biography available.", color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 20.sp,
+                                pi.bio.split(Regex("\\n\\s*\\n|\\n")).map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: tr("No biography available."), color = Th.text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 20.sp,
                                 maxLines = 7, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp).widthIn(max = 640.dp)
                             )
                         } else if (!loaded) Box(Modifier.padding(top = 20.dp)) { VLoading("") }
-                        else Text("No information found for this person.", color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
+                        else Text(tr("No information found for this person."), color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
                     }
                 }
             }
             item(key = "avail") {
                 Column(Modifier.fillMaxWidth().padding(top = 26.dp)) {
-                    Text((if (kind == "series") "Series" else "Movies") + " in your list" + (if (matched.isNotEmpty()) "  ·  ${matched.size}" else ""),
+                    Text(tr((if (kind == "series") "Series" else "Movies") + " in your list") + (if (matched.isNotEmpty()) "  ·  ${matched.size}" else ""),
                         color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
                     if (!loaded) Box(Modifier.padding(start = 48.dp, top = 16.dp)) { VLoading("") }
-                    else if (matched.isEmpty()) Text("None of their " + (if (kind == "series") "series" else "movies") + " are available from your provider.", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
+                    else if (matched.isEmpty()) Text(tr("None of their " + (if (kind == "series") "series" else "movies") + " are available from your provider."), color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 48.dp, top = 10.dp))
                     else Box(Modifier.fillMaxWidth()) {
                         LazyRow(state = avRs, contentPadding = PaddingValues(start = 8.dp, end = 200.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
                             modifier = Modifier.padding(start = 40.dp).onPreviewKeyEvent { ev ->

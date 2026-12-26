@@ -1028,10 +1028,10 @@ fun SportsScreen(
     }
 
     val msgNow = when {
-        matches == null && err.isEmpty() -> "Loading matches\u2026"
-        err.isNotEmpty() && allM.isEmpty() -> "Can't load matches right now. Try again in a moment."
-        sections.isEmpty() && reMode -> "No re-airing in your guide for now."
-        sections.isEmpty() -> "No match today or tomorrow in your competitions. " + (if (reAny) "Press OK on Matches to see the re-airings." else "Use the settings button, top right, to choose them.")
+        matches == null && err.isEmpty() -> tr("Loading matches\u2026")
+        err.isNotEmpty() && allM.isEmpty() -> tr("Can't load matches right now. Try again in a moment.")
+        sections.isEmpty() && reMode -> tr("No re-airing in your guide for now.")
+        sections.isEmpty() -> tr("No match today or tomorrow in your competitions.") + " " + tr(if (reAny) "Press OK on Matches to see the re-airings." else "Use the settings button, top right, to choose them.")
         else -> ""
     }
     val bgTop = Th.header; val bgMid = Th.bgMid; val gold = Th.sel
@@ -1064,7 +1064,7 @@ fun SportsScreen(
         // Cadre et nom de la chaîne sur le mini téléviseur.
         Box(Modifier.align(Alignment.TopEnd).padding(top = SPORT_TOP, end = SPORT_END).size(miniW, miniH)
             .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(10.dp))) {
-            if (playing == null) Text("Select a live match", color = Th.sub, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center))
+            if (playing == null) Text(tr("Select a live match"), color = Th.sub, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center))
             else Text(niceName(playing.name), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(5.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 2.dp))
         }
@@ -1106,12 +1106,12 @@ fun SportsScreen(
             else Modifier)) {
             if (fm != null) {
                 val eg = extraGoals?.takeIf { it.first == fm.fx.id && fm.fx.goals.isEmpty() }?.second
-                MatchInfo(fm, isLive(fm.fx, clock), clock, chosen(fm), cfg, eg, if (heroF) "OK full screen" else "", reair = fmRe != null)
+                MatchInfo(fm, isLive(fm.fx, clock), clock, chosen(fm), cfg, eg, if (heroF) tr("OK full screen") else "", reair = fmRe != null)
             } else Column(Modifier.fillMaxSize().padding(top = 4.dp)) {
                 // Rien ou une chaîne ordinaire dans le mini téléviseur.
                 if (playing != null) Text(niceName(playing.name), color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(6.dp))
-                Text("Select a live match to watch it here", color = Th.sub, fontSize = 15.sp)
+                Text(tr("Select a live match to watch it here"), color = Th.sub, fontSize = 15.sp)
             }
         }
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
@@ -1172,8 +1172,8 @@ fun SportsScreen(
                             if (k == "#mode") Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.focusRequester(pillReq(k)).onFocusChanged { pf = it.isFocused }
                                     .clickable(remember { MutableInteractionSource() }, null) { flipMode() }) {
-                                    PillTab(if (reMode) "Re-airing" else "Matches", false, pf, hPad = 12.dp, follows = false,
-                                        suffix = if (reMode) (if (liveN > 0) "\u00b7 $liveN live" else "") else (if (reNowN > 0) "\u00b7 $reNowN re-airing" else ""),
+                                    PillTab(tr(if (reMode) "Re-airing" else "Matches"), false, pf, hPad = 12.dp, follows = false,
+                                        suffix = if (reMode) (if (liveN > 0) "\u00b7 " + tr("$liveN live") else "") else (if (reNowN > 0) "\u00b7 " + tr("$reNowN re-airing") else ""),
                                         leading = { SwapIcon(if (pf) pillInk() else Th.text.copy(alpha = 0.72f), Modifier.size(15.dp)) })
                                 }
                                 PillDivider()
@@ -1192,7 +1192,7 @@ fun SportsScreen(
                                     .clickable(remember { MutableInteractionSource() }, null) { filter = k }
                             ) {
                                 val lg = compLogo[k].orEmpty()
-                                PillTab(if (k.isEmpty()) "All" else k, filter == k, pf, hPad = 12.dp,
+                                PillTab(if (k.isEmpty()) tr("All") else tr(k), filter == k, pf, hPad = 12.dp,
                                     leading = if (lg.isBlank()) null else ({ LeagueLogo(lg, 16.dp, dark = pf && Th.paleFocus, lit = pf) }))
                             }
                         }
@@ -1279,7 +1279,7 @@ fun SportsScreen(
                         item(key = "t$rk") {
                             Row(Modifier.topFade(lc, "t$rk", goesDown, null, colBar).padding(start = 28.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (liveRow) { LiveDot(9.dp); Spacer(Modifier.width(8.dp)) }
-                                Text(title, color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text(tr(title), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                 Text("  \u00b7  ${l.size}", color = Th.sub, fontSize = 14.sp)
                                 Spacer(Modifier.width(12.dp))
                                 Box(Modifier.width(220.dp).height(1.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Th.text.copy(alpha = 0.28f), Color.Transparent))))
@@ -1374,8 +1374,8 @@ fun SportsScreen(
                         item { PItem("Live matches only", cfg.liveOnly.joinToString(", ").ifBlank { "None \u00b7 categories never used for re-airings" }, { cust = "lcats" }, autoFocus = custRet == "lcats") }
                         // D'où viennent les matchs (pour vérifier que les scores sont en direct).
                         // Les deux sources l'une sous l'autre, dans le même texte (sans l'espace entre deux lignes de la liste).
-                        item { PInfo((if (FootballSrc.source.isNotEmpty()) "Scores from " + FootballSrc.source + (if (FootballSrc.ts > 0) " \u00b7 updated " + hm(FootballSrc.ts) else "") + "\n" else "") +
-                            "Stadium photos: Wikipedia (Wikimedia Commons)") }
+                        item { PInfo((if (FootballSrc.source.isNotEmpty()) tr("Scores from " + own(FootballSrc.source)) + (if (FootballSrc.ts > 0) " \u00b7 " + tr("updated " + hm(FootballSrc.ts)) else "") + "\n" else "") +
+                            tr("Stadium photos: Wikipedia (Wikimedia Commons)")) }
                     }
                     "fcats" -> {
                         // Toutes vos catégories ; activées = leurs chaînes ne servent qu'ici.
@@ -1476,14 +1476,14 @@ fun SportsScreen(
                 if (recFor != null) niceName(recFor!!.first.name) else if (isRe) "Re-airing \u00b7 " + pm.fx.home.short + " \u2013 " + pm.fx.away.short else if (started) "Watch on" else pm.fx.home.short + " \u2013 " + pm.fx.away.short, { if (recFor != null) recFor = null else { pick = null; watchOn = false } },
                 side = PSide("Match") { _ ->
                     Column {
-                        Text(pm.fx.comp, color = Th.sub, fontSize = 14.sp)
+                        Text(tr(pm.fx.comp), color = Th.sub, fontSize = 14.sp)
                         Spacer(Modifier.height(8.dp))
                         TeamLine(pm.fx.home, Th.text, 22.sp, 34.dp)
                         Spacer(Modifier.height(4.dp))
                         TeamLine(pm.fx.away, Th.text, 22.sp, 34.dp)
                         Spacer(Modifier.height(8.dp))
-                        Text(if (isRe) "Played ${whenPlayed(pm.fx.kick, clock)}" + (if (FootPrefs.hideRe) "" else " \u00b7 FT ${pm.fx.sh ?: 0} \u2013 ${pm.fx.sa ?: 0}")
-                            else if (started) "Started ${hm(pm.fx.kick)}" else whenLabel(pm.fx.kick, clock), color = Th.sub, fontSize = 14.sp)
+                        Text(if (isRe) tr("Played") + " ${whenPlayed(pm.fx.kick, clock)}" + (if (FootPrefs.hideRe) "" else " \u00b7 " + tr("FT") + " ${pm.fx.sh ?: 0} \u2013 ${pm.fx.sa ?: 0}")
+                            else if (started) tr("Started ${hm(pm.fx.kick)}") else whenLabel(pm.fx.kick, clock), color = Th.sub, fontSize = 14.sp)
                     }
                 }
             ) {
@@ -1537,9 +1537,9 @@ fun SportsScreen(
                             val solid = f && Th.solidFocus
                             val place = listOfNotNull(countryLabel(countryOf(c.cat, cfg)), q.ifBlank { null }).joinToString(" \u00b7 ")
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("NOW", color = if (solid) Th.focusText else Th.sel, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                                Text(tr("NOW"), color = if (solid) Th.focusText else Th.sel, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                                 Text("  \u00b7  " + leftTxt(p.stop), color = if (solid) Th.focusText else Th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                if (recTxt != null) Text("  \u00b7  $recTxt", color = if (solid) Th.focusText else Th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                if (recTxt != null) Text("  \u00b7  " + tr(recTxt), color = if (solid) Th.focusText else Th.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                 if (place.isNotBlank()) Text("  \u00b7  $place", color = if (solid) Th.focusSub else Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             CompositionLocalProvider(LocalRowFocused provides solid) {
@@ -1594,20 +1594,20 @@ private fun SwapIcon(col: Color, modifier: Modifier) {
 private fun whenPlayed(t: Long, now: Long): String {
     val c = Calendar.getInstance().apply { timeInMillis = now }
     val d = Calendar.getInstance().apply { timeInMillis = t }
-    if (c.get(Calendar.YEAR) == d.get(Calendar.YEAR) && c.get(Calendar.DAY_OF_YEAR) == d.get(Calendar.DAY_OF_YEAR)) return "today"
+    if (c.get(Calendar.YEAR) == d.get(Calendar.YEAR) && c.get(Calendar.DAY_OF_YEAR) == d.get(Calendar.DAY_OF_YEAR)) return tr("today")
     c.add(Calendar.DAY_OF_YEAR, -1)
-    if (c.get(Calendar.YEAR) == d.get(Calendar.YEAR) && c.get(Calendar.DAY_OF_YEAR) == d.get(Calendar.DAY_OF_YEAR)) return "yesterday"
-    return SimpleDateFormat(if (now - t < 7 * 86400000L) "EEE d" else "EEE d MMM", Locale.ENGLISH).format(java.util.Date(t))
+    if (c.get(Calendar.YEAR) == d.get(Calendar.YEAR) && c.get(Calendar.DAY_OF_YEAR) == d.get(Calendar.DAY_OF_YEAR)) return tr("yesterday")
+    return SimpleDateFormat(if (now - t < 7 * 86400000L) "EEE d" else "EEE d MMM", Lang.loc).format(java.util.Date(t))
 }
 
 private fun whenLabel(t: Long, now: Long): String {
     val c = Calendar.getInstance().apply { timeInMillis = now }
     val d = Calendar.getInstance().apply { timeInMillis = t }
     val same = c.get(Calendar.DAY_OF_YEAR) == d.get(Calendar.DAY_OF_YEAR) && c.get(Calendar.YEAR) == d.get(Calendar.YEAR)
-    if (same) return "Today " + hm(t)
+    if (same) return tr("Today") + " " + hm(t)
     val n = Calendar.getInstance().apply { timeInMillis = now; add(Calendar.DAY_OF_YEAR, 1) }
-    if (n.get(Calendar.DAY_OF_YEAR) == d.get(Calendar.DAY_OF_YEAR) && n.get(Calendar.YEAR) == d.get(Calendar.YEAR)) return "Tomorrow " + hm(t)
-    return SimpleDateFormat("EEE d", Locale.ENGLISH).format(java.util.Date(t)) + " \u00b7 " + hm(t)
+    if (n.get(Calendar.DAY_OF_YEAR) == d.get(Calendar.DAY_OF_YEAR) && n.get(Calendar.YEAR) == d.get(Calendar.YEAR)) return tr("Tomorrow") + " " + hm(t)
+    return SimpleDateFormat("EEE d", Lang.loc).format(java.util.Date(t)) + " \u00b7 " + hm(t)
 }
 
 
@@ -1634,7 +1634,7 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
     // deux grands écussons en filigrane aux bords, en gris relevé : même un écusson noir se voit sur le fond sombre.
     val goals = extra ?: fx.goals
     fun scorers(t: Team): String = goals.filter { it.teamId == t.id && it.player.isNotBlank() }.groupBy { it.player }.entries
-        .joinToString(" \u00b7 ") { (p, gs) -> p + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " (og)" else "") } }
+        .joinToString(" \u00b7 ") { (p, gs) -> p + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " " + tr("(og)") else "") } }
     // Photo du stade (Wikipédia), retenue une fois trouvée.
     val ctx = LocalContext.current
     var pic by remember(fx.venue) { mutableStateOf(Stadium.cached(ctx, fx.venue)) }
@@ -1667,11 +1667,11 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (fx.emblem.isNotBlank()) { LeagueLogo(fx.emblem, 15.dp); Spacer(Modifier.width(6.dp)) }
-                Text(fx.comp, color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(tr(fx.comp), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Spacer(Modifier.width(8.dp))
-                if (live) { LiveDot(7.dp); Spacer(Modifier.width(5.dp)); Text(minuteLabel(fx, now), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                if (live) { LiveDot(7.dp); Spacer(Modifier.width(5.dp)); Text(tr(minuteLabel(fx, now)), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                 // Rediffusion : « FT · played today » ; à venir : l'heure du coup d'envoi.
-                else Text(if (reair) "FT \u00b7 played ${whenPlayed(fx.kick, now)}" else whenLabel(fx.kick, now), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                else Text(if (reair) tr("FT") + " \u00b7 " + tr("played") + " ${whenPlayed(fx.kick, now)}" else whenLabel(fx.kick, now), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(8.dp))
             // Rediffusion : score final et buteurs (cachés si « Hide scores of re-airings »).
@@ -1904,7 +1904,7 @@ private fun Scorers(fx: Fixture, t: Team, extra: List<Goal>? = null) {
     val l = (extra ?: fx.goals).filter { it.teamId == t.id && it.player.isNotBlank() }
     if (l.isEmpty()) return
     val txt = l.groupBy { it.player }.entries.joinToString(" \u00b7 ") { (p, gs) ->
-        p + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " (og)" else "") }
+        p + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " " + tr("(og)") else "") }
     }
     Text("\u26BD  $txt", color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 46.dp, top = 1.dp))
 }
@@ -1944,15 +1944,15 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
       Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = if (liveRow || reNow != null) 11.dp else 7.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (fx.emblem.isNotBlank()) { LeagueLogo(fx.emblem, 15.dp); Spacer(Modifier.width(5.dp)) }
-            Text((if (fav) "\u2605 " else "") + fx.comp, color = sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text((if (fav) "\u2605 " else "") + tr(fx.comp), color = sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             // Enregistrement prévu ou en cours.
             if (rec) { Text("\u25CF REC", color = Color(0xFFFF6B6B), fontSize = 11.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.width(8.dp)) }
             if (liveRow) {
                 LiveDot(7.dp)
                 Spacer(Modifier.width(5.dp))
-                Text("LIVE", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(tr("LIVE"), color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
-            else if (reair) Text((if (rem) "\u23F0 " else "") + "FT", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            else if (reair) Text((if (rem) "\u23F0 " else "") + tr("FT"), color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             else if (rem) Text("\u23F0", color = fg, fontSize = 13.sp)
         }
         Spacer(Modifier.height(6.dp))
@@ -1982,12 +1982,12 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
         Row {
             // Déjà à l'antenne (heure du guide) : « On air now », avec l'heure du coup d'envoi.
             if (onAir) {
-                Text("On air now", color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                Text(" \u00b7 kick-off " + hm(fx.kick), color = fg, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(tr("On air now"), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                Text(" \u00b7 " + tr("kick-off " + hm(fx.kick)), color = fg, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             } else
-            Text(if (liveRow) minuteLabel(fx, now) else whenLabel(fx.kick, now),
+            Text(if (liveRow) tr(minuteLabel(fx, now)) else whenLabel(fx.kick, now),
                 color = sub, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
-            Text(if (none) "Not on your channels" else if (m.chans.size == 1) niceName(m.chans[0].first.name) else "${m.chans.size} channels",
+            Text(if (none) tr("Not on your channels") else if (m.chans.size == 1) niceName(m.chans[0].first.name) else tr("${m.chans.size} channels"),
                 color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
       }
@@ -2348,13 +2348,13 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
                     if (p.isEmpty()) MatchButtons(btns, if (ctl && !onLine) lit else "", ctl)
                     else PillStrip(if (p == "vers") verSt else chanSt) {
                         if (p == "watch") {
-                            if (!ready) item(key = "#wait") { Text("Searching\u2026", color = Th.text.copy(alpha = 0.72f), fontSize = 15.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) }
+                            if (!ready) item(key = "#wait") { Text(tr("Searching\u2026"), color = Th.text.copy(alpha = 0.72f), fontSize = 15.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) }
                             val pc = parentOfCur()
                             itemsIndexed(opts, key = { _, c -> c.id }) { i, c ->
                                 val playing = c.id == cur.id || pc == c.id
                                 StripTab(c, niceName(c.name), playing, i == sel)
                             }
-                            if (verCount > 0) item(key = "#vers") { StripTab(null, "Other versions", false, sel == opts.size, "$verCount \u203A") }
+                            if (verCount > 0) item(key = "#vers") { StripTab(null, tr("Other versions"), false, sel == opts.size, "$verCount \u203A") }
                         } else {
                             var k = 0
                             for ((parent, vl) in vers) for (v in vl) {
@@ -2366,7 +2366,7 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
                                     val playing = if (orig) false else (cur.id == parent.id && used == v.id) || v.id == cur.id
                                     val nm = niceName(if (orig) parent.name else v.name)
                                     // Un complément seulement pour le flux d'origine, ou si deux versions portent exactement le même nom.
-                                    val more = if (orig) "Original" else if (verFlat.count { niceName(it.name) == nm } > 1) v.cat.replace(RX_EU, "") else ""
+                                    val more = if (orig) tr("Original") else if (verFlat.count { niceName(it.name) == nm } > 1) v.cat.replace(RX_EU, "") else ""
                                     StripTab(v, nm, playing, idx == sel, more)
                                 }
                             }
@@ -2394,7 +2394,7 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
         // Autres matchs en direct (à gauche).
         if (leftP.value > 0.01f) SidePanel(leftP.value, false) {
             PanelHead(if (isRe) "Re-airing now" else "Live now", "")
-            if (leftL.isEmpty()) Text(if (isRe) "No other re-airing on now" else "No other live match on your channels", color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp, bottom = 6.dp))
+            if (leftL.isEmpty()) Text(tr(if (isRe) "No other re-airing on now" else "No other live match on your channels"), color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp, bottom = 6.dp))
             androidx.compose.foundation.lazy.LazyColumn(state = listState, modifier = Modifier.height(leftRowH * leftL.size.coerceAtMost(visL).coerceAtLeast(1))) {
                 itemsIndexed(leftL, key = { _, x -> x.key }) { i, x ->
                     val xl = isLive(x.fx, clock)
@@ -2405,10 +2405,10 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
                     PlayerRow(i == sel, leftRowH) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (x.fx.emblem.isNotBlank()) { LeagueLogo(x.fx.emblem, 13.dp); Spacer(Modifier.width(5.dp)) }
-                            Text((if (fav(x)) "\u2605 " else "") + x.fx.comp, color = Th.w.copy(alpha = 0.6f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text((if (fav(x)) "\u2605 " else "") + tr(x.fx.comp), color = Th.w.copy(alpha = 0.6f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             if (x.key == m?.key) Text("\u25B6 ", color = Th.w.copy(alpha = 0.8f), fontSize = 11.sp)
-                            if (xl) { LiveDot(6.dp); Spacer(Modifier.width(4.dp)); Text(minuteLabel(x.fx, clock), color = Th.w, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-                            else if (isRe) Text("FT", color = Th.w, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            if (xl) { LiveDot(6.dp); Spacer(Modifier.width(4.dp)); Text(tr(minuteLabel(x.fx, clock)), color = Th.w, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                            else if (isRe) Text(tr("FT"), color = Th.w, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.height(2.dp))
                         TeamLine(x.fx.home, Th.w, 13.sp, 18.dp, if (showSc) x.fx.sh else null)
@@ -2519,7 +2519,7 @@ private fun SidePanel(p: Float, right: Boolean, content: @Composable ColumnScope
 @Composable
 private fun PanelHead(title: String, sub: String) {
     Column(Modifier.padding(start = 10.dp, bottom = 8.dp)) {
-        Text(title, color = Th.w, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(tr(title), color = Th.w, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         if (sub.isNotEmpty()) Text(sub, color = Th.w.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -2580,7 +2580,7 @@ private fun MatchButtons(list: List<Pair<String, String>>, lit: String, show: Bo
     if (!show) Spacer(Modifier.fillMaxWidth().height(56.dp))
     else FootPill {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            for (b in list) PillTab(b.second, false, b.first == lit, Modifier.width(126.dp), hPad = 6.dp, follows = false)
+            for (b in list) PillTab(tr(b.second), false, b.first == lit, Modifier.width(126.dp), hPad = 6.dp, follows = false)
         }
     }
 }
@@ -2621,7 +2621,7 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
         val twins = by.keys.groupBy { surname(it) }.filter { it.value.size > 1 }.keys
         return by.entries.map { (p, gs) ->
             val n = surname(p).let { if (it in twins) p else it }
-            (n + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " (og)" else "") }).replace(' ', '\u00a0')
+            (n + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " " + tr("(og)") else "") }).replace(' ', '\u00a0')
         }
     }
     val played = live || (now > fx.kick && fx.sh != null)
@@ -2675,7 +2675,7 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
                     .background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to hc.copy(alpha = 0.22f), 0.5f to Color.Transparent, 1f to ac.copy(alpha = 0.22f))),
                 contentAlignment = Alignment.Center
             ) {
-                if (hide || !played || wait) Text(if (hide) "FT" else if (played) "\u2013" else "vs", color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                if (hide || !played || wait) Text(if (hide) tr("FT") else if (played) "\u2013" else "vs", color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                 else Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${fx.sh ?: 0}", color = Th.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
                     Text("  /  ", color = Th.w.copy(alpha = 0.35f), fontSize = 22.sp)

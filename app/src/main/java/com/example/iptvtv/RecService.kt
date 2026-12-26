@@ -110,11 +110,12 @@ class RecService : Service() {
     }
 
     private fun note(): Notification {
+        Lang.load(this)     // app fermée : le service peut tourner sans l'écran
         val on = try { Dvr.current(this) } catch (e: Exception) { emptyList() }
         if (Build.VERSION.SDK_INT >= 26) {
             // Discrète : ni son, ni bulle par-dessus l'image.
             (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-                .createNotificationChannel(NotificationChannel(CHAN, "Recording", NotificationManager.IMPORTANCE_LOW))
+                .createNotificationChannel(NotificationChannel(CHAN, tr("Recording"), NotificationManager.IMPORTANCE_LOW))
         }
         @Suppress("DEPRECATION")
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHAN) else Notification.Builder(this)

@@ -93,17 +93,17 @@ fun WelcomeScreen(onSource: (Source) -> Unit, onRestore: (List<Source>, Cfg, org
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 EliteLogo(Modifier.size(64.dp))
                 Spacer(Modifier.height(18.dp))
-                Text("Restoring\u2026", color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(tr("Restoring\u2026"), color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
-                Text("Elite TV restarts by itself. If it closes, just open it again.", color = Th.sub, fontSize = 13.sp)
+                Text(tr("Elite TV restarts by itself. If it closes, just open it again."), color = Th.sub, fontSize = 13.sp)
             }
         }
         else if (Welcome.page.isEmpty()) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             EliteLogo(Modifier.size(60.dp))
             Spacer(Modifier.height(16.dp))
-            Text("Welcome to Elite TV", color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Welcome to Elite TV"), color = Th.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
-            Text("Add your TV subscription to start", color = Th.sub, fontSize = 14.sp)
+            Text(tr("Add your TV subscription to start"), color = Th.sub, fontSize = 14.sp)
             Spacer(Modifier.height(26.dp))
             val reqs = remember { List(3) { FocusRequester() } }
             LaunchedEffect(Unit) {
@@ -128,7 +128,7 @@ fun WelcomeScreen(onSource: (Source) -> Unit, onRestore: (List<Source>, Cfg, org
 }
 
 @Composable
-private fun WErr(t: String) { if (t.isNotEmpty()) Text("\u26A0  $t", color = Color(0xFFFFB4A9), fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
+private fun WErr(t: String) { if (t.isNotEmpty()) Text("\u26A0  " + tr(t), color = Color(0xFFFFB4A9), fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
 
 @Composable
 private fun WTile(kind: Int, title: String, sub: String, req: FocusRequester, onClick: () -> Unit) {
@@ -147,9 +147,9 @@ private fun WTile(kind: Int, title: String, sub: String, req: FocusRequester, on
     ) {
         WIcon(kind, if (solid) Th.focusText else if (f) Th.sel else Th.text.copy(alpha = 0.8f))
         Spacer(Modifier.weight(1f))
-        Text(title, color = ink, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+        Text(tr(title), color = ink, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2)
         Spacer(Modifier.height(2.dp))
-        Text(sub, color = if (solid) Th.focusSub else Th.sub, fontSize = 12.sp, maxLines = 1)
+        Text(tr(sub), color = if (solid) Th.focusSub else Th.sub, fontSize = 12.sp, maxLines = 1)
     }
 }
 
@@ -191,7 +191,7 @@ private fun WButton(label: String, main: Boolean, onClick: () -> Unit) {
             .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.border(1.dp, Color.White.copy(alpha = 0.12f), sh))
             .clickable(remember { MutableInteractionSource() }, null) { onClick() },
         contentAlignment = Alignment.Center
-    ) { Text(label, color = if (solid) Th.focusText else Th.text, fontSize = 14.sp, fontWeight = if (main) FontWeight.Bold else FontWeight.Medium, maxLines = 1) }
+    ) { Text(tr(label), color = if (solid) Th.focusText else Th.text, fontSize = 14.sp, fontWeight = if (main) FontWeight.Bold else FontWeight.Medium, maxLines = 1) }
 }
 
 @Composable
@@ -230,9 +230,9 @@ private fun WelcomeForm(m3u: Boolean, onFile: () -> Unit, onSource: (Source) -> 
         }
     }
     Column(Modifier.width(380.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(if (m3u) "Playlist link" else "Username and password", color = Th.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(tr(if (m3u) "Playlist link" else "Username and password"), color = Th.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(2.dp))
-        Text("Your provider sent you " + (if (m3u) "this link" else "these"), color = Th.sub, fontSize = 13.sp)
+        Text(tr("Your provider sent you " + (if (m3u) "this link" else "these")), color = Th.sub, fontSize = 13.sp)
         Spacer(Modifier.height(14.dp))
         if (m3u) PInput("Playlist address (URL)", Welcome.url, { Welcome.url = it }, autoFocus = true)
         else {
@@ -276,11 +276,11 @@ fun FirstLoad(status: String, count: Int, onDone: () -> Unit, onFail: (String) -
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             EliteLogo(Modifier.size(64.dp))
             Spacer(Modifier.height(18.dp))
-            Text("Getting everything ready", color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Getting everything ready"), color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(14.dp))
-            Text(if (count > 0) "\u2713  $count channels found" else "Loading channels\u2026", color = if (count > 0) Th.text else Th.sub, fontSize = 14.sp)
+            Text(if (count > 0) "\u2713  " + tr("$count channels found") else tr("Loading channels\u2026"), color = if (count > 0) Th.text else Th.sub, fontSize = 14.sp)
             Spacer(Modifier.height(4.dp))
-            Text(if (g != null) "Loading guide ${g.groupValues[1]} of ${g.groupValues[2]}\u2026" else "", color = Th.sub, fontSize = 14.sp)
+            Text(if (g != null) tr("Loading guide ${g.groupValues[1]} of ${g.groupValues[2]}\u2026") else "", color = Th.sub, fontSize = 14.sp)
             Spacer(Modifier.height(18.dp))
             Box(Modifier.width(240.dp).height(3.dp).background(Color.White.copy(alpha = 0.18f))) {
                 Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).height(3.dp).background(Th.sel))

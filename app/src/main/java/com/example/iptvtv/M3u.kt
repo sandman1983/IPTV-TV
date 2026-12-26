@@ -169,11 +169,11 @@ suspend fun loadSource(ctx: Context, s: Source): Pair<List<Channel>, String> = w
 
 // Informations de compte Xtream (statut, expiration, connexions).
 suspend fun fetchAccount(s: Source): String = withContext(Dispatchers.IO) {
-    if (s.type != "xtream") return@withContext tr("Account info is only available for Xtream sources.")
+    if (s.type != "xtream") return@withContext "Account info is only available for Xtream sources."
     try {
         val j = org.json.JSONObject(get("${s.host}/player_api.php?username=${s.user}&password=${s.pass}"))
-        val u = j.optJSONObject("user_info") ?: return@withContext tr("No answer from the server: wrong host, username or password.")
-        if (u.optInt("auth", 1) == 0) return@withContext tr("Login refused: wrong username or password.")
+        val u = j.optJSONObject("user_info") ?: return@withContext "No answer from the server: wrong host, username or password."
+        if (u.optInt("auth", 1) == 0) return@withContext "Login refused: wrong username or password."
         OneLine.setMax(null, s.host, s.user, u.optString("max_connections").toIntOrNull() ?: 0)
         val st = u.optString("status")
         val exp = u.optString("exp_date")
@@ -185,9 +185,9 @@ suspend fun fetchAccount(s: Source): String = withContext(Dispatchers.IO) {
             if (d < 0) " (expired)" else " ($d days left)"
         }
         listOfNotNull("Status: $st", "Expires: $expTxt$left", "Connections: ${u.optString("active_cons")} / ${u.optString("max_connections")}",
-            if (u.optString("is_trial") == "1") "Trial account" else null).joinToString("\n") { tr(it) }
+            if (u.optString("is_trial") == "1") "Trial account" else null).joinToString("\n")
     } catch (ex: Exception) {
-        tr("Cannot reach the server: " + (ex.message ?: ex.javaClass.simpleName))
+        "Cannot reach the server: " + (ex.message ?: ex.javaClass.simpleName)
     }
 }
 

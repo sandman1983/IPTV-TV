@@ -35,7 +35,7 @@ object Lang {
         (if (android.os.Build.VERSION.SDK_INT >= 24) k.locales[0] else k.locale).language
     } catch (e: Exception) { "en" }
 
-    private val fr by lazy { LangDict(LANG_FR) }
+    private val fr by lazy { LangDict(LANG_FR + "\n" + LANG_FR2) }
     internal fun dict(): LangDict? = if (code == "fr") fr else null
 }
 
@@ -78,7 +78,7 @@ fun nextWord(): String = if (Lang.code == "en") "Next" else tr("Up next")
 // Dictionnaire : une ligne « anglais => traduction ». Parties variables : {n} un nombre, {} un texte gardé tel quel, {t} un texte
 // traduit à son tour. À droite, {} les reprend dans l'ordre (ou {1}, {2}… pour en changer).
 class LangDict(src: String) {
-    private class Rule(val rx: Regex, val kinds: List<Boolean>, val out: String)
+    private class Rule(val rx: Regex, val kinds: List<Boolean>, val out: String, val weight: Int)
     private val exact = HashMap<String, String>()
     private val rules = ArrayList<Rule>()
     private val seen = ConcurrentHashMap<String, String>()
@@ -100,10 +100,10 @@ class LangDict(src: String) {
                 p = m.range.last + 1
             }
             sb.append(Regex.escape(en.substring(p)))
-            rules.add(Rule(Regex(sb.toString(), RegexOption.DOT_MATCHES_ALL), kinds, to))
+            rules.add(Rule(Regex(sb.toString(), RegexOption.DOT_MATCHES_ALL), kinds, to, hole.replace(en, "").length))
         }
         // La règle la plus précise d'abord (« Every channel of {} » avant « Every {t} »).
-        rules.sortByDescending { it.rx.pattern.length - 25 * it.kinds.size }
+        rules.sortByDescending { it.weight }
     }
 
     fun has(s: String): Boolean = find(s) != null

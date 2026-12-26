@@ -2922,7 +2922,7 @@ fun SettingsHub(
             if (s != null) {
                 LaunchedEffect(s.id) { accTxt = fetchAccount(s) }
                 PanelShell(s.name + " : account", { back() }, actions = { PButton("Back", { back() }) }) {
-                    item { PInfo(accTxt) }
+                    item { PInfo(accTxt.split("\n").joinToString("\n") { tr(it) }) }
                 }
             }
         }

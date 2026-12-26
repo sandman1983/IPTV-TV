@@ -734,8 +734,8 @@ OK = use this picture => OK = utiliser cette image
 
 # Menus des films et séries
 View details => Voir la fiche
-Remove from My List => Retirer de la liste
-Add to My List => Ajouter à la liste
+Remove from My List => Retirer de « À voir »
+Add to My List => Ajouter à « À voir »
 Mark as unwatched => Marquer comme non vu
 Mark as watched => Marquer comme vu
 Remove from Continue watching => Retirer de « Reprendre »
