@@ -238,27 +238,29 @@ fun parseDate(f: SimpleDateFormat, s: String?): Long =
 // du nouveau panneau doivent ignorer ses répétitions et son relâchement.
 object HoldGuard {
     @Volatile var block = false
-    @Volatile var since = 0L
+    @Volatile var since = 0L        // heure de l'appui long
+    var sinceUp = 0L                // la même, dans l'horloge des touches
+    var last = 0L                   // dernier événement OK de cet appui
+    var released = false            // la touche a vraiment été relâchée depuis
 }
 
 // Renvoie true si l'événement doit être ignoré (suite d'un appui long déjà traité).
-// - Les répétitions (touche maintenue) sont toujours ignorées tant que la garde est active.
-// - Quand une nouvelle fenêtre s'ouvre, l'ancienne reçoit un faux "relâchement" : on l'ignore pendant 0,3 s.
-// - Un vrai nouvel appui (repeatCount 0) est accepté après 0,45 s.
+// Un délai fixe ne suffisait pas : un panneau lent à s'ouvrir (Football) recevait la fin de l'appui long après ce délai et la
+// prenait pour un nouvel appui (une chaîne était choisie toute seule). Un nouvel appui est donc reconnu à la touche elle-même :
+// enfoncée après l'appui long, et relâchée entre les deux (ou plus aucun signe d'elle depuis 0,7 s, si le relâchement s'est perdu).
+// Quand une nouvelle fenêtre s'ouvre, l'ancienne reçoit un faux « relâchement » (annulé) : il ne compte pas.
 fun holdGuard(ev: KeyEvent): Boolean {
     val k = ev.key
     if (k != Key.DirectionCenter && k != Key.Enter && k != Key.NumPadEnter) return false
     if (!HoldGuard.block) return false
-    val age = System.currentTimeMillis() - HoldGuard.since
+    val n = ev.nativeKeyEvent
     if (ev.type == KeyEventType.KeyDown) {
-        // Nouvel appui accepté dès 0,45 s (avant : 1,2 s, il fallait attendre avant que OK réponde).
-        if (ev.nativeKeyEvent.repeatCount == 0 && age > 450) {
+        if (n.repeatCount == 0 && n.downTime > HoldGuard.sinceUp && (HoldGuard.released || n.eventTime - HoldGuard.last > 700)) {
             HoldGuard.block = false
             return false
         }
-        return true
-    }
-    if (ev.type == KeyEventType.KeyUp && age > 300) HoldGuard.block = false
+    } else if (ev.type == KeyEventType.KeyUp && !n.isCanceled) HoldGuard.released = true
+    HoldGuard.last = n.eventTime
     return true
 }
 
@@ -266,19 +268,27 @@ fun holdGuard(ev: KeyEvent): Boolean {
 fun okLong(ev: KeyEvent, fired: BooleanArray, onShort: () -> Unit, onLong: () -> Unit): Boolean {
     val k = ev.key
     if (k != Key.DirectionCenter && k != Key.Enter && k != Key.NumPadEnter) return false
-    val rc = ev.nativeKeyEvent.repeatCount
+    val n = ev.nativeKeyEvent
+    val rc = n.repeatCount
     if (ev.type == KeyEventType.KeyDown) {
         if (rc == 0) {
             fired[0] = false
+            if (HoldGuard.released) HoldGuard.block = false
         } else if (rc == 1 && !fired[0]) {
             fired[0] = true
             HoldGuard.block = true
             HoldGuard.since = System.currentTimeMillis()
+            HoldGuard.sinceUp = android.os.SystemClock.uptimeMillis()
+            HoldGuard.released = false
             onLong()
         }
+        HoldGuard.last = n.eventTime
         return true
     }
     if (ev.type == KeyEventType.KeyUp) {
+        // Relâchement annulé (la fenêtre vient de perdre la main) : ce n'est pas un appui court.
+        if (n.isCanceled) return true
+        if (HoldGuard.block) { HoldGuard.released = true; HoldGuard.last = n.eventTime }
         if (!fired[0]) onShort()
         fired[0] = false
         return true

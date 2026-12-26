@@ -1913,7 +1913,7 @@ private fun Scorers(fx: Fixture, t: Team, extra: List<Goal>? = null) {
 @Composable
 private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: Boolean, onAir: Boolean, fav: Boolean, req: FocusRequester, onFocus: () -> Unit, onLong: () -> Unit, reair: Boolean = false, reNow: Pair<Channel, Prog>? = null, own: Modifier = Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val fired = remember { booleanArrayOf(false) }
+    val fired = remember { booleanArrayOf(true) }
     val none = m.chans.isEmpty()
     // Sélection habituelle de l'app : cadre de verre lumineux (fond plein seulement en thème Contraste élevé).
     val bg = Th.cell
