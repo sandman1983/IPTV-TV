@@ -562,6 +562,7 @@ class MainActivity : ComponentActivity() {
         GuideDays.load(this)
         setupImages(this)
         Th.load(this)
+        Lang.load(this)
         Catchup.load(this)
         // Retour après que le système a fermé l'écran (mais pas l'app) : si les chaînes ne sont plus en mémoire,
         // on remontre l'écran de démarrage plutôt qu'un accueil vide qui ne répond pas.
@@ -1861,7 +1862,7 @@ fun App() {
                 else PanelDialog("Recording until " + hm(lr.stop), { lineAsk = null }, side = PSide("Recording") { _ -> RecItemCard(lr) }) {
                     item { PItem("Keep recording", "Stay where you are", { lineAsk = null }, autoFocus = true, leading = { f -> VMenuIcon("rec", f) }) }
                     item {
-                        PItem("Stop it and watch", la.name, {
+                        PItem("Stop it and watch", own(la.name), {
                             lineAsk = null
                             switching[0] = true
                             lineScope.launch {
@@ -1885,9 +1886,9 @@ fun App() {
                 else {
                     fun line(x: Rec) = niceName(x.chName) + " · " + hm(x.start) + " – " + hm(x.stop)
                     PanelDialog("Two recordings at the same time", { OneLine.clash = null }, side = PSide("Recording") { _ -> RecItemCard(nw) }) {
-                        item { PItem("Keep " + od.title, line(od), { OneLine.clash = null; Dvr.remove(ctx, nw.id) }, autoFocus = true, leading = { f -> VMenuIcon("rec", f) }) }
+                        item { PItem("Keep " + own(od.title), line(od), { OneLine.clash = null; Dvr.remove(ctx, nw.id) }, autoFocus = true, leading = { f -> VMenuIcon("rec", f) }) }
                         item {
-                            PItem("Record " + nw.title + " instead", line(nw), {
+                            PItem("Record " + own(nw.title) + " instead", line(nw), {
                                 OneLine.clash = null
                                 Dvr.unrec(ctx, od.id)
                             }, leading = { f -> VMenuIcon("rec", f) })

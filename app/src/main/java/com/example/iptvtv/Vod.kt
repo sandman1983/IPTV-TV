@@ -2265,7 +2265,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                     })
                 }
                 item { PItem("Rename", "", { renText = label; renCat = cm; catMenu = null }) }
-                if (names.containsKey(cm.key)) item { PItem("Original name", cm.name, { VodPrefs.rename(ctx, cm.key, ""); close() }) }
+                if (names.containsKey(cm.key)) item { PItem("Original name", own(cm.name), { VodPrefs.rename(ctx, cm.key, ""); close() }) }
                 item { PItem("Hide this category", "", {
                     // La sélection va sur la catégorie qui prend sa place (ou celle d'avant si c'était la dernière).
                     val ci = allCats.indexOfFirst { it.key == cm.key }
@@ -2347,10 +2347,10 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             ) {
                 if (isCats) items(hc.size) { i ->
                     val c = hc[i]
-                    PItem(VodPrefs.names[c.key] ?: catLabel(c.name), countryLabel(vodCountry(c, cfg, ccMap)), { VodPrefs.hideCat(ctx, c.key, false) }, autoFocus = i == 0)
+                    PItem(own(VodPrefs.names[c.key] ?: catLabel(c.name)), countryLabel(vodCountry(c, cfg, ccMap)), { VodPrefs.hideCat(ctx, c.key, false) }, autoFocus = i == 0)
                 } else items(hv.size) { i ->
                     val e = hv[i]
-                    PItem(e.value, "", { VodPrefs.showVod(ctx, e.key) }, autoFocus = i == 0)
+                    PItem(own(e.value), "", { VodPrefs.showVod(ctx, e.key) }, autoFocus = i == 0)
                 }
             }
         }
@@ -3447,7 +3447,7 @@ private fun SeriesPanel(v: Vod, s: Source?, onPlay: (Ep, Boolean) -> Unit, onClo
             val eps = d?.eps?.get(season).orEmpty()
             key(season, d != null) {
                 PanelShell(
-                    if (d == null) v.title else "Season $season", onClose, true,
+                    if (d == null) own(v.title) else "Season $season", onClose, true,
                     scrollTo = eps.indexOfFirst { it.id == target?.id }.coerceAtLeast(0)
                 ) {
                     if (d == null) item { PItem(if (failed) "Couldn't load the episodes" else "Loading episodes…", "", onClose, autoFocus = true) }
@@ -3460,7 +3460,7 @@ private fun SeriesPanel(v: Vod, s: Source?, onPlay: (Ep, Boolean) -> Unit, onClo
                         val left = if (part) ((w!!.second - w.first) / 60000L).coerceAtLeast(1L) else 0L
                         val sub = listOfNotNull(durLabel(dur).ifBlank { null }, if (done) "✓ Watched" else if (part) "${barDur(left * 60000L)} left" else null).joinToString(" · ")
                         PItem(
-                            "E${e.num} · " + e.title.ifBlank { "Episode ${e.num}" }, sub, { onPlay(e, !part) },
+                            own("E${e.num} · " + e.title.ifBlank { tr("Episode") + " ${e.num}" }), sub, { onPlay(e, !part) },
                             autoFocus = if (target != null && target.season == season) e.id == target.id else idx == 0,
                             // Appui long sur un épisode commencé : depuis le début.
                             onLong = if (part) ({ onPlay(e, true) }) else null

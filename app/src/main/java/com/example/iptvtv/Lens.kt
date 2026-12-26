@@ -345,7 +345,7 @@ fun LensGuide(
         val remId = "${dch.id}_${dp.start}_rem"
         val hasRec = recs.any { it.id == recId && (it.state == "scheduled" || it.state == "recording") }
         val hasRem = recs.any { it.id == remId && it.state == "scheduled" }
-        PanelDialog(dp.title, { dvrFor = null }, actions = { PButton("Close", { dvrFor = null }) }) {
+        PanelDialog(own(dp.title), { dvrFor = null }, actions = { PButton("Close", { dvrFor = null }) }) {
             item { PInfo(niceName(dch.name) + "  ·  " + hm(dp.start) + " - " + hm(dp.stop)) }
             item {
                 PItem(

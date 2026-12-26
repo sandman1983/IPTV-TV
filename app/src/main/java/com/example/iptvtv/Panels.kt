@@ -262,7 +262,7 @@ private fun SNavItem(id: String, label: String, active: Boolean, focusMe: Boolea
             Spacer(Modifier.width(12.dp))
         }
         Text(
-            label, color = ink,
+            trNav(label), color = ink,
             fontSize = 15.sp, fontWeight = if (active || f) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
         )
@@ -313,7 +313,7 @@ fun RecItemCard(r: Rec) {
             }
             Text(niceName(r.chName), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        val day = SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(r.start))
+        val day = SimpleDateFormat("EEE d MMM", Lang.loc).format(Date(r.start))
         Text("$day · " + hm(r.start) + " – " + hm(r.stop), color = Th.sub, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
         val badge = when {
             r.state == "recording" -> "REC" to Color(0xFFE53935)
@@ -356,7 +356,7 @@ fun DvrMenu(
     val hasRem = recs.any { it.id == "${ch.id}_${p.start}_rem" && it.state == "scheduled" }
     val isOn = recs.any { it.id == "${ch.id}_${p.start}_rec" && it.state == "recording" }
     val live = p.start <= nowMs && nowMs < p.stop
-    PanelDialog(p.title, onClose, actions = { PButton("Close", onClose) }, side = PSide("Record") { _ -> RecSideCard(ch, p, hasRec, hasRem) }) {
+    PanelDialog(own(p.title), onClose, actions = { PButton("Close", onClose) }, side = PSide("Record") { _ -> RecSideCard(ch, p, hasRec, hasRem) }) {
         // En cours : regarder d'abord.
         if (live) item { PItem("Watch now", "", { onWatch() }, autoFocus = true, leading = { f -> VMenuIcon("play", f) }) }
         // À venir mais déjà dans le VOD (comme Sky « disponible maintenant ») : pas besoin d'attendre la diffusion.
@@ -374,7 +374,7 @@ fun DvrMenu(
             PItem(
                 if (isOn) "Stop recording" else if (hasRec) "Cancel recording" else "Record",
                 if (isOn) "What is already recorded is kept" else if (hasRec) "" else if (live) "Starts now" else "Recorded automatically at start time",
-                { onDvr(ch, p, if (hasRec) "unrec" else "rec"); onDone(if (isOn) "Recording stopped" else if (hasRec) "Removed schedule" else "Scheduled recording"); onClose() },
+                { onDvr(ch, p, if (hasRec) "unrec" else "rec"); onDone(tr(if (isOn) "Recording stopped" else if (hasRec) "Removed schedule" else "Scheduled recording")); onClose() },
                 autoFocus = !live && !remind && onVod == null, leading = { f -> VMenuIcon(if (isOn) "stop" else if (hasRec) "unrec" else "rec", f) }
             )
         }
@@ -408,10 +408,10 @@ fun CatSideCard(name: String, country: String, total: Int, hidden: Int) {
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             GlobeIcon(Th.sub, Modifier.size(14.dp))
             Spacer(Modifier.width(6.dp))
-            Text(country, color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(tr(country), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(
-            "$total channel" + (if (total == 1) "" else "s") + (if (hidden > 0) " · $hidden hidden" else ""),
+            tr("$total channel" + (if (total == 1) "" else "s") + (if (hidden > 0) " · $hidden hidden" else "")),
             color = Th.sub, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp)
         )
     }
@@ -467,7 +467,7 @@ fun RecSideCard(ch: Channel, p: Prog, rec: Boolean, rem: Boolean) {
             }
             Text(niceName(ch.name), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        val day = SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(p.start))
+        val day = SimpleDateFormat("EEE d MMM", Lang.loc).format(Date(p.start))
         Text("$day · " + hm(p.start) + " – " + hm(p.stop), color = Th.sub, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
         if (rec || rem) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (rec) { if (ch.id in RecNow.ids && p.start <= System.currentTimeMillis() && System.currentTimeMillis() < p.stop) SideBadge("REC", Color(0xFFE53935)) else SideBadge("SCHEDULED", Th.sel) }
@@ -484,7 +484,7 @@ private fun SideBadge(t: String, c: Color) {
     ) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(c))
         Spacer(Modifier.width(5.dp))
-        Text(t, color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(tr(t), color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -770,7 +770,7 @@ fun PanelShell(
             Box(Modifier.weight(1f).fillMaxHeight().background(Brush.horizontalGradient(0f to Color.Transparent, 0.55f to Th.guideBg.copy(alpha = 0.55f), 1f to Th.guideBg)))
             Column(Modifier.width(196.dp).fillMaxHeight().background(Th.guideBg).padding(start = 14.dp, end = 10.dp, top = 28.dp)) {
                 if (snav?.head != null) Box(Modifier.padding(start = 6.dp, bottom = 16.dp)) { snav.head?.invoke() }
-                else Text(if (snav != null) "Settings" else if (toolsLeft) "Tools" else side!!.label, color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
+                else Text(tr(if (snav != null) "Settings" else if (toolsLeft) "Tools" else side!!.label), color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
                 if (snav != null) {
                     SNavItems(snav)
                 } else {
@@ -799,7 +799,7 @@ fun PanelShell(
             Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, end = 16.dp, top = 28.dp)) {
                 if (title.isNotEmpty()) {
                     Text(
-                        title, color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                        tr(title), color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
                     )
@@ -974,7 +974,7 @@ fun SNavFrame(snav: SNav?, content: @Composable () -> Unit) {
             Column(Modifier.width(196.dp).fillMaxHeight().background(Th.guideBg).padding(start = 14.dp, end = 10.dp, top = 28.dp)) {
                 val h = snav.head
                 if (h != null) Box(Modifier.padding(start = 6.dp, bottom = 16.dp)) { h() }
-                else Text("Settings", color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
+                else Text(tr("Settings"), color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
                 SNavItems(snav)
             }
             Box(Modifier.width(1.dp).fillMaxHeight().background(Th.divider))
@@ -1172,14 +1172,14 @@ fun PItem(
         }
         Column(Modifier.weight(1f)) {
             Text(
-                title, color = if (f) (if (Th.solidFocus) Th.focusText else P_DARK) else Th.text, fontSize = titleSize.sp, fontWeight = FontWeight.Medium,
+                tr(title), color = if (f) (if (Th.solidFocus) Th.focusText else P_DARK) else Th.text, fontSize = titleSize.sp, fontWeight = FontWeight.Medium,
                 maxLines = 1, softWrap = false, overflow = if (f) TextOverflow.Clip else TextOverflow.Ellipsis,
                 modifier = if (f) Modifier.basicMarquee() else Modifier
             )
             if (subView != null) subView(f)
             else if (sub.isNotBlank()) {
                 Text(
-                    sub, color = if (f) (if (Th.solidFocus) Th.focusSub else P_SUB_DARK) else P_SUB, fontSize = 12.sp,
+                    tr(sub), color = if (f) (if (Th.solidFocus) Th.focusSub else P_SUB_DARK) else P_SUB, fontSize = 12.sp,
                     maxLines = 1, softWrap = false, overflow = if (f) TextOverflow.Clip else TextOverflow.Ellipsis,
                     modifier = if (f) Modifier.basicMarquee() else Modifier
                 )
@@ -1242,7 +1242,7 @@ fun PValue(title: String, value: String, onClick: () -> Unit, autoFocus: Boolean
         title, "", onClick, autoFocus = autoFocus,
         trailing = { f ->
             Text(
-                "$value  ›", color = if (f) (if (Th.solidFocus) Th.focusSub else P_SUB_DARK) else P_SUB,
+                "${tr(value)}  ›", color = if (f) (if (Th.solidFocus) Th.focusSub else P_SUB_DARK) else P_SUB,
                 fontSize = 14.sp, maxLines = 1, softWrap = false
             )
         }
@@ -1296,7 +1296,7 @@ fun PButton(label: String, onClick: () -> Unit, autoFocus: Boolean = false) {
             val ink = if (f) (if (Th.solidFocus) Th.focusText else Th.text) else Th.sub
             ToolIcon(label, ink)
             Spacer(Modifier.width(12.dp))
-            Text(label, color = ink, fontSize = 15.sp, fontWeight = if (f) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(tr(label), color = ink, fontSize = 15.sp, fontWeight = if (f) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         return
     }
@@ -1317,7 +1317,7 @@ fun PButton(label: String, onClick: () -> Unit, autoFocus: Boolean = false) {
             .padding(horizontal = 12.dp, vertical = if (two) 7.dp else 8.dp)
     ) {
         Text(
-            label, color = if (f) (if (two && Th.solidFocus) Th.focusText else P_DARK) else Th.text,
+            tr(label), color = if (f) (if (two && Th.solidFocus) Th.focusText else P_DARK) else Th.text,
             fontSize = if (two) 15.sp else 16.sp, fontWeight = if (f && two) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1
         )
     }
@@ -1326,7 +1326,7 @@ fun PButton(label: String, onClick: () -> Unit, autoFocus: Boolean = false) {
 @Composable
 fun PHeader(t: String) {
     Text(
-        t.uppercase(), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        tr(t).uppercase(), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp)
     )
 }
@@ -1334,7 +1334,7 @@ fun PHeader(t: String) {
 @Composable
 fun PInfo(text: String, error: Boolean = false) {
     Text(
-        text, color = if (error) Th.err else Th.text, fontSize = 13.sp,
+        tr(text), color = if (error) Th.err else Th.text, fontSize = 13.sp,
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
     )
 }
@@ -1366,7 +1366,7 @@ fun PInput(label: String, value: String, onChange: (String) -> Unit, autoFocus: 
     val dens = androidx.compose.ui.platform.LocalDensity.current
     val co = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     Column(Modifier.fillMaxWidth().padding(vertical = 3.dp).onGloballyPositioned { co[0] = it }) {
-        Text(label, color = if (foc) Th.text else P_SUB, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp))
+        Text(tr(label), color = if (foc) Th.text else P_SUB, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp))
         androidx.compose.foundation.text.BasicTextField(
             value = value, onValueChange = onChange, singleLine = true,
             // Mot de passe : points à l'écran.
@@ -1510,7 +1510,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
         return "$name   $selT/$totT"
     }
     val snav = SNav(sec, navFocus, navItems, head = {
-        Text("Audio & subtitles", color = Th.sel, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(tr("Audio & subtitles"), color = Th.sel, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }, focusId = sec, focusGo = true) { sec = it; sub = "" }
     PanelDialogHost(onClose) {
         // Pas de voile gris : la vidéo reste nette à gauche.
@@ -1586,7 +1586,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
                                 ).joinToString(" · ")
                                 item {
                                     // Nom de la version en entier (plus petit), langue et détails dessous.
-                                    PRadio(x.release, det, false, {
+                                    PRadio(own(x.release), det, false, {
                                         busy = true
                                         osScope.launch {
                                             try { online!!.pick(x); backTo = "track"; sub = "" } catch (e: Exception) {
@@ -1666,7 +1666,7 @@ fun TracksDialog(tracks: Tracks, exo: ExoPlayer, pic: Int = -1, onPic: (Int) -> 
 // Libellé court d'une piste : langue en gros, détails (VFI, Forced, 5.1…) en petit dessous.
 fun trackParts(f: androidx.media3.common.Format, n: Int): Pair<String, String> {
     val lang = f.language
-    val ln = if (lang != null && lang != "und") Locale(lang).getDisplayLanguage(Locale.ENGLISH).replaceFirstChar { it.uppercase() } else ""
+    val ln = if (lang != null && lang != "und") Locale(lang).getDisplayLanguage(Lang.loc).replaceFirstChar { it.uppercase() } else ""
     val raw = (f.label ?: "").trim()
     val main = ln.ifBlank { raw.ifBlank { "Track $n" } }
     val det = ArrayList<String>()
@@ -1912,7 +1912,7 @@ fun ChannelEditor(
                                 val p = now?.takeIf { it.stop > t } ?: Prog(niceName(e.name), "", "", "", t, t + 2 * 3600_000L)
                                 ok = Dvr.startNow(lctx, e, p, cfg)
                             }
-                            if (ok) android.widget.Toast.makeText(lctx, if (on != null) "Recording stopped" else "Recording started", android.widget.Toast.LENGTH_SHORT).show()
+                            if (ok) android.widget.Toast.makeText(lctx, tr(if (on != null) "Recording stopped" else "Recording started"), android.widget.Toast.LENGTH_SHORT).show()
                             onClose()
                         },
                         leading = { f -> VMenuIcon(if (on != null) "stop" else "rec", f) }
@@ -1939,7 +1939,7 @@ fun ChannelEditor(
                     val v = vers[i]
                     val q = Versions.quality(v.name)
                     val on = inUse == v.id
-                    PItem(niceName(v.name), listOfNotNull(if (on) "In use" else null, q.ifBlank { null }, if (v.hidden) "Hidden" else null, v.cat).joinToString(" · "),
+                    PItem(own(niceName(v.name)), listOfNotNull(if (on) "In use" else null, q.ifBlank { null }, if (v.hidden) "Hidden" else null, own(v.cat)).joinToString(" · "),
                         { onVersion?.invoke(v); onClose() }, icon = v.icon, autoFocus = on)
                 }
             }
@@ -1947,10 +1947,10 @@ fun ChannelEditor(
                 // Favoris : dans le menu rapide ; ici seulement depuis les réglages (pas de menu rapide).
                 val isFav = e.id in Favs.ids
                 // Favoris : seulement dans le menu rapide (plus en tête d'Edit channel).
-                item { PItem("Rename", niceName(e.name), { open("rename", niceName(e.name)) }, autoFocus = true) }
-                item { PItem("Change logo (URL)", if (e.icon.isBlank()) "None" else e.icon, { open("logo", e.icon) }, icon = e.icon) }
+                item { PItem("Rename", own(niceName(e.name)), { open("rename", niceName(e.name)) }, autoFocus = true) }
+                item { PItem("Change logo (URL)", if (e.icon.isBlank()) "None" else own(e.icon), { open("logo", e.icon) }, icon = e.icon) }
                 item { PItem("Search logo (tv-logos)", "Find a logo by name on GitHub", { open("logosearch", searchName(e.name, all)) }) }
-                item { PItem("Change EPG ID", if (e.epgId == NO_GUIDE) "No guide (removed for this channel)" else e.epgId.ifBlank { "None" }, { open("epg", searchName(e.name, all)) }) }
+                item { PItem("Change EPG ID", if (e.epgId == NO_GUIDE) "No guide (removed for this channel)" else own(e.epgId).takeIf { e.epgId.isNotBlank() } ?: "None", { open("epg", searchName(e.name, all)) }) }
                 item { PItem("Shift EPG time", shiftLabel(cfg.epgShift[e.epgId] ?: 0), { if (e.epgId.isNotBlank()) page = "shift" }) }
                 // Chaîne avec replay : début des replays avancé ou retardé (flux décalé par rapport au guide).
                 if (Catchup.liveOk(e)) item { PItem("Replay start", rshiftLabel(Catchup.shift(e.id)), { page = "rshift" }) }
@@ -1977,7 +1977,7 @@ fun ChannelEditor(
                         item { PInfo("Go to the channel you want them under, then press OK. Back = cancel.") }
                         item { PItem("At the top of ${e.cat}", "", { placeAfter(null) }, autoFocus = anchor == null) }
                         items(rest, key = { it.id }) { c ->
-                            PItem(niceName(c.name), "Place the ${picked.size} ticked channel(s) under this one", { placeAfter(c.id) }, autoFocus = c.id == anchor)
+                            PItem(own(niceName(c.name)), "Place the ${picked.size} ticked channel(s) under this one", { placeAfter(c.id) }, autoFocus = c.id == anchor)
                         }
                     }
                 } else {
@@ -2003,7 +2003,7 @@ fun ChannelEditor(
                     items(list, key = { it.id }) { c ->
                         Box(Modifier.flip(LocalPanelList.current, c.id, c.id in picked || (picked.isEmpty() && c.id == e.id))) {
                             PSwitch(
-                                niceName(c.name), if (c.hidden) "Hidden" else "", c.id in picked,
+                                own(niceName(c.name)), if (c.hidden) "Hidden" else "", c.id in picked,
                                 { if (c.id in picked) picked.remove(c.id) else picked.add(c.id) },
                                 autoFocus = c.id == e.id
                             )
@@ -2026,7 +2026,7 @@ fun ChannelEditor(
                     if (nDel > 0) item { PItem(if (showDel) "Hide deleted" else "Show deleted ($nDel)", "", { showDel = !showDel }) }
                     items(list, key = { it.id }) { c ->
                         PSwitch(
-                            niceName(c.name), "", !c.hidden,
+                            own(niceName(c.name)), "", !c.hidden,
                             { onCfg(cfg.copy(ov = cfg.ov + (c.id to (cfg.ov[c.id] ?: Ov()).copy(hidden = !c.hidden)))) },
                             autoFocus = c.id == e.id || c.id == restoredId
                         )
@@ -2034,7 +2034,7 @@ fun ChannelEditor(
                     // Chaînes supprimées : les activer les rétablit (visibles, dans cette catégorie).
                     items(del, key = { "d" + it.id }) { c ->
                         PSwitch(
-                            niceName(c.name), "Deleted · switch on to bring it back", false,
+                            own(niceName(c.name)), "Deleted · switch on to bring it back", false,
                             { restoredId = c.id; onCfg(cfg.copy(
                                 deleted = cfg.deleted.filter { it != c.id },
                                 ov = cfg.ov + (c.id to (cfg.ov[c.id] ?: Ov()).copy(hidden = false))
@@ -2098,7 +2098,7 @@ fun ChannelEditor(
                     }
                     items(res) { g ->
                         PItem(
-                            if (g.name.isBlank()) g.id else g.name, g.id,
+                            own(if (g.name.isBlank()) g.id else g.name), own(g.id),
                             { upd { o -> o.copy(epg = g.id) }; page = "edit" },
                             icon = g.icon
                         )
@@ -2108,7 +2108,7 @@ fun ChannelEditor(
             "cat" -> PanelShell("Category", { back() }, false, scrollTo = if (catNew) 0 else 1 + cats.indexOf(e.cat).coerceAtLeast(0)) {
                 item { PItem("New category", "", { open("newcat", "") }, autoFocus = catNew) }
                 items(cats) { cat ->
-                    PItem(cat, if (cat == e.cat) "Current category" else "", {
+                    PItem(own(cat), if (cat == e.cat) "Current category" else "", {
                         if (cat != e.cat) onCfg(cfg.copy(ov = cfg.ov + (id to (cfg.ov[id] ?: Ov()).copy(cat = cat)), order = orderToCat(all, setOf(id), cat)))
                     }, autoFocus = !catNew && cat == e.cat)
                 }
@@ -2130,13 +2130,13 @@ fun ChannelEditor(
                 else if (logoRes == null) item { PInfo("Searching...") }
                 else if (logoRes!!.isEmpty()) item { PInfo("No logo found. Try a shorter name.") }
                 else items(logoRes!!) { r ->
-                    PItem(r.first, "", { upd { o -> o.copy(logo = r.second) }; page = "edit" }, icon = r.second)
+                    PItem(own(r.first), "", { upd { o -> o.copy(logo = r.second) }; page = "edit" }, icon = r.second)
                 }
             }
             "bulkcat" -> PanelShell("Add ${picked.size} channel(s) to a category", { page = "move" }, false, actions = { PButton("Back", { page = "move" }) }) {
                 item { PItem("New category", "", { text = ""; page = "bulknew" }, autoFocus = true) }
                 items(cats) { cat ->
-                    PItem(cat, "", {
+                    PItem(own(cat), "", {
                         val ids = picked.toSet()
                         onCfg(cfg.copy(ov = setOvMany(cfg.ov, all.filter { it.id in ids }) { it.copy(cat = cat) }, order = orderToCat(all, ids, cat)))
                         picked.clear()
@@ -2304,7 +2304,7 @@ fun CategoryEditor(
                 }
             }
             "edit" -> PanelShell("Edit category", { back() }, false) {
-                item { PItem("Rename", cur, { text = cur; page = "rename" }, autoFocus = true) }
+                item { PItem("Rename", own(cur), { text = cur; page = "rename" }, autoFocus = true) }
                 item { PItem("Restore original name", "Undo renaming", { restore(cur); onClose() }) }
                 item { PItem("Show all channels", "Make every channel of this category visible", { setHidden(listOf(cur), false) }) }
                 // Visible seulement dans Football : ses chaînes servent aux matchs (Watch on…), nulle part ailleurs.
@@ -2352,7 +2352,7 @@ fun CategoryEditor(
                     item { PInfo("Go to the category you want them under, then press OK. Back = cancel.") }
                     item { PItem("At the top", "", { onCfg(placeCatsAfter(cfg, all, picked.toSet(), null)); catPlacing = false }, autoFocus = anchor == null) }
                     items(rest, key = { it }) { c ->
-                        PItem(c, "Place the ${picked.size} ticked here, under this one", { onCfg(placeCatsAfter(cfg, all, picked.toSet(), c)); catPlacing = false }, autoFocus = c == anchor)
+                        PItem(own(c), "Place the ${picked.size} ticked here, under this one", { onCfg(placeCatsAfter(cfg, all, picked.toSet(), c)); catPlacing = false }, autoFocus = c == anchor)
                     }
                 }
             } else PanelShell(
@@ -2372,7 +2372,7 @@ fun CategoryEditor(
                 items(visCats, key = { it }) { c ->
                     Box(Modifier.flip(LocalPanelList.current, c, c in picked || (picked.isEmpty() && c == cur))) {
                         PSwitch(
-                            c, "", c in picked,
+                            own(c), "", c in picked,
                             { if (c in picked) picked.remove(c) else picked.add(c) },
                             autoFocus = c == cur
                         )
@@ -2385,7 +2385,7 @@ fun CategoryEditor(
                     item { PSwitch("Hide all", "", allHidden, { setHidden(cats, !allHidden) }) }
                     items(cats, key = { it }) { c ->
                         val shown = catShown[c] == true
-                        PSwitch(c, "", shown, { setHidden(listOf(c), shown) }, autoFocus = c == cur)
+                        PSwitch(own(c), "", shown, { setHidden(listOf(c), shown) }, autoFocus = c == cur)
                     }
                 }
             }
@@ -2498,7 +2498,7 @@ fun SettingsHub(
     val noGuide = remember(byGuide) { byGuide[""].orEmpty().filter { !it.hidden && it.epgId != NO_GUIDE } }
     fun guideLabel(u: String): String {
         val s = sources.firstOrNull { (it.epg.isNotBlank() && it.epg == u) || (it.host.isNotBlank() && u.startsWith(norm(it.host)) && u.contains("xmltv.php")) }
-        return if (s != null) "Provider guide · " + s.name else "Provider guide"
+        return if (s != null) "Provider guide · " + own(s.name) else "Provider guide"
     }
     var selRec by remember { mutableStateOf<Rec?>(null) }
 
@@ -2802,7 +2802,7 @@ fun SettingsHub(
                 PItem(
                     "Update now",
                     if (SyncState.busy) "Updating…"
-                    else "Last: " + (if (lastSync > 0) SimpleDateFormat("dd MMM, HH:mm", Locale.ENGLISH).format(Date(lastSync)) else "—"),
+                    else "Last: " + (if (lastSync > 0) SimpleDateFormat("dd MMM, HH:mm", Lang.loc).format(Date(lastSync)) else "—"),
                     { if (!SyncState.busy) onReload() },
                     trailing = { f ->
                         if (SyncState.busy) {
@@ -2836,7 +2836,7 @@ fun SettingsHub(
             }
             items(sources, key = { it.id }) { s ->
                 PItem(
-                    s.name, (if (s.type == "m3u") "M3U" else "Xtream") + " · Hold OK for options",
+                    own(s.name), (if (s.type == "m3u") "M3U" else "Xtream") + " · Hold OK for options",
                     { onSources(sources.map { if (it.id == s.id) it.copy(enabled = !it.enabled) else it }) },
                     onLong = { hold(); selSrc = s; page = "src_menu" },
                     leading = { f ->
@@ -2909,7 +2909,7 @@ fun SettingsHub(
         "src_menu" -> {
             val s = selSrc
             if (s != null) {
-                PanelShell(s.name, { back() }, actions = { PButton("Back", { back() }) }) {
+                PanelShell(own(s.name), { back() }, actions = { PButton("Back", { back() }) }) {
                     item { PItem("Edit", "", { openForm(s) }, autoFocus = true) }
                     item { PItem("Account status", "Expiry, connections, login check", { accTxt = "Checking..."; page = "src_acc" }) }
                     item { PItem("Choose categories", "Pick the ones you want to keep", { page = "src_cats" }) }
@@ -2950,7 +2950,7 @@ fun SettingsHub(
                     items(scats, key = { it }) { c ->
                         val n = mineBy[c]?.size ?: 0
                         val on = mineBy[c]?.any { !it.hidden } == true
-                        PSwitch(c, "$n channel(s)", on, { setHid(listOf(c), on) }, autoFocus = c == scats.first())
+                        PSwitch(own(c), "$n channel(s)", on, { setHid(listOf(c), on) }, autoFocus = c == scats.first())
                     }
                 }
             }
@@ -3028,7 +3028,7 @@ fun SettingsHub(
             items(cfg.epgs.size) { i ->
                 val u = cfg.epgs[i]
                 val nm = cfg.epgNames[u].orEmpty()
-                PItem(nm.ifBlank { "Source ${i + 1}" }, chCount(u), { selEpg = u; epgName = nm; gSel = u; gMenuRet = ""; page = "guide_menu" }, autoFocus = gSel == u)
+                PItem(if (nm.isBlank()) "Source ${i + 1}" else own(nm), chCount(u), { selEpg = u; epgName = nm; gSel = u; gMenuRet = ""; page = "guide_menu" }, autoFocus = gSel == u)
             }
             // Guides du fournisseur (Xtream) : ce qu'ils fournissent, en lecture seule.
             val prov = GuideMap.order.filter { it !in cfg.epgs }
@@ -3089,12 +3089,12 @@ fun SettingsHub(
             item { PInput("OMDb API key", epgIn, { epgIn = it }, autoFocus = true) }
         }
         "guide_menu" -> PanelShell("Guide", { back() }, actions = { PButton("Back", { back() }) }) {
-            item { PItem("Rename", cfg.epgNames[selEpg].orEmpty().ifBlank { "No name" }, { epgName = cfg.epgNames[selEpg].orEmpty(); page = "guide_ren" }, autoFocus = gMenuRet != "chs") }
+            item { PItem("Rename", cfg.epgNames[selEpg].orEmpty().let { if (it.isBlank()) "No name" else own(it) }, { epgName = cfg.epgNames[selEpg].orEmpty(); page = "guide_ren" }, autoFocus = gMenuRet != "chs") }
             if (GuideMap.order.isNotEmpty()) item {
                 val n = byGuide[selEpg]?.size ?: 0
                 PItem("Channels", if (n == 0) "No channel of yours uses this guide" else "$n channel(s) get their programmes from it", { page = "guide_chs" }, autoFocus = gMenuRet == "chs")
             }
-            item { PItem("Address", selEpg, { epgIn = selEpg; page = "guide_url" }) }
+            item { PItem("Address", own(selEpg), { epgIn = selEpg; page = "guide_url" }) }
             item {
                 PItem("Move to top (priority)", "", { onCfg(cfg.copy(epgs = listOf(selEpg) + cfg.epgs.filter { it != selEpg })); page = "guides" })
             }
@@ -3106,7 +3106,7 @@ fun SettingsHub(
         // Chaînes de l'utilisateur qui prennent leurs programmes dans ce guide (dans l'ordre de ses listes).
         "guide_chs" -> {
             val l = byGuide[selEpg].orEmpty()
-            val ttl = cfg.epgNames[selEpg].orEmpty().ifBlank { if (selEpg in cfg.epgs) "Source ${cfg.epgs.indexOf(selEpg) + 1}" else guideLabel(selEpg) }
+            val ttl = cfg.epgNames[selEpg].orEmpty().let { if (it.isNotBlank()) own(it) else if (selEpg in cfg.epgs) "Source ${cfg.epgs.indexOf(selEpg) + 1}" else guideLabel(selEpg) }
             // La liste s'ouvre sur la chaîne à reprendre (sinon elle peut être hors de l'écran et la sélection ne s'y pose pas).
             val ix0 = l.indexOfFirst { it.id == gChSel }
             val head = (if (cfg.epgForget[selEpg].orEmpty().isNotEmpty() && !gPick) 1 else 0) + (if (l.isNotEmpty()) 1 else 0) + (if (gPick && gTicked.isNotEmpty()) 1 else 0)
@@ -3138,7 +3138,7 @@ fun SettingsHub(
                 items(l.size) { i ->
                     val c = l[i]
                     val tk = c.id in gTicked
-                    PItem(niceName(c.name), listOfNotNull(if (c.hidden) "Hidden" else null, c.cat.ifBlank { null }, c.epgId,
+                    PItem(own(niceName(c.name)), listOfNotNull(if (c.hidden) "Hidden" else null, c.cat.ifBlank { null }?.let { own(it) }, own(c.epgId),
                         if (c.epgId in fg) "Forgotten \u00b7 at the next guide update" else null).joinToString(" · "),
                         // Mode sélection : OK coche / décoche (la sélection ne bouge pas) ; sinon le petit menu de la chaîne.
                         { gChSel = c.id; if (gPick) gTicked = if (tk) gTicked - c.id else gTicked + c.id else page = "gch_menu" },
@@ -3156,7 +3156,7 @@ fun SettingsHub(
         // Menu d'une chaîne dans la liste d'un guide.
         "gch_menu" -> {
             val c = byGuide[selEpg].orEmpty().firstOrNull { it.id == gChSel }
-            PanelShell(c?.let { niceName(it.name) } ?: "Channel", { back() }, actions = { PButton("Back", { back() }) }) {
+            PanelShell(c?.let { own(niceName(it.name)) } ?: "Channel", { back() }, actions = { PButton("Back", { back() }) }) {
                 if (c == null) item { PInfo("This channel is no longer in this guide's list.") }
                 else {
                     val fg = cfg.epgForget[selEpg].orEmpty()
@@ -3190,7 +3190,7 @@ fun SettingsHub(
             items(fg.size) { i ->
                 val id = fg[i]
                 val names = all.filter { it.epgId == id }.map { niceName(it.name) }.distinct()
-                PItem(names.firstOrNull() ?: id, (if (names.size > 1) names.drop(1).joinToString(", ") + " \u00b7 " else "") + id, {
+                PItem(own(names.firstOrNull() ?: id), own((if (names.size > 1) names.drop(1).joinToString(", ") + " \u00b7 " else "") + id), {
                     val nl = fg - id
                     onCfg(cfg.copy(epgForget = if (nl.isEmpty()) cfg.epgForget - selEpg else cfg.epgForget + (selEpg to nl)))
                     // Retirée : la sélection va sur la voisine (ou retour à la liste s'il n'en reste plus).
@@ -3204,7 +3204,7 @@ fun SettingsHub(
             else item { PInfo("OK on a channel opens its editor: use Change EPG ID to link it to a guide.") }
             items(noGuide.size) { i ->
                 val c = noGuide[i]
-                PItem(niceName(c.name), listOfNotNull(c.cat.ifBlank { null }, if (c.epgId.isBlank()) "No EPG ID" else "EPG ID not found: " + c.epgId).joinToString(" · "),
+                PItem(own(niceName(c.name)), listOfNotNull(c.cat.ifBlank { null }?.let { own(it) }, if (c.epgId.isBlank()) "No EPG ID" else "EPG ID not found: " + c.epgId).joinToString(" · "),
                     { editCh = c.id }, icon = c.icon, autoFocus = i == 0)
             }
         }
@@ -3330,14 +3330,14 @@ fun SettingsHub(
             val nHid = all.count { it.cat == selCat && it.hidden }
             val list = all.filter { it.cat == selCat && (chShowHid || !it.hidden) }
             val firstId = list.firstOrNull()?.id
-            PanelShell(selCat, { back() }, actions = {
+            PanelShell(own(selCat), { back() }, actions = {
                 if (nHid > 0) PButton(if (chShowHid) "Hide hidden" else "Show hidden ($nHid)", { chShowHid = !chShowHid })
                 PButton("Back", { back() })
             }) {
                 if (list.isEmpty()) item { PInfo(if (nHid > 0) "All channels here are hidden. Use Show hidden on the right." else "No channel in this category.") }
                 items(list, key = { it.id }) { c ->
                     PItem(
-                        niceName(c.name) + if (c.hidden) "  (hidden)" else "",
+                        own(niceName(c.name)) + if (c.hidden) "  " + tr("(hidden)") else "",
                         "EPG : ${c.epgId.ifBlank { "—" }}",
                         { editCh = c.id },
                         autoFocus = c.id == firstId, icon = c.icon
@@ -3426,7 +3426,7 @@ fun SettingsHub(
         "dvr" -> PanelShell("Recording", { back() }, actions = { PButton("Done", { back() }) }) {
             item {
                 PItem(
-                    "Folder", folderName(ctx, cfg.dvrUri),
+                    "Folder", folderName(ctx, cfg.dvrUri).let { if (cfg.dvrUri.isNotBlank() && " · " in it) it.substringBefore(" · ") + " · " + own(it.substringAfter(" · ")) else it },
                     {
                         try { treePicker.launch(null) } catch (ex: Exception) { msg = "No folder picker on this TV: internal storage is used." }
                     }, autoFocus = true
@@ -3441,7 +3441,7 @@ fun SettingsHub(
         "series" -> PanelShell("Series recordings", { back() }, actions = { PButton("Back", { back() }) }) {
             if (cfg.series.isEmpty()) item { PInfo("No series yet. Open a programme in the guide and choose Record series.") }
             items(cfg.series) { r ->
-                PItem(r.title, r.chName + " · OK to stop recording this series", { onCfg(cfg.copy(series = cfg.series.filter { it != r })) })
+                PItem(own(r.title), own(r.chName) + " · OK to stop recording this series", { onCfg(cfg.copy(series = cfg.series.filter { it != r })) })
             }
         }
         "recs" -> PanelShell("Recordings and reminders", { back() }, actions = { PButton("Back", { back() }) }) {
@@ -3454,8 +3454,8 @@ fun SettingsHub(
                     else -> "Failed: " + r.note
                 }
                 PItem(
-                    (if (r.kind == "rec") "● " else "⏰ ") + r.title,
-                    r.chName + " · " + SimpleDateFormat("dd MMM HH:mm", Locale.ENGLISH).format(Date(r.start)) + " · " + st,
+                    own((if (r.kind == "rec") "● " else "⏰ ") + r.title),
+                    own(r.chName) + " · " + SimpleDateFormat("dd MMM HH:mm", Lang.loc).format(Date(r.start)) + " · " + st,
                     { selRec = r; page = "rec_menu" }
                 )
             }
@@ -3465,8 +3465,8 @@ fun SettingsHub(
             if (r == null) {
                 page = "recs"
             } else {
-                PanelShell(r.title, { back() }, actions = { PButton("Back", { back() }) }) {
-                    item { PInfo(r.chName + " · " + hm(r.start) + " - " + hm(r.stop)) }
+                PanelShell(own(r.title), { back() }, actions = { PButton("Back", { back() }) }) {
+                    item { PInfo(own(r.chName) + " · " + hm(r.start) + " - " + hm(r.stop)) }
                     if (r.state == "done" && r.kind == "rec" && r.path.isNotBlank()) {
                         item { PItem("Play", "", { onRecAct("play", r.id) }, autoFocus = true, leading = { f -> VMenuIcon("play", f) }) }
                     }
@@ -3483,8 +3483,15 @@ fun SettingsHub(
                 }
             }
         }
+        // Langue : celle de l'appareil, ou une langue choisie (chacune écrite dans sa langue).
+        "pick_lang" -> PickList(
+            "Language", listOf("" to "Automatic") + Lang.ALL.map { it.first to own(it.second) }, Lang.pick,
+            { v -> Lang.set(ctx, v); page = "display" }, { page = "display" },
+            sub = { v -> if (v.isEmpty()) "Same as this device" else "" }
+        )
         "display" -> PanelShell("Display", { back() }, actions = { PButton("Done", { back() }) }) {
             item { PValue("Theme", when (Th.mode) { 7 -> "High Contrast"; else -> "Original" }, { page = "theme" }, autoFocus = true) }
+            item { PValue("Language", Lang.ALL.firstOrNull { it.first == Lang.pick }?.let { own(it.second) } ?: "Automatic", { page = "pick_lang" }) }
             item {
                 val shown = RailPrefs.ALL.count { it !in RailPrefs.hidden }
                 PValue("Left menu", "$shown of ${RailPrefs.ALL.size} pages", { moving = ""; page = "menus" })

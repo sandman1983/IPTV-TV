@@ -868,7 +868,7 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
                 // Nouvelle catégorie : liste remise en haut.
                 key(mvCat) {
                 PanelShell(
-                    mvCat, { picking = -1 }, false,
+                    own(mvCat), { picking = -1 }, false,
                     scrollTo = (if (slots[pi] != null) 1 else 0) + inCat.indexOfFirst { it.id == curId }.coerceAtLeast(0)
                 ) {
                     if (slots[pi] != null) {
@@ -876,7 +876,7 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
                     }
                     itemsIndexed(inCat, key = { i, c -> "${c.id}_$i" }) { idx, c ->
                         PItem(
-                            niceName(c.name), epg.now(c.epgId)?.title.orEmpty(),
+                            own(niceName(c.name)), own(epg.now(c.epgId)?.title.orEmpty()),
                             { if (pi !in order) order.add(pi); slots[pi] = c; sel = pi; picking = -1 },
                             autoFocus = if (curId != null) c.id == curId else idx == 0, icon = c.icon
                         )

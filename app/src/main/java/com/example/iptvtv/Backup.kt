@@ -166,7 +166,7 @@ object AutoBackup {
         if (same()) return "Today " + hm(t)
         a.add(Calendar.DAY_OF_YEAR, -1)
         if (same()) return "Yesterday " + hm(t)
-        return SimpleDateFormat("EEE d MMM", Locale.ENGLISH).format(Date(t)) + " " + hm(t)
+        return SimpleDateFormat("EEE d MMM", Lang.loc).format(Date(t)) + " " + hm(t)
     }
     fun status(c: Context, dvr: String): String {
         if (!on(c)) return "Off"

@@ -179,7 +179,7 @@ fun PicFinder(title: String, current: String?, onPick: (String?) -> Unit, onClos
             items(pics.size) { i ->
                 val p = pics[i]
                 PItem(
-                    p.label, if (p.url == current) "Current picture" else "OK = use this picture",
+                    own(p.label), if (p.url == current) "Current picture" else "OK = use this picture",
                     { onPick(p.url); onClose() },
                     autoFocus = i == 0,
                     leading = {

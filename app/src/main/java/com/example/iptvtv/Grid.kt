@@ -1802,7 +1802,7 @@ fun EpgGrid(
     val lv = liveVodFor
     if (lv != null) {
         // OK sur un programme en cours qui est aussi dans le VOD : « Watch channel » choisi d'avance (OK, OK = la chaîne).
-        PanelDialog(lv.second.title, { liveVodFor = null }) {
+        PanelDialog(own(lv.second.title), { liveVodFor = null }) {
             item { PItem("Watch channel", "Live on ${niceName(lv.first.name)}", { liveVodFor = null; play(lv.first) }, autoFocus = true) }
             item { PItem("Watch in your VOD", "From the start", { liveVodFor = null; GuideState.cat = cat; LiveVod.epHint = LiveVod.hintOf(lv.second); onVod(lv.third) }) }
         }

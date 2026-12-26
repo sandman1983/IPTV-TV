@@ -1383,7 +1383,7 @@ fun SportsScreen(
                         item { PInfo("On: the category's channels are used only in Football (matches, Watch on), and hidden from Home, Guide, lists and search.") }
                         items(cats.size) { i ->
                             val c = cats[i]
-                            PSwitch(c, countryLabel(countryOf(c, cfg)), c in cfg.footOnly,
+                            PSwitch(own(c), countryLabel(countryOf(c, cfg)), c in cfg.footOnly,
                                 { onCfg(cfg.copy(footOnly = if (c in cfg.footOnly) cfg.footOnly - c else cfg.footOnly + c)) }, autoFocus = i == 0)
                         }
                     }
@@ -1392,7 +1392,7 @@ fun SportsScreen(
                         item { PInfo("On: the category's channels are used for live matches only, never for re-airings (their guide is wrong outside live matches).") }
                         items(cats.size) { i ->
                             val c = cats[i]
-                            PSwitch(c, countryLabel(countryOf(c, cfg)), c in cfg.liveOnly,
+                            PSwitch(own(c), countryLabel(countryOf(c, cfg)), c in cfg.liveOnly,
                                 { onCfg(cfg.copy(liveOnly = if (c in cfg.liveOnly) cfg.liveOnly - c else cfg.liveOnly + c)) }, autoFocus = i == 0)
                         }
                     }
@@ -1522,7 +1522,7 @@ fun SportsScreen(
                         recTxt, if (rem) "Reminder set" else null).joinToString(" \u00b7 ")
                         else listOfNotNull(if (pre) "On air now" else if (!started && p.start > clock) hm(p.start) else null, countryLabel(countryOf(c.cat, cfg)), q.ifBlank { null }, if (on) "Playing" else null,
                         recTxt, if (!started && rem) "Reminder set" else null).joinToString(" \u00b7 ")
-                    PItem(niceName(c.name), sub, {
+                    PItem(own(niceName(c.name)), sub, {
                         if (isRe) { if (airing) { SportsMem.watching = pm.key; SportsMem.backRow = "reair"; pick = null; onPlay(c) } else { recRet = rk; recFor = c to p } }
                         // À l'antenne avant le coup d'envoi : plein écran.
                         else if (pre) { SportsMem.pref[pm.key] = c.id; SportsMem.watching = pm.key; SportsMem.backRow = "today"; pick = null; onPlay(c) }
