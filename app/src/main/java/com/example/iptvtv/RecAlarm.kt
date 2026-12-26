@@ -18,6 +18,7 @@ object RecAlarm {
     // Appelé à chaque changement de la liste ; ne touche au réveil que si l'heure change.
     @Synchronized
     fun plan(c: Context, recs: List<Rec>, force: Boolean = false) {
+        RemCard.plan(c, recs)
         try {
             val now = System.currentTimeMillis()
             val todo = recs.filter { it.kind == "rec" && it.state == "scheduled" }
@@ -49,6 +50,7 @@ object RecAlarm {
 class RecWake : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent?) {
         val a = i?.action ?: return
+        if (a == RemCard.ACTION) { RemCard.due(c); return }
         val l = loadRecs(c)
         if (a == RecAlarm.ACTION) {
             // La Shield ne se rendort pas avant que le service ait pris le relais.

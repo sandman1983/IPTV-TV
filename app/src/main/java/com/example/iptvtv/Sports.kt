@@ -1497,7 +1497,7 @@ fun SportsScreen(
                     val rem = "${c.id}_${p.start}_rem" in remIds
                     val onNow = airing(p)
                     // Même ordre et mêmes icônes que le panneau du guide : le rappel d'abord.
-                    if (!onNow) item { PItem(if (rem) "Remove reminder" else "Set reminder", if (rem) "" else "A notice appears when it starts", { onDvr(c, p, if (rem) "unrem" else "rem"); recFor = null }, autoFocus = true, leading = { f -> VMenuIcon(if (rem) "unbell" else "bell", f) }) }
+                    if (!onNow) item { PItem(if (rem) "Remove reminder" else "Set reminder", if (rem) "" else "A notice appears just before it starts", { onDvr(c, p, if (rem) "unrem" else "rem"); recFor = null }, autoFocus = true, leading = { f -> VMenuIcon(if (rem) "unbell" else "bell", f) }) }
                     item {
                         PItem(if (st == "recording") "Stop recording" else if (st != null) "Cancel recording" else "Record",
                             if (st == "recording") "What is already recorded is kept" else if (onNow) "Starts now, until ${hm(p.stop)}" else "${whenLabel(p.start, clock)} \u2013 ${hm(p.stop)}", {

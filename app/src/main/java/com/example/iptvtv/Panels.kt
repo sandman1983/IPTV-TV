@@ -371,7 +371,7 @@ fun DvrMenu(
         val remind = remOn && !live
         if (remind) item {
             PItem(
-                if (hasRem) "Remove reminder" else "Set reminder", if (hasRem) "" else "A notice appears when it starts",
+                if (hasRem) "Remove reminder" else "Set reminder", if (hasRem) "" else "A notice appears just before it starts",
                 { onDvr(ch, p, if (hasRem) "unrem" else "rem"); onClose() },
                 autoFocus = onVod == null, leading = { f -> VMenuIcon(if (hasRem) "unbell" else "bell", f) }
             )
@@ -2670,7 +2670,7 @@ fun SettingsHub(
             "lock_tv", "lock_mv", "lock_sr" -> page = "lock"
             "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad", "pick_skip" -> page = "player"
             "logos" -> page = "channels"
-            "pick_recstart", "pick_recstop" -> page = "dvr"
+            "pick_recstart", "pick_recstop", "pick_remlead" -> page = "dvr"
             "sync", "setup" -> page = "sources"
             "theme", "pick_chsel" -> page = "display"
             "src_menu" -> page = "setup"
@@ -2778,7 +2778,7 @@ fun SettingsHub(
         page == "guides" || page.startsWith("guide_") || page == "pick_gdays" -> "guides"
         page in listOf("channels", "logos", "delhidden", "newcat", "chlist") -> "channels"
         page in listOf("player", "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad", "pick_skip") -> "player"
-        page in listOf("dvr", "series", "recs", "rec_menu", "pick_recstart", "pick_recstop") -> "dvr"
+        page in listOf("dvr", "series", "recs", "rec_menu", "pick_recstart", "pick_recstop", "pick_remlead") -> "dvr"
         page == "about" -> "about"
         page in listOf("remote", "rc_pick", "rc_learn") -> "remote"
         page == "pick_tsjump" || page == "sleep" -> "player"
@@ -3474,6 +3474,10 @@ fun SettingsHub(
             "Start early", REC_START_OPTIONS.map { it to recStartLabel(it) }, cfg.recStart,
             { m -> onCfg(cfg.copy(recStart = m)); page = "dvr" }, { page = "dvr" }
         )
+        "pick_remlead" -> PickList(
+            "Show the reminder", RemCard.LEADS.map { it to "$it min before" }, cfg.remLead,
+            { m -> onCfg(cfg.copy(remLead = m)); page = "dvr" }, { page = "dvr" }
+        )
         "pick_recstop" -> PickList(
             "Stop late", REC_STOP_OPTIONS.map { it to recStopLabel(it) }, cfg.recStop,
             { m -> onCfg(cfg.copy(recStop = m)); page = "dvr" }, { page = "dvr" }
@@ -3554,7 +3558,9 @@ fun SettingsHub(
             { m -> Catchup.setPad(ctx, m); page = "player" }, { page = "player" },
             sub = { "If the guide is late, the end isn't cut off" }
         )
-        "dvr" -> PanelShell("Recording", { back() }, actions = { PButton("Done", { back() }) }) {
+        "dvr" -> {
+            val noOver = remember { !MiniTv.canDraw(ctx) }
+            PanelShell("Recording", { back() }, actions = { PButton("Done", { back() }) }) {
             item {
                 PItem(
                     "Folder", folderName(ctx, cfg.dvrUri).let { if (cfg.dvrUri.isNotBlank() && " · " in it) it.substringBefore(" · ") + " · " + own(it.substringAfter(" · ")) else it },
@@ -3567,7 +3573,17 @@ fun SettingsHub(
             item { PHeader("Safety margin") }
             item { PValue("Start early", recStartLabel(cfg.recStart), { page = "pick_recstart" }) }
             item { PValue("Stop late", recStopLabel(cfg.recStop), { page = "pick_recstop" }) }
+            item { PHeader("Reminders") }
+            item { PValue("Show the reminder", "${cfg.remLead} min before", { page = "pick_remlead" }) }
+            // Sans l'autorisation, le rappel ne se voit que dans Elite TV.
+            // Reste en place une fois l'autorisation donnée : la sélection ne se perd pas.
+            if (noOver) item {
+                var ok by remember { mutableStateOf(MiniTv.canDraw(ctx)) }
+                LaunchedEffect(Unit) { while (!ok) { delay(700); ok = MiniTv.canDraw(ctx) } }
+                PItem("Show it over other apps too", if (ok) "Allowed" else "Allow Elite TV in: Display over other apps", { if (!ok) WakeStart.allow(ctx) })
+            }
             if (msg.isNotBlank()) item { PInfo(msg) }
+        }
         }
         "series" -> PanelShell("Series recordings", { back() }, actions = { PButton("Back", { back() }) }) {
             if (cfg.series.isEmpty()) item { PInfo("No series yet. Open a programme in the guide and choose Record series.") }

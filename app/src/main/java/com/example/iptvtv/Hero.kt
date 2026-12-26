@@ -367,7 +367,7 @@ fun HeroGuide(
             if (remOn) {
                 item {
                     PItem(
-                        if (hasRem) "Remove reminder" else "Set reminder", "A notice appears when it starts",
+                        if (hasRem) "Remove reminder" else "Set reminder", "A notice appears just before it starts",
                         { onDvr(dch, dp, if (hasRem) "unrem" else "rem"); dvrFor = null }
                     )
                 }

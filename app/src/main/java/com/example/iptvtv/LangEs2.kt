@@ -575,4 +575,13 @@ Allow Elite TV in: Display over other apps => Permitir Elite TV en: Mostrar sobr
 Mini TV with the Home button => Mini TV con el botón Home
 The channel stays in a corner, without sound => El canal sigue en una esquina, sin sonido
 OK closes it => OK para cerrar
+# Rappels (RemCard.kt)
+Reminders => Avisos
+Show the reminder => Mostrar el aviso
+Show it over other apps too => Mostrarlo también sobre otras apps
+in {n} min => en {} min
+Locked channel => Canal bloqueado
+Started {n} min ago => Empezó hace {} min
+Open Elite TV to watch => Abrir Elite TV para verlo
+Allowed => Permitido
 """

@@ -665,7 +665,7 @@ fun ReminderBox(r: Rec, modifier: Modifier, head: String = "Reminder", yes: Stri
     Column(modifier.focusProperties { exit = { FocusRequester.Cancel } }.focusGroup().width(360.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)) {
         Text(tr(head), color = Th.sel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text(r.title, color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(niceName(r.chName) + " · " + hm(r.start), color = MUTED, fontSize = 14.sp, modifier = Modifier.padding(bottom = if (note.isEmpty()) 8.dp else 2.dp))
+        Text((if (r.chName.isEmpty()) "" else niceName(r.chName) + " · ") + hm(r.start), color = MUTED, fontSize = 14.sp, modifier = Modifier.padding(bottom = if (note.isEmpty()) 8.dp else 2.dp))
         if (note.isNotEmpty()) Text(tr(note), color = MUTED, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FocusRow(onWatch, Modifier.width(140.dp).focusRequester(fr), tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = true) { Text(tr(yes), color = fcolor(Th.w), fontSize = 16.sp) }
@@ -1129,6 +1129,7 @@ fun App() {
     // Un enregistrement prévu va prendre la connexion de ce qu'on regarde : prévenu une minute avant.
     var recWarn by remember { mutableStateOf<Rec?>(null) }
     val warned = remember { HashSet<String>() }
+    val channelsNow by rememberUpdatedState(all)
     LaunchedEffect(recWarn) { if (recWarn != null) { delay(75000); recWarn = null } }
     LaunchedEffect(Unit) {
         while (true) {
@@ -1144,16 +1145,21 @@ fun App() {
                         warned.add(r.id)
                         if (((full && screen == "") || screen == "catchplay") && OneLine.holder(r.url) == null && OneLine.inUse(r.url)) recWarn = r
                     }
-                } else if (c.remOn) {
+                // App derrière une autre, ou pas encore prête : le rappel attend (dehors, RemCard s'en charge).
+                } else if (c.remOn && RecService.seen && SplashState.done && channelsNow.isNotEmpty()) {
                     if (now >= r.stop) {
                         Dvr.update(ctx, r.id) { it.copy(state = "done") }
-                    } else if (now >= r.start - 60000L) {
+                    } else if (now >= RemCard.at(ctx, r, c.remLead)) {
                         Dvr.update(ctx, r.id) { it.copy(state = "done") }
                         reminder = r
                     }
                 }
             }
-            delay(10000)
+            // Toutes les 10 s ; et dès que l'app est de nouveau à l'écran (un instant, le temps que l'écran soit en place).
+            for (k in 0 until 20) {
+                delay(500)
+                if (RemCard.back && SplashState.done && channelsNow.isNotEmpty()) { RemCard.back = false; delay(900); break }
+            }
         }
     }
     // Minuterie de sommeil : une minute avant, un petit message et le son qui baisse ; puis l'écran noir.
@@ -1256,6 +1262,7 @@ fun App() {
                 Lock.away = false      // l'app est revenue devant (même si la fenêtre du système ne la cachait pas entièrement)
             } else if (event == Lifecycle.Event.ON_START && stopped[0]) {
                 stopped[0] = false
+                RemCard.hide(); RemCard.back = true
                 // La petite fenêtre se ferme d'abord : la chaîne principale attend que la connexion soit libre.
                 if (MiniTv.stop(ctx)) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ resumeTick++ }, 700L)
                 else resumeTick++
@@ -1998,12 +2005,14 @@ fun App() {
             }
             val rm = reminder
             if (rm != null) {
+                // Catégorie verrouillée : ni titre ni chaîne, et le code avant de regarder.
+                val shut = Lock.need && all.firstOrNull { it.id == rm.chId }.let { it == null || it.cat in lockSet } && lockSet.isNotEmpty()
                 ReminderBox(
-                    rm, Modifier.align(Alignment.TopEnd).padding(24.dp),
+                    if (shut) rm.copy(title = tr("Locked channel"), chName = "") else rm, Modifier.align(Alignment.TopEnd).padding(24.dp),
                     onWatch = {
                         val ch = all.firstOrNull { it.id == rm.chId }
                         reminder = null
-                        if (ch != null) {
+                        if (ch != null) Lock.gate(shut) {
                             play(ch)
                             full = true; quietStart = false
                             miniStart = false

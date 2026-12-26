@@ -83,6 +83,7 @@ data class Cfg(
     val epgForget: Map<String, List<String>> = emptyMap(),  // guide -> ID de chaînes qu'il doit ignorer (« Forget in this guide »)
     val liveOnly: List<String> = emptyList(),       // catégories « Live matches only » : jamais utilisées pour les rediffusions
     val lockCats: List<String> = emptyList(),       // catégories verrouillées par le code (Lock.kt)
+    val remLead: Int = 5,                          // rappel : minutes avant le début
     val startLast: Boolean = false                  // l'app s'ouvre sur la dernière chaîne, en plein écran
 )
 
@@ -150,6 +151,7 @@ fun cfgToJson(g: Cfg): JSONObject {
     j.put("rb", g.recStart)
     j.put("ra", g.recStop)
     j.put("rm", g.remOn)
+    j.put("rl", g.remLead)
     j.put("mg", g.merge)
     j.put("us", g.updateOnStart)
     j.put("sl", g.startLast)
@@ -198,6 +200,7 @@ fun cfgFromJson(j: JSONObject): Cfg {
         epgShift = j.optJSONObject("sh")?.let { o -> o.keys().asSequence().associateWith { k -> o.optInt(k) } } ?: emptyMap(),
         catCountry = j.optJSONObject("cc")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
         countries = j.optJSONArray("cty")?.let { d -> (0 until d.length()).map { d.getString(it) }.filter { it.startsWith("@") } } ?: emptyList(),
+        remLead = j.optInt("rl", 5).coerceIn(1, 60),
         lockCats = j.optJSONArray("lk")?.let { d -> (0 until d.length()).map { d.getString(it) } } ?: emptyList(),
         footOnly = j.optJSONArray("fo")?.let { d -> (0 until d.length()).map { d.getString(it) } } ?: emptyList(),
         liveOnly = j.optJSONArray("lo")?.let { d -> (0 until d.length()).map { d.getString(it) } } ?: emptyList(),

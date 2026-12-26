@@ -342,6 +342,7 @@ object Dvr {
         val id = "${ch.id}_${p.start}_$kind"
         if (jobs.containsKey(id)) return     // déjà en cours d'enregistrement
         // Même programme déjà enregistré en partie (arrêté, puis repris) : l'ancien enregistrement reste dans la liste, sous un autre identifiant.
+        if (kind == "rem") RemCard.asked(ctx, id, p.start, loadCfg(ctx).remLead)
         val l = loadRecs(ctx).mapNotNull { if (it.id != id) it else if (kind == "rec" && it.path.isNotBlank()) aside(ctx, it) else null }
         saveRecs(
             ctx,

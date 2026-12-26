@@ -344,4 +344,13 @@ Allow Elite TV in: Display over other apps => Autoriser Elite TV dans : Superpos
 Mini TV with the Home button => Mini TV avec la touche Home
 The channel stays in a corner, without sound => La chaîne reste dans un coin, sans le son
 OK closes it => OK pour fermer
+# Rappels (RemCard.kt)
+Reminders => Rappels
+Show the reminder => Afficher le rappel
+Show it over other apps too => L'afficher aussi sur les autres applis
+in {n} min => dans {} min
+Locked channel => Chaîne verrouillée
+Started {n} min ago => Commencé il y a {} min
+Open Elite TV to watch => Ouvrir Elite TV pour regarder
+Allowed => Autorisé
 """
