@@ -79,7 +79,6 @@ Edit category (nav) => Modifier
 Show / Hide (nav) => Visibilité
 New category (nav) => Nouvelle
 Subtitle style (nav) => Style
-Timeshift (nav) => Contrôle direct
 
 # Télécommande
 Applies in full-screen live TV, with nothing else open. Back, Home, OK, Up, Down and the number keys keep their role. => Pour le direct en plein écran, sans rien d'ouvert. Retour, Accueil, OK, Haut, Bas et les chiffres gardent leur rôle.
@@ -126,7 +125,7 @@ Audio delay => Décalage audio
 Aspect ratio => Format d'image
 Toggle favorite => Ajouter / retirer des favoris
 Sleep timer => Mise en veille
-Timeshift jump => Saut pendant le direct
+Timeshift jump => Saut du timeshift
 Hold: {} per step => Maintenu : {} par pas
 
 # Sources
@@ -374,7 +373,7 @@ Software => Logiciel
 Playback buffer => Mémoire tampon
 Auto frame rate => Fréquence d'image auto
 Audio => Audio
-Audio passthrough => Audio direct vers l'ampli
+Audio passthrough => Passthrough audio
 Preferred audio language => Langue audio
 Replay => Replay
 Extra time after the programme => Temps ajouté à la fin
@@ -675,9 +674,9 @@ The next episode doesn't start => L'épisode suivant ne démarre pas
 Stops at {} => Arrêt à {}
 {n} h {n} min => {} h {}
 The sound fades out and the screen goes black. The Shield then goes to sleep by itself. A recording continues. => Le son baisse et l'écran devient noir. La Shield se met ensuite en veille. Un enregistrement continue.
-Timeshift => Contrôle du direct
-Stop timeshift => Arrêter le contrôle du direct
-Start timeshift => Lancer le contrôle du direct
+Timeshift => Timeshift
+Stop timeshift => Arrêter le timeshift
+Start timeshift => Lancer le timeshift
 Back to what's on now => Revenir au direct
 Pause and go back from now on => Pause et retour, à partir de maintenant
 It stops when you change channel or leave the player. => Il s'arrête en changeant de chaîne ou en quittant le lecteur.
