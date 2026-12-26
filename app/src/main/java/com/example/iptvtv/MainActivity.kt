@@ -1817,6 +1817,9 @@ fun App() {
             // Réglages par-dessus Films / Séries / Enregistrements : l'écran reste dessous, assombri.
             if (setOver) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+                // Les flèches restent dans les Réglages : sans ça, Gauche pouvait choisir une carte de l'écran resté dessous
+                // (ex. le grand match de Football) au lieu de la colonne de gauche.
+                Box(Modifier.fillMaxSize().focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()) {
                 CompositionLocalProvider(LocalThemed provides true) { SettingsHub(
                     settingsPage,
                     sources, cfg, all, epg.chans, report, lastSync, recs,
@@ -1827,6 +1830,7 @@ fun App() {
                     sources.isNotEmpty(),
                     { screen = menuFrom; menuFrom = ""; setClosed++ }
                 ) }
+                }
             }
             // Exit pendant un enregistrement : la sélection est sur « Exit and keep recording » (rien n'est perdu).
             val xr = exitRec

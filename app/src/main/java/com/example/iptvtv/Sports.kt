@@ -2130,16 +2130,16 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
     // Après les chaînes : « Other versions ».
     val watchRows = opts.size + (if (verCount > 0) 1 else 0)
     fun parentOfCur(): Int? = vers.firstOrNull { g -> g.second.any { it.id == cur.id } }?.first?.id
-    // Autres matchs en direct : ceux qui passent sur vos chaînes (compétitions affichées ou vos clubs), + celui regardé.
+    // Autres matchs en direct : ceux qui passent sur vos chaînes (compétitions affichées ou vos clubs), sans celui regardé.
     fun fav(x: Match) = FootPrefs.isClub(x.fx.home.id) || FootPrefs.isClub(x.fx.away.id)
     val liveL = ms.filter { x ->
-        x.key == m?.key || (isLive(x.fx, clock) && x.chans.isNotEmpty() && (x.fx.slug in FootPrefs.comps || fav(x)))
+        x.key != m?.key && isLive(x.fx, clock) && x.chans.isNotEmpty() && (x.fx.slug in FootPrefs.comps || fav(x))
     }.sortedWith(compareBy({ if (fav(it)) 0 else 1 }, { it.fx.kick }))
-    // Pendant une rediffusion, Gauche = « Re-airing now » : les autres matchs terminés à l'antenne en ce moment (+ celui regardé).
+    // Pendant une rediffusion, Gauche = « Re-airing now » : les autres matchs terminés à l'antenne en ce moment (sans celui regardé).
     fun airNow(x: Match) = x.chans.filter { it.second.start <= clock && clock < it.second.stop }
     val reNow = SportsMem.reairs.filter { x ->
-        airNow(x).isNotEmpty() && (x.key == m?.key || x.fx.slug in FootPrefs.comps || fav(x))
-    }.sortedWith(compareBy({ if (it.key == m?.key) 0 else 1 }, { if (fav(it)) 0 else 1 }, { it.fx.kick }))
+        x.key != m?.key && airNow(x).isNotEmpty() && (x.fx.slug in FootPrefs.comps || fav(x))
+    }.sortedWith(compareBy({ if (fav(it)) 0 else 1 }, { it.fx.kick }))
     val leftL = if (isRe) reNow else liveL
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -2202,7 +2202,8 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
                 panel = ""; ctl = false; showBar()
             }
             "live" -> {
-                val mm = leftL.getOrNull(sel) ?: return
+                // Aucun autre match : OK referme le panneau.
+                val mm = leftL.getOrNull(sel) ?: run { panel = ""; showBar(); return }
                 SportsMem.watching = mm.key
                 val c = if (isRe) airNow(mm).map { it.first }.sortedWith(compareBy({ if (inCountry(it)) 0 else 1 }, { qRank(it) })).firstOrNull() else pickFor(mm)
                 if (c != null && c.id != cur.id) onSwitch(c)
@@ -2227,7 +2228,7 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
         when (lit) {
             "pause" -> { shift.toggle(); showBar() }
             "chan" -> { opts = emptyList(); vers = emptyList(); ready = false; panel = "watch" }
-            "others" -> { sel = leftL.indexOfFirst { it.key == m?.key }.coerceAtLeast(0); panel = "live" }
+            "others" -> { sel = 0; panel = "live" }
             "now" -> { shift.goLive(); shift.touch = System.currentTimeMillis(); showBar() }
             // Le bouton éclairé devient Channels : un deuxième OK n'arrête pas le timeshift qu'on vient de lancer.
             "ts" -> { btn = "chan"; if (Tshift.active) shift.end() else shift.start(); showBar() }
@@ -2397,7 +2398,7 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
         if (leftP.value > 0.01f) SidePanel(leftP.value, false) {
             PanelHead(if (isRe) "Re-airing now" else "Live now", "")
             if (leftL.isEmpty()) Text(tr(if (isRe) "No other re-airing on now" else "No other live match on your channels"), color = Th.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp, bottom = 6.dp))
-            androidx.compose.foundation.lazy.LazyColumn(state = listState, modifier = Modifier.height(leftRowH * leftL.size.coerceAtMost(visL).coerceAtLeast(1))) {
+            else androidx.compose.foundation.lazy.LazyColumn(state = listState, modifier = Modifier.height(leftRowH * leftL.size.coerceAtMost(visL).coerceAtLeast(1))) {
                 itemsIndexed(leftL, key = { _, x -> x.key }) { i, x ->
                     val xl = isLive(x.fx, clock)
                     // Rediffusion : « FT », score final (caché si « Hide scores of re-airings ») et la chaîne qui la passe.
