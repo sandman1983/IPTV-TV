@@ -1951,6 +1951,12 @@ fun App() {
                 }
             }
             if (SleepTimer.warn > 0) SleepCard(Modifier.align(Alignment.TopEnd).padding(24.dp))
+            // Nouvelle version : seulement sur l'accueil, jamais par-dessus une chaîne ou un film.
+            LaunchedEffect(Unit) { delay(20000); Updater.daily(ctx) }
+            if (Updater.card && screen == "" && !(cur != null && full)) {
+                LaunchedEffect(Unit) { delay(12000); Updater.card = false }
+                if (recNews.isEmpty() && recWarn == null && reminder == null && SleepTimer.warn <= 0) UpdateCard(Modifier.align(Alignment.TopEnd).padding(24.dp))
+            }
             val rn = recNews.firstOrNull()
             if (rn != null && recWarn == null && reminder == null) RecNewsCard(rn, recNews.size - 1, Modifier.align(Alignment.TopEnd).padding(24.dp))
             val rw = recWarn

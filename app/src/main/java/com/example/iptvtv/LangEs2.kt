@@ -538,4 +538,14 @@ Type it again => Escribirlo otra vez
 The two codes are different. Start again. => Los dos códigos son diferentes. Empezar de nuevo.
 Wrong code => Código incorrecto
 Too many tries. Wait {n} s. => Demasiados intentos. Esperar {} s.
+# Mise à jour (Updater.kt)
+Check for updates => Buscar actualizaciones
+The app is up to date => La app está al día
+Install the new version => Instalar la nueva versión
+Can't check right now. Try again in a moment. => No se puede comprobar ahora. Probar de nuevo en un momento.
+Recording now: update when it is finished. => Grabación en curso: actualizar cuando termine.
+The download is not complete. Try again. => Descarga incompleta. Probar de nuevo.
+Download failed. Try again. => Error de descarga. Probar de nuevo.
+New version available => Nueva versión disponible
+To install it: Settings > About => Para instalarla: Ajustes > Acerca de
 """

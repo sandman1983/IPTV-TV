@@ -3707,6 +3707,24 @@ fun SettingsHub(
                 val v = remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName.orEmpty() } catch (e: Exception) { "" } }
                 PInfo("Elite TV · version $v")
             }
+            // Mise à jour : une seule ligne, qui change de nom selon l'état (la sélection reste dessus).
+            item(key = "upd") {
+                val sc = rememberCoroutineScope()
+                LaunchedEffect(Unit) { kotlinx.coroutines.delay(600); if (Updater.state != "new" && Updater.state != "load") Updater.check(ctx) }
+                val st = Updater.state
+                PItem(
+                    if (st == "new") "Install the new version" else if (st == "load") "Downloading…" else "Check for updates",
+                    when (st) {
+                        "check" -> "Checking…"
+                        "ok" -> "The app is up to date"
+                        "load" -> "${Updater.pct} %"
+                        "new" -> Updater.msg.ifEmpty { Updater.label() }
+                        "err" -> Updater.msg
+                        else -> ""
+                    },
+                    { sc.launch { if (Updater.state == "new") Updater.install(ctx) else Updater.check(ctx) } }
+                )
+            }
         }
     }
     } }

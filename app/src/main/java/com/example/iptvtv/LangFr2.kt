@@ -307,4 +307,14 @@ Type it again => Le saisir à nouveau
 The two codes are different. Start again. => Les deux codes sont différents. Recommencer.
 Wrong code => Code incorrect
 Too many tries. Wait {n} s. => Trop d'essais. Attendre {} s.
+# Mise à jour (Updater.kt)
+Check for updates => Rechercher une mise à jour
+The app is up to date => L'app est à jour
+Install the new version => Installer la nouvelle version
+Can't check right now. Try again in a moment. => Vérification impossible. Réessayer dans un instant.
+Recording now: update when it is finished. => Enregistrement en cours : mettre à jour quand il est fini.
+The download is not complete. Try again. => Téléchargement incomplet. Réessayer.
+Download failed. Try again. => Échec du téléchargement. Réessayer.
+New version available => Nouvelle version disponible
+To install it: Settings > About => Pour l'installer : Réglages > À propos
 """

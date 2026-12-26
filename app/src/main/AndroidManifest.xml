@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Mise à jour depuis Settings > About (Android demande toujours l'accord) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <queries>
         <provider android:authorities="android.media.tv" />
         <intent><action android:name="android.speech.RecognitionService" /></intent>
@@ -60,6 +62,16 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- Le fichier de la mise à jour, lu seulement par l'installateur d'Android -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="com.example.iptvtv.update"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
         <!-- Lecture seule : les images des cartes, rien d'autre -->
         <provider
             android:name=".RowPics"

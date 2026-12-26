@@ -7,6 +7,9 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+// Numéro de version : minutes depuis 1970 (augmente à chaque compilation, l'app s'en sert pour trouver les mises à jour).
+val buildMinute = System.getenv("BUILD_CODE")?.toIntOrNull() ?: (System.currentTimeMillis() / 60000L).toInt()
+
 android {
     namespace = "com.example.iptvtv"
     compileSdk = 34
@@ -23,9 +26,9 @@ android {
         applicationId = "com.example.iptvtv"
         minSdk = 23
         targetSdk = 34
-        versionCode = 1
+        versionCode = buildMinute
         // Date de fabrication, affichée dans Settings > About.
-        versionName = "1.0 (" + SimpleDateFormat("d MMM yyyy, HH:mm", Locale.ENGLISH).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date()) + " UTC)"
+        versionName = "1.0 (" + SimpleDateFormat("d MMM yyyy, HH:mm", Locale.ENGLISH).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(buildMinute * 60000L)) + " UTC)"
     }
     buildTypes {
         // Version "release" : beaucoup plus fluide (pas de mode débogage). Même clé que la version debug,

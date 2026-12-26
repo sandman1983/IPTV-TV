@@ -16,6 +16,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: 8.7
+      - name: Version number
+        run: echo "BUILD_CODE=$(($(date +%s) / 60))" >> "$GITHUB_ENV"
       - run: gradle assembleRelease --no-daemon
       - name: Rename APK
         run: mv app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/Elite-TV.apk
@@ -29,7 +31,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK=app/build/outputs/apk/release/Elite-TV.apk
-          NOTES="Built $(date -u '+%Y-%m-%d %H:%M') UTC from ${GITHUB_SHA::7}"
+          NOTES="Built $(date -u '+%Y-%m-%d %H:%M') UTC from ${GITHUB_SHA::7}, code ${BUILD_CODE}"
           if gh release view latest -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload latest "$APK" --clobber -R "$GITHUB_REPOSITORY"
             gh release edit latest --notes "$NOTES" -R "$GITHUB_REPOSITORY"
