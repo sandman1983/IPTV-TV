@@ -187,6 +187,19 @@ private object VodData {
     private var dirty = 0
     // Date de chaque fiche : au-delà de 30 jours, elle est redemandée sans bruit (logo, image, résumé à jour), comme Netflix / Plex.
     private val infoTs = HashMap<String, Long>()
+    // Langue du résumé de chaque fiche (celle de l'app, avec l'anglais quand TMDB n'a pas de traduction).
+    private val infoLang = HashMap<String, String>()
+    // Fiche gardée dans une autre langue que celle de l'app : son résumé est à redemander.
+    fun other(k: String): Boolean = synchronized(infoCache) { infoCache.containsKey(k) && (infoLang[k] ?: "en") != Lang.code }
+    // Texte traduit d'une fiche TMDB (« translations ») : la langue voulue, sinon l'anglais, sinon "".
+    fun translated(t: JSONObject?, lang: String, field: String): String {
+        val a = t?.optJSONArray("translations") ?: return ""
+        val home = when (lang) { "fr" -> "FR"; "es" -> "ES"; else -> "US" }
+        fun best(l: String, co: String) = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { it.optString("iso_639_1") == l }
+            .sortedByDescending { it.optString("iso_3166_1") == co }
+            .firstNotNullOfOrNull { x -> x.optJSONObject("data")?.optString(field)?.trim()?.takeIf { it.isNotEmpty() && it != "null" } }
+        return best(lang, home) ?: best("en", "US") ?: ""
+    }
     private const val INFO_MAX_AGE = 30L * 24 * 3600000L
     // Séries en cours : redemandée au bout d'une semaine (nouveaux épisodes) ; et une fois pour les fiches d'avant le 23/12/2026,
     // dont le nombre d'épisodes comptait aussi ceux d'une saison annoncée.
@@ -213,6 +226,7 @@ private object VodData {
                             infoCache[key] = VodInfo(x.optString("p"), x.optString("g"), x.optString("y"), x.optLong("d"),
                                 x.optString("r"), x.optString("b"), x.optString("dr"), x.optString("c"), x.optString("l"), x.optInt("sn"), x.optString("ti"), x.optInt("ne"), x.optString("st"))
                             // Fiche sans date (enregistrée avant) : comptée à partir d'aujourd'hui.
+                            infoLang[key] = x.optString("pl").ifBlank { "en" }
                             infoTs[key] = x.optLong("t", 0L).takeIf { it > 0L } ?: System.currentTimeMillis()
                         }
                     }
@@ -227,7 +241,7 @@ private object VodData {
     // « Refresh info » : oublie la fiche d'un seul titre ; la prochaine lecture la recharge (fournisseur + TMDB).
     fun forget(c: android.content.Context, k: String) {
         cached(c, k)
-        synchronized(infoCache) { infoCache.remove(k); infoTs.remove(k) }
+        synchronized(infoCache) { infoCache.remove(k); infoTs.remove(k); infoLang.remove(k) }
         dirty = 0; saveDisk(c)
     }
 
@@ -235,7 +249,7 @@ private object VodData {
         val o = JSONObject()
         synchronized(infoCache) {
             for ((k, v) in infoCache) o.put(k, JSONObject().put("p", v.plot.take(800)).put("g", v.genre).put("y", v.year).put("d", v.durMs)
-                .put("r", v.rating).put("b", v.backdrop).put("dr", v.director).put("c", v.cast.take(200)).put("l", v.logo).put("sn", v.seasons).put("ti", v.tmdbId).put("ne", v.eps).put("st", v.status).put("t", infoTs[k] ?: System.currentTimeMillis()))
+                .put("r", v.rating).put("b", v.backdrop).put("dr", v.director).put("c", v.cast.take(200)).put("l", v.logo).put("sn", v.seasons).put("ti", v.tmdbId).put("ne", v.eps).put("st", v.status).put("pl", infoLang[k] ?: "en").put("t", infoTs[k] ?: System.currentTimeMillis()))
         }
         try { file(c).writeText(o.toString()) } catch (e: Exception) { }
     }
@@ -357,8 +371,22 @@ private object VodData {
         // Fiche gardée : servie telle quelle, sauf après 30 jours (redemandée ; l'ancienne reste affichée en attendant).
         val old = cached(ctx, k)
         // Fiche gardée avec une distribution en écriture non latine : redemandée une fois (noms en lettres latines).
-        if (old != null && !stale(k) && VodTitles.isLatin(old.cast)) return@withContext old
+        val lang = Lang.code
         val ser = v.kind == "series"
+        if (old != null && !stale(k) && VodTitles.isLatin(old.cast)) {
+            if (!other(k)) return@withContext old
+            // Langue de l'app changée : seul le résumé est redemandé (une petite demande), le reste de la fiche est gardé.
+            val key = Tmdb.key(ctx)
+            var plot = old.plot
+            if (key.isNotBlank() && old.tmdbId.isNotBlank()) {
+                val t = try { tmdbGet(key, (if (ser) "tv/" else "movie/") + old.tmdbId + "/translations") } catch (e: Exception) { null } ?: return@withContext old
+                translated(t, lang, "overview").let { if (it.isNotEmpty()) plot = it }
+            }
+            val n = old.copy(plot = plot)
+            synchronized(infoCache) { infoCache[k] = n; infoLang[k] = lang; dirty++ }
+            if (dirty >= 5) { dirty = 0; saveDisk(ctx) }
+            return@withContext n
+        }
         var plot = ""; var genre = ""; var year = v.year; var dur = 0L; var rating = v.rating
         var back = ""; var dir = ""; var cast = ""; var tmdb = v.tmdb; var seasons = 0
         try {
@@ -392,7 +420,7 @@ private object VodData {
         val key = Tmdb.key(ctx)
         if (key.isNotBlank()) try {
             // Logos : aussi dans la langue originale du titre (italien, allemand, portugais…).
-            val ap = "?language=en-US&append_to_response=images,credits&include_image_language=en,null,fr,es,it,de,pt,nl,sv,da,no,fi,pl,tr,ca,ro,cs,hu,ja,ko,zh,ru,hi,ar,th,he,el"
+            val ap = "?language=en-US&append_to_response=images,credits${if (lang == "en") "" else ",translations"}&include_image_language=en,null,fr,es,it,de,pt,nl,sv,da,no,fi,pl,tr,ca,ro,cs,hu,ja,ko,zh,ru,hi,ar,th,he,el"
             var m: JSONObject? = null
             val tp = if (ser) "tv" else "movie"
             if (tmdb.isNotBlank() && tmdb != "0") m = tmdbGet(key, "$tp/$tmdb$ap")
@@ -430,8 +458,9 @@ private object VodData {
                 }
                 if (clean != null) back = "https://image.tmdb.org/t/p/w1280$clean"
                 else if (back.isBlank() && bp.isNotBlank() && bp != "null") back = "https://image.tmdb.org/t/p/w1280$bp"
-                // Une seule langue partout : le résumé anglais de TMDB remplace celui du fournisseur (souvent en français ou espagnol).
-                m.optString("overview").trim().let { if (it.isNotBlank()) plot = it }
+                // Une seule langue partout, celle de l'app : le résumé de TMDB remplace celui du fournisseur. Pas de traduction : l'anglais.
+                translated(if (lang == "en") null else m.optJSONObject("translations"), lang, "overview").ifEmpty { m.optString("overview").trim() }
+                    .let { if (it.isNotBlank()) plot = it }
                 if (year.isBlank()) year = m.optString(if (ser) "first_air_date" else "release_date").take(4)
                 // Durée du fournisseur absente ou aberrante (ex. « 2 min » pour un film) : celle de TMDB.
                 if (!ser && dur < 10 * 60000L) m.optLong("runtime", 0L).let { if (it > 0) dur = it * 60000L }
@@ -463,7 +492,7 @@ private object VodData {
         val failed = old != null && r.logo.isBlank() && r.backdrop.isBlank() && r.plot.isBlank()
         val fin = if (failed) old!! else r
         synchronized(infoCache) {
-            infoCache[k] = fin; dirty++
+            infoCache[k] = fin; infoLang[k] = lang; dirty++
             infoTs[k] = if (failed) System.currentTimeMillis() - INFO_MAX_AGE + 24 * 3600000L else System.currentTimeMillis()
         }
         // Écrit sur l'appareil toutes les 5 nouvelles fiches (et pas à chaque fois).
@@ -829,14 +858,16 @@ private object VodTmdb {
         out
     }
 
-    // Fiche d'une personne (TMDB, en anglais) : biographie et filmographie (films + séries).
+    // Fiche d'une personne (TMDB) : biographie dans la langue de l'app (sinon en anglais) et filmographie (films + séries).
     private val perC = HashMap<String, PersonInfo>()
     suspend fun person(c: android.content.Context, pid: String): PersonInfo? = withContext(Dispatchers.IO) {
-        synchronized(perC) { perC[pid] }?.let { return@withContext it }
+        val lang = Lang.code
+        val pk = "$pid:$lang"
+        synchronized(perC) { perC[pk] }?.let { return@withContext it }
         val key = Tmdb.key(c)
         if (key.isBlank() || pid.isBlank()) return@withContext null
         try {
-            val j = VodData.tmdbGet(key, "person/$pid?language=en-US&append_to_response=combined_credits") ?: return@withContext null
+            val j = VodData.tmdbGet(key, "person/$pid?language=en-US&append_to_response=combined_credits,translations") ?: return@withContext null
             fun str(k: String) = j.optString(k).let { if (it == "null") "" else it }
             val pp = str("profile_path")
             val cr = ArrayList<PCredit>()
@@ -860,11 +891,11 @@ private object VodTmdb {
                 }
             }
             val out = PersonInfo(
-                str("name"), str("biography"), str("birthday"), str("deathday"), str("place_of_birth"), str("known_for_department"),
+                str("name"), VodData.translated(j.optJSONObject("translations"), lang, "biography").ifEmpty { str("biography") }, str("birthday"), str("deathday"), str("place_of_birth"), str("known_for_department"),
                 if (pp.isNotBlank()) "https://image.tmdb.org/t/p/w342$pp" else "",
                 cr.sortedWith(compareByDescending<PCredit> { it.year }.thenByDescending { it.pop })
             )
-            synchronized(perC) { perC[pid] = out }
+            synchronized(perC) { perC[pk] = out }
             out
         } catch (e: Exception) { null }
     }
@@ -918,18 +949,25 @@ private object VodTmdb {
     }
 
     suspend fun season(c: android.content.Context, id: String, n: Int): Map<Int, EpMeta> = withContext(Dispatchers.IO) {
-        val k = "$id:$n"
+        val lang = Lang.code
+        val k = "$id:$n:$lang"
         synchronized(seaC) { seaC[k] }?.let { return@withContext it }
         val key = Tmdb.key(c)
         if (key.isBlank() || id.isBlank()) return@withContext emptyMap()
         val out = HashMap<Int, EpMeta>()
         try {
             val a = VodData.tmdbGet(key, "tv/$id/season/$n?language=en-US")?.optJSONArray("episodes")
+            // Résumés dans la langue de l'app (les titres d'épisodes restent les mêmes : ils servent à reconnaître l'épisode du guide).
+            val loc = HashMap<Int, String>()
+            if (lang != "en" && a != null) try {
+                val b = VodData.tmdbGet(key, "tv/$id/season/$n?language=" + (if (lang == "fr") "fr-FR" else "es-ES"))?.optJSONArray("episodes")
+                if (b != null) for (i in 0 until b.length()) b.optJSONObject(i)?.let { o -> o.optString("overview").trim().let { if (it.isNotEmpty() && it != "null") loc[o.optInt("episode_number")] = it } }
+            } catch (e: Exception) { }
             if (a != null) for (i in 0 until a.length()) {
                 val o = a.optJSONObject(i) ?: continue
                 val sp = o.optString("still_path")
                 out[o.optInt("episode_number")] = EpMeta(if (sp.isNotBlank() && sp != "null") "https://image.tmdb.org/t/p/w780$sp" else "",
-                    o.optString("air_date"), o.optString("overview"), o.optString("name"), o.optInt("runtime", 0))
+                    o.optString("air_date"), loc[o.optInt("episode_number")] ?: o.optString("overview"), o.optString("name"), o.optInt("runtime", 0))
             }
         } catch (e: Exception) { }
         synchronized(seaC) { seaC[k] = out }
@@ -1498,11 +1536,15 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         val c = try { Cert.find(ctx, t, kind == "series", regionOf(langOfCountry(country.ifEmpty { cfg.country }))) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; "" }
         heroCert = c; heroCertFor = k
     }
-    LaunchedEffect(heroFoc?.src, heroFoc?.id) {
+    LaunchedEffect(heroFoc?.src, heroFoc?.id, Lang.code) {
         val v = heroFoc ?: return@LaunchedEffect
         val k = vodKey(v)
         val known = VodData.cached(ctx, k)
-        if (known != null) { info = known; infoFor = k }
+        if (known != null) {
+            info = known; infoFor = k
+            // Résumé dans une autre langue que l'app : remplacé après un court arrêt.
+            if (VodData.other(k)) { delay(350); srcOf(v.src)?.let { info = VodData.info(ctx, it, v) } }
+        }
         else {
             if (infoFor != k) info = null
             delay(350)
@@ -1512,7 +1554,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         val idx = focList.indexOfFirst { it.src == v.src && it.id == v.id }
         for (n in listOf(idx + 1, idx + 2, idx + 3, idx - 1)) {
             val nv = focList.getOrNull(n) ?: continue
-            if (VodData.cached(ctx, vodKey(nv)) != null) continue
+            if (VodData.cached(ctx, vodKey(nv)) != null && !VodData.other(vodKey(nv))) continue
             val ns = srcOf(nv.src) ?: continue
             try { VodData.info(ctx, ns, nv) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
         }
@@ -2456,7 +2498,7 @@ private fun DetailPage(
     // Infos chargées (ou échec) : tant que ce n'est pas le cas, pas d'image de fond (avant, l'image du fournisseur
     // ou celle du film précédent apparaissait un instant avant la bonne).
     var infoDone by remember(v) { mutableStateOf(info != null) }
-    LaunchedEffect(v) { if (info != null) infoDone = true; if ((info == null || (ser && VodData.stale(vodKey(v)))) && src != null) info = VodData.info(ctx, src, v); infoDone = true }
+    LaunchedEffect(v) { if (info != null) infoDone = true; if ((info == null || VodData.other(vodKey(v)) || (ser && VodData.stale(vodKey(v)))) && src != null) info = VodData.info(ctx, src, v); infoDone = true }
     val tid = info?.tmdbId.orEmpty()
     // Bande-annonce (TMDB → YouTube), jouée dans l'app ; Retour revient sur le bouton.
     var trailerKey by remember(v) { mutableStateOf<String?>(null) }
@@ -2543,7 +2585,7 @@ private fun DetailPage(
     LaunchedEffect(focSim) {
         val x = focSim ?: return@LaunchedEffect
         simInfo = VodData.cached(ctx, vodKey(x))
-        if (simInfo == null) { delay(300); src?.let { simInfo = VodData.info(ctx, it, x) } }
+        if (simInfo == null || VodData.other(vodKey(x))) { delay(300); src?.let { simInfo = VodData.info(ctx, it, x) } }
     }
     // Film : distribution et titres similaires chargés tout de suite (ils sont sur la page).
     LaunchedEffect(tid, info != null) {
