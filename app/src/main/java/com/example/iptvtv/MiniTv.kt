@@ -33,7 +33,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 
-// Mini TV : Home pendant une chaîne en plein écran, et l'image continue dans le coin en haut à droite, par-dessus les autres apps.
+// Mini TV : Home pendant une chaîne en plein écran, et l'image continue dans le coin en bas à droite, par-dessus les autres apps.
 // Android 11 n'a pas de mode « image dans l'image » pour les TV : l'app dessine sa propre petite fenêtre (même autorisation que
 // « Start with the TV »). Sans son, sans jamais prendre la télécommande. Le lecteur principal est fermé avant (une seule connexion).
 object MiniTv {
@@ -43,6 +43,9 @@ object MiniTv {
     // L'app vient d'ouvrir elle-même un autre écran : ce n'est pas la touche Home.
     @Volatile var skipAt = 0L
     @Volatile var live: MiniTvService? = null
+    // Retour dans l'app depuis la petite fenêtre : Home dans les 10 secondes = on n'en veut plus. (Certains écrans d'accueil,
+    // comme Projectivy, gardent la touche Home pour eux : le deuxième appui n'arrive jamais jusqu'ici.)
+    @Volatile private var backAt = 0L
     @Volatile var url = ""
 
     fun load(c: Context) { on = PlayerPrefs.bool(c, "minitv", false) }
@@ -55,6 +58,7 @@ object MiniTv {
     // Home (ou une touche d'app) : appelé par Android juste avant que l'app quitte l'écran.
     fun leave(c: Context) {
         val u = now ?: return
+        if (System.currentTimeMillis() - backAt < 10_000L) { backAt = 0L; return }
         if (!on || Lock.away || !canDraw(c) || System.currentTimeMillis() - skipAt < 1500L || OneLine.blocks(u) != null) return
         url = u
         val i = Intent(c, MiniTvService::class.java)
@@ -64,6 +68,7 @@ object MiniTv {
     fun stop(c: Context): Boolean {
         val s = live ?: return false
         s.close()
+        backAt = System.currentTimeMillis()
         return true
     }
 }
@@ -129,7 +134,7 @@ class MiniTvService : Service() {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT
-            ).apply { gravity = Gravity.TOP or Gravity.END; x = (m.widthPixels * 0.025f).toInt(); y = (m.heightPixels * 0.04f).toInt() }
+            ).apply { gravity = Gravity.BOTTOM or Gravity.END; x = (m.widthPixels * 0.025f).toInt(); y = (m.heightPixels * 0.04f).toInt() }
             wm.addView(b, p)
             box = b
             val (u, hd) = StreamHdr.split(MiniTv.url)
