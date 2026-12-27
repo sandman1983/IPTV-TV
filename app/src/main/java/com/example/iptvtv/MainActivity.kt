@@ -995,6 +995,47 @@ fun App() {
             }
         }
     }
+    // Chaîne partie sans le son (le fournisseur envoie d'abord l'image seule : le lecteur a déjà noté « aucune piste audio »,
+    // ou la piste reste muette) : on la rouvre une fois, comme en zappant. Une chaîne vraiment sans son est ensuite laissée tranquille.
+    val mute = remember { HashSet<String>() }
+    LaunchedEffect(exo) {
+        var item: Any? = null
+        var tried = false
+        var heard = false
+        var quiet = 0L
+        var pos0 = -1L
+        var sent = 0
+        while (true) {
+            delay(500)
+            val it0 = exo.currentMediaItem
+            if (it0 != item) { item = it0; tried = false; heard = false; quiet = 0L; sent = 0 }
+            if (it0 == null || heard) { if (exo.playbackState == Player.STATE_IDLE) { heard = false; quiet = 0L; sent = 0 }; continue }
+            val pos = exo.currentPosition
+            val moves = pos != pos0
+            pos0 = pos
+            val u = it0.localConfiguration?.uri?.toString().orEmpty()
+            if (!moves || !exo.playWhenReady || exo.playbackState != Player.STATE_READY || u != liveUri[0] || !liveWanted || !RecService.seen ||
+                Tshift.active || OneLine.holder(u) != null) { if (exo.playbackState != Player.STATE_READY) quiet = 0L; continue }
+            val gs = exo.currentTracks.groups
+            if (gs.none { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO }) continue
+            val au = gs.filter { it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO }
+            if (au.isNotEmpty() && au.none { it.isSelected && it.isSupported }) continue      // son que la TV ne sait pas lire : rouvrir n'y change rien
+            val n = exo.audioDecoderCounters?.let { it.ensureUpdated(); it.renderedOutputBufferCount } ?: 0
+            if (au.isNotEmpty() && n > sent && quiet > 0L) { heard = true; mute.remove(u); continue }
+            sent = n
+            quiet += 500
+            if (quiet >= 3500L && !tried && u !in mute) {
+                tried = true
+                quiet = 0L; sent = 0
+                try {
+                    exo.stop()
+                    exo.setMediaItem(it0)
+                    exo.prepare()
+                    exo.playWhenReady = true
+                } catch (ex: Exception) { }
+            } else if (quiet >= 6000L && tried) mute.add(u)
+        }
+    }
     DisposableEffect(exo) { onDispose { exo.release() } }
     // Réglages du lecteur appliqués au démarrage et à chaque retour des réglages
     LaunchedEffect(screen) { applyPlayerPrefs(ctx, exo) }
