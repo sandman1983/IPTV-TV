@@ -1066,7 +1066,7 @@ fun SportsScreen(
         // Cadre et nom de la chaîne sur le mini téléviseur.
         Box(Modifier.align(Alignment.TopEnd).padding(top = SPORT_TOP, end = SPORT_END).size(miniW, miniH)
             .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(10.dp))) {
-            if (playing == null) Text(tr("Select a live match"), color = Th.sub, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center))
+            if (playing == null) Text(tr(if (reMode) "Select a re-airing" else "Select a live match"), color = Th.sub, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center))
             else Text(niceName(playing.name), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(5.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 2.dp))
         }
@@ -1113,7 +1113,7 @@ fun SportsScreen(
                 // Rien ou une chaîne ordinaire dans le mini téléviseur.
                 if (playing != null) Text(niceName(playing.name), color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(6.dp))
-                Text(tr("Select a live match to watch it here"), color = Th.sub, fontSize = 15.sp)
+                Text(tr(if (reMode) "Select a re-airing on now to watch it here" else "Select a live match to watch it here"), color = Th.sub, fontSize = 15.sp)
             }
         }
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
