@@ -10,7 +10,9 @@ class EpgMatchTest {
     private val named = ids.map { GuideCh(it, it.removeSuffix(".uk").replace('.', ' '), "") }
     private fun ch(id: Int, name: String, cat: String, epg: String = "") = Channel(id, name, "", epg, cat)
     // HD ou non : même chaîne, le guide a souvent les deux.
-    private fun norm(x: String) = x.replace(".HD.", "").replace("HD", "").replace(".uk", "").replace(".", "").replace("uk", "").lowercase()
+    private fun norm(x: String) = x.replace(".HD.", "").replace("HD", "").replace(".uk", "").replace(".", "").replace("uk", "").lowercase().let { twins[it] ?: it }
+    // Le guide a deux ID différents pour ces chaînes : l'un ou l'autre est juste.
+    private val twins = mapOf("skysportsfootball" to "skyspfball", "comedycentral" to "comedycent")
 
     private val wanted = linkedMapOf(
         "Sky Sports Mix (FHD)" to "SkySp.Mix.HD.uk",
