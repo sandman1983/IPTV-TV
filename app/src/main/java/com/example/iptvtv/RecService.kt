@@ -122,7 +122,7 @@ class RecService : Service() {
         val open = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return b.setSmallIcon(dot())
             .setContentTitle(if (on.size > 1) tr("${on.size} recordings in progress") else on.firstOrNull()?.let { tr("Recording") + " · " + it.title } ?: tr("Preparing a recording"))
-            .setContentText(if (on.size > 1) on.joinToString(" · ") { it.title } else on.firstOrNull()?.chName.orEmpty())
+            .setContentText(if (on.size > 1) on.joinToString(" · ") { it.title } else niceName(on.firstOrNull()?.chName.orEmpty()))
             .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             .setOngoing(true)
             .build()

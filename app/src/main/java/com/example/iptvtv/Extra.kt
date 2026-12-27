@@ -449,7 +449,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
                 partOf(r.title).first,
                 androidx.compose.ui.text.buildAnnotatedString {
                     withStyle(androidx.compose.ui.text.SpanStyle(color = X_GOLD)) { append(if (live) tr("Now") else whenTxt(r.start)) }
-                    append(" · " + partOf(r.title).second + r.chName)
+                    append(" · " + partOf(r.title).second + niceName(r.chName))
                 },
                 { menu = r }, { menu = r },
                 showPlay = false, req = reqs.getOrPut("s" + r.id) { FocusRequester() },
@@ -467,7 +467,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
                 tr(if (r.state == "failed") "FAILED" else if (r.note.startsWith("Incomplete")) "INCOMPLETE" else if (isNew) "NEW" else ""), if (isNew && !r.note.startsWith("Incomplete")) 1 else 0,
                 durTxt(((if (r.trimOut > 0L) r.trimOut else r.stop - r.start) - r.trimIn).coerceAtLeast(0L)), null,
                 partOf(r.title).first,
-                androidx.compose.ui.text.AnnotatedString(partOf(r.title).second + "${r.chName} · ${dfRec.format(Date(r.start))}"),
+                androidx.compose.ui.text.AnnotatedString(partOf(r.title).second + "${niceName(r.chName)} · ${dfRec.format(Date(r.start))}"),
                 { if (r.state == "done" && r.path.isNotBlank()) onAct("play", r.id) else menu = r }, { menu = r },
                 req = reqs.getOrPut("d" + r.id) { FocusRequester() },
                 onFocus = { if (it) { focusList = lst; focusPre = "d"; memo(rk, "d" + r.id); if (ix >= 0) snap(ls, ix, n); reveal(li) } }
@@ -580,7 +580,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
                                         cw, chById[r.chId], r, thumbOf(r), "$pct%", 0, "", fr,
                                         r.title,
                                         androidx.compose.ui.text.buildAnnotatedString {
-                                            append(r.chName + " · ")
+                                            append(niceName(r.chName) + " · ")
                                             withStyle(androidx.compose.ui.text.SpanStyle(color = X_GOLD)) { append(tr("$pct% watched")) }
                                             append(" · " + tr("${durTxt(left)} left"))
                                         },

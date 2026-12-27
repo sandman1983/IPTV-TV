@@ -526,8 +526,8 @@ private val NICE_CACHE = java.util.concurrent.ConcurrentHashMap<String, String>(
 fun niceName(s: String): String {
     NICE_CACHE[s]?.let { return it }
     if (NICE_CACHE.size > 20000) NICE_CACHE.clear()
-    // Préfixe du fournisseur ("ES- ", "UK | "…) retiré à l'affichage ; le nom d'origine n'est pas modifié.
-    val b = if (NamePfx.set.isEmpty()) s else stripPrefixes(s, NamePfx.set).ifBlank { s }
+    // Préfixe du fournisseur ("ES- ", "UK | "…) et étiquettes « (UK) (MAX) » retirés à l'affichage ; le nom d'origine n'est pas modifié.
+    val b = bareName(s, NamePfx.set).trim().ifBlank { s }
     val r = if (!Th.niceNames || b.none { it.isLetter() } || b.any { it.isLowerCase() }) b else niceNameRaw(b)
     NICE_CACHE[s] = r
     return r

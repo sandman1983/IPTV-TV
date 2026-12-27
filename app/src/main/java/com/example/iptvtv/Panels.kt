@@ -3675,7 +3675,7 @@ fun SettingsHub(
         "series" -> PanelShell("Series recordings", { back() }, actions = { PButton("Back", { back() }) }) {
             if (cfg.series.isEmpty()) item { PInfo("No series yet. Open a programme in the guide and choose Record series.") }
             items(cfg.series) { r ->
-                PItem(own(r.title), own(r.chName) + " · OK to stop recording this series", { onCfg(cfg.copy(series = cfg.series.filter { it != r })) })
+                PItem(own(r.title), own(niceName(r.chName)) + " · OK to stop recording this series", { onCfg(cfg.copy(series = cfg.series.filter { it != r })) })
             }
         }
         "recs" -> PanelShell("Recordings and reminders", { back() }, actions = { PButton("Back", { back() }) }) {
@@ -3689,7 +3689,7 @@ fun SettingsHub(
                 }
                 PItem(
                     own((if (r.kind == "rec") "● " else "⏰ ") + r.title),
-                    own(r.chName) + " · " + SimpleDateFormat("dd MMM HH:mm", Lang.loc).format(Date(r.start)) + " · " + st,
+                    own(niceName(r.chName)) + " · " + SimpleDateFormat("dd MMM HH:mm", Lang.loc).format(Date(r.start)) + " · " + st,
                     { selRec = r; page = "rec_menu" }
                 )
             }
@@ -3700,7 +3700,7 @@ fun SettingsHub(
                 page = "recs"
             } else {
                 PanelShell(own(r.title), { back() }, actions = { PButton("Back", { back() }) }) {
-                    item { PInfo(own(r.chName) + " · " + hm(r.start) + " - " + hm(r.stop)) }
+                    item { PInfo(own(niceName(r.chName)) + " · " + hm(r.start) + " - " + hm(r.stop)) }
                     if (r.state == "done" && r.kind == "rec" && r.path.isNotBlank()) {
                         item { PItem("Play", "", { onRecAct("play", r.id) }, autoFocus = true, leading = { f -> VMenuIcon("play", f) }) }
                     }

@@ -661,7 +661,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     // Comme Netflix : film = le titre seul ; épisode = « S1 · E3 · titre de l'épisode » sous le logo.
                     val isEp = rec.kind == "vod" && RX_EP_LINE.containsMatchIn(rec.chName)
                     if (rec.kind != "vod" || isEp) Text(
-                        (if (rec.kind == "vod") rec.chName else rec.chName + " · " + df.format(Date(rec.start))) + (if (rec.trimIn > 0L || rec.trimOut > 0L) " · " + tr("Trimmed") else ""), color = Th.sub, fontSize = 13.sp,
+                        (if (rec.kind == "vod") rec.chName else niceName(rec.chName) + " · " + df.format(Date(rec.start))) + (if (rec.trimIn > 0L || rec.trimOut > 0L) " · " + tr("Trimmed") else ""), color = Th.sub, fontSize = 13.sp,
                         // Un vrai espace sous le logo du film (sinon le texte le touche).
                         modifier = Modifier.padding(top = if (rec.kind == "vod" && rec.note.startsWith("http")) 10.dp else 2.dp)
                     )

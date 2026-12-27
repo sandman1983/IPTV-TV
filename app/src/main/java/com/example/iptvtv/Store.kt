@@ -676,7 +676,7 @@ object Versions {
     private val RX_SEP = Regex("[^\\p{L}\\p{N}+]+")
     private val RX_SP = Regex("\\s+")
     fun key(name: String): String = KEYS.getOrPut(name) {
-        val n = niceName(name).filter { Character.getType(it) != Character.MODIFIER_LETTER.toInt() }   // ᴴᴰ, ᶠᴴᴰ…
+        val n = stripPrefixes(name, NamePfx.set).ifBlank { name }.filter { Character.getType(it) != Character.MODIFIER_LETTER.toInt() }   // ᴴᴰ, ᶠᴴᴰ…
             .lowercase().replace(RX_BR, " ")
         val base = TAGS.replace(n, " ").replace(RX_SEP, " ").trim().replace(RX_SP, " ")
         // Même chaîne écrite autrement : accents, « & » / « et » / « and », « + » / « plus », « One » / « 1 », espaces, points, tirets.
