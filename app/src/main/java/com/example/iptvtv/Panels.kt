@@ -1945,7 +1945,7 @@ fun ChannelEditor(
                     val q = Versions.quality(v.name)
                     val on = inUse == v.id
                     PItem(own(niceName(v.name)), listOfNotNull(if (on) "In use" else null, q.ifBlank { null }, if (v.hidden) "Hidden" else null, own(v.cat)).joinToString(" · "),
-                        { onVersion?.invoke(v); onClose() }, icon = v.icon, autoFocus = on)
+                        { onVersion?.invoke(v); onClose() }, icon = e.icon.ifBlank { v.icon }, autoFocus = on)     // même chaîne, même logo
                 }
             }
             "edit" -> CompositionLocalProvider(LocalGlide provides true, LocalPMem provides editMem) { PanelShell("Edit channel", { back() }, false) {
@@ -3522,18 +3522,36 @@ fun SettingsHub(
             val nHid = all.count { it.cat == selCat && it.hidden }
             val list = all.filter { it.cat == selCat && (chShowHid || !it.hidden) }
             val firstId = list.firstOrNull()?.id
+            // Chaîne déplacée (ou masquée) dans son éditeur : au retour, la sélection va sur sa voisine (suivante, sinon précédente).
+            val chReqs = remember { HashMap<Int, FocusRequester>() }
+            val chOld = remember { arrayOf<List<Int>>(emptyList()) }
+            val chWas = remember { arrayOfNulls<Int>(1) }
+            val chNow by rememberUpdatedState(list.map { it.id })
+            editCh?.let { id -> chWas[0] = id; if (list.any { it.id == id }) chOld[0] = list.map { it.id } }
+            LaunchedEffect(editCh) {
+                val id = chWas[0]
+                if (editCh != null || id == null) return@LaunchedEffect
+                chWas[0] = null
+                if (id in chNow) return@LaunchedEffect
+                val old = chOld[0]; val i = old.indexOf(id)
+                val nb = if (i < 0) null else old.drop(i + 1).firstOrNull { it in chNow } ?: old.take(i).lastOrNull { it in chNow }
+                if (nb != null) for (w in longArrayOf(120L, 250L)) {
+                    kotlinx.coroutines.delay(w)
+                    try { chReqs[nb]?.requestFocus() } catch (e: Exception) { }
+                }
+            }
             PanelShell(own(selCat), { back() }, actions = {
                 if (nHid > 0) PButton(if (chShowHid) "Hide hidden" else "Show hidden ($nHid)", { chShowHid = !chShowHid })
                 PButton("Back", { back() })
             }) {
                 if (list.isEmpty()) item { PInfo(if (nHid > 0) "All channels here are hidden. Use Show hidden on the right." else "No channel in this category.") }
                 items(list, key = { it.id }) { c ->
-                    PItem(
+                    Box(Modifier.focusRequester(chReqs.getOrPut(c.id) { FocusRequester() })) { PItem(
                         own(niceName(c.name)) + if (c.hidden) "  " + tr("(hidden)") else "",
                         "EPG : ${c.epgId.ifBlank { "—" }}",
                         { editCh = c.id },
                         autoFocus = c.id == firstId, icon = c.icon
-                    )
+                    ) }
                 }
             }
         }

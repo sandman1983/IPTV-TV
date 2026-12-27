@@ -2034,7 +2034,7 @@ fun App() {
                     cfg.merge,
                     countryName = countryLabel(cfg.country), onCountry = onCycleCountry,
                     onReplay = { replayCountry = null; screen = "replay" },
-                    onHist = { hist = it; saveHist(ctx, it) }
+                    onHist = { hist = it; saveHist(ctx, it) }, editing = editCh != null
                 ) }
             }
             // Recherche par-dessus : une fenêtre à part, donc l'écran du dessous ne reçoit aucune touche.
@@ -2389,7 +2389,7 @@ fun Home(
     onPlay: (Channel) -> Unit, onSearch: () -> Unit, onSettings: () -> Unit, onSources: () -> Unit,
     onEdit: (Channel) -> Unit, onGuide: () -> Unit, onRecs: () -> Unit, onMulti: () -> Unit, merge: Boolean = false,
     onSwitch: (Channel) -> Unit = {}, countryName: String = "", onCountry: () -> Unit = {},
-    onReplay: () -> Unit = {}, onHist: (List<Int>) -> Unit = {}
+    onReplay: () -> Unit = {}, onHist: (List<Int>) -> Unit = {}, editing: Boolean = false
 ) {
     DarkZone()
     // Continuer à regarder : OK maintenu = options de la rangée (retirer, vider) ; les autres rangées gardent la fiche de la chaîne.
@@ -2484,6 +2484,39 @@ fun Home(
         if (t.isEmpty()) return null
         val rn = if (t == "#recent") 0 else rowNumsNow.value.getOrElse(rowsNow.value.indexOfFirst { !it.header && it.title == t }) { -1 }
         return if (rn >= 0) (HomeRowMem.enter[rn]?.invoke() ?: rowReqsNow.value.getOrNull(rn)) else null
+    }
+    // Chaîne déplacée (ou masquée) depuis sa carte : au retour, la sélection va sur la carte voisine de la même rangée
+    // (suivante, sinon précédente) ; rangée vidée : la rangée suivante, sinon la précédente.
+    val recentNow = rememberUpdatedState(recent)
+    fun rowIds(): List<Pair<String, List<Int>>> = listOf("#recent" to recentNow.value.map { it.id }) + rowsNow.value.filter { !it.header }.map { r -> r.title to r.chans.map { it.id } }
+    val edWas = remember { arrayOfNulls<Any>(3) }      // rangée, chaîne, rangées d'avant
+    LaunchedEffect(editing) {
+        if (editing) {
+            val t = HomeRowMem.lastRow
+            edWas[0] = t; edWas[1] = HomeRowMem.ch[t]; edWas[2] = rowIds()
+            return@LaunchedEffect
+        }
+        val t = edWas[0] as? String ?: return@LaunchedEffect
+        val id = edWas[1] as? Int
+        @Suppress("UNCHECKED_CAST") val was = edWas[2] as? List<Pair<String, List<Int>>>
+        edWas.fill(null)
+        if (id == null || was == null) return@LaunchedEffect
+        val now = rowIds().filter { it.second.isNotEmpty() }
+        val row = now.firstOrNull { it.first == t }?.second
+        if (row != null && id in row) return@LaunchedEffect
+        val old = was.firstOrNull { it.first == t }?.second.orEmpty()
+        val i = old.indexOf(id)
+        if (i < 0) return@LaunchedEffect
+        val nb = if (row == null) null else old.drop(i + 1).firstOrNull { it in row } ?: old.take(i).lastOrNull { it in row } ?: row.first()
+        val titles = now.map { it.first }
+        val ti = was.indexOfFirst { it.first == t }
+        val goTo = if (row != null) t else was.drop(ti + 1).firstOrNull { it.first in titles }?.first ?: was.take(ti).lastOrNull { it.first in titles }?.first ?: return@LaunchedEffect
+        for (w in longArrayOf(120L, 250L)) {
+            delay(w)
+            HomeRowMem.lastRow = goTo
+            if (nb != null) HomeRowMem.ch[goTo] = nb
+            try { keptReq()?.requestFocus() } catch (e: Exception) { }
+        }
     }
     DisposableEffect(Unit) {
         // Sortie du menu : la carte quittée ; si l'accueil a été refait entre-temps (retour de Réglages…), la carte gardée
@@ -2807,9 +2840,10 @@ fun CardRow(
     val rowBar = remember { BarGlide(150f) }   // glissement gauche / droite (le même que le football)
     fun reqAt(i: Int): FocusRequester = if (i == 0) firstReq else if (i == restoreK) restoreReq else cardReqs.getOrPut(i) { FocusRequester() }
     // Carte d'entrée : celle à restaurer (retour du lecteur), sinon celle gardée si elle est à l'écran, sinon la première.
+    fun kept(): Int = HomeRowMem.ch[rowTitle]?.let { id -> list.indexOfFirst { it.id == id } } ?: -1     // lue au moment d'entrer
     fun enterReq(): FocusRequester? = when {
         restoreK > 0 && !kFocused -> restoreReq
-        memK > 0 && st.layoutInfo.visibleItemsInfo.any { it.index == memK } -> reqAt(memK)
+        kept() > 0 && st.layoutInfo.visibleItemsInfo.any { it.index == kept() } -> reqAt(kept())
         firstReady -> firstReq
         else -> null
     }
