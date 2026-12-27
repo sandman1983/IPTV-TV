@@ -361,7 +361,7 @@ object PicShape {
     // Rapport largeur / hauteur déjà vu pour chaque image (pas de saut au deuxième affichage).
     val ratio = java.util.concurrent.ConcurrentHashMap<String, Float>()
     // Adresses qui n'ont pas donné d'image : le fond de remplacement est là tout de suite, pendant qu'on réessaie.
-    val bad: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    val bad: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 }
 
 @Composable

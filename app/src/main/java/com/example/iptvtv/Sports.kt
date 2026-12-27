@@ -569,6 +569,23 @@ object SportsFind {
             .replace(RX_CLUB, " ")
             .replace(RX_SPACE, " ").trim()
 
+    // Clubs dont le nom est aussi un mot courant (« así como », « a nice match », « the lens »…) : ce mot seul ne suffit pas.
+    // Les deux équipes doivent être dans le titre, ou côte à côte avec un vrai séparateur (« Betis - Como », « Como vs Betis »).
+    private val WORDY = setOf("como", "nice", "lens", "angers", "paris", "reading", "derby", "hearts", "wolves", "spurs", "excelsior")
+    private const val VS_GAP = "[ .)]*(?:1907|fc|cf|calcio)?[ (]*\\d*[ ]*(?:[-\u2010-\u2015/]|\\b(?:vs?|x|contra|contre|against|gegen|frente al?)\\b)[. ]*\\d*[ )]*(?:(?:el|le|la|rc|ogc|sco|fc|real|us|as)\\b ?|l['\u2019])*"
+    private fun has(t: String, v: Collection<String>) = v.any { t.contains(" $it ") }
+    fun namesBoth(txt: String, title: String, p: Prog, vh: Set<String>, va: Set<String>): Boolean {
+        if (!has(txt, vh) || !has(txt, va)) return false
+        if (has(txt, vh - WORDY) && has(txt, va - WORDY)) return true
+        if (has(title, vh) && has(title, va)) return true
+        val raw = Normalizer.normalize((p.title + " . " + p.sub + " . " + p.desc.take(220)).lowercase(), Normalizer.Form.NFD).replace(RX_MARK, "")
+        fun alt(v: Set<String>) = v.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
+        val h = alt(vh); val a = alt(va)
+        return Regex("\\b(?:(?:$h)$VS_GAP(?:$a)|(?:$a)$VS_GAP(?:$h))\\b").containsMatchIn(raw)
+    }
+    // Une seule équipe nommée : jamais par un mot courant.
+    fun namesOne(txt: String, vh: Set<String>, va: Set<String>) = has(txt, vh - WORDY) || has(txt, va - WORDY)
+
     fun sportChannel(c: Channel) = SPORT_CH.containsMatchIn(c.cat) || SPORT_CH.containsMatchIn(c.name)
     fun teamVariants(t: Team) = variants(t)
     private fun variants(t: Team): Set<String> {
@@ -605,9 +622,7 @@ object SportsFind {
             val vh = variants(f.home); val va = variants(f.away)
             val hits = cands.filter { k ->
                 k.p.start >= f.kick - 120 * 60000L && k.p.start <= f.kick + 20 * 60000L && k.p.stop >= f.kick + 40 * 60000L && run {
-                    val h = vh.any { k.txt.contains(" $it ") }
-                    val a = va.any { k.txt.contains(" $it ") }
-                    (h && a) || ((h || a) && k.sport && k.p.start >= f.kick - 45 * 60000L)
+                    namesBoth(k.txt, " " + plain(k.p.title) + " ", k.p, vh, va) || (k.sport && k.p.start >= f.kick - 45 * 60000L && namesOne(k.txt, vh, va))
                 }
             }.distinctBy { it.c.id }.map { it.c to it.p }
             Match(f, hits)
@@ -618,6 +633,8 @@ object SportsFind {
 // Émissions de résumés, magazines, avant / après-match : jamais une rediffusion entière (titre sans accents ni ponctuation).
 private val RX_CLIPS = Regex("\\b(review|preview|highlights?|goals|round ?up|magazine|best of|resumen|resumenes|los goles|lo mejor|mejores momentos|la previa|post ?partido|" +
     "resumes?|les buts|temps forts|meilleurs moments|avant match|apres match|le mag|sintesi|tutti i gol|zusammenfassung|alle tore|resumos?|melhores momentos)\\b")
+// Mots de la description qui disent « résumé », quand le titre ne nomme pas les deux équipes.
+private val RX_CLIPS_D = Regex("\\b(highlights|mejores momentos|momentos mas destacados|resumenes|temps forts|meilleurs moments|melhores momentos|round ?up)\\b")
 private val RX_VS = Regex(" (v|vs) ")
 private val RX_YEAR = Regex("\\b(?:19|20)\\d\\d\\b")
 
@@ -653,12 +670,13 @@ fun SportsFind.reairs(fx: List<Fixture>, chans: List<Channel>, epg: Epg, footCat
     val found0 = done.mapNotNull { f ->
         val vh = teamVariants(f.home); val va = teamVariants(f.away)
         if (vh.isEmpty() || va.isEmpty()) return@mapNotNull null
-        fun both(t: String) = vh.any { t.contains(" $it ") } && va.any { t.contains(" $it ") }
+        fun inTitle(k: Cand) = vh.any { k.title.contains(" $it ") } && va.any { k.title.contains(" $it ") }
         val year = Calendar.getInstance().apply { timeInMillis = f.kick }.get(Calendar.YEAR)
         // Titre qui annonce une autre année : un match d'archives entre les mêmes équipes.
         fun archive(t: String): Boolean { val y = RX_YEAR.findAll(t).map { it.value.toInt() }.toList(); return y.isNotEmpty() && y.none { it in year - 1..year + 1 } }
         val hits = vh.flatMap { byWord[it.substringBefore(' ')].orEmpty() }.distinct()
-            .filter { k -> k.p.start >= f.kick + 100 * 60000L && both(k.txt) && !archive(k.title) }.sortedBy { it.p.start }.map { it to both(it.title) }
+            .filter { k -> k.p.start >= f.kick + 100 * 60000L && namesBoth(k.txt, k.title, k.p, vh, va) && !archive(k.title) &&
+                (inTitle(k) || !RX_CLIPS_D.containsMatchIn(k.txt)) }.sortedBy { it.p.start }.map { it to inTitle(it) }
         if (hits.isEmpty()) null else f to hits
     }
     // Les mêmes équipes ont joué deux fois (championnat et coupe) : la compétition nommée par le guide, sinon le match le plus récent.
@@ -1377,7 +1395,8 @@ fun SportsScreen(
                         // D'où viennent les matchs (pour vérifier que les scores sont en direct).
                         // Les deux sources l'une sous l'autre, dans le même texte (sans l'espace entre deux lignes de la liste).
                         item { PInfo((if (FootballSrc.source.isNotEmpty()) tr("Scores from " + own(FootballSrc.source)) + (if (FootballSrc.ts > 0) " \u00b7 " + tr("updated " + hm(FootballSrc.ts)) else "") + "\n" else "") +
-                            tr("Stadium photos: Wikipedia (Wikimedia Commons)")) }
+                            tr("Stadium photos: Wikipedia (Wikimedia Commons)") +
+                            (if (Stadium.missing.isNotEmpty()) "\n" + tr("No photo found") + " \u00b7 " + Stadium.missing else "")) }
                     }
                     "fcats" -> {
                         // Toutes vos catégories ; activées = leurs chaînes ne servent qu'ici.
@@ -1639,13 +1658,17 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
         .joinToString(" \u00b7 ") { (p, gs) -> p + " " + gs.joinToString(", ") { g -> g.minute + (if (g.pen) " (pen)" else "") + (if (g.og) " " + tr("(og)") else "") } }
     // Photo du stade (Wikipédia), retenue une fois trouvée.
     val ctx = LocalContext.current
-    var pic by remember(fx.venue) { mutableStateOf(Stadium.cached(ctx, fx.venue)) }
-    var picOk by remember(fx.venue) { mutableStateOf(true) }
-    LaunchedEffect(fx.venue) {
-        if (fx.venue.isBlank()) { Stadium.status = "${fx.home.short} \u2013 ${fx.away.short} \u00b7 no stadium name from ESPN"; return@LaunchedEffect }
-        if (pic == null) pic = withContext(Dispatchers.IO) { Stadium.find(ctx, fx.venue) }
-        else if (!pic.isNullOrEmpty()) Stadium.status = "${fx.venue} \u00b7 photo ready"
-        else Stadium.status = "${fx.venue} \u00b7 no photo on Wikipedia"
+    var venue by remember(fx.id) { mutableStateOf(fx.venue) }
+    var pic by remember(fx.id, venue) { mutableStateOf(Stadium.cached(ctx, venue)) }
+    var picOk by remember(fx.id, venue) { mutableStateOf(true) }
+    LaunchedEffect(fx.id, venue) {
+        if (venue.isBlank()) {
+            val v = withContext(Dispatchers.IO) { Stadium.venueOf(fx) }
+            if (v.isNotBlank()) venue = v else Stadium.missing = "${fx.home.short} \u2013 ${fx.away.short}"
+            return@LaunchedEffect
+        }
+        if (pic == null) pic = withContext(Dispatchers.IO) { Stadium.find(ctx, venue) }
+        else Stadium.missing = if (pic.isNullOrEmpty()) venue else ""
     }
     val photo = pic?.takeIf { it.isNotEmpty() && picOk }
     BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(Th.w.copy(alpha = 0.03f))) {
@@ -1653,7 +1676,7 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
         if (photo != null) {
             // Stade en fond, assombri : écussons et scores restent lisibles (plus bas, plus sombre, sous la ligne d'aide).
             AsyncImage(model = java.io.File(photo), contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.55f,
-                onError = { picOk = false; Stadium.status = "${fx.venue} \u00b7 photo can't be shown" }, modifier = Modifier.fillMaxSize())
+                onError = { picOk = false; Stadium.missing = venue }, modifier = Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
                 0f to Th.night(89), 0.6f to Th.night(115), 1f to Th.night(204))))
         }
@@ -1688,13 +1711,13 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
 }
 
 // Photos des stades : image principale de l'article Wikipédia du stade (recherche par son nom),
-// retenue dans stadiums.json (« - » = pas de photo, on ne recherche plus).
+// retenue dans stadiums4.json (« -heure » = pas de photo, on recherche de nouveau une semaine après).
 object Stadium {
     private val map = java.util.concurrent.ConcurrentHashMap<String, String>()
     private var loaded = false
-    // Dernière recherche (affichée dans Football › Customize pour vérifier) .
-    var status by androidx.compose.runtime.mutableStateOf("")
-    private fun file(c: Context) = java.io.File(c.filesDir, "stadiums3.json")
+    // Stade du grand match resté sans photo (écrit dans Football › Customize).
+    var missing by androidx.compose.runtime.mutableStateOf("")
+    private fun file(c: Context) = java.io.File(c.filesDir, "stadiums4.json")
     @Synchronized private fun load(c: Context) {
         if (loaded) return; loaded = true
         try { val o = JSONObject(file(c).readText()); for (k in o.keys()) map[k] = o.optString(k) } catch (e: Exception) { }
@@ -1707,7 +1730,7 @@ object Stadium {
         if (venue.isBlank()) return ""
         load(c)
         val v = map[venue] ?: return null
-        if (v == "-") return ""
+        if (v.startsWith("-")) return if (System.currentTimeMillis() - (v.drop(1).toLongOrNull() ?: 0L) < 7 * 86400000L) "" else null
         // La photo est gardée sur l'appareil ; fichier disparu (ou ancienne adresse web) : on la reprend.
         return v.takeIf { it.startsWith("/") && java.io.File(it).exists() }
     }
@@ -1723,10 +1746,31 @@ object Stadium {
                 val dir = java.io.File(c.filesDir, "stadiums").apply { mkdirs() }
                 val f = java.io.File(dir, "s" + Integer.toHexString(venue.hashCode()) + ".jpg")
                 con.inputStream.use { inp -> f.outputStream().use { inp.copyTo(it) } }
-                if (f.length() > 1000) f.absolutePath else ""
+                if (f.length() > 1000 && isPhoto(f)) f.absolutePath else { f.delete(); "" }
             }
         } finally { con.disconnect() }
     } catch (e: Exception) { lastCode = -1; "" }
+    // Une vraie photo ? Sinon c'est un logo ou un plan (fond transparent, très peu de couleurs) : le logo de La Cartuja s'affichait en grand
+    // derrière le score. Sans photo, les écussons en filigrane restent.
+    private fun isPhoto(f: java.io.File): Boolean = try {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(f.path, o)
+        val b0 = android.graphics.BitmapFactory.decodeFile(f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = (minOf(o.outWidth, o.outHeight) / 96).coerceAtLeast(1) })
+        val b = android.graphics.Bitmap.createScaledBitmap(b0, 64, 64, false)
+        val px = IntArray(4096); b.getPixels(px, 0, 64, 0, 0, 64, 64)
+        photoLike(px)
+    } catch (e: Throwable) { false }
+    fun photoLike(px: IntArray): Boolean {
+        if (px.count { (it ushr 24) < 200 } > px.size / 50) return false
+        val seen = HashMap<Int, Int>()
+        for (c in px) { val k = (c shr 12 and 0xF00) or (c shr 8 and 0xF0) or (c shr 4 and 0xF); seen[k] = (seen[k] ?: 0) + 1 }
+        return seen.size >= 48 && seen.values.max() < px.size * 6 / 10
+    }
+    // Nom du stade quand la liste des matchs ne le donne pas.
+    fun venueOf(fx: Fixture): String {
+        val g = wiki("https://site.api.espn.com/apis/site/v2/sports/soccer/${fx.slug}/summary?event=${fx.id}")?.optJSONObject("gameInfo")?.optJSONObject("venue")
+        return g?.optString("fullName").orEmpty()
+    }
     // Wikipédia demande un nom d'application dans chaque requête.
     private var lastCode = 0
     private fun wiki(u: String): JSONObject? = try {
@@ -1742,39 +1786,67 @@ object Stadium {
     } catch (e: Exception) { lastCode = -1; null }
     // L'article parle-t-il d'un stade ? D'après sa courte description (« Football stadium in Spain ») ou son titre.
     // Sans cette vérification, le stade sans photo laissait la place à l'article suivant : un entraîneur, un club…
-    private val RX_PLACE = Regex("stadium|stadion|\\bstade\\b|est[a\u00e1]dio|\\barena\\b|football ground|sports ground|sports venue|velodrome", RegexOption.IGNORE_CASE)
+    private val RX_PLACE = Regex("stadium|stadion|stadio\\b|\\bstade\\b|est[a\u00e1]di|\\barena\\b|football ground|sports ground|sports venue|velodrome", RegexOption.IGNORE_CASE)
     private fun isPlace(o: JSONObject?): Boolean {
         val t = o?.optString("title").orEmpty()
         val d = o?.optString("description").orEmpty()
         return !t.startsWith("List of", true) && RX_PLACE.containsMatchIn(d.ifBlank { t })
     }
     private fun okPic(u: String?): String? = u?.takeIf { it.isNotBlank() && !it.contains(".svg", true) }
+    // Mots qui distinguent un stade (« cartuja », « villamarin »), pour ne pas prendre la photo d'un autre stade.
+    private val RX_COMMON = Regex("stad\\w*|estad\\w*|arena|park|parc|field|ground|olimpico|olympique|municipal|nuevo|the|city")
+    private fun own(venue: String) = SportsFind.plain(venue).split(' ').filter { it.length >= 4 && !RX_COMMON.matches(it) }
+    private fun api(lang: String, q: String) = wiki("https://$lang.wikipedia.org/w/api.php?action=query&format=json&$q")
+    private fun pagesOf(j: JSONObject?): List<JSONObject> {
+        val p = j?.optJSONObject("query")?.optJSONObject("pages") ?: return emptyList()
+        return p.keys().asSequence().mapNotNull { p.optJSONObject(it) }.sortedBy { it.optInt("index", 99) }.toList()
+    }
     fun find(c: Context, venue: String): String {
-        cached(c, venue)?.let { if (it.isNotEmpty()) status = "$venue \u00b7 photo ready"; return it }
+        cached(c, venue)?.let { if (it.isNotEmpty()) missing = ""; return it }
         // « stadium » ajouté si le nom ne le dit pas (ex. « Stamford Bridge » : le stade, pas la bataille).
-        val term = if (Regex("stad|arena|estadio|stadion", RegexOption.IGNORE_CASE).containsMatchIn(venue)) venue else "$venue stadium"
-        val q = java.net.URLEncoder.encode(term, "UTF-8")
-        // 1) Recherche avec l'image principale des 6 premiers articles (seulement ceux qui parlent d'un stade).
-        val j = wiki("https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrsearch=$q&gsrlimit=6" +
-            "&prop=pageimages%7Cdescription&pilimit=6&piprop=thumbnail&pithumbsize=1280")
-        var answered = j != null
-        val pages = j?.optJSONObject("query")?.optJSONObject("pages")
-        val list = pages?.keys()?.asSequence()?.mapNotNull { pages.optJSONObject(it) }?.sortedBy { it.optInt("index", 99) }?.toList().orEmpty()
-        var url = list.filter { isPlace(it) }.firstNotNullOfOrNull { okPic(it.optJSONObject("thumbnail")?.optString("source")) }.orEmpty()
-        // 2) Sinon : la fiche résumée de l'article au nom exact du stade.
-        if (url.isEmpty()) {
-            val t = java.net.URLEncoder.encode(venue.replace(' ', '_'), "UTF-8").replace("+", "%20")
-            val r = wiki("https://en.wikipedia.org/api/rest_v1/page/summary/$t")?.also { answered = true }?.takeIf { isPlace(it) }
-            url = okPic(r?.optJSONObject("originalimage")?.optString("source")) ?: okPic(r?.optJSONObject("thumbnail")?.optString("source")).orEmpty()
+        val named = Regex("stad|arena|estadio|stadion", RegexOption.IGNORE_CASE).containsMatchIn(venue)
+        val words = own(venue)
+        var answered = false; var refused = false
+        val seen = HashSet<String>()
+        // Télécharge et vérifie ; "" = logo, plan, ou photo refusée.
+        fun take(u: String?): String {
+            val x = okPic(u) ?: return ""
+            if (!seen.add(x) || Regex("logo|escudo|crest|badge|icon|\\bmap\\b|plano", RegexOption.IGNORE_CASE).containsMatchIn(x.substringAfterLast('/'))) return ""
+            return download(c, venue, x).also { if (it.isEmpty() && lastCode !in 200..299) refused = true }
         }
-        if (!answered) { status = "$venue \u00b7 Wikipedia didn't answer" + (if (lastCode > 0) " (HTTP $lastCode)" else " (no connection)"); return "" }   // on réessaiera
-        if (url.isEmpty()) { status = "$venue \u00b7 no photo on Wikipedia"; map[venue] = "-"; save(c); return "" }
-        val path = download(c, venue, url)
-        if (path.isEmpty()) { status = "$venue \u00b7 photo found, download refused" + (if (lastCode > 0) " (HTTP $lastCode)" else ""); return "" }   // on réessaiera
-        status = "$venue \u00b7 photo ready"
-        map[venue] = path
-        save(c)
-        return path
+        fun done(path: String): String { map[venue] = path; save(c); missing = ""; return path }
+        val articles = ArrayList<Pair<String, String>>()
+        // 1) Wikipédia en anglais, puis dans d'autres langues : image principale des premiers articles qui parlent d'un stade.
+        for (lang in listOf("en", "es", "fr", "it", "de", "pt")) {
+            val term = if (named || lang != "en") venue else "$venue stadium"
+            val j = api(lang, "generator=search&gsrsearch=" + java.net.URLEncoder.encode(term, "UTF-8") + "&gsrlimit=6&prop=pageimages%7Cdescription&pilimit=6&piprop=thumbnail&pithumbsize=1280")
+            if (j != null) answered = true
+            val l = pagesOf(j).filter { isPlace(it) }
+            // Le premier article, puis seulement ceux qui portent le nom de ce stade.
+            val ok = l.filterIndexed { k, o -> (k == 0 && lang == "en") || SportsFind.plain(o.optString("title")).split(' ').any { it in words } }
+            for (o in ok.take(3)) {
+                val t = o.optString("title")
+                if (SportsFind.plain(t).split(' ').any { it in words }) articles.add(lang to t)
+                val path = take(o.optJSONObject("thumbnail")?.optString("source"))
+                if (path.isNotEmpty()) return done(path)
+            }
+        }
+        // 2) L'image principale est un logo : une photo du stade plus bas dans le même article.
+        for ((lang, t) in articles.take(4)) {
+            val j = api(lang, "titles=" + java.net.URLEncoder.encode(t, "UTF-8") + "&redirects=1&generator=images&gimlimit=40&prop=imageinfo&iiprop=url&iiurlwidth=1280")
+            val l = pagesOf(j).filter { o ->
+                val n = SportsFind.plain(o.optString("title").substringAfter(':').substringBeforeLast('.'))
+                Regex("(?i)\\.jpe?g$").containsMatchIn(o.optString("title")) && (n.split(' ').any { it in words } || Regex("stad|estad").containsMatchIn(n))
+            }
+            for (o in l.take(4)) {
+                val path = take(o.optJSONArray("imageinfo")?.optJSONObject(0)?.optString("thumburl"))
+                if (path.isNotEmpty()) return done(path)
+            }
+        }
+        missing = venue
+        // Pas de réponse ou photo refusée : on réessaiera la prochaine fois ; sinon, dans une semaine.
+        if (answered && !refused) { map[venue] = "-" + System.currentTimeMillis(); save(c) }
+        return ""
     }
 }
 
