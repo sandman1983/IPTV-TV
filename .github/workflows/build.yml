@@ -18,6 +18,9 @@ jobs:
           gradle-version: 8.7
       - name: Version number
         run: echo "BUILD_CODE=$(($(date +%s) / 60))" >> "$GITHUB_ENV"
+      # Tests d'abord : un seul échec et rien n'est compilé ni publié (les TV gardent la version d'avant).
+      - name: Tests
+        run: gradle testReleaseUnitTest --no-daemon
       - run: gradle assembleRelease --no-daemon
       - name: Rename APK
         run: mv app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/Elite-TV.apk

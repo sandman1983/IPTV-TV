@@ -458,6 +458,9 @@ fun mkProg(title: String, sub: String, desc: String, cat: String, icon: String, 
     return Prog(t, line, c, icon, st, sp, d.take(1500))
 }
 
+// Lecteur XML du système (remplacé dans les tests, qui tournent sans Android).
+internal var newXml: () -> XmlPullParser = { Xml.newPullParser() }
+
 // Charge un guide : mes chaînes en mémoire, toutes les autres sur le disque. quiet : en arrière-plan, l'image et l'écran passent avant.
 suspend fun loadGuide(ctx: Context, url: String, only: EpgFilter, quiet: Boolean): Epg = withContext(Dispatchers.IO) {
     val w = GuideStore.writer(ctx, url)
@@ -486,7 +489,7 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null, rest: GuideStore.Write
     // Textes identiques (rediffusions, genres, images) gardés une seule fois en mémoire.
     val pool = HashMap<String, String>()
     fun one(x: String): String = if (x.isEmpty()) x else pool.getOrPut(x) { x }
-    val p = Xml.newPullParser()
+    val p = newXml()
     p.setInput(XmlFix(input), null)
     // Texte d'une balise ; une balise à l'intérieur ne fait pas perdre le guide.
     fun text(): String {

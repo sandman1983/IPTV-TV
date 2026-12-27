@@ -48,6 +48,16 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    // Tests automatiques (app/src/test) : lancés par GitHub avant chaque compilation, jamais mis dans l'app.
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        unitTests.all {
+            it.testLogging {
+                events("failed")
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            }
+        }
+    }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
 }
 dependencies {
@@ -65,4 +75,7 @@ dependencies {
     // QR code de « With a phone » (3.3.3 : la dernière qui marche dès Android 6).
     implementation("com.google.zxing:core:3.3.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    testImplementation("junit:junit:4.13.2")
+    // Même famille de lecteur XML que celui d'Android.
+    testImplementation("net.sf.kxml:kxml2:2.3.0")
 }

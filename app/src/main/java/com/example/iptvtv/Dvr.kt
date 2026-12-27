@@ -69,12 +69,12 @@ fun saveRecs(c: Context, l: List<Rec>) {
     RecAlarm.plan(c, l)     // le réveil suit la liste
 }
 
-private class Counter {
+internal class Counter(private val clock: () -> Long = { System.currentTimeMillis() }) {
     var at = 0L         // premières images reçues
     var why = ""        // dernière raison d'un échec
     var n: Long = 0L
         set(v) {
-            val t = System.currentTimeMillis()
+            val t = clock()
             if (field == 0L && v > 0L) at = t
             else if (v > field && t - last > HOLE) lost += t - last
             if (v > field) last = t
