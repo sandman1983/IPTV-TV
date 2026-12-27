@@ -348,6 +348,36 @@ object Dvr {
         for (id in ids) jobs[id]?.cancel()
     }
 
+    // Enregistrements programmés : heure du guide et adresse de la chaîne (identifiants ou serveur changés) remises à jour.
+    @Synchronized
+    fun refresh(ctx: Context, chans: List<Channel>, progs: Map<String, List<Prog>>, cfg: Cfg) {
+        val l = loadRecs(ctx)
+        if (l.none { it.kind == "rec" && it.state == "scheduled" }) return
+        val by = chans.associateBy { it.id }
+        val ch = Follow.changes(l, cfg.recStart * 60000L, System.currentTimeMillis()) { id -> by[id]?.let { progs[it.epgId] }.orEmpty() }
+        val web = ArrayList<String>()
+        val new = l.mapNotNull { r ->
+            if (r.kind != "rec" || r.state != "scheduled" || jobs.containsKey(r.id)) return@mapNotNull r
+            if (r.id in ch && ch[r.id] == null) { try { thumbFile(ctx, r.id).delete() } catch (e: Exception) { }; return@mapNotNull null }
+            val u = by[r.chId]?.url.orEmpty().ifBlank { r.url }
+            val p = ch[r.id] ?: return@mapNotNull if (u == r.url) r else r.copy(url = u)
+            val id = "${r.chId}_${p.start}_rec"
+            var th = r.thumb
+            if (id != r.id) {
+                try {
+                    val f = thumbFile(ctx, r.id)
+                    if (th.startsWith("file") && f.exists()) { val g = thumbFile(ctx, id); f.copyTo(g, true); f.delete(); th = Uri.fromFile(g).toString() }
+                } catch (e: Exception) { }
+                if (th.startsWith("http")) web.add(id)
+            }
+            r.copy(id = id, url = u, start = p.start, stop = p.stop, thumb = th)
+        }
+        if (new == l) return
+        saveRecs(ctx, new)
+        tick++
+        for (id in web) cacheThumb(ctx, id)
+    }
+
     @Synchronized
     fun schedule(ctx: Context, ch: Channel, p: Prog, kind: String, ask: Boolean = true) {
         val id = "${ch.id}_${p.start}_$kind"

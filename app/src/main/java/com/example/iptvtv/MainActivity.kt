@@ -864,7 +864,8 @@ fun App() {
                 val wait = if (retries[0] == 0) 1000L else 3000L
                 retries[0]++
                 handler.postDelayed({
-                    try {
+                    // Écran ou app quittés entre-temps : la chaîne ne repart pas derrière (elle est relancée au retour).
+                    if (liveWanted && RecService.seen) try {
                         exo.prepare()
                         exo.playWhenReady = true
                     } catch (ex: Exception) { }
@@ -1019,7 +1020,13 @@ fun App() {
     }
     SeriesState.keys = remember(cfg.series) { cfg.series.map { seriesKey(it.chId, it.title) }.toSet() }
     // Règles de série : programme automatiquement les futurs épisodes trouvés dans le guide.
+    val recSeen = remember { arrayOfNulls<Any>(2) }
     LaunchedEffect(epg, cfg.series, all) {
+        // D'abord les heures et adresses des enregistrements déjà programmés (guide ou source mis à jour), puis les nouveaux épisodes.
+        if (all.isNotEmpty() && (recSeen[0] !== epg.progs || recSeen[1] !== all)) {
+            recSeen[0] = epg.progs; recSeen[1] = all
+            Dvr.refresh(ctx, all, epg.progs, cfg)
+        }
         if (cfg.series.isNotEmpty()) {
             val now = System.currentTimeMillis()
             val skip = ctx.getSharedPreferences("series_skip", 0).getStringSet("s", emptySet()) ?: emptySet()
@@ -1027,10 +1034,11 @@ fun App() {
             for (rule in cfg.series) {
                 val ch = all.firstOrNull { it.id == rule.chId } ?: continue
                 val k = mkey(rule.title)
-                for (p in epg.progs[ch.epgId] ?: emptyList()) {
+                val day = epg.progs[ch.epgId] ?: emptyList()
+                for (p in day) {
                     if (p.start > now && mkey(p.title) == k) {
                         val id = "${ch.id}_${p.start}_rec"
-                        if (id !in have && id !in skip) { Dvr.schedule(ctx, ch, p, "rec", ask = false); have.add(id) }
+                        if (id !in have && !Follow.skipped(skip, ch.id, p, day, k)) { Dvr.schedule(ctx, ch, p, "rec", ask = false); have.add(id) }
                     }
                 }
             }
@@ -1754,7 +1762,7 @@ fun App() {
                     { l, c, prefs ->
                         // Sauvegarde d'un autre appareil : tout est écrit, puis l'app redémarre pour tout relire.
                         if (prefs != null) importPrefs(ctx, prefs)
-                        saveSources(ctx, l); saveCfg(ctx, c)
+                        saveSources(ctx, l); saveCfg(ctx, c.copy(dvrUri = cfg.dvrUri))     // le disque reste celui de cet appareil
                         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                             try { ctx.applicationContext.startActivity(android.content.Intent.makeRestartActivityTask(android.content.ComponentName(ctx.applicationContext, MainActivity::class.java))) } catch (e: Exception) { }
                             Runtime.getRuntime().exit(0)

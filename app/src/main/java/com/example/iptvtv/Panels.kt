@@ -2688,7 +2688,7 @@ fun SettingsHub(
                     msg = "Invalid file."
                 } else {
                     onSources(r.first)
-                    onCfg(r.second)
+                    onCfg(r.second.copy(dvrUri = cfg.dvrUri))     // le disque reste celui de cet appareil
                     // Historique, progression, titres cachés, réglages du lecteur… (fichiers de sauvegarde complets).
                     val full = try { org.json.JSONObject(t).optJSONObject("prefs") } catch (e: Exception) { null }
                     if (full != null) importPrefs(ctx, full)

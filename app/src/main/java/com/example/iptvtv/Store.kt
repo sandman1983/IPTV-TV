@@ -273,9 +273,11 @@ fun exportPrefs(c: Context): JSONObject {
     return out
 }
 
+// Propres à cet appareil : ses enregistrements, ses connexions, ses dossiers. Jamais remplacés par ceux d'une sauvegarde.
+private val PREFS_HERE = setOf("rec", "recnews", "oneline", "autobk", "tshift")
 fun importPrefs(c: Context, all: JSONObject) {
     for (name in all.keys()) {
-        if (name in PREFS_SKIP) continue
+        if (name in PREFS_SKIP || name in PREFS_HERE) continue
         val o = all.optJSONObject(name) ?: continue
         val ed = c.getSharedPreferences(name, 0).edit().clear()
         for (k in o.keys()) {
