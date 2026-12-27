@@ -3166,7 +3166,6 @@ fun SettingsHub(
             // Retour de « Days ahead » : la sélection revient sur cette ligne.
             item { PValue("Days ahead", GuideDays.label(GuideDays.hours), { gSel = "#days"; page = "pick_gdays" }, autoFocus = gSel.isEmpty() || gSel == "#days") }
             item { PSwitch("Only use my guides", "Ignores your provider's guide", cfg.ownEpgOnly, { onCfg(cfg.copy(ownEpgOnly = !cfg.ownEpgOnly)) }) }
-            item { PSwitch("Only my channels", "Lighter and faster to load", cfg.epgMine, { onCfg(cfg.copy(epgMine = !cfg.epgMine)) }) }
             item { PInfo("Changes apply at the next guide update.") }
             item { PHeader("Your guides") }
             item { PItem("Add a guide", "", { gSel = "#add"; epgIn = ""; epgName = ""; page = "guide_add" }, autoFocus = gSel == "#add") }

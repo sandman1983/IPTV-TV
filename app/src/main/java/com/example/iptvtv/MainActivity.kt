@@ -395,7 +395,81 @@ fun dropGenre(d: String, cat: String): String {
     return d
 }
 
-suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dispatchers.IO) {
+// Un programme tel que l'app le montre, à partir des textes du guide.
+fun mkProg(title: String, sub: String, desc: String, cat: String, icon: String, st: Long, sp: Long): Prog {
+    // Guides faits pour Kodi : on enlève [COLOR …], [B], [I]… ; "T3 E73" passe du titre à la ligne du dessous.
+    val c = kodiClean(cat).replace(COMMA_RX, ", ")
+    var t = kodiClean(title)
+    // Seul titre = identifiant de chaîne ("paris-premiere") : on prend le nom de l'épisode à la place.
+    var subUsed = false
+    if (SLUG_RX.matches(t) && kodiClean(sub).isNotBlank()) { t = kodiClean(sub); subUsed = true }
+    // Guide espagnol (Movistar+) : « DIRECTO 13/12/2026 T26/27 · DeportePlus con … » ou
+    // « Premier League T26/27 · Jornada 15: Manchester City - Chelsea » ; dans certaines versions le vrai nom
+    // est sur la 1re ligne de la description (« DeportePlus con … | 2026 | TP | ★6.8/10 »).
+    // Le nom de l'émission / du match devient le titre ; Directo, compétition et journée passent sur la ligne du dessous.
+    var evLine = ""
+    var descIn = desc
+    var subIn = sub
+    if (EV_NOISE_RX.containsMatchIn(t)) {
+        val live = EV_LIVE_RX.containsMatchIn(t)
+        var head = t
+        var name = ""
+        val dot = t.indexOf('·')
+        if (dot > 0) { head = t.substring(0, dot); name = t.substring(dot + 1).trim() }
+        // Rediffusion : l'ordre est inversé (« DeportePlus con … T26/27 · 13/12/2026 ») : la partie après le point
+        // n'est qu'une date / saison → le vrai nom est avant le point.
+        if (name.isNotEmpty() && EV_NOISE_RX.replace(name, " ").trim().trim('-', '–', ':', '|', '·').isBlank()) name = ""
+        val headClean = EV_NOISE_RX.replace(head, " ").replace(Regex("\\s{2,}"), " ").trim().trim('-', '–', ':', '|', '·').trim()
+        if (name.isEmpty()) {
+            val dd = dropGenre(kodiClean(desc), c).trimStart()
+            val nl = dd.indexOf('\n')
+            val first = if (nl >= 0) dd.substring(0, nl) else dd
+            val segs = first.split(" | ")
+            if (segs.size >= 2 && segs.drop(1).any { EV_YEAR_RX.matches(it.trim()) } && segs[0].isNotBlank()) {
+                // « 13/12/2026 | 2026 | TP » (rediffusion) : la ligne n'est qu'une date → retirée, le titre reste.
+                if (EV_NOISE_RX.replace(segs[0], " ").trim().trim('-', '–', ':', '|', '·').isNotBlank()) name = segs[0].trim()
+                descIn = if (nl >= 0) dd.substring(nl + 1) else ""
+            }
+        }
+        var round = ""
+        if (name.isNotEmpty()) {
+            val jm = EV_ROUND_RX.find(name)
+            if (jm != null) { round = jm.groupValues[1].trim(); name = name.substring(jm.range.last + 1).trim() }
+            t = name
+        } else if (headClean.isNotEmpty()) t = headClean
+        evLine = listOf(if (live) "Directo" else "", if (name.isNotEmpty()) headClean else "", round).filter { it.isNotBlank() }.joinToString(" · ")
+        // « 2026 | TP » en sous-titre : rien d'utile.
+        if (EV_YEARSUB_RX.matches(kodiClean(sub).trim())) subIn = ""
+    }
+    var ep = ""
+    val m = EP_RX.find(t)
+    if (m != null && m.range.first > 0) { ep = "T" + m.groupValues[1] + " E" + m.groupValues[2]; t = t.substring(0, m.range.first).trim() }
+    else {
+        // Saison seule ("Así se hace (MAX) T20") ; pas pour le sport, où "T20" fait partie du nom (cricket).
+        val m2 = SEASON_RX.find(t)
+        if (m2 != null && m2.range.first > 0 && !SPORT_RX.containsMatchIn(c)) { ep = "T" + m2.groupValues[1]; t = t.substring(0, m2.range.first).trim() }
+    }
+    val d = dropCredits(dropGenre(kodiClean(descIn), c))
+    // Sans sous-titre : la ligne montre seulement l'épisode (la description n'est plus répétée dessous).
+    val sb = if (subUsed) "" else kodiClean(subIn)
+    val line0 = if (sb.isNotBlank()) listOf(ep, sb).filter { it.isNotBlank() }.joinToString(" · ") else ep
+    val line = listOf(evLine, line0).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { d }
+    return Prog(t, line, c, icon, st, sp, d.take(1500))
+}
+
+// Charge un guide : mes chaînes en mémoire, toutes les autres sur le disque. quiet : en arrière-plan, l'image et l'écran passent avant.
+suspend fun loadGuide(ctx: Context, url: String, only: EpgFilter, quiet: Boolean): Epg = withContext(Dispatchers.IO) {
+    val w = GuideStore.writer(ctx, url)
+    val th = Thread.currentThread(); val was = th.priority
+    try {
+        if (quiet) th.priority = 4
+        val e = loadEpg(url, only, w)
+        w?.done(e.cut)
+        e
+    } catch (e: Throwable) { w?.drop(); throw e } finally { th.priority = was }
+}
+
+suspend fun loadEpg(url: String, only: EpgFilter? = null, rest: GuideStore.Writer? = null): Epg = withContext(Dispatchers.IO) {
     val raw = openLimited(url).buffered()
     raw.mark(2)
     val b1 = raw.read()
@@ -455,6 +529,7 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
             } else if (n == "icon" && inCh) {
                 chIcon = p.getAttributeValue(null, "src") ?: ""
             } else if (n == "programme") {
+                ensureActive()      // réglage changé entre-temps : on n'en charge pas deux à la fois
                 inProg = true
                 ch = p.getAttributeValue(null, "channel") ?: ""
                 st = xmltvTime(p.getAttributeValue(null, "start"))
@@ -499,65 +574,13 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
                 if (sp == 0L) sp = st
                 // Chaînes avec replay : 7 jours de passé gardés (vignettes et textes de l'écran Replay).
                 val pastH = if (ch in pastCh || ch in Catchup.pastIds) 7 * 24 + 1 else 3
-                if (st > 0L && seen > now - pastH * 3600000L && st < now + GuideDays.aheadMs && (only == null || ch in keepCh || ch in only.ids)) {
-                    // Guides faits pour Kodi : on enlève [COLOR …], [B], [I]… ; "T3 E73" passe du titre à la ligne du dessous.
-                    val c = kodiClean(cat).replace(COMMA_RX, ", ")
-                    var t = kodiClean(title)
-                    // Seul titre = identifiant de chaîne ("paris-premiere") : on prend le nom de l'épisode à la place.
-                    var subUsed = false
-                    if (SLUG_RX.matches(t) && kodiClean(sub).isNotBlank()) { t = kodiClean(sub); subUsed = true }
-                    // Guide espagnol (Movistar+) : « DIRECTO 13/12/2026 T26/27 · DeportePlus con … » ou
-                    // « Premier League T26/27 · Jornada 15: Manchester City - Chelsea » ; dans certaines versions le vrai nom
-                    // est sur la 1re ligne de la description (« DeportePlus con … | 2026 | TP | ★6.8/10 »).
-                    // Le nom de l'émission / du match devient le titre ; Directo, compétition et journée passent sur la ligne du dessous.
-                    var evLine = ""
-                    var descIn = desc
-                    var subIn = sub
-                    if (EV_NOISE_RX.containsMatchIn(t)) {
-                        val live = EV_LIVE_RX.containsMatchIn(t)
-                        var head = t
-                        var name = ""
-                        val dot = t.indexOf('·')
-                        if (dot > 0) { head = t.substring(0, dot); name = t.substring(dot + 1).trim() }
-                        // Rediffusion : l'ordre est inversé (« DeportePlus con … T26/27 · 13/12/2026 ») : la partie après le point
-                        // n'est qu'une date / saison → le vrai nom est avant le point.
-                        if (name.isNotEmpty() && EV_NOISE_RX.replace(name, " ").trim().trim('-', '–', ':', '|', '·').isBlank()) name = ""
-                        val headClean = EV_NOISE_RX.replace(head, " ").replace(Regex("\\s{2,}"), " ").trim().trim('-', '–', ':', '|', '·').trim()
-                        if (name.isEmpty()) {
-                            val dd = dropGenre(kodiClean(desc), c).trimStart()
-                            val nl = dd.indexOf('\n')
-                            val first = if (nl >= 0) dd.substring(0, nl) else dd
-                            val segs = first.split(" | ")
-                            if (segs.size >= 2 && segs.drop(1).any { EV_YEAR_RX.matches(it.trim()) } && segs[0].isNotBlank()) {
-                                // « 13/12/2026 | 2026 | TP » (rediffusion) : la ligne n'est qu'une date → retirée, le titre reste.
-                                if (EV_NOISE_RX.replace(segs[0], " ").trim().trim('-', '–', ':', '|', '·').isNotBlank()) name = segs[0].trim()
-                                descIn = if (nl >= 0) dd.substring(nl + 1) else ""
-                            }
-                        }
-                        var round = ""
-                        if (name.isNotEmpty()) {
-                            val jm = EV_ROUND_RX.find(name)
-                            if (jm != null) { round = jm.groupValues[1].trim(); name = name.substring(jm.range.last + 1).trim() }
-                            t = name
-                        } else if (headClean.isNotEmpty()) t = headClean
-                        evLine = listOf(if (live) "Directo" else "", if (name.isNotEmpty()) headClean else "", round).filter { it.isNotBlank() }.joinToString(" · ")
-                        // « 2026 | TP » en sous-titre : rien d'utile.
-                        if (EV_YEARSUB_RX.matches(kodiClean(sub).trim())) subIn = ""
-                    }
-                    var ep = ""
-                    val m = EP_RX.find(t)
-                    if (m != null && m.range.first > 0) { ep = "T" + m.groupValues[1] + " E" + m.groupValues[2]; t = t.substring(0, m.range.first).trim() }
-                    else {
-                        // Saison seule ("Así se hace (MAX) T20") ; pas pour le sport, où "T20" fait partie du nom (cricket).
-                        val m2 = SEASON_RX.find(t)
-                        if (m2 != null && m2.range.first > 0 && !SPORT_RX.containsMatchIn(c)) { ep = "T" + m2.groupValues[1]; t = t.substring(0, m2.range.first).trim() }
-                    }
-                    val d = dropCredits(dropGenre(kodiClean(descIn), c))
-                    // Sans sous-titre : la ligne montre seulement l'épisode (la description n'est plus répétée dessous).
-                    val sb = if (subUsed) "" else kodiClean(subIn)
-                    val line0 = if (sb.isNotBlank()) listOf(ep, sb).filter { it.isNotBlank() }.joinToString(" · ") else ep
-                    val line = listOf(evLine, line0).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { d }
-                    progs.getOrPut(ch) { ArrayList() }.add(Prog(one(t), one(line), one(c), one(icon), st, sp, one(d.take(1500))))
+                if (st <= 0L || seen <= now - pastH * 3600000L || st >= now + GuideDays.aheadMs) {
+                    // hors de la période gardée
+                } else if (only != null && ch !in keepCh && ch !in only.ids) {
+                    rest?.add(ch, st, sp, title, sub, desc, cat, icon)
+                } else {
+                    val q = mkProg(title, sub, desc, cat, icon, st, sp)
+                    progs.getOrPut(ch) { ArrayList() }.add(Prog(one(q.title), one(q.sub), one(q.cat), one(icon), st, sp, one(q.desc)))
                 }
             }
         }
@@ -1081,40 +1104,67 @@ fun App() {
             }
         }
     }
-    // Guide filtré sur mes chaînes (« Playlist channels only ») : un ID EPG choisi à la main n'est pas dans les données
-    // chargées. On attend la fin des changements (4 s après le dernier), puis on recharge SEULEMENT le guide qui offre
-    // cet ID et on ajoute ses programmes. « No guide » (« - ») n'est jamais un ID manquant.
+    // Seuls les programmes de mes chaînes sont en mémoire. Un ID EPG choisi à la main (ou reconnu par le nom) est donc à chercher :
+    // d'abord sur le disque (GuideStore : le reste des guides, rangé à la dernière mise à jour), presque aussitôt ;
+    // sinon, on recharge SEULEMENT le guide qui offre cet ID. « No guide » (« - ») n'est jamais un ID manquant.
     val epgIdsKey = cfg.ov.values.map { it.epg }.filter { it.isNotBlank() && it != NO_GUIDE }.toSortedSet().joinToString("|")
     var epgIdsSeen by remember { mutableStateOf(epgIdsKey) }
+    val epgDirty = remember { booleanArrayOf(false) }      // programmes ajoutés, pas encore dans le cache
     LaunchedEffect(epgIdsKey) {
-        if (epgIdsKey == epgIdsSeen) return@LaunchedEffect
+        if (epgIdsKey == epgIdsSeen && !epgDirty[0]) return@LaunchedEffect
+        fun missing() = epgIdsKey.split("|").filter { it.isNotBlank() && !epgRaw.progs.containsKey(it) }.toHashSet()
+        // Seulement les chaînes qui manquaient : le reste du guide déjà chargé ne bouge pas.
+        fun addProgs(m: Map<String, List<Prog>>) {
+            val x = m.filterKeys { !epgRaw.progs.containsKey(it) }
+            if (x.isNotEmpty()) { epgRaw = Epg(epgRaw.progs + x, epgRaw.chans); epgDirty[0] = true }
+        }
+        fun mine(u: String, e: Epg): Epg {
+            val m = cfg.guideShift[u] ?: 0
+            val fg = cfg.epgForget[u].orEmpty().toHashSet()
+            return Epg(e.progs.filterKeys { it !in fg }).let { x -> if (m == 0) x else shiftEpg(x, x.progs.keys.associateWith { m }) }
+        }
+        suspend fun order(): List<String> {
+            withContext(Dispatchers.IO) { GuideIdx.load(ctx); GuideMap.load(ctx) }
+            return GuideMap.order.ifEmpty { GuideIdx.ids.keys.toList() }
+        }
+        val whole = HashSet<String>()      // guides rangés en entier : un ID absent n'y a aucun programme
+        suspend fun fromDisk() {
+            for (u in order()) {
+                val miss = missing()
+                if (miss.isEmpty()) return
+                val r = withContext(Dispatchers.IO) { GuideStore.read(ctx, u, miss)?.let { f -> mine(u, Epg(f.progs)).progs to f.done } } ?: continue
+                if (r.second) whole.add(u)
+                addProgs(r.first)
+            }
+        }
+        delay(250)
+        fromDisk()
+        // Mise à jour des guides en cours : elle remplace tout à la fin, on recommence après.
+        while (SyncState.busy) { delay(500); if (!SyncState.busy) { whole.clear(); fromDisk() } }
         delay(4000)
+        val miss = missing()
+        if (miss.isNotEmpty() && !SyncState.busy) {
+            val l = order()
+            // Index des guides inconnu (premier lancement après mise à jour) : rechargement complet, comme avant.
+            if (GuideIdx.ids.isEmpty()) { epgIdsSeen = epgIdsKey; reload++; return@LaunchedEffect }
+            val urls = l.filter { u -> u !in whole && GuideIdx.ids[u]?.let { s -> miss.any { it in s } } == true }
+            if (urls.isNotEmpty()) {
+                SyncState.busy = true
+                try {
+                    val only = mkEpgFilter(channels, cfg.ov)
+                    for (u in urls) {
+                        val e = try { loadGuide(ctx, u, only, true) } catch (ex: Exception) { if (ex is kotlinx.coroutines.CancellationException) throw ex; continue }
+                        addProgs(mine(u, e).progs)
+                    }
+                } finally { SyncState.busy = false }
+            }
+        }
         epgIdsSeen = epgIdsKey
-        val miss = epgIdsKey.split("|").filter { it.isNotBlank() && !epgRaw.progs.containsKey(it) }.toHashSet()
-        if (!cfg.epgMine || miss.isEmpty() || SyncState.busy) return@LaunchedEffect
-        withContext(Dispatchers.IO) { GuideIdx.load(ctx); GuideMap.load(ctx) }
-        // Index des guides inconnu (premier lancement après mise à jour) : rechargement complet, comme avant.
-        if (GuideIdx.ids.isEmpty()) { reload++; return@LaunchedEffect }
-        val order = GuideMap.order.ifEmpty { GuideIdx.ids.keys.toList() }
-        val urls = order.filter { u -> GuideIdx.ids[u]?.let { s -> miss.any { it in s } } == true }
-        if (urls.isEmpty()) return@LaunchedEffect     // aucun guide n'offre cet ID : rien à recharger
-        SyncState.busy = true
-        try {
-            val only = mkEpgFilter(channels, cfg.ov)
-            var g = epgRaw
-            for (u in urls) {
-                val e = try { loadEpg(u, only) } catch (ex: Exception) { continue }
-                    .let { x -> val m = cfg.guideShift[u] ?: 0; if (m == 0) x else shiftEpg(x, x.progs.keys.associateWith { m }) }
-                    .let { x -> val fg = cfg.epgForget[u].orEmpty().toHashSet(); if (fg.isEmpty()) x else Epg(x.progs.filterKeys { it !in fg }, x.chans.filter { it.id !in fg }) }
-                // Seulement les chaînes qui manquaient : le reste du guide déjà chargé ne bouge pas.
-                g = Epg(g.progs + e.progs.filterKeys { it !in g.progs }, g.chans)
-            }
-            if (g !== epgRaw) {
-                epgRaw = g
-                val k = lastGuideKey[0]
-                if (k.isNotEmpty()) withContext(Dispatchers.IO) { GuideCache.saveEpg(ctx, k, g) }
-            }
-        } finally { SyncState.busy = false }
+        if (epgDirty[0]) {
+            val k = lastGuideKey[0]; val g = epgRaw
+            epgDirty[0] = false
+            if (k.isNotEmpty() && !SyncState.busy) withContext(Dispatchers.IO) { GuideCache.saveEpg(ctx, k, g) }
+        }
     }
     val cur = bg?.let { b -> all.firstOrNull { it.id == b.id } ?: b }
 
@@ -1493,10 +1543,10 @@ fun App() {
     }
 
     // Chargement des sources et des guides, puis rechargement des guides toutes les 30 minutes.
-    LaunchedEffect(sources, cfg.epgs, cfg.epgMine, cfg.ownEpgOnly, cfg.guideShift, reload, wakeTick) {
+    LaunchedEffect(sources, cfg.epgs, cfg.ownEpgOnly, cfg.guideShift, reload, wakeTick) {
         val sources = sources.filter { it.enabled }
         val cacheKey = sources.joinToString("|") { "${it.id}${it.type}${it.host}${it.user}${it.pass}${it.url}${it.epg}${it.output}${it.useAuth}" } +
-            "#" + cfg.epgs.joinToString("|") + (if (cfg.epgMine) "#mine" else "") + (if (cfg.ownEpgOnly) "#own" else "") +
+            "#" + cfg.epgs.joinToString("|") + "#mine" + (if (cfg.ownEpgOnly) "#own" else "") +
             cfg.guideShift.filter { it.value != 0 }.entries.sortedBy { it.key }.joinToString("") { "#gs${it.key}${it.value}" }
         // Forcé seulement par une nouvelle demande « Refresh » (pas par le réveil, qui reste silencieux).
         lastGuideKey[0] = cacheKey
@@ -1541,7 +1591,7 @@ fun App() {
             withContext(Dispatchers.IO) { GuideMap.load(ctx); GuideIdx.load(ctx) }
             val before = epgRaw
             val lost = HashSet(keep)       // ID dont le guide (ou la source) n'a pas répondu
-            val only = if (cfg.epgMine && list.isNotEmpty()) mkEpgFilter(list, cfg.ov) else null
+            val only = mkEpgFilter(list, cfg.ov)
             // Chaînes avec replay : leur guide garde le passé récent (pour revoir les programmes).
             val arc = list.filter { it.arch > 0 }
             Catchup.pastIds = (arc.map { it.epgId } + arc.mapNotNull { cfg.ov[it.id]?.epg }).filter { it.isNotBlank() }.toHashSet()
@@ -1553,7 +1603,7 @@ fun App() {
                 n++
                 if (show) status = "Loading guide $n/${urls.size}…"
                 try {
-                    val got = loadEpg(u, only)
+                    val got = loadGuide(ctx, u, only, !show)
                     val e = got.let { x -> val m = cfg.guideShift[u] ?: 0; if (m == 0) x else shiftEpg(x, x.progs.keys.associateWith { m }) }
                         // Chaînes « oubliées » par ce guide : ni programmes ni nom (le rapprochement automatique ne les reprend pas ici).
                         .let { x -> val fg = cfg.epgForget[u].orEmpty().toHashSet(); if (fg.isEmpty()) x else Epg(x.progs.filterKeys { it !in fg }, x.chans.filter { it.id !in fg }) }
@@ -1570,7 +1620,7 @@ fun App() {
                     GuideMap.ids[u]?.let { s -> gmap[u] = s; lost.addAll(s - cfg.epgForget[u].orEmpty().toSet()) }
                 }
             }
-            if (gmap.isNotEmpty()) withContext(Dispatchers.IO) { GuideMap.save(ctx, gmap.keys.toList(), gmap); GuideIdx.save(ctx) }
+            if (gmap.isNotEmpty()) withContext(Dispatchers.IO) { GuideMap.save(ctx, gmap.keys.toList(), gmap); GuideIdx.save(ctx); GuideStore.clean(ctx, urls) }
             // Au moins un guide a répondu : ceux qui manquent gardent leurs anciens programmes.
             if (AppMem.key == cacheKey && lost.isNotEmpty() && (g.progs.isNotEmpty() || g.chans.isNotEmpty())) {
                 g = mergeEpg(g, Epg(before.progs.filterKeys { it in lost }, before.chans.filter { it.id in lost }))

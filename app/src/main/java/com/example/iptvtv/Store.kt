@@ -68,7 +68,7 @@ data class Cfg(
     val remOn: Boolean = true,
     val merge: Boolean = false,
     val updateOnStart: Boolean = false,
-    val epgMine: Boolean = false,
+    val epgMine: Boolean = false,       // plus utilisé (GuideStore) ; gardé pour les sauvegardes
     val epgNames: Map<String, String> = emptyMap(),
     val deleted: List<Int> = emptyList(),
     val series: List<SeriesRule> = emptyList(),
