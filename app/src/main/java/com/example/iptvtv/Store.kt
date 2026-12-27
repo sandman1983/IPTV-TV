@@ -496,11 +496,6 @@ fun looseKey(s: String): String {
     t = numWords(LOOSE_TAGS.replace(t, " ")).replace("&", " ").replace(LOOSE_AND, " ").replace(LOOSE_SPORT, "sport").replace("+", " plus ")
     return NONALNUM.replace(t, "")
 }
-// « BBCOneEast.uk » -> « BBC One East ».
-private val ID_END = Regex("\\.[A-Za-z]{2,3}(?:@\\w+)?$")
-private val ID_CAMEL = Regex("(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[a-z])(?=\\d)")
-private fun idName(id: String): String = ID_CAMEL.replace(ID_END.replace(id, ""), " ")
-
 // Nom nettoyé pour la recherche dans le guide : sans préfixe du fournisseur ni étiquettes (HD, 4K...).
 fun searchName(name: String, all: List<Channel>): String {
     val s = bareName(name, detectPrefixes(all))
@@ -526,57 +521,60 @@ private fun idCountry(id: String): String {
     return ID_CTY[t] ?: ""
 }
 
-fun autoMatch(all: List<Channel>, g: Cfg, guide: List<GuideCh>): Pair<Cfg, Int> {
+// has : ID qui ont vraiment des programmes (vide = inconnu). Un guide peut annoncer une chaîne sans rien donner pour elle.
+fun autoMatch(all: List<Channel>, g: Cfg, guide: List<GuideCh>, has: Set<String> = emptySet()): Pair<Cfg, Int> {
     val ids = guide.map { it.id }.toHashSet()
     // Rapprochement par nom, attentif au pays : pour chaque nom, toutes les chaînes de guide qui le portent (dans l'ordre des guides).
     val idx = HashMap<String, MutableList<String>>()
-    for (x in guide) {
-        for (k in listOf(mkey(x.name), mkey(x.id), mkey(numWords(x.name)))) {
-            if (k.isEmpty()) continue
-            val l = idx.getOrPut(k) { ArrayList(2) }
-            if (x.id !in l) l.add(x.id)
-        }
-    }
-    // Même table avec des clés souples, essayée seulement quand le nom exact n'est pas trouvé.
+    // Même table avec les noms écrits en entier (EpgNames), essayée après le nom exact.
     val idx2 = HashMap<String, MutableList<String>>()
-    for (x in guide) {
-        for (k in setOf(looseKey(x.name), looseKey(idName(x.id)))) {
-            if (k.isEmpty()) continue
-            val l = idx2.getOrPut(k) { ArrayList(2) }
-            if (x.id !in l) l.add(x.id)
-        }
+    fun put(m: HashMap<String, MutableList<String>>, k: String, id: String) {
+        if (k.isEmpty()) return
+        val l = m.getOrPut(k) { ArrayList(2) }
+        if (id !in l) l.add(id)
     }
-    // Chaîne d'un pays connu : d'abord une chaîne de guide du même pays, sinon une sans pays ; jamais celle d'un autre pays.
-    // Pays inconnu ou ajouté à la main : la première trouvée (comme avant).
-    fun pick(cands: List<String>, cty: String): String? {
-        if (cty.isEmpty() || cty == "OTHER" || isOwnCountry(cty)) return cands.firstOrNull()
-        return cands.firstOrNull { idCountry(it) == cty } ?: cands.firstOrNull { idCountry(it).isEmpty() }
+    for (x in guide) {
+        for (k in listOf(mkey(x.name), mkey(x.id), mkey(numWords(x.name)))) put(idx, k, x.id)
+        for (k in EpgNames.guide(x.name, x.id)) put(idx2, k, x.id)
+    }
+    // Chaîne d'un pays connu : jamais une chaîne de guide d'un autre pays. Parmi les autres : celles qui ont des programmes,
+    // puis celles du même pays, puis l'ordre des clés et des guides. Pays inconnu ou ajouté à la main : la première trouvée.
+    fun pick(l: List<String>, cty: String): String? {
+        val free = cty.isEmpty() || cty == "OTHER" || isOwnCountry(cty)
+        val ok = if (free) l else l.filter { idCountry(it).let { c -> c == cty || c.isEmpty() } }
+        if (ok.isEmpty()) return null
+        return ok.withIndex().minWithOrNull(compareBy({ if (has.isEmpty() || it.value in has) 0 else 1 }, { if (free || idCountry(it.value) == cty) 0 else 1 }, { it.index }))?.value
     }
     val prefixes = detectPrefixes(all)
     var n = 0
     val ov = HashMap(g.ov)
     for (c in all) {
-        if (c.epgId.isNotBlank() && c.epgId in ids) continue
+        val known = c.epgId.isNotBlank() && c.epgId in ids
+        if (known && (has.isEmpty() || c.epgId in has)) continue
         // Un ID choisi à la main n'est jamais remplacé par le rapprochement automatique.
         if (!(ov[c.id]?.epg).isNullOrBlank()) continue
         val tail = c.name.substringAfterLast('|').substringAfterLast(':')
         val bare = stripPrefixes(c.name, prefixes)
-        val cty = countryOf(c.cat, g)
-        val hit = listOf(mkey(c.name), mkey(bare), mkey(tail), mkey(numWords(bare)), mkey(numWords(c.name)))
-            .filter { it.isNotEmpty() }.firstNotNullOfOrNull { k -> idx[k]?.let { pick(it, cty) } }
-            ?: run {
-                // Sans les étiquettes entre parenthèses ; elles donnent aussi le pays quand la catégorie ne le dit pas.
-                val b2 = bareName(c.name, prefixes)
-                val c2 = if (cty.isEmpty() || cty == "OTHER") detectCountry(c.name.dropLast(b2.length)) else cty
-                setOf(looseKey(b2), looseKey(bare)).firstNotNullOfOrNull { k -> if (k.isEmpty()) null else idx2[k]?.let { pick(it, c2) } }
-            }
-        if (hit != null) {
-            ov[c.id] = (ov[c.id] ?: Ov()).copy(epg = hit)
-            n++
-        }
+        // Sans les étiquettes entre parenthèses ; elles donnent aussi le pays quand la catégorie ne le dit pas (Irlande : guide du Royaume-Uni).
+        val b2 = bareName(c.name, prefixes)
+        val cat = countryOf(c.cat, g)
+        val cty = if (cat.isEmpty() || cat == "OTHER") {
+            val lab = c.name.dropLast(b2.length)
+            if (IRL.containsMatchIn(lab)) "UK" else detectCountry(lab)
+        } else cat
+        val l = LinkedHashSet<String>()
+        for (k in listOf(mkey(c.name), mkey(bare), mkey(tail), mkey(numWords(bare)), mkey(numWords(c.name)))) idx[k]?.let { l.addAll(it) }
+        for (k in EpgNames.channel(b2)) idx2[k]?.let { l.addAll(it) }
+        val hit = pick(l.toList(), cty) ?: continue
+        // L'ID du fournisseur existe mais n'a aucun programme : remplacé seulement par un ID qui en a.
+        if (known && hit !in has) continue
+        if (hit == c.epgId) continue
+        ov[c.id] = (ov[c.id] ?: Ov()).copy(epg = hit)
+        n++
     }
     return Pair(g.copy(ov = ov), n)
 }
+private val IRL = Regex("(?i)\\b(?:IE|IRL|IRELAND)\\b")
 
 // Historique : les 10 dernières chaînes regardées (la plus récente en premier).
 fun loadHist(c: Context): List<Int> {

@@ -1073,7 +1073,13 @@ fun App() {
         if (epg.chans.isNotEmpty() && channels.isNotEmpty()) {
             // Calculé hors de l'écran (longues listes) ; ce qui a changé entre-temps est gardé.
             val was = cfg
-            val r = withContext(Dispatchers.Default) { autoMatch(all, was, epg.chans) }
+            // ID qui ont vraiment des programmes : en mémoire (mes chaînes) et sur le disque (les autres). Inconnu si un guide manque.
+            val has = withContext(Dispatchers.IO) {
+                GuideMap.load(ctx)
+                val l = GuideMap.order.map { GuideStore.idsOf(ctx, it) }
+                if (l.isEmpty() || l.any { it == null }) emptySet<String>() else HashSet(epg.progs.keys).also { s -> l.forEach { x -> s.addAll(x.orEmpty()) } }
+            }
+            val r = withContext(Dispatchers.Default) { autoMatch(all, was, epg.chans, has) }
             if (r.second > 0) {
                 val ov = HashMap(cfg.ov)
                 for ((id, o) in r.first.ov) if (o.epg.isNotBlank() && was.ov[id]?.epg.isNullOrBlank() && ov[id]?.epg.isNullOrBlank()) ov[id] = (ov[id] ?: Ov()).copy(epg = o.epg)

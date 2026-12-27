@@ -83,6 +83,26 @@ object GuideStore {
         } catch (e: Exception) { null }
     }
 
+    // ID des chaînes rangées ici (elles ont des programmes) ; null : pas de fichier, ou guide pas rangé en entier.
+    fun idsOf(ctx: Context, url: String): Set<String>? {
+        val f = file(dir(ctx), url)
+        if (!f.exists()) return null
+        return try {
+            RandomAccessFile(f, "r").use { r ->
+                val len = r.length()
+                if (len < 17) return null
+                r.seek(len - 13)
+                val at = r.readLong(); val done = r.readBoolean()
+                if (r.readInt() != MAGIC || !done || at < 0 || at > len - 13) return null
+                val t = ByteArray((len - 13 - at).toInt()); r.seek(at); r.readFully(t)
+                val i = DataInputStream(ByteArrayInputStream(t))
+                val out = HashSet<String>()
+                repeat(i.readInt()) { out.add(i.readUTF()); i.skipBytes(i.readInt() * 16) }
+                out
+            }
+        } catch (e: Exception) { null }
+    }
+
     class Writer(private val d: File, private val f: File) {
         private val tmp = File(d, f.name + "." + System.nanoTime() + ".tmp")
         private val o = BufferedOutputStream(FileOutputStream(tmp), 65536)
