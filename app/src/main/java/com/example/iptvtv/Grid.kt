@@ -147,9 +147,9 @@ private fun CtrlIcon(kind: Int, col: Color, modifier: Modifier = Modifier) {
 @Composable
 fun VodBadge(modifier: Modifier = Modifier) {
     Text(
-        // Petit et plat : il reste dans la hauteur de la ligne de la chaîne, sans toucher le titre en dessous.
-        tr("IN YOUR VOD"), color = Th.sel, fontSize = 8.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, maxLines = 1, softWrap = false,
-        modifier = modifier.border(1.dp, Th.sel.copy(alpha = 0.8f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 0.dp)
+        // Même famille que la pastille NOW (forme, hauteur, taille du texte) : contour de la couleur du thème, la plus visible des deux.
+        tr("IN YOUR VOD"), color = Th.sel, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+        modifier = modifier.border(1.dp, Th.sel, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp)
     )
 }
 
@@ -2084,14 +2084,14 @@ fun PlayBar(
                                 (if (num > 0) "%03d - ".format(num) else "") + niceName(c.name), color = Th.w, fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                             )
-                            // Pastille NOW (claire, neutre) ; plus de pastille LIVE rouge (pas fiable).
+                            // Pastille NOW (discrète : la barre et le temps restant le disent déjà) ; plus de pastille LIVE rouge (pas fiable).
                             if (live) Text(
-                                tr("NOW"), color = Color(0xFF111111), fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 13.sp,
-                                modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(50)).background(if (Th.sapphire) Color(0xFFDCE8FF) else Color(0xFFE6E6E6)).padding(horizontal = 8.dp, vertical = 1.dp)
+                                tr("NOW"), color = Th.text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, lineHeight = 12.sp, maxLines = 1, softWrap = false,
+                                modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(50)).background(Th.w(0x2B)).padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                             if ((live || sp == null) && c.id in RecNow.ids) RecTag(Modifier.padding(start = 8.dp))
                             if (c.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 8.dp))
-                            if (inVod) VodBadge(Modifier.padding(start = 10.dp))
+                            if (inVod) VodBadge(Modifier.padding(start = 6.dp))
                         }
                         if (sp == null) {
                             Text(tr("No guide information"), color = Th.sub, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
