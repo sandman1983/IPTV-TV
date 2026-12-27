@@ -21,6 +21,11 @@ jobs:
       - run: gradle assembleRelease --no-daemon
       - name: Rename APK
         run: mv app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/Elite-TV.apk
+      - name: Throwaway key (test)
+        run: |
+          keytool -genkeypair -keystore /tmp/t.p12 -storetype PKCS12 -storepass abcdef12 -keypass abcdef12 -alias elitetv -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=Test"
+          W=$(keytool -exportcert -keystore /tmp/t.p12 -storepass abcdef12 -alias elitetv | sha256sum | cut -d' ' -f1)
+          ELITE_KEY="abcdef12:$(base64 -w0 /tmp/t.p12)" bash .github/sign.sh app/build/outputs/apk/release/Elite-TV.apk "$W"
       - uses: actions/upload-artifact@v4
         with:
           name: Elite-TV
