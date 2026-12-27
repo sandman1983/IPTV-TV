@@ -308,8 +308,8 @@ fun PanelHead(t: String) {
 fun RecItemCard(r: Rec) {
     Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) {
-            ArtBg()
-            if (r.thumb.isNotBlank()) ProgPic(r.thumb, Modifier.fillMaxSize())
+            if (r.thumb.isNotBlank()) ProgPic(r.thumb, Modifier.fillMaxSize()) { ArtBg(logo = r.logo, title = r.title) }
+            else ArtBg(logo = r.logo, title = r.title)
         }
         Text(r.title, color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -460,8 +460,8 @@ fun RecMark(chId: Int, p: Prog, modifier: Modifier = Modifier, onLight: Boolean 
 fun RecSideCard(ch: Channel, p: Prog, rec: Boolean, rem: Boolean) {
     Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) {
-            ArtBg()
-            if (p.icon.isNotBlank()) ProgPic(p.icon, Modifier.fillMaxSize())
+            if (p.icon.isNotBlank()) ProgPic(p.icon, Modifier.fillMaxSize()) { ArtBg(logo = ch.icon, cat = p.cat, title = p.title) }
+            else ArtBg(logo = ch.icon, cat = p.cat, title = p.title)
         }
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (ch.icon.isNotBlank()) {

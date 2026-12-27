@@ -113,7 +113,7 @@ private fun LogoBadge(ch: Channel?, name: String, modifier: Modifier = Modifier,
 private fun Thumb(ch: Channel?, thumb: String, name: String, modifier: Modifier = Modifier) {
     Box(modifier.background(Th.cardBg), contentAlignment = Alignment.Center) {
         if (thumb.isNotBlank()) {
-            ProgPic(thumb, Modifier.fillMaxSize())
+            ProgPic(thumb, Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(name, color = Th.sub, fontSize = 11.sp, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.padding(10.dp)) } }
         } else {
             Text(name, color = Th.sub, fontSize = 11.sp, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.padding(10.dp))
         }

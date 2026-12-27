@@ -950,7 +950,7 @@ fun ChannelPanel(
                                 }
                             }
                             if (shownP.icon.isNotBlank()) {
-                                ProgPic(shownP.icon, Modifier.padding(start = 16.dp).width(180.dp).height(101.dp).clip(RoundedCornerShape(6.dp)))
+                                ProgPic(shownP.icon, Modifier.padding(start = 16.dp).width(180.dp).height(101.dp).clip(RoundedCornerShape(6.dp))) { ArtBg(logo = fc.icon, cat = shownP.cat, title = shownP.title) }
                             }
                         }
                         AutoScrollText(
@@ -1047,9 +1047,9 @@ fun ChannelPanel(
                                     Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(7.dp))
                                         .background(Color(0xFF1B2230))
                                 ) {
-                                    if (u.icon.isBlank()) ArtBg()
+                                    if (u.icon.isBlank()) ArtBg(logo = fc.icon, cat = u.cat, title = u.title)
                                     if (u.icon.isNotBlank()) {
-                                        ProgPic(u.icon, Modifier.fillMaxSize())
+                                        ProgPic(u.icon, Modifier.fillMaxSize()) { ArtBg(logo = fc.icon, cat = u.cat, title = u.title) }
                                     }
                                 }
                                 Text(

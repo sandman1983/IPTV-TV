@@ -53,7 +53,7 @@ fun ArtBg(glyph: Boolean = false, modifier: Modifier = Modifier.fillMaxSize(), l
                 // Lueur de la couleur en haut à droite : de la profondeur plutôt qu'un aplat.
                 val g = Offset(size.width * 0.86f, size.height * 0.08f)
                 drawCircle(Brush.radialGradient(listOf(lighten(base).copy(alpha = 0.38f), Color.Transparent), center = g, radius = size.width * 0.62f), radius = size.width * 0.62f, center = g)
-                drawSymbol(theme, Color.White.copy(alpha = 0.13f))
+                drawSymbol(theme, Color.White.copy(alpha = 0.22f))
             }
     )
 }
@@ -71,7 +71,7 @@ suspend fun artBitmap(ctx: android.content.Context, logo: String, cat: String, t
         drawRect(Brush.linearGradient(listOf(shade(base, 0.62f), shade(base, 0.30f), shade(base, 0.14f)), start = Offset.Zero, end = Offset.Infinite))
         val g = Offset(size.width * 0.86f, size.height * 0.08f)
         drawCircle(Brush.radialGradient(listOf(lighten(base).copy(alpha = 0.38f), Color.Transparent), center = g, radius = size.width * 0.62f), radius = size.width * 0.62f, center = g)
-        drawSymbol(theme, Color.White.copy(alpha = 0.13f))
+        drawSymbol(theme, Color.White.copy(alpha = 0.22f))
     }
     return b
 }
@@ -80,28 +80,66 @@ private fun shade(c: Color, k: Float) = Color(c.red * k, c.green * k, c.blue * k
 private fun lighten(c: Color) = Color(c.red + (1f - c.red) * 0.25f, c.green + (1f - c.green) * 0.25f, c.blue + (1f - c.blue) * 0.25f, 1f)
 
 enum class ArtTheme(val col: Color?) {
-    SPORT(Color(0xFF1F7A52)), NEWS(Color(0xFF2456A0)), KIDS(Color(0xFFD9822B)), MUSIC(Color(0xFF7B4BC4)),
+    // SPORT : sport non reconnu (coupe). Les autres sports ont leur symbole.
+    SPORT(Color(0xFF1F7A52)), FOOT(Color(0xFF1F7A52)), TENNIS(Color(0xFFC85A28)), BASKET(Color(0xFFB85F1E)), RUGBY(Color(0xFF1E7882)),
+    MOTOR(Color(0xFFBE2832)), BIKE(Color(0xFFB08A22)), GOLF(Color(0xFF328C3C)), BOX(Color(0xFF823CAA)),
+    NEWS(Color(0xFF2456A0)), KIDS(Color(0xFFD9822B)), MUSIC(Color(0xFF7B4BC4)),
     MOVIE(Color(0xFF9E2B3A)), DOC(Color(0xFF1E8A8A)), NONE(null)
 }
 
-private val RX_SPORT = Regex("sport|football|foot\\b|soccer|f[uú]tbol|liga|league|ligue|champions|match|partit|partido|jornada|tennis|nba|basket|rugby|formula|\\bf1\\b|moto ?gp|boxe|boxing|cycl|golf|handball|\\bvs\\.?\\b| v ")
-private val RX_NEWS = Regex("news|info|journal|actualit|noticias|telediario|\\bjt\\b|d[ée]bat|politi|m[ée]t[ée]o|weather")
-private val RX_KIDS = Regex("kids|enfant|jeunesse|infantil|cartoon|dessin anim|anime|animation|junior")
-private val RX_MUSIC = Regex("music|musique|m[uú]sica|concert|clip|\\bhits?\\b|chart|karaok")
-private val RX_MOVIE = Regex("film|movie|cin[ée]|pel[ií]cula|t[ée]l[ée]film|series?|s[ée]rie|drama|thriller|com[ée]die")
-private val RX_DOC = Regex("doc|nature|histoire|history|discovery|science|animal|wild|voyage|travel|cuisine|cooking")
+// Mots entiers seulement : « liga » ne doit pas être trouvé dans « obligation », ni « cycl » dans « encyclopedia ».
+private fun words(s: String) = Regex("(?<![\\p{L}\\p{N}])(?:$s)(?![\\p{L}\\p{N}])")
+
+private val RX_GOLF = words("golf|l?pga|ryder cup|dp world tour|augusta")
+private val RX_RUGBY = words("rugby|top 14|pro d2|(?:six|6) nations|seis naciones|nfl|super bowl|american football|football am[ée]ricain|f[uú]tbol americano")
+private val RX_BASKET = words("basket(?:[- ]?ball)?|baloncesto|w?nba|euroleague|euroligue|euroliga|acb|liga endesa|betclic [ée]lite|eurobasket")
+// Sports sans symbole à eux : la coupe (vus avant le tennis et le football : « tennis de table », « Champions League de handball »).
+private val RX_OTHER = words("handball|balonmano|volley(?:[- ]?ball)?|voleibol|hockey|cricket|athl[ée]tisme|athletics|atletismo|natation|swimming|nataci[oó]n|ski|esqu[ií]|biathl?on|" +
+    "snooker|billard?|darts|fl[ée]chettes|dardos|judo|karat[ée]|escrime|esgrima|gymnasti\\w*|gimnasia|patinage|patinaje|surf|triathlon|triatl[oó]n|[ée]quitation|h[ií]pica|hippi(?:que|sme)|" +
+    "olympi\\p{L}*|ol[ií]mpic\\p{L}*|table tennis|tennis de table|tenis de mesa|ping[- ]pong|badminton|baseball|b[ée]isbol")
+private val RX_TENNIS = words("tennis|t[ée]nis|p[aá]del|roland[- ]garros|wimbledon|atp|wta|(?:coupe|copa) davis|davis cup|australian open|open d[’']australie|open de australia|us open")
+private val RX_BIKE = words("cyclisme|cyclo-?cross|cycling|ciclismo|tour de france(?! d)|giro d[’e]? ?'?italia|vuelta (?:ciclista|a espa[ñn]a)|paris[- ]roubaix|paris[- ]nice|mil[aá]n?o?[- ]san[- ]remo|vtt|bmx|mountain bike")
+private val RX_MOTOR = words("form(?:ula|ule) (?:1|2|3|one|e)|f[oó]rmula (?:1|2|3|uno|e)|f1|f2|moto ?gp|moto ?[23e]|(?:grand|gran) (?:prix|premio)|nascar|indycar|rall(?:y|ye)|wrc|superbikes?|motocross|supercross|" +
+    "24 ?(?:h|heures|hours|horas)(?: du| de| of)? le mans|24 ?(?:h|heures) du mans|dakar|automovilismo|motociclismo|motorsports?|sports? m[ée]caniques?|auto-moto|karting")
+private val RX_BOX = words("boxe|boxing|boxeo|mma|ufc|kick-?boxing|muay[- ]tha[iï]|wrestling|wwe|lucha libre")
+private val RX_FOOT = words("foot(?:[- ]?ball)?|soccer|f[uú]tbol|futsal|la ?liga|liga|bundesliga|ligue [12]|premier league|champions league|ligue des champions|liga de campeones|" +
+    "europa league|ligue europa|conference league|nations league|ligue des nations|serie a|copa del rey|coupe de france|coupe de la ligue|fa cup|carabao cup|efl|mls|eredivisie|uefa|fifa|supercopa|jornada|match of the day|el partidazo|(?:el )?cl[aá]sico|t[ée]l[ée]foot")
+private val RX_SPORT = words("sports?|sportif|sportive|deportes?|deportiv[oa]s?|multi-?sports?|match|matches|partidos?|championnats?|championships?|campeonatos?|champions|league")
+private val RX_VS = words("vs\\.?|v")
+private val RX_NEWS = words("news|newsnight|infos?|informations?|informativos?|journal|actualit\\p{L}*|noticias|telediario|jt|d[ée]bats?|debates?|politi\\p{L}*|pol[ií]tica|m[ée]t[ée]o|weather")
+private val RX_KIDS = words("kids|children\\p{L}*|enfants?|jeunesse|infantil(?:es)?|cartoons?|dessins? anim[ée]s?|animes?|animation|animaci[oó]n|juniors?")
+private val RX_MUSIC = words("music\\p{L}*|musi(?:que|ques|cal|caux|cales)|m[uú]sicas?|concerts?|conciertos?|clips?|hits?|charts?|karaok\\p{L}*")
+private val RX_MOVIE = words("films?|movies?|cin[ée]\\p{L}*|pel[ií]culas?|t[ée]l[ée]films?|series?|s[ée]ries?|dramas?|drames?|dramatiques?|thrillers?|com[ée]d(?:ie|ies|y|ia|ias)")
+private val RX_DOC = words("docs?|document(?:ary|aries|aires?|al|ales)|natur(?:e|al|aleza)|histoires?|history|historia|discovery|sciences?|ciencia|animals?|animaux|animales|wild|wildlife|voyages?|viajes?|travel|cuisine|cooking|cocina")
 
 // Genre deviné à partir de la catégorie du guide puis du titre.
 fun artTheme(cat: String, title: String): ArtTheme {
+    val k = cat.lowercase()
     val t = (cat + " | " + title).lowercase()
     if (t.isBlank() || t == " | ") return ArtTheme.NONE
+    fun Regex.on(x: String) = containsMatchIn(x)
+    // Un film ou une série dont le titre parle de sport reste un film.
+    val film = RX_MOVIE.on(k) && !RX_SPORT.on(k)
+    if (!film) {
+        when {
+            RX_GOLF.on(t) -> return ArtTheme.GOLF
+            RX_RUGBY.on(t) -> return ArtTheme.RUGBY
+            RX_BASKET.on(t) -> return ArtTheme.BASKET
+            RX_OTHER.on(t) -> return ArtTheme.SPORT
+            RX_TENNIS.on(t) -> return ArtTheme.TENNIS
+            RX_BIKE.on(t) -> return ArtTheme.BIKE
+            RX_MOTOR.on(t) -> return ArtTheme.MOTOR
+            RX_BOX.on(t) -> return ArtTheme.BOX
+            RX_FOOT.on(t) -> return ArtTheme.FOOT
+            RX_SPORT.on(t) || (!RX_DOC.on(k) && RX_VS.on(t)) -> return ArtTheme.SPORT
+        }
+    }
     return when {
-        RX_SPORT.containsMatchIn(t) -> ArtTheme.SPORT
-        RX_NEWS.containsMatchIn(t) -> ArtTheme.NEWS
-        RX_KIDS.containsMatchIn(t) -> ArtTheme.KIDS
-        RX_MUSIC.containsMatchIn(t) -> ArtTheme.MUSIC
-        RX_DOC.containsMatchIn(t) -> ArtTheme.DOC
-        RX_MOVIE.containsMatchIn(t) -> ArtTheme.MOVIE
+        RX_NEWS.on(t) -> ArtTheme.NEWS
+        RX_KIDS.on(t) -> ArtTheme.KIDS
+        RX_MUSIC.on(t) -> ArtTheme.MUSIC
+        RX_DOC.on(t) && !film -> ArtTheme.DOC
+        RX_MOVIE.on(t) -> ArtTheme.MOVIE
         else -> ArtTheme.NONE
     }
 }
@@ -114,6 +152,102 @@ private fun DrawScope.drawSymbol(t: ArtTheme, col: Color) {
     val cx = w * 0.70f; val cy = h * 0.50f; val r = h * 0.30f
     when (t) {
         ArtTheme.SPORT -> {
+            // Coupe : un sport, sans savoir lequel.
+            val a = r * 0.62f; val tp = cy - r * 0.98f
+            val p = Path()
+            p.moveTo(cx - a, tp); p.lineTo(cx + a, tp)
+            p.cubicTo(cx + a, cy + r * 0.05f, cx + a * 0.55f, cy + r * 0.32f, cx, cy + r * 0.36f)
+            p.cubicTo(cx - a * 0.55f, cy + r * 0.32f, cx - a, cy + r * 0.05f, cx - a, tp)
+            p.close()
+            for (d in listOf(-1f, 1f)) {
+                p.moveTo(cx + d * a, tp + r * 0.2f)
+                p.cubicTo(cx + d * a * 1.95f, tp + r * 0.1f, cx + d * a * 1.75f, cy + r * 0.02f, cx + d * a * 0.80f, cy - r * 0.02f)
+            }
+            drawPath(p, col, style = st)
+            drawLine(col, Offset(cx, cy + r * 0.36f), Offset(cx, cy + r * 0.75f), sw * 2f)
+            drawRect(col, Offset(cx - r * 0.5f, cy + r * 0.75f), Size(r, r * 0.24f), style = st)
+        }
+        ArtTheme.TENNIS -> {
+            // Court vu de haut, filet au milieu.
+            val l = w * 0.40f; val tp = h * 0.18f; val rw = w * 0.56f; val rh = h * 0.64f
+            val y1 = tp + rh * 0.14f; val y2 = tp + rh * 0.86f; val x1 = l + rw * 0.24f; val x2 = l + rw * 0.76f
+            drawRect(col, Offset(l, tp), Size(rw, rh), style = st)
+            drawLine(col, Offset(l, y1), Offset(l + rw, y1), sw)
+            drawLine(col, Offset(l, y2), Offset(l + rw, y2), sw)
+            drawLine(col, Offset(x1, y1), Offset(x1, y2), sw)
+            drawLine(col, Offset(x2, y1), Offset(x2, y2), sw)
+            drawLine(col, Offset(x1, cy), Offset(x2, cy), sw)
+            drawLine(col, Offset(l + rw / 2, tp - rh * 0.09f), Offset(l + rw / 2, tp + rh * 1.09f), sw * 2f)
+        }
+        ArtTheme.BASKET -> {
+            // Ballon.
+            val q = r * 1.1f; val dx = q * 0.714f; val dy = q * 0.70f
+            drawCircle(col, q, Offset(cx, cy), style = st)
+            drawLine(col, Offset(cx - q, cy), Offset(cx + q, cy), sw)
+            drawLine(col, Offset(cx, cy - q), Offset(cx, cy + q), sw)
+            val p = Path()
+            for (d in listOf(-1f, 1f)) { p.moveTo(cx + d * dx, cy - dy); p.quadraticBezierTo(cx + d * q * 0.12f, cy, cx + d * dx, cy + dy) }
+            drawPath(p, col, style = st)
+        }
+        ArtTheme.RUGBY -> {
+            // Poteaux.
+            val a = r * 0.62f
+            for (d in listOf(-1f, 1f)) drawLine(col, Offset(cx + d * a, cy - r * 1.25f), Offset(cx + d * a, cy + r * 1.05f), sw * 1.5f)
+            drawLine(col, Offset(cx - a, cy + r * 0.22f), Offset(cx + a, cy + r * 0.22f), sw * 1.5f)
+            drawLine(col, Offset(cx - r * 1.5f, cy + r * 1.05f), Offset(cx + r * 1.5f, cy + r * 1.05f), sw)
+        }
+        ArtTheme.MOTOR -> {
+            // Drapeau à damier.
+            val x0 = cx - r * 0.95f; val y0 = cy - r * 0.95f; val s = r * 0.37f
+            fun wv(i: Int) = Math.sin(i / 6.0 * Math.PI * 1.7).toFloat() * r * 0.13f
+            drawLine(col, Offset(x0, y0 - r * 0.08f), Offset(x0, cy + r * 1.2f), sw * 1.5f)
+            val sq = Path()
+            for (i in 0 until 6) for (j in 0 until 4) if ((i + j) % 2 == 0) {
+                sq.moveTo(x0 + i * s, y0 + j * s + wv(i)); sq.lineTo(x0 + (i + 1) * s, y0 + j * s + wv(i + 1))
+                sq.lineTo(x0 + (i + 1) * s, y0 + (j + 1) * s + wv(i + 1)); sq.lineTo(x0 + i * s, y0 + (j + 1) * s + wv(i)); sq.close()
+            }
+            drawPath(sq, col)
+            val p = Path()
+            for (i in 0..6) if (i == 0) p.moveTo(x0, y0 + wv(0)) else p.lineTo(x0 + i * s, y0 + wv(i))
+            for (i in 6 downTo 0) p.lineTo(x0 + i * s, y0 + 4 * s + wv(i))
+            p.close(); drawPath(p, col, style = st)
+        }
+        ArtTheme.BIKE -> {
+            // Roue.
+            val q = r * 1.12f; val c = Offset(cx, cy)
+            drawCircle(col, q, c, style = st); drawCircle(col, q * 0.86f, c, style = st); drawCircle(col, q * 0.13f, c, style = st)
+            for (i in 0 until 16) {
+                val a = i * Math.PI / 8
+                drawLine(
+                    col, Offset(cx + q * 0.13f * Math.cos(a).toFloat(), cy + q * 0.13f * Math.sin(a).toFloat()),
+                    Offset(cx + q * 0.86f * Math.cos(a + 0.22).toFloat(), cy + q * 0.86f * Math.sin(a + 0.22).toFloat()), sw * 0.6f
+                )
+            }
+        }
+        ArtTheme.GOLF -> {
+            // Drapeau, trou et balle.
+            val b = cy + r * 0.85f; val tp = cy - r * 1.2f
+            drawLine(col, Offset(cx, tp), Offset(cx, b), sw * 1.4f)
+            val p = Path()
+            p.moveTo(cx, tp); p.lineTo(cx + r, cy - r * 0.83f); p.lineTo(cx, cy - r * 0.46f)
+            p.moveTo(cx - r * 1.5f, b + r * 0.30f); p.quadraticBezierTo(cx, b - r * 0.42f, cx + r * 1.5f, b + r * 0.30f)
+            drawPath(p, col, style = st)
+            drawOval(col, Offset(cx - r * 0.30f, b - r * 0.09f), Size(r * 0.60f, r * 0.18f), style = st)
+            drawCircle(col, r * 0.09f, Offset(cx - r * 0.72f, b - r * 0.10f), style = st)
+        }
+        ArtTheme.BOX -> {
+            // Ring : quatre poteaux, trois cordes.
+            val fx = r * 1.45f; val bx = r * 0.95f; val fy = cy + r * 0.75f; val by = cy + r * 0.05f
+            val px = listOf(cx - fx, cx + fx, cx + bx, cx - bx); val py = listOf(fy, fy, by, by); val ph = listOf(r * 1.35f, r * 1.35f, r * 0.95f, r * 0.95f)
+            for (i in 0 until 4) {
+                val n = (i + 1) % 4
+                drawLine(col, Offset(px[i], py[i]), Offset(px[i], py[i] - ph[i]), sw * 1.5f)
+                drawLine(col, Offset(px[i], py[i]), Offset(px[n], py[n]), sw)
+                for (k in listOf(0.35f, 0.63f, 0.91f)) drawLine(col, Offset(px[i], py[i] - ph[i] * k), Offset(px[n], py[n] - ph[n] * k), sw * 0.75f)
+            }
+            drawRect(col, Offset(cx - fx, fy), Size(fx * 2, r * 0.25f), style = st)
+        }
+        ArtTheme.FOOT -> {
             // Terrain : cadre, ligne médiane, rond central, surfaces.
             val l = w * 0.40f; val tp = h * 0.16f; val rw = w * 0.56f; val rh = h * 0.68f
             drawRect(col, Offset(l, tp), Size(rw, rh), style = st)
@@ -226,17 +360,22 @@ object LogoColor {
 object PicShape {
     // Rapport largeur / hauteur déjà vu pour chaque image (pas de saut au deuxième affichage).
     val ratio = java.util.concurrent.ConcurrentHashMap<String, Float>()
+    // Adresses qui n'ont pas donné d'image : le fond de remplacement est là tout de suite, pendant qu'on réessaie.
+    val bad: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 }
 
 @Composable
-fun ProgPic(model: Any?, modifier: Modifier = Modifier) {
+fun ProgPic(model: Any?, modifier: Modifier = Modifier, crop: Boolean = false, alt: @Composable () -> Unit = { ArtBg() }) {
     val key = (if (model is coil.request.ImageRequest) model.data else model)?.toString().orEmpty()
     var r by androidx.compose.runtime.remember(key) { androidx.compose.runtime.mutableStateOf(PicShape.ratio[key] ?: 0f) }
     // 0 = pas encore connu : on remplit, comme avant.
-    val wide = r == 0f || r >= 1.45f
+    val wide = crop || r == 0f || r >= 1.45f
+    // Lien cassé : « alt » à la place (le même fond que sans vignette), au lieu d'une carte vide.
+    var broken by androidx.compose.runtime.remember(key) { androidx.compose.runtime.mutableStateOf(key in PicShape.bad) }
     val ctx = LocalContext.current
     Box(modifier) {
-        if (!wide) {
+        if (broken) Box(Modifier.matchParentSize()) { alt() }
+        if (!wide && !broken) {
             val small = androidx.compose.runtime.remember(key) {
                 coil.request.ImageRequest.Builder(ctx).data(key).size(24, 24).precision(coil.size.Precision.EXACT).build()
             }
@@ -249,7 +388,9 @@ fun ProgPic(model: Any?, modifier: Modifier = Modifier) {
         coil.compose.AsyncImage(
             model = model, contentDescription = null, modifier = Modifier.matchParentSize(),
             contentScale = if (wide) androidx.compose.ui.layout.ContentScale.Crop else androidx.compose.ui.layout.ContentScale.Fit,
+            onError = { if (key.isNotBlank()) PicShape.bad.add(key); broken = true },
             onSuccess = { st ->
+                PicShape.bad.remove(key); broken = false
                 val sz = st.painter.intrinsicSize
                 if (sz.width > 0f && sz.height > 0f && sz.width.isFinite() && sz.height.isFinite()) {
                     val v = sz.width / sz.height

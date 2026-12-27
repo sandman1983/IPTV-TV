@@ -619,9 +619,8 @@ private fun RCard(c: Channel, p: Prog, live: Boolean, dayLabel: String, w: Tripl
                     else Modifier.glassEdge(RoundedCornerShape(10.dp))
                 )
         ) {
-            if (p.icon.isNotBlank()) {
-                ProgPic(p.icon, Modifier.fillMaxSize())
-            } else {
+            // Sans vignette (ou lien cassé) : fond du logo, logo au milieu.
+            val noPic: @Composable () -> Unit = { Box(Modifier.fillMaxSize()) {
                 ArtBg(logo = c.icon, cat = p.cat, title = p.title)
                 if (c.icon.isNotBlank()) {
                     AsyncImage(
@@ -629,7 +628,8 @@ private fun RCard(c: Channel, p: Prog, live: Boolean, dayLabel: String, w: Tripl
                         modifier = Modifier.align(Alignment.Center).fillMaxSize(0.42f), contentScale = ContentScale.Fit
                     )
                 }
-            }
+            } }
+            if (p.icon.isNotBlank()) ProgPic(p.icon, Modifier.fillMaxSize(), alt = noPic) else noPic()
             if (!f) Box(Modifier.fillMaxSize().background(Color(0x33000000)))
             if (w != null && w.second > 0L && w.first > 0L) {
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66000000))) {

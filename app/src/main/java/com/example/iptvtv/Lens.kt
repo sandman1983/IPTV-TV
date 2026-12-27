@@ -304,7 +304,7 @@ fun LensGuide(
                                             if (w <= 0.dp) continue
                                             val isSel = d == 0 && !inHead && p.start == selStart
                                             val rec = "${ch.id}_${p.start}_rec" in recIds
-                                            LensCard(p, lvl, isSel, rec, nowMs, (-x).coerceAtLeast(0.dp), Modifier.offset(x = x).width(w).fillMaxHeight())
+                                            LensCard(p, ch.icon, lvl, isSel, rec, nowMs, (-x).coerceAtLeast(0.dp), Modifier.offset(x = x).width(w).fillMaxHeight())
                                         }
                                     }
                                 }
@@ -408,7 +408,7 @@ private fun LensLabel(ch: Channel, num: Int, showNums: Boolean, level: Int, h: D
 }
 
 @Composable
-private fun LensCard(p: Prog, level: Int, sel: Boolean, rec: Boolean, nowMs: Long, padStart: Dp, modifier: Modifier) {
+private fun LensCard(p: Prog, logo: String, level: Int, sel: Boolean, rec: Boolean, nowMs: Long, padStart: Dp, modifier: Modifier) {
     val live = p.start <= nowMs && nowMs < p.stop
     val shape = RoundedCornerShape(if (level >= 2) 4.dp else 9.dp)
     val title = (if (!rec) "" else if (live) "● " else "○ ") + p.title
@@ -423,8 +423,8 @@ private fun LensCard(p: Prog, level: Int, sel: Boolean, rec: Boolean, nowMs: Lon
                     val req = remember(p.icon) {
                         coil.request.ImageRequest.Builder(ctx).data(p.icon).size(400, 225).precision(coil.size.Precision.INEXACT).build()
                     }
-                    AsyncImage(model = req, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                } else ArtBg()
+                    ProgPic(req, Modifier.fillMaxSize(), crop = true) { ArtBg(logo = logo, cat = p.cat, title = p.title) }
+                } else ArtBg(logo = logo, cat = p.cat, title = p.title)
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Th.night(0x55), 1f to Th.night(0xE6))))
                 Column(Modifier.align(Alignment.BottomStart).padding(start = 10.dp + padStart, end = 10.dp, bottom = if (live) 12.dp else 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

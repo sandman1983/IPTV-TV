@@ -555,9 +555,9 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
         val sch = sp.first
         val pr = sp.second
         Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
-            if (pr == null || pr.icon.isBlank()) ArtBg()
+            if (pr == null || pr.icon.isBlank()) ArtBg(logo = sch.icon, cat = pr?.cat.orEmpty(), title = pr?.title.orEmpty())
             if (pr != null && pr.icon.isNotBlank()) {
-                ProgPic(pr.icon, Modifier.fillMaxSize())
+                ProgPic(pr.icon, Modifier.fillMaxSize()) { ArtBg(logo = sch.icon, cat = pr.cat, title = pr.title) }
             }
         }
         Spacer(Modifier.width(18.dp))
@@ -626,8 +626,8 @@ private fun InfoCard(ch: Channel, pr: Prog, nowMs: Long, st: androidx.compose.fo
         ) {
             Row {
                 Box(Modifier.size(192.dp, 108.dp).clip(RoundedCornerShape(10.dp))) {
-                    ArtBg()
-                    if (pr.icon.isNotBlank()) ProgPic(pr.icon, Modifier.fillMaxSize())
+                    if (pr.icon.isNotBlank()) ProgPic(pr.icon, Modifier.fillMaxSize()) { ArtBg(logo = ch.icon, cat = pr.cat, title = pr.title) }
+                    else ArtBg(logo = ch.icon, cat = pr.cat, title = pr.title)
                 }
                 Column(Modifier.padding(start = 18.dp).weight(1f)) {
                     Text(pr.title, color = Th.text, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1779,7 +1779,7 @@ fun EpgGrid(
                                 }
                             ) {
                                 Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
-                                    DetailInline(shownP, nowMs, lw, open && selHit != null && vk(shownP) == selHitFor)
+                                    DetailInline(shownP, nowMs, lw, open && selHit != null && vk(shownP) == selHitFor, ch.icon)
                                 }
                             }
                             }
@@ -1891,7 +1891,7 @@ private const val PANEL_MS = 250
 // Détails du programme choisi, ouverts sous sa ligne (TiviMate / Sparkle) : vignette 16:9 à gauche, puis titre,
 // épisode, horaire et 2 lignes de description (sans défilement).
 @Composable
-private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp, inVod: Boolean = false) {
+private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp, inVod: Boolean = false, logo: String = "") {
     Box {
     // Rappel de la touche, dans le coin en haut à droite : ≡ (Menu) ou Info ouvre la carte avec toute la description.
     if (pr != null) InfoHint(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 36.dp))
@@ -1903,8 +1903,9 @@ private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp, inVod: Boolean = false)
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(7.dp))) {
-                if (pr == null || pr.icon.isBlank()) ArtBg()
-                else ProgPic(pr.icon, Modifier.fillMaxSize())
+                // Même fond que l'accueil quand la vignette manque : couleurs du logo de la chaîne, symbole du genre.
+                if (pr == null || pr.icon.isBlank()) ArtBg(logo = logo, cat = pr?.cat.orEmpty(), title = pr?.title.orEmpty())
+                else ProgPic(pr.icon, Modifier.fillMaxSize()) { ArtBg(logo = logo, cat = pr.cat, title = pr.title) }
             }
             // Marge à droite : la description s'arrête avant le fondu du bord droit.
             Column(Modifier.weight(1f).padding(start = 14.dp, end = 44.dp)) {
@@ -2065,7 +2066,7 @@ fun PlayBar(
                 val picKey = if (sp != null && sp.icon.isNotBlank()) sp.icon else "art|${c.id}|${sp?.title.orEmpty()}"
                 androidx.compose.animation.Crossfade(targetState = picKey, animationSpec = androidx.compose.animation.core.tween(200), label = "pbpic") { k ->
                     if (k.startsWith("art|")) ArtBg(logo = c.icon, cat = sp?.cat.orEmpty(), title = sp?.title.orEmpty())
-                    else ProgPic(k, Modifier.fillMaxSize())
+                    else ProgPic(k, Modifier.fillMaxSize()) { ArtBg(logo = c.icon, cat = sp?.cat.orEmpty(), title = sp?.title.orEmpty()) }
                 }
             }
             // Contenu de la tuile
@@ -2184,7 +2185,7 @@ fun NextCard(n: Prog?) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp)).background(Th.cardBg)) {
-            if (n.icon.isNotBlank()) ProgPic(n.icon, Modifier.fillMaxSize())
+            if (n.icon.isNotBlank()) ProgPic(n.icon, Modifier.fillMaxSize()) { ArtBg(title = n.title, cat = n.cat) }
             else ArtBg(title = n.title, cat = n.cat)
         }
         Column(Modifier.weight(1f).padding(start = 8.dp)) {

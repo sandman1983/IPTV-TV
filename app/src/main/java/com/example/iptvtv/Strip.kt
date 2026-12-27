@@ -487,7 +487,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
                     coil.request.ImageRequest.Builder(ctx).data(pic).size(320, 180)
                         .precision(coil.size.Precision.INEXACT).build()
                 }
-                ProgPic(req, Modifier.fillMaxSize())
+                ProgPic(req, Modifier.fillMaxSize()) { ArtBg(logo = ch.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty()) }
                 if (ch.icon.isNotBlank()) {
                     CornerShade()
                     EvenLogo(ch.icon, ch.invert, 36.dp, 20.dp, Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = 5.dp))

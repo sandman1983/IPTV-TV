@@ -2822,7 +2822,7 @@ fun ChannelCard(
                         coil.request.ImageRequest.Builder(cardCtx).data(p.icon).size(480, 270)
                             .precision(coil.size.Precision.INEXACT).build()
                     }
-                    ProgPic(req, Modifier.fillMaxSize())
+                    ProgPic(req, Modifier.fillMaxSize()) { ArtBg(logo = c.icon, cat = p.cat, title = p.title) }
                 } else {
                     // Pas de vignette : fond aux couleurs du logo + symbole du genre (le logo reste en bas à gauche).
                     ArtBg(logo = c.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty())
@@ -3559,7 +3559,7 @@ fun PlayerScreen(
                                 // Petite vignette du programme, propre (le logo est à côté du nom) ; sinon le logo sur fond sombre.
                                 Box(Modifier.size(68.dp, 38.dp).clip(RoundedCornerShape(6.dp)).background(Th.cell)) {
                                     if (pr != null && pr.icon.isNotBlank()) {
-                                        ProgPic(pr.icon, Modifier.fillMaxSize())
+                                        ProgPic(pr.icon, Modifier.fillMaxSize()) { ArtBg(logo = ch.icon, cat = pr.cat, title = pr.title) }
                                     } else if (ch.icon.isNotBlank()) {
                                         EvenLogo(ch.icon, ch.invert, 52.dp, 22.dp, Modifier.align(Alignment.Center), ax = 0.5f, ay = 0.5f)
                                     }
