@@ -3466,7 +3466,7 @@ fun PlayerScreen(
                 val f = exo.videoFormat
                 val fps = if (f != null && f.frameRate > 0f) "  ${f.frameRate.toInt()} fps" else ""
                 res = "${videoSize.width} x ${videoSize.height}$fps"
-                quality = if (videoSize.height >= 1080) "FHD" else if (videoSize.height >= 720) "HD" else "SD"
+                quality = if (videoSize.width >= 3000 || videoSize.height >= 1800) "UHD" else if (videoSize.height >= 1080) "FHD" else if (videoSize.height >= 720) "HD" else "SD"
                 vFps = if (fpsM.fps > 0) fpsM.fps else if (f != null && f.frameRate > 0f) Math.round(f.frameRate) else 0
             }
         }
