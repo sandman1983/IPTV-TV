@@ -2021,6 +2021,15 @@ fun ChannelEditor(
                 val list = all.filter { it.cat == e.cat }
                 val del = if (showDel) DeletedChans.list.filter { it.cat == e.cat } else emptyList()
                 val nDel = DeletedChans.list.count { it.cat == e.cat }
+                // Une chaîne rétablie quitte la liste des supprimées : la sélection passe avant à sa voisine (suivante, sinon précédente),
+                // pour en rétablir plusieurs de suite. Sinon elle disparaissait avec la ligne et partait dans la colonne de gauche.
+                val visReqs = remember { HashMap<Int, FocusRequester>() }
+                fun toNeighbour(c: Channel): Boolean {
+                    val i = del.indexOfFirst { it.id == c.id }
+                    for (n in listOfNotNull(del.getOrNull(i + 1), del.getOrNull(i - 1), list.lastOrNull()))
+                        try { visReqs[n.id]?.let { it.requestFocus(); return true } } catch (ex: Exception) { }
+                    return false
+                }
                 PanelShell(
                     "Show / Hide (${e.cat})", { back() }, false,
                     scrollTo = 2 + (if (nDel > 0) 1 else 0) + list.indexOfFirst { it.id == e.id }.coerceAtLeast(0)
@@ -2030,21 +2039,21 @@ fun ChannelEditor(
                     item { PItem("Hide all", "", { onCfg(cfg.copy(ov = setOvMany(cfg.ov, list) { it.copy(hidden = true) })) }) }
                     if (nDel > 0) item { PItem(if (showDel) "Hide deleted" else "Show deleted ($nDel)", "", { showDel = !showDel }) }
                     items(list, key = { it.id }) { c ->
-                        PSwitch(
+                        Box(Modifier.focusRequester(visReqs.getOrPut(c.id) { FocusRequester() })) { PSwitch(
                             own(niceName(c.name)), "", !c.hidden,
                             { onCfg(cfg.copy(ov = cfg.ov + (c.id to (cfg.ov[c.id] ?: Ov()).copy(hidden = !c.hidden)))) },
                             autoFocus = c.id == e.id || c.id == restoredId
-                        )
+                        ) }
                     }
                     // Chaînes supprimées : les activer les rétablit (visibles, dans cette catégorie).
                     items(del, key = { "d" + it.id }) { c ->
-                        PSwitch(
+                        Box(Modifier.focusRequester(visReqs.getOrPut(c.id) { FocusRequester() })) { PSwitch(
                             own(niceName(c.name)), "Deleted · switch on to bring it back", false,
-                            { restoredId = c.id; onCfg(cfg.copy(
+                            { restoredId = if (toNeighbour(c)) Int.MIN_VALUE else c.id; onCfg(cfg.copy(
                                 deleted = cfg.deleted.filter { it != c.id },
                                 ov = cfg.ov + (c.id to (cfg.ov[c.id] ?: Ov()).copy(hidden = false))
                             )) }
-                        )
+                        ) }
                     }
                 }
             }

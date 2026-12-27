@@ -220,6 +220,8 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
     val ctx = LocalContext.current
     val played = remember { (RecKeep.keep && RecKeep.play).also { RecKeep.play = false } }
     val kept = remember { (RecKeep.keep && (played || (RailNav.back.isNotEmpty() && RailNav.back != "recs"))).also { RecKeep.keep = false } }
+    // Arrivée normale (menu, mini lecteur) : pas un retour des Réglages ou de la Recherche, où le menu reprend la sélection.
+    val fresh = remember { !played && (RailNav.back.isEmpty() || RailNav.back == "recs") }
     val onAct: (String, String) -> Unit = { a, i -> if (a == "play") RecKeep.play = true; onSend(a, i) }
     var tab by remember { mutableStateOf(if (kept) RecKeep.tab else 0) }
     // Retour : depuis Scheduled / Recorded on revient d'abord sur All
@@ -399,6 +401,15 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
     LaunchedEffect(Unit) {
         // Dès que la carte est affichée, elle reprend la sélection.
         if (played) for (i in 0 until 25) { if (landed[0]) break; focusLast(); delay(40) }
+        // À l'ouverture : la première carte est sélectionnée (sans carte, l'onglet « All »). Avant, rien ne l'était et Bas ouvrait le menu.
+        else if (fresh) {
+            val k = cont.firstOrNull()?.let { "c" + it.id } ?: sched.firstOrNull()?.let { "s" + it.id } ?: done.firstOrNull()?.let { "d" + it.id }
+            for (i in 0 until 25) {
+                if (landed[0] || RailNav.hasFocus) break
+                try { if (k == null) { tabReqs[0].requestFocus(); break } else reqs[k]?.requestFocus() } catch (e: Exception) { }
+                delay(40)
+            }
+        }
     }
     val tabFirst = remember { booleanArrayOf(kept) }
     LaunchedEffect(tab) {
