@@ -21,6 +21,13 @@ jobs:
       - run: gradle assembleRelease --no-daemon
       - name: Rename APK
         run: mv app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/Elite-TV.apk
+      # Signature avec la clé gardée dans le coffre du dépôt (secret ELITE_KEY). Sans elle : rien n'est publié.
+      - name: Sign with the private key
+        env:
+          ELITE_KEY: ${{ secrets.ELITE_KEY }}
+        run: |
+          if [ -z "$ELITE_KEY" ]; then echo "::error::Secret ELITE_KEY is missing"; exit 1; fi
+          bash .github/sign.sh app/build/outputs/apk/release/Elite-TV.apk cf21128106dbd4c60a9f05fa9eeb598c6d7cf2fb5d9a47373a85f3821406f5b8
       - uses: actions/upload-artifact@v4
         with:
           name: Elite-TV
