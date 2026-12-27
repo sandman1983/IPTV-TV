@@ -635,8 +635,14 @@ object Versions {
     fun key(name: String): String = KEYS.getOrPut(name) {
         val n = niceName(name).filter { Character.getType(it) != Character.MODIFIER_LETTER.toInt() }   // ᴴᴰ, ᶠᴴᴰ…
             .lowercase().replace(RX_BR, " ")
-        TAGS.replace(n, " ").replace(RX_SEP, " ").trim().replace(RX_SP, " ")
+        val base = TAGS.replace(n, " ").replace(RX_SEP, " ").trim().replace(RX_SP, " ")
+        // Même chaîne écrite autrement : accents, « & » / « et » / « and », « + » / « plus », « One » / « 1 », espaces, points, tirets.
+        val flat = java.text.Normalizer.normalize(base, java.text.Normalizer.Form.NFD).replace(RX_ACC, "")
+        numWords(flat).replace(RX_AND, " ").replace(RX_PLUS, "+").replace(" ", "").ifEmpty { base }
     }
+    private val RX_ACC = Regex("\\p{Mn}+")
+    private val RX_AND = Regex("\\b(?:and|et|y|und)\\b")
+    private val RX_PLUS = Regex("\\bplus\\b")
     fun of(c: Channel, all: List<Channel>, g: Cfg): List<Channel> {
         val k = key(c.name)
         if (k.isBlank()) return emptyList()

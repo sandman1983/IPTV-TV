@@ -694,7 +694,9 @@ fun ChannelPanel(
                             FocusRow({ selSrc = sid }, (if (sid == selSrc) Modifier.focusRequester(srcFr) else Modifier).height(rowH2), {
                                 inSrc = true
                                 selSrc = sid
-                                if (selCat.isNotEmpty() && !all.any { it.src == sid && it.cat == selCat }) selCat = all.first { it.src == sid }.cat
+                                // Première catégorie de cette source dans le pays affiché. (Avant : prise dans tous les pays ; absente d'ici, la liste
+                                // revenait à la première source, et il fallait remonter puis redescendre.)
+                                if (selCat.isNotEmpty() && allC.none { it.src == sid && it.cat == selCat }) selCat = allC.firstOrNull { it.src == sid }?.cat.orEmpty()
                             }, tile = true, tileColor = Th.cell, tileCorner = 9.dp, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf, glass = true) {
                                 Text(nm, color = fcolor(if (sid == selSrc) Th.w else GRAY), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
