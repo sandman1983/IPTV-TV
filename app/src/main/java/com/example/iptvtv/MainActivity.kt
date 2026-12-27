@@ -124,7 +124,7 @@ data class GuideCh(val id: String, val name: String, val icon: String)
 object DeletedChans { var list: List<Channel> = emptyList() }
 
 // Guide : liste de programmes par chaîne ; "en cours" et "à suivre" sont calculés à l'heure actuelle.
-class Epg(val progs: Map<String, List<Prog>>, val chans: List<GuideCh> = emptyList()) {
+class Epg(val progs: Map<String, List<Prog>>, val chans: List<GuideCh> = emptyList(), val cut: Boolean = false) {   // cut : guide lu en partie
     val icons: Map<String, String> by lazy {
         chans.filter { it.icon.isNotBlank() }.associate { it.id to it.icon }
     }
@@ -221,7 +221,19 @@ fun norm(h: String): String {
 
 // Lecture d'une adresse avec un délai maximum : un serveur qui ne répond plus donne une erreur au lieu de bloquer pour toujours.
 private fun openLimited(url: String): java.io.InputStream =
-    URL(url).openConnection().apply { connectTimeout = 20_000; readTimeout = 45_000 }.getInputStream()
+    URL(url).openConnection().apply { connectTimeout = 20_000; readTimeout = 45_000 }.let { c0 ->
+        // Android ne suit pas une adresse qui passe de http à https (ou l'inverse) : on la suit nous-mêmes.
+        var c = c0
+        for (k in 0 until 5) {
+            val h = c as? java.net.HttpURLConnection ?: break
+            if (h.responseCode !in 300..399) break
+            val to = h.getHeaderField("Location") ?: break
+            val next = URL(h.url, to)
+            h.disconnect()
+            c = next.openConnection().apply { connectTimeout = 20_000; readTimeout = 45_000 }
+        }
+        c.getInputStream()
+    }
 
 fun get(url: String): String = openLimited(url).bufferedReader().use { it.readText() }
 
@@ -235,9 +247,6 @@ fun dayHm(ms: Long): String {
     return if (f.format(Date(ms)) == f.format(Date())) hm(ms)
     else SimpleDateFormat("EEE d MMM HH:mm", Lang.loc).format(Date(ms))
 }
-
-fun parseDate(f: SimpleDateFormat, s: String?): Long =
-    try { f.parse(s ?: "")?.time ?: 0L } catch (ex: Exception) { 0L }
 
 // Après un appui long qui ouvre un panneau, la touche OK est encore enfoncée : les composants
 // du nouveau panneau doivent ignorer ses répétitions et son relâchement.
@@ -393,7 +402,6 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
     val b2 = raw.read()
     raw.reset()
     val input = if (b1 == 0x1f && b2 == 0x8b) GZIPInputStream(raw) else raw
-    val fmt = SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US)
     val now = System.currentTimeMillis()
     val progs = HashMap<String, ArrayList<Prog>>()
     val chans = ArrayList<GuideCh>()
@@ -404,8 +412,21 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
     val pool = HashMap<String, String>()
     fun one(x: String): String = if (x.isEmpty()) x else pool.getOrPut(x) { x }
     val p = Xml.newPullParser()
-    p.setInput(input, null)
+    p.setInput(XmlFix(input), null)
+    // Texte d'une balise ; une balise à l'intérieur ne fait pas perdre le guide.
+    fun text(): String {
+        var r = ""
+        var deep = 1
+        while (true) when (p.next()) {
+            XmlPullParser.TEXT -> r = if (r.isEmpty()) p.text.orEmpty() else r + p.text.orEmpty()
+            XmlPullParser.START_TAG -> deep++
+            XmlPullParser.END_TAG -> if (--deep == 0) return r
+            XmlPullParser.END_DOCUMENT -> return r
+        }
+    }
     var inCh = false
+    var inRate = false      // <rating>, <star-rating> : leur <icon> est un logo d'âge, pas l'image du programme
+    var cut = false
     var chId = ""
     var chName = ""
     var chIcon = ""
@@ -418,6 +439,7 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
     var cat = ""
     var icon = ""
     var inProg = false
+    try {
     var ev = p.eventType
     while (ev != XmlPullParser.END_DOCUMENT) {
         if (ev == XmlPullParser.START_TAG) {
@@ -428,15 +450,16 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
                 chName = ""
                 chIcon = ""
             } else if (n == "display-name" && inCh) {
-                val t = p.nextText()
+                val t = text()
                 if (chName.isEmpty()) chName = t
             } else if (n == "icon" && inCh) {
                 chIcon = p.getAttributeValue(null, "src") ?: ""
             } else if (n == "programme") {
                 inProg = true
                 ch = p.getAttributeValue(null, "channel") ?: ""
-                st = parseDate(fmt, p.getAttributeValue(null, "start"))
-                sp = parseDate(fmt, p.getAttributeValue(null, "stop"))
+                st = xmltvTime(p.getAttributeValue(null, "start"))
+                sp = xmltvTime(p.getAttributeValue(null, "stop"))
+                inRate = false
                 title = ""
                 sub = ""
                 desc = ""
@@ -444,16 +467,20 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
                 icon = ""
             } else if (n == "title" && inProg) {
                 // Plusieurs <title> : on garde le premier vrai titre ; un titre "nom-de-chaine" ne remplace jamais un vrai.
-                val t = p.nextText()
+                val t = text()
                 if (t.isNotBlank() && (title.isBlank() || (SLUG_RX.matches(title.trim()) && !SLUG_RX.matches(t.trim())))) title = t
             } else if (n == "sub-title" && inProg) {
-                sub = p.nextText()
+                val t = text()
+                if (sub.isBlank()) sub = t
             } else if (n == "desc" && inProg) {
-                desc = p.nextText()
+                val t = text()
+                if (desc.isBlank()) desc = t
             } else if (n == "category" && inProg) {
-                val t = p.nextText()
+                val t = text()
                 if (cat.isEmpty()) cat = t
-            } else if (n == "icon" && inProg) {
+            } else if (n == "rating" || n == "star-rating") {
+                inRate = true
+            } else if (n == "icon" && inProg && !inRate) {
                 icon = p.getAttributeValue(null, "src") ?: ""
             }
         } else if (ev == XmlPullParser.END_TAG) {
@@ -463,11 +490,16 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
                 if (chId in Catchup.pastIds || mkey(chName) in Catchup.pastKeys) pastCh.add(chId)
                 if (only == null || chId in only.ids || mkey(chName) in only.keys || mkey(chId) in only.keys) keepCh.add(chId)
                 inCh = false
+            } else if (n == "rating" || n == "star-rating") {
+                inRate = false
             } else if (n == "programme") {
                 inProg = false
+                // Pas d'heure de fin (permis par le format) : dedupEpg prend le début du programme suivant.
+                val seen = if (sp > 0L) sp else st + 4 * 3600000L
+                if (sp == 0L) sp = st
                 // Chaînes avec replay : 7 jours de passé gardés (vignettes et textes de l'écran Replay).
                 val pastH = if (ch in pastCh || ch in Catchup.pastIds) 7 * 24 + 1 else 3
-                if (sp > now - pastH * 3600000L && st < now + GuideDays.aheadMs && (only == null || ch in keepCh || ch in only.ids)) {
+                if (st > 0L && seen > now - pastH * 3600000L && st < now + GuideDays.aheadMs && (only == null || ch in keepCh || ch in only.ids)) {
                     // Guides faits pour Kodi : on enlève [COLOR …], [B], [I]… ; "T3 E73" passe du titre à la ligne du dessous.
                     val c = kodiClean(cat).replace(COMMA_RX, ", ")
                     var t = kodiClean(title)
@@ -531,9 +563,14 @@ suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dis
         }
         ev = p.next()
     }
-    input.close()
+    } catch (e: Exception) {
+        // Téléchargement coupé ou faute impossible à réparer : ce qui est déjà lu est gardé.
+        if (e is kotlinx.coroutines.CancellationException || progs.isEmpty()) { try { input.close() } catch (x: Exception) { }; throw e }
+        cut = true
+    }
+    try { input.close() } catch (e: Exception) { }
     for (l in progs.values) l.sortBy { it.start }
-    dedupEpg(Epg(progs, chans))
+    dedupEpg(Epg(progs, chans)).let { Epg(it.progs, it.chans, cut) }
 }
 
 // Chargeur d'images de l'app (une fois par lancement) : aussi utilisé par la tâche de fond de la rangée de la Shield.
@@ -1516,13 +1553,17 @@ fun App() {
                 n++
                 if (show) status = "Loading guide $n/${urls.size}…"
                 try {
-                    val e = loadEpg(u, only).let { x -> val m = cfg.guideShift[u] ?: 0; if (m == 0) x else shiftEpg(x, x.progs.keys.associateWith { m }) }
+                    val got = loadEpg(u, only)
+                    val e = got.let { x -> val m = cfg.guideShift[u] ?: 0; if (m == 0) x else shiftEpg(x, x.progs.keys.associateWith { m }) }
                         // Chaînes « oubliées » par ce guide : ni programmes ni nom (le rapprochement automatique ne les reprend pas ici).
                         .let { x -> val fg = cfg.epgForget[u].orEmpty().toHashSet(); if (fg.isEmpty()) x else Epg(x.progs.filterKeys { it !in fg }, x.chans.filter { it.id !in fg }) }
                     g = mergeEpg(g, e)
-                    gmap[u] = e.progs.keys.toHashSet()
-                    GuideIdx.ids[u] = e.chans.map { it.id }.toHashSet()
-                    into.add("OK - Guide $n : ${e.chans.size} channels, ${e.progs.size} with programmes")
+                    // Guide lu en partie : les chaînes qui manquent gardent leurs anciens programmes.
+                    val old = if (got.cut) GuideMap.ids[u].orEmpty() - cfg.epgForget[u].orEmpty().toSet() else emptySet()
+                    lost.addAll(old)
+                    gmap[u] = e.progs.keys.toHashSet().also { it.addAll(old) }
+                    GuideIdx.ids[u] = e.chans.map { it.id }.toHashSet().also { if (got.cut) it.addAll(GuideIdx.ids[u].orEmpty()) }
+                    into.add("OK - Guide $n : ${e.chans.size} channels, ${e.progs.size} with programmes" + (if (got.cut) " (incomplete file)" else ""))
                 } catch (ex: Exception) {
                     if (ex is kotlinx.coroutines.CancellationException) throw ex
                     into.add("ERROR - Guide $n : ${ex.message}")
