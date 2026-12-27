@@ -73,7 +73,18 @@ private class Counter {
     var at = 0L         // premières images reçues
     var why = ""        // dernière raison d'un échec
     var n: Long = 0L
-        set(v) { if (field == 0L && v > 0L) at = System.currentTimeMillis(); field = v }
+        set(v) {
+            val t = System.currentTimeMillis()
+            if (field == 0L && v > 0L) at = t
+            else if (v > field && t - last > HOLE) lost += t - last
+            if (v > field) last = t
+            field = v
+        }
+    var last = 0L       // dernières images reçues
+    private var lost = 0L
+    // Temps sans images depuis le début : les trous, et la fin si elle manque.
+    fun gone(end: Long): Long = if (n == 0L) 0L else lost + (end - last).let { if (it > HOLE) it else 0L }
+    private companion object { const val HOLE = 20_000L }
 }
 
 object Dvr {
@@ -459,6 +470,10 @@ object Dvr {
             fun begun(x: Rec): Rec = if (cnt.at > t0 + 60000L) x.copy(start = minOf(cnt.at, maxOf(x.start, x.stop - 60000L))) else x
             fun late(): String = (held ?: if (cnt.at > t0 + 60000L) cnt.why.ifBlank { null } else null)?.let { "Incomplete: started late. $it" }.orEmpty()
             // Arrêt avant l'heure : ce qui est écrit reste un enregistrement qu'on peut lire, marqué incomplet.
+            // Coupures pendant l'enregistrement : au moins 1 min perdue est signalée.
+            fun holes(end: Long): String = cnt.gone(end).let { if (it >= 60_000L) "Incomplete: the connection was lost for ${(it + 30_000L) / 60_000L} min" else "" }
+            // Fin manquante : la durée affichée s'arrête aux dernières images.
+            fun ended(x: Rec, end: Long): Rec = if (cnt.n > 0L && end - cnt.last >= 60_000L) x.copy(stop = minOf(x.stop, cnt.last).coerceAtLeast(x.start + 60000L)) else x
             fun cut(why: String) {
                 val now = System.currentTimeMillis()
                 if (cnt.n > 0L) update(app, r.id) { begun(it).copy(state = "done", path = path, note = "Incomplete: $why", stop = now.coerceAtMost(it.stop).coerceAtLeast(it.start + 60000L)) }
@@ -475,14 +490,15 @@ object Dvr {
                 flush(app)
                 val su = StreamHdr.split(r.url)
                 os.use { out -> kotlinx.coroutines.withContext(recHdr.asContextElement(su.second)) { recordStream(su.first, DiskOut(out, sess), endAt, cnt) } }
-                val lt = late()
-                update(app, r.id) { begun(it).copy(state = "done", path = path, note = lt) }
+                val fin = minOf(System.currentTimeMillis(), endAt)
+                val lt = late().ifEmpty { holes(fin) }
+                update(app, r.id) { ended(begun(it), fin).copy(state = "done", path = path, note = lt) }
                 if (lt.isNotEmpty()) RecNews.add(app, r.id)
             } catch (ce: CancellationException) {
                 val t = System.currentTimeMillis()
                 // Arrêté à la main pendant qu'il attendait encore les premières images : pas de fichier vide.
                 if (cnt.n == 0L && cnt.why.isNotEmpty()) { deleteFile(app, path); update(app, r.id) { it.copy(state = "failed", path = "", note = cnt.why) } }
-                else update(app, r.id) { begun(it).copy(state = "done", path = path, stop = t.coerceAtMost(it.stop).coerceAtLeast(it.start + 60000L)) }
+                else update(app, r.id) { ended(begun(it).copy(state = "done", path = path, note = holes(t), stop = t.coerceAtMost(it.stop).coerceAtLeast(it.start + 60000L)), t) }
                 throw ce
             } catch (ex: DiskError) {
                 // Disque qui limite la taille d'un fichier (4 Go en FAT32) : la suite va dans un nouveau fichier.

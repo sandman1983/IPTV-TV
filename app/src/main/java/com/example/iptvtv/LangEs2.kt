@@ -617,4 +617,6 @@ The list can't be read right now. Try again in a moment. => No se puede leer la 
 Midnight Sapphire => Midnight Sapphire
 Deep navy, ice blue selections => Azul noche profundo, selección azul hielo
 No photo found => No se encontró ninguna foto
+The connection was lost for {n} min => Conexión perdida durante {} min
+the connection was lost for {n} min => conexión perdida durante {} min
 """

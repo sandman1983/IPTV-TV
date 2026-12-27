@@ -219,7 +219,11 @@ fun norm(h: String): String {
     return if (t.startsWith("http")) t else "http://$t"
 }
 
-fun get(url: String): String = URL(url).openStream().bufferedReader().use { it.readText() }
+// Lecture d'une adresse avec un délai maximum : un serveur qui ne répond plus donne une erreur au lieu de bloquer pour toujours.
+private fun openLimited(url: String): java.io.InputStream =
+    URL(url).openConnection().apply { connectTimeout = 20_000; readTimeout = 45_000 }.getInputStream()
+
+fun get(url: String): String = openLimited(url).bufferedReader().use { it.readText() }
 
 fun JSONObject.str(k: String): String = if (isNull(k)) "" else optString(k)
 
@@ -383,7 +387,7 @@ fun dropGenre(d: String, cat: String): String {
 }
 
 suspend fun loadEpg(url: String, only: EpgFilter? = null): Epg = withContext(Dispatchers.IO) {
-    val raw = URL(url).openStream().buffered()
+    val raw = openLimited(url).buffered()
     raw.mark(2)
     val b1 = raw.read()
     val b2 = raw.read()
@@ -723,6 +727,7 @@ fun App() {
     // synchronisation, silencieuse (le guide actuel reste affiché). Le minuteur ne compte pas le temps de veille.
     var wakeTick by remember { mutableStateOf(0) }
     val reloadSeen = remember { intArrayOf(0) }
+    val srcRetry = remember { intArrayOf(0, 0) }   // [essais après une source en panne, 1 = essai en cours]
     var bg by remember { mutableStateOf<Channel?>(null) }
     var full by remember { mutableStateOf(false) }
     var screen by remember { mutableStateOf("") }
@@ -812,8 +817,27 @@ fun App() {
     DisposableEffect(exo) { OneLine.join(exo) { }; onDispose { OneLine.leave(exo) } }
     // Reconnexion automatique (3 essais espacés de 3 s) sauf erreurs 4xx (accès refusé, introuvable).
     val retries = remember { intArrayOf(0) }
+    // Coupure longue (internet, box, fournisseur) : l'app continue d'essayer sans bruit, tant que cette chaîne est voulue.
+    val liveUri = remember { arrayOf("") }                 // adresse du direct lancée en dernier
+    var retryOn by remember { mutableStateOf(false) }
+    val liveWanted by rememberUpdatedState(!liveOff(liveScreen, cfg.bgSound))
     DisposableEffect(exo) {
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        fun uriNow() = exo.currentMediaItem?.localConfiguration?.uri?.toString().orEmpty()
+        // Recharge le direct plus tard, au bord du direct. Rien si on a changé de chaîne, d'écran, ou quitté l'app entre-temps.
+        fun again(wait: Long) {
+            val u = uriNow()
+            if (u.isEmpty() || u != liveUri[0] || Tshift.active) return
+            retryOn = true
+            handler.removeCallbacksAndMessages(null)
+            handler.postDelayed({
+                val dead = exo.playbackState == Player.STATE_IDLE || exo.playbackState == Player.STATE_ENDED
+                val item = exo.currentMediaItem
+                if (item == null || uriNow() != u || u != liveUri[0] || !dead || !liveWanted || !RecService.seen || Tshift.active || OneLine.blocks(u) != null) retryOn = false
+                else if (!exo.playWhenReady) again(wait)     // en pause : on attend
+                else try { exo.setMediaItem(item); exo.prepare() } catch (ex: Exception) { retryOn = false }
+            }, wait)
+        }
         val l = object : Player.Listener {
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 if ((error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ||
@@ -829,7 +853,12 @@ fun App() {
                 // 456 / 458 / 429 : serveur occupé ou connexion précédente pas encore fermée -> un seul nouvel essai.
                 val busy = code == 456 || code == 458 || code == 429
                 val canRetry = if (code in 400..499) busy && retries[0] < 1 else retries[0] < 3
-                if (!canRetry) { playErr = friendlyError(error); return }
+                if (!canRetry) {
+                    playErr = friendlyError(error)
+                    // Réseau, serveur ou flux abîmé seulement (un format que la TV ne lit pas ne s'arrangera pas tout seul).
+                    if (error.errorCode in 1000..3999) again(if (code in 400..499) 30_000L else 8_000L)
+                    return
+                }
                 // Pendant le nouvel essai, pas de message d'erreur à l'écran.
                 playErr = ""
                 val wait = if (retries[0] == 0) 1000L else 3000L
@@ -842,11 +871,13 @@ fun App() {
                 }, wait)
             }
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) { retries[0] = 0; playErr = "" }
+                if (state == Player.STATE_READY) { retries[0] = 0; playErr = ""; retryOn = false }
                 // Chaîne regardée dans son enregistrement : coupure du flux, on reprend à la suite.
                 if (state == Player.STATE_ENDED && !Tshift.active) {
                     val u = exo.currentMediaItem?.localConfiguration?.uri?.toString().orEmpty()
                     if (OneLine.own(u) != null) handler.postDelayed({ resumeTick++ }, 400L)
+                    // Le serveur a fermé un direct (.ts) sans erreur : il n'a pas de durée, donc pas de vraie fin.
+                    else if (exo.duration == androidx.media3.common.C.TIME_UNSET) again(3000L)
                 }
             }
         }
@@ -1332,6 +1363,7 @@ fun App() {
             resetTracks(exo)
             retries[0] = 0
             playErr = ""
+            retryOn = false
             val lu = all.firstOrNull { it.id == c.id }?.url ?: c.url
             if (OneLine.blocks(lu) != null) { exo.stop(); return@LaunchedEffect }
             val own = OneLine.own(lu)
@@ -1348,6 +1380,7 @@ fun App() {
                 // Flux à jour (une autre version a pu être choisie depuis : voir « Other version »).
                 val su = StreamHdr.split(all.firstOrNull { it.id == c.id }?.url ?: c.url)
                 mainHdr.cur = su.second
+                liveUri[0] = su.first
                 exo.setMediaItem(MediaItem.fromUri(su.first))
                 exo.prepare()
                 exo.playWhenReady = true
@@ -1435,10 +1468,14 @@ fun App() {
         var fresh = false
         // Écran recréé (retour avec le bouton Home) : les données en mémoire sont déjà les bonnes.
         // On ne relit pas le cache (relecture lourde qui remplaçait toutes les rangées et bloquait le menu).
+        // Mêmes sources et guides qu'avant : si l'un d'eux ne répond pas, on garde ses chaînes / programmes déjà connus.
+        val same = AppMem.key == cacheKey && channels.isNotEmpty()
+        val retryNow = srcRetry[1] == 1
+        srcRetry[1] = 0
         val mem = !force && AppMem.key == cacheKey && channels.isNotEmpty() && (epgRaw.progs.isNotEmpty() || epgRaw.chans.isNotEmpty())
         if (mem) {
             haveCache = true
-            fresh = System.currentTimeMillis() - lastSync < maxAge
+            fresh = System.currentTimeMillis() - lastSync < maxAge && !retryNow
             status = ""
             report = AppMem.report
         } else if (!force) {
@@ -1455,7 +1492,10 @@ fun App() {
                 AppMem.key = cacheKey; AppMem.report = report
             }
         }
-        suspend fun fetchGuides(urls: List<String>, into: MutableList<String>, show: Boolean, list: List<Channel>): Epg {
+        suspend fun fetchGuides(urls: List<String>, into: MutableList<String>, show: Boolean, list: List<Channel>, keep: Set<String> = emptySet()): Epg {
+            withContext(Dispatchers.IO) { GuideMap.load(ctx); GuideIdx.load(ctx) }
+            val before = epgRaw
+            val lost = HashSet(keep)       // ID dont le guide (ou la source) n'a pas répondu
             val only = if (cfg.epgMine && list.isNotEmpty()) mkEpgFilter(list, cfg.ov) else null
             // Chaînes avec replay : leur guide garde le passé récent (pour revoir les programmes).
             val arc = list.filter { it.arch > 0 }
@@ -1476,10 +1516,16 @@ fun App() {
                     GuideIdx.ids[u] = e.chans.map { it.id }.toHashSet()
                     into.add("OK - Guide $n : ${e.chans.size} channels, ${e.progs.size} with programmes")
                 } catch (ex: Exception) {
+                    if (ex is kotlinx.coroutines.CancellationException) throw ex
                     into.add("ERROR - Guide $n : ${ex.message}")
+                    GuideMap.ids[u]?.let { s -> gmap[u] = s; lost.addAll(s - cfg.epgForget[u].orEmpty().toSet()) }
                 }
             }
             if (gmap.isNotEmpty()) withContext(Dispatchers.IO) { GuideMap.save(ctx, gmap.keys.toList(), gmap); GuideIdx.save(ctx) }
+            // Au moins un guide a répondu : ceux qui manquent gardent leurs anciens programmes.
+            if (AppMem.key == cacheKey && lost.isNotEmpty() && (g.progs.isNotEmpty() || g.chans.isNotEmpty())) {
+                g = mergeEpg(g, Epg(before.progs.filterKeys { it in lost }, before.chans.filter { it.id in lost }))
+            }
             return g
         }
 
@@ -1491,15 +1537,22 @@ fun App() {
             val chs = ArrayList<Channel>()
             val urls = ArrayList<String>(cfg.epgs)
             val rep = ArrayList<String>()
+            val keepIds = HashSet<String>()
             for (s in sources) {
+                val old = if (same) channels.filter { it.src == s.id } else emptyList()
                 try {
                     val r = loadSource(ctx, s)
+                    if (r.first.isEmpty() && old.isNotEmpty()) throw Exception("No channel received")
                     chs.addAll(r.first)
                     // Option « mes guides seulement » : le guide du fournisseur n'est pas chargé (sauf adresse saisie à la main dans la source).
                     if (!cfg.ownEpgOnly) urls.add(s.epg.ifBlank { r.second }) else if (s.epg.isNotBlank()) urls.add(s.epg)
                     rep.add("OK - ${s.name} : ${r.first.size} channels")
                 } catch (ex: Exception) {
+                    if (ex is kotlinx.coroutines.CancellationException) throw ex
                     rep.add("ERROR - ${s.name} : ${ex.message}")
+                    chs.addAll(old)
+                    for (c in old) { keepIds.add(c.epgId); cfg.ov[c.id]?.epg?.let { keepIds.add(it) } }
+                    if (s.epg.isNotBlank() && old.isNotEmpty()) urls.add(s.epg)
                 }
             }
             val seen = HashSet<Int>()
@@ -1511,8 +1564,8 @@ fun App() {
             guideUrls = urls.filter { it.isNotBlank() }.distinct()
             val okAll = rep.none { it.startsWith("ERROR") }
             if (newCh.isNotEmpty() || !haveCache) channels = newCh
-            val g = fetchGuides(guideUrls, rep, !haveCache, newCh)
-            if (g.progs.isNotEmpty() || g.chans.isNotEmpty() || !haveCache) epgRaw = g
+            val g = fetchGuides(guideUrls, rep, !haveCache, newCh, keepIds)
+            if (g.progs.isNotEmpty() || g.chans.isNotEmpty() || !(haveCache || same)) epgRaw = g
             lastSync = System.currentTimeMillis()
             report = rep.toList()
             AppMem.key = cacheKey; AppMem.report = report
@@ -1524,6 +1577,14 @@ fun App() {
                 }
             }
             SyncState.busy = false
+            if (okAll) srcRetry[0] = 0
+            else if (cfg.syncHours > 0) {
+                // Une source n'a pas répondu : nouvel essai toutes les 30 min (3 fois), puis à la mise à jour suivante.
+                delay(if (srcRetry[0]++ < 3) minOf(1_800_000L, maxAge) else { srcRetry[0] = 0; maxAge })
+                srcRetry[1] = 1
+                wakeTick++
+                return@LaunchedEffect
+            }
             delay(maxAge)
         } else {
             // Rebuild the guide URL list (needed for later refreshes) without downloading channels again.
@@ -1610,7 +1671,7 @@ fun App() {
             }
             }
             // Roue de chargement quand le flux attend des données (plein écran uniquement).
-            if (bufShow && full && screen == "") {
+            if ((bufShow || (retryOn && !errShow)) && full && screen == "") {
                 androidx.compose.material3.CircularProgressIndicator(
                     color = Th.sel, strokeWidth = 4.dp,
                     modifier = Modifier.align(Alignment.Center).size(56.dp)

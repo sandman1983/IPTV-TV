@@ -386,4 +386,6 @@ The list can't be read right now. Try again in a moment. => Liste illisible pour
 Midnight Sapphire => Midnight Sapphire
 Deep navy, ice blue selections => Bleu nuit profond, sélection bleu glace
 No photo found => Aucune photo trouvée
+The connection was lost for {n} min => Connexion perdue pendant {} min
+the connection was lost for {n} min => connexion perdue pendant {} min
 """
