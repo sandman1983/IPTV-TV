@@ -27,6 +27,12 @@ object EpgNames {
         "\\bbbc ([12]) wal\\b" to "bbc $1 wales", "\\bbbc ([12]) (?:wm|w mid(?:s|lands)?)\\b" to "bbc $1 west midlands",
         "\\bbbc ([12]) yorks\\b" to "bbc $1 yorkshire"
     ).map { Regex(it.first) to it.second }
+    // Morceau sans lequel la règle ne peut rien changer : la plupart des noms ne passent par aucune (longues listes).
+    private val NEED = listOf("uhd", "ultra", "inv", "sp", "sports", " pl", "main ev", "ball", "box", "premier", "fi", "hor", "disc", "sci", "discovery channel", "plnt", "netwrk",
+        "c", "cent", "xtra", "xtra", "geo", "geographic channel", "bbc rb", "bbc news 24", "bbc 2 england", " ci", " e mid", " lon", "bbc", " ni", " n west", " scot", " s east", " sth", " s west",
+        " wal", "bbc", " yorks")
+    init { check(NEED.size == WORDS.size) }
+
     // Chaînes de cinéma de Sky que ces guides écrivent sans « Cinema ». Pas « Comedy » : Sky Comedy est une autre chaîne.
     private val SKY_FILM = Regex("^sky cinema (action|adventure|animation|drama|family|greats|hits|mega hits|premiere|sci fi horror|select|thriller|valentine)\\b")
 
@@ -38,13 +44,21 @@ object EpgNames {
         // « UHD1 » est un nom, « UHD » une qualité.
         t = WORDS[0].first.replace(t, WORDS[0].second); t = WORDS[1].first.replace(t, WORDS[1].second)
         t = SP.replace(TAGS.replace(t, " ").replace(AND, " "), " ").trim()
-        for (k in 2 until WORDS.size) t = WORDS[k].first.replace(t, WORDS[k].second)
+        for (k in 2 until WORDS.size) if (NEED[k] in t) t = WORDS[k].first.replace(t, WORDS[k].second)
         return t
     }
     private val AND = Regex("\\b(?:and|et|y|und)\\b")
     private val BBC = Regex("\\bbbc(\\d)\\b")
     private val YORKS = Regex("\\b(bbc [12]) (?:y|yorks|yorkshire) and (?:l|lincs|lincolnshire)\\b")
     private fun k(t: String) = t.replace(" ", "")
+
+    // Clé unique d'un nom, pour réunir les versions d'une chaîne.
+    fun key(s: String): String {
+        val t = full(s)
+        return k(if (t.startsWith("u ") && t.length > 2) t.substring(2) else t)
+    }
+    private val UHD_N = Regex("(?i)\\bUHD ?(\\d)\\b")
+    fun keepUhd(s: String): String = UHD_N.replace(s, "Ultra $1")
 
     // Clés d'une chaîne de guide.
     fun guide(name: String, id: String): Set<String> {

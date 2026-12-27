@@ -675,17 +675,13 @@ object Versions {
     private val RX_BR = Regex("[\\[\\]()|{}]")
     private val RX_SEP = Regex("[^\\p{L}\\p{N}+]+")
     private val RX_SP = Regex("\\s+")
+    // Étiquettes « (UK) (MAX) » retirées et nom écrit en entier (EpgNames) : « (IE) (NOWTV) Alibi (HD) » = « U&Alibi »,
+    // « TNT Sport 1 » = « TNT Sports 1 », « BBC1 » = « BBC One »… « +1 » et les numéros comptent toujours.
     fun key(name: String): String = KEYS.getOrPut(name) {
-        val n = stripPrefixes(name, NamePfx.set).ifBlank { name }.filter { Character.getType(it) != Character.MODIFIER_LETTER.toInt() }   // ᴴᴰ, ᶠᴴᴰ…
-            .lowercase().replace(RX_BR, " ")
-        val base = TAGS.replace(n, " ").replace(RX_SEP, " ").trim().replace(RX_SP, " ")
-        // Même chaîne écrite autrement : accents, « & » / « et » / « and », « + » / « plus », « One » / « 1 », espaces, points, tirets.
-        val flat = java.text.Normalizer.normalize(base, java.text.Normalizer.Form.NFD).replace(RX_ACC, "")
-        numWords(flat).replace(RX_AND, " ").replace(RX_PLUS, "+").replace(" ", "").ifEmpty { base }
+        val n = bareName(name, NamePfx.set).ifBlank { name }.filter { Character.getType(it) != Character.MODIFIER_LETTER.toInt() }   // ᴴᴰ, ᶠᴴᴰ…
+        val base = TAGS.replace(n.replace(RX_BR, " "), " ").replace(RX_SEP, " ").trim().replace(RX_SP, " ")
+        EpgNames.key(TAGS.replace(EpgNames.keepUhd(n.replace(RX_BR, " ")), " ")).ifEmpty { base.lowercase() }
     }
-    private val RX_ACC = Regex("\\p{Mn}+")
-    private val RX_AND = Regex("\\b(?:and|et|y|und)\\b")
-    private val RX_PLUS = Regex("\\bplus\\b")
     fun of(c: Channel, all: List<Channel>, g: Cfg): List<Channel> {
         val k = key(c.name)
         if (k.isBlank()) return emptyList()
@@ -693,12 +689,12 @@ object Versions {
         val co = countryOf(c.cat, g)
         val coMemo = HashMap<String, String>()   // pays par catégorie, calculé une fois
         return all.filter {
-            it.id != c.id && it.cat !in shut && key(it.name) == k && coMemo.getOrPut(it.cat) { countryOf(it.cat, g) } == co &&
-                (c.epgId.isBlank() || it.epgId.isBlank() || c.epgId.equals(it.epgId, true))
+            it.id != c.id && it.cat !in shut && key(it.name) == k && coMemo.getOrPut(it.cat) { countryOf(it.cat, g) } == co
+            // L'ID de guide ne compte pas : un même guide en a souvent deux pour une chaîne (« SkySp.F1.uk », « SkySp.F1.HD.uk »).
         }.distinctBy { it.url }
     }
     // « Delete hidden channels » : masquées à supprimer (first) et nombre gardé comme versions (second).
-    // Gardée : même nom de base qu'une chaîne visible, même pays, même ID de guide quand les deux en ont un ;
+    // Gardée : même nom de base qu'une chaîne visible, même pays ;
     // ou version en cours d'utilisation par une chaîne (« Other version »).
     fun junkHidden(all: List<Channel>, g: Cfg): Pair<List<Channel>, Int> {
         val used = g.ov.values.map { it.src }.filter { it != 0 }.toHashSet()
@@ -711,9 +707,7 @@ object Versions {
         for (h in all) {
             if (!h.hidden) continue
             val k = key(h.name)
-            val isVer = h.id in used || (k.isNotBlank() && vis[k]?.any { v ->
-                co(v.cat) == co(h.cat) && (v.epgId.isBlank() || h.epgId.isBlank() || v.epgId.equals(h.epgId, true))
-            } == true)
+            val isVer = h.id in used || (k.isNotBlank() && vis[k]?.any { v -> co(v.cat) == co(h.cat) } == true)
             if (isVer) kept++ else junk.add(h)
         }
         return junk to kept
