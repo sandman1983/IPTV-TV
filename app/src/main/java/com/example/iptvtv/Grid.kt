@@ -2176,7 +2176,7 @@ fun barDur(ms: Long): String {
 
 // Carte « NEXT · 14:30 » du bandeau d'info (même place que les boutons du mini lecteur).
 @Composable
-fun NextCard(n: Prog?) {
+fun NextCard(n: Prog?, logo: String = "") {
     if (n == null) return
     Row(
         // 16 dp au-dessus et à droite, 15 dp jusqu'à la barre : bien posée dans le coin, comme les boutons du mini lecteur.
@@ -2185,8 +2185,8 @@ fun NextCard(n: Prog?) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp)).background(Th.cardBg)) {
-            if (n.icon.isNotBlank()) ProgPic(n.icon, Modifier.fillMaxSize()) { ArtBg(title = n.title, cat = n.cat) }
-            else ArtBg(title = n.title, cat = n.cat)
+            if (n.icon.isNotBlank()) ProgPic(n.icon, Modifier.fillMaxSize()) { ArtBg(logo = logo, cat = n.cat, title = n.title) }
+            else ArtBg(logo = logo, cat = n.cat, title = n.title)
         }
         Column(Modifier.weight(1f).padding(start = 8.dp)) {
             Text(tr("NEXT") + " · ${hm(n.start)}", color = Th.sel, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = 12.sp)

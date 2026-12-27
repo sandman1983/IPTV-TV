@@ -826,7 +826,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(112.dp, 63.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFF111418))) {
-                        if (up.thumb.isNotBlank()) ProgPic(up.thumb, Modifier.fillMaxSize())
+                        if (up.thumb.isNotBlank()) ProgPic(up.thumb, Modifier.fillMaxSize()) { ArtBg(logo = up.logo, title = up.title) }
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {

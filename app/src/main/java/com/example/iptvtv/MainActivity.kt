@@ -3806,7 +3806,7 @@ fun BottomInfo(
             translationX = slide.value * dir * 90.dp.toPx()
             alpha = 1f - slide.value * 0.9f
         }
-    ) { NextCard(nxt) }
+    ) { NextCard(nxt, c.icon) }
 }
 
 // Message d'erreur lisible pour l'écran du lecteur.
