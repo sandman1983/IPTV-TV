@@ -473,11 +473,39 @@ fun stripPrefixes(name: String, prefixes: Set<String>): String {
     return s
 }
 
+// Étiquettes entre parenthèses ou crochets devant le nom : « (UK) (MAX) TNT Sport 1 (FHD) », « [FR] TF1 », « |UK| BBC One ».
+private val LABELS = Regex("^\\s*(?:(?:\\([^()]{1,16}\\)|\\[[^\\[\\]]{1,16}\\]|\\|[^|]{1,16}\\|)\\s*)+(?=\\S)")
+// Nom sans ces étiquettes ni préfixe du fournisseur (« UK - »), dans n'importe quel ordre. Un nom qui ne serait que ça reste entier.
+fun bareName(name: String, prefixes: Set<String>): String {
+    var s = name
+    repeat(3) {
+        val t = stripPrefixes(LABELS.replaceFirst(s, ""), prefixes)
+        if (t == s || t.none { it.isLetterOrDigit() }) return s
+        s = t
+    }
+    return s
+}
+// Clé souple pour retrouver une chaîne dans un guide : accents, qualité (FHD, 50fps…), « One » / « 1 », « & » / « and »,
+// « + » / « plus » et « Sport » / « Sports » ne comptent pas.
+private val LOOSE_AND = Regex("\\b(?:and|et|y|und)\\b")
+private val LOOSE_SPORT = Regex("\\bsports\\b")
+private val LOOSE_TAGS = Regex("\\b(?:sd|hd|fhd|uhd|qhd|4k|8k|hevc|h\\.?26[45]|x26[45]|\\d{2,3}\\s?fps|fps|backup|raw|hq|lq|1080[pi]?|720p?|2160p?|vip)\\b")
+private val LOOSE_ACC = Regex("\\p{Mn}+")
+fun looseKey(s: String): String {
+    var t = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(LOOSE_ACC, "")
+    t = numWords(LOOSE_TAGS.replace(t, " ")).replace("&", " ").replace(LOOSE_AND, " ").replace(LOOSE_SPORT, "sport").replace("+", " plus ")
+    return NONALNUM.replace(t, "")
+}
+// « BBCOneEast.uk » -> « BBC One East ».
+private val ID_END = Regex("\\.[A-Za-z]{2,3}(?:@\\w+)?$")
+private val ID_CAMEL = Regex("(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[a-z])(?=\\d)")
+private fun idName(id: String): String = ID_CAMEL.replace(ID_END.replace(id, ""), " ")
+
 // Nom nettoyé pour la recherche dans le guide : sans préfixe du fournisseur ni étiquettes (HD, 4K...).
 fun searchName(name: String, all: List<Channel>): String {
-    val s = stripPrefixes(name, detectPrefixes(all))
+    val s = bareName(name, detectPrefixes(all))
     return Regex("\\b(hd|fhd|uhd|4k|sd|hevc|h265|raw|vip|backup)\\b", RegexOption.IGNORE_CASE).replace(s, " ")
-        .replace(Regex("\\s+"), " ").trim(' ', '-', ':', '|', '.')
+        .replace(Regex("\\(\\s*\\)|\\[\\s*\\]"), " ").replace(Regex("\\s+"), " ").trim(' ', '-', ':', '|', '.')
 }
 
 // "BBC One" et "BBC 1" donnent la même clé.
@@ -509,6 +537,15 @@ fun autoMatch(all: List<Channel>, g: Cfg, guide: List<GuideCh>): Pair<Cfg, Int> 
             if (x.id !in l) l.add(x.id)
         }
     }
+    // Même table avec des clés souples, essayée seulement quand le nom exact n'est pas trouvé.
+    val idx2 = HashMap<String, MutableList<String>>()
+    for (x in guide) {
+        for (k in setOf(looseKey(x.name), looseKey(idName(x.id)))) {
+            if (k.isEmpty()) continue
+            val l = idx2.getOrPut(k) { ArrayList(2) }
+            if (x.id !in l) l.add(x.id)
+        }
+    }
     // Chaîne d'un pays connu : d'abord une chaîne de guide du même pays, sinon une sans pays ; jamais celle d'un autre pays.
     // Pays inconnu ou ajouté à la main : la première trouvée (comme avant).
     fun pick(cands: List<String>, cty: String): String? {
@@ -527,6 +564,12 @@ fun autoMatch(all: List<Channel>, g: Cfg, guide: List<GuideCh>): Pair<Cfg, Int> 
         val cty = countryOf(c.cat, g)
         val hit = listOf(mkey(c.name), mkey(bare), mkey(tail), mkey(numWords(bare)), mkey(numWords(c.name)))
             .filter { it.isNotEmpty() }.firstNotNullOfOrNull { k -> idx[k]?.let { pick(it, cty) } }
+            ?: run {
+                // Sans les étiquettes entre parenthèses ; elles donnent aussi le pays quand la catégorie ne le dit pas.
+                val b2 = bareName(c.name, prefixes)
+                val c2 = if (cty.isEmpty() || cty == "OTHER") detectCountry(c.name.dropLast(b2.length)) else cty
+                setOf(looseKey(b2), looseKey(bare)).firstNotNullOfOrNull { k -> if (k.isEmpty()) null else idx2[k]?.let { pick(it, c2) } }
+            }
         if (hit != null) {
             ov[c.id] = (ov[c.id] ?: Ov()).copy(epg = hit)
             n++

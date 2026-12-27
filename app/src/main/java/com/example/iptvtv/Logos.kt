@@ -53,7 +53,7 @@ object LogoDb {
         val out = HashMap<Int, String>()
         for (c in all) {
             val code = countryOf(c.cat, g)
-            val keys = listOf(lk(stripPrefixes(c.name, prefixes)), lk(c.name), lk(c.name.substringAfterLast('|').substringAfterLast(':'))).filter { it.isNotEmpty() }.distinct()
+            val keys = listOf(lk(stripPrefixes(c.name, prefixes)), lk(c.name), lk(c.name.substringAfterLast('|').substringAfterLast(':')), lk(bareName(c.name, prefixes))).filter { it.isNotEmpty() }.distinct()
             val l = packs.values.firstNotNullOfOrNull { m -> keys.firstNotNullOfOrNull { m[it] } } ?: continue
             out[c.id] = (l.firstOrNull { it.code == code && code.isNotEmpty() } ?: l.firstOrNull { it.code.isEmpty() } ?: l.first()).url
         }
@@ -183,7 +183,7 @@ object LogoDb {
             val code = countryOf(c.cat, g)
             val bare = stripPrefixes(c.name, prefixes)
             val tail = c.name.substringAfterLast('|').substringAfterLast(':')
-            val keys = listOf(lk(bare), lk(c.name), lk(tail)).filter { it.isNotEmpty() }.distinct()
+            val keys = listOf(lk(bare), lk(c.name), lk(tail), lk(bareName(c.name, prefixes))).filter { it.isNotEmpty() }.distinct()
             val m = byC[code]
             val hit = keys.firstNotNullOfOrNull { m?.get(it) } ?: keys.firstNotNullOfOrNull { any[it] }
             if (hit != null) out[c.id] = hit

@@ -2089,12 +2089,12 @@ fun ChannelEditor(
             }
             "epg" -> {
                 // Noms et ID du guide préparés une fois, sans accents ni majuscules ("atlantico" trouve "Atlántico").
-                val gNorm = remember(guide) { guide.map { Triple(searchNorm(it.name), searchNorm(it.id), mkey(searchNorm(it.name))) } }
+                val gNorm = remember(guide) { guide.map { Triple(searchNorm(it.name), searchNorm(it.id), looseKey(it.name)) } }
                 val res = remember(text, gNorm) {
                     val t = searchNorm(text.trim())
                     if (t.isEmpty()) guide.take(40)
                     else {
-                        val k = mkey(t)
+                        val k = looseKey(t)
                         guide.indices.filter { val g = gNorm[it]; g.first.contains(t) || g.second.contains(t) || (k.isNotEmpty() && g.third.contains(k)) }
                             .take(40).map { guide[it] }
                     }

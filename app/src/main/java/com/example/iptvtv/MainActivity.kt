@@ -1071,8 +1071,14 @@ fun App() {
     // Rapprochement automatique des chaînes sans ID EPG valide, à chaque chargement du guide.
     LaunchedEffect(epg.chans, channels) {
         if (epg.chans.isNotEmpty() && channels.isNotEmpty()) {
-            val r = autoMatch(all, cfg, epg.chans)
-            if (r.second > 0) { cfg = r.first; saveCfg(ctx, r.first) }
+            // Calculé hors de l'écran (longues listes) ; ce qui a changé entre-temps est gardé.
+            val was = cfg
+            val r = withContext(Dispatchers.Default) { autoMatch(all, was, epg.chans) }
+            if (r.second > 0) {
+                val ov = HashMap(cfg.ov)
+                for ((id, o) in r.first.ov) if (o.epg.isNotBlank() && was.ov[id]?.epg.isNullOrBlank() && ov[id]?.epg.isNullOrBlank()) ov[id] = (ov[id] ?: Ov()).copy(epg = o.epg)
+                cfg = cfg.copy(ov = ov); saveCfg(ctx, cfg)
+            }
         }
     }
     // Catégories « Only in Football » : absentes de l'accueil, du guide, des listes, de la recherche, du replay…
