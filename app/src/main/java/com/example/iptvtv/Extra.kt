@@ -140,7 +140,7 @@ private fun RecCard(
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused; onFocus(it.isFocused) }
             .onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
-            .clickable { onClick() }
+            .cardClick(f) { onClick() }
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f)
@@ -475,7 +475,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
         }
     }
 
-    Box(Modifier.fillMaxSize().background(if (Th.light) Color(0xFFF2F2F2) else Th.night(255)).background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Th.header, 0.25f to Th.bgMid, 1f to Th.bgMid))) {
+    Box(Modifier.fillMaxSize().background(if (Th.light) Color(0xFFF2F2F2) else Th.page).background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Th.header, 0.25f to Th.bgMid, 1f to Th.bgMid))) {
     // Fond discret : lueur dorée en haut à droite et anneaux fins comme le logo
     androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
         val gold = Th.sel
@@ -560,7 +560,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
                         drawContent()
                         // Aperçu de la rangée suivante, avec un fondu tant qu'il reste des rangées en dessous
                         if (lc.canScrollForward) drawRect(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(0.78f to androidx.compose.ui.graphics.Color.Black, 1f to androidx.compose.ui.graphics.Color.Transparent),
+                            androidx.compose.ui.graphics.Brush.verticalGradient((if (Th.tinted) 0.9f else 0.78f) to androidx.compose.ui.graphics.Color.Black, 1f to androidx.compose.ui.graphics.Color.Transparent),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
                     },

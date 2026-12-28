@@ -773,7 +773,7 @@ fun PanelShell(
             Box(Modifier.width(1.dp).fillMaxHeight().background(Th.divider))
         } else if (!hosted) {
             // Deux colonnes : la vidéo reste visible à gauche et se fond dans le panneau.
-            Box(Modifier.weight(1f).fillMaxHeight().background(Brush.horizontalGradient(0f to Color.Transparent, 0.55f to Th.guideBg.copy(alpha = 0.55f), 1f to Th.guideBg)))
+            Box(Modifier.weight(1f).fillMaxHeight().background(sideVeil()))
             Column(Modifier.width(196.dp).fillMaxHeight().background(Th.guideBg).padding(start = 14.dp, end = 10.dp, top = 28.dp)) {
                 if (snav?.head != null) Box(Modifier.padding(start = 6.dp, bottom = 16.dp)) { snav.head?.invoke() }
                 else Text(tr(if (snav != null) "Settings" else if (toolsLeft) "Tools" else side!!.label), color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
@@ -976,7 +976,7 @@ fun SNavFrame(snav: SNav?, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalSNav provides snav) {
         Row(Modifier.fillMaxSize()) {
             // La vidéo reste visible à gauche et se fond dans le panneau.
-            Box(Modifier.weight(1f).fillMaxHeight().background(Brush.horizontalGradient(0f to Color.Transparent, 0.55f to Th.guideBg.copy(alpha = 0.55f), 1f to Th.guideBg)))
+            Box(Modifier.weight(1f).fillMaxHeight().background(sideVeil()))
             Column(Modifier.width(196.dp).fillMaxHeight().background(Th.guideBg).padding(start = 14.dp, end = 10.dp, top = 28.dp)) {
                 val h = snav.head
                 if (h != null) Box(Modifier.padding(start = 6.dp, bottom = 16.dp)) { h() }
@@ -3743,7 +3743,7 @@ fun SettingsHub(
             sub = { v -> if (v.isEmpty()) "Same as this device" else "" }
         )
         "display" -> PanelShell("Display", { back() }, actions = { PButton("Done", { back() }) }) {
-            item { PValue("Theme", when (Th.mode) { 7 -> "High Contrast"; 12 -> "Electric"; 13 -> "Sunset"; else -> "Original" }, { page = "theme" }, autoFocus = true) }
+            item { PValue("Theme", when (Th.mode) { 7 -> "High Contrast"; 12 -> "Electric"; else -> "Original" }, { page = "theme" }, autoFocus = true) }
             item { PValue("Language", Lang.ALL.firstOrNull { it.first == Lang.pick }?.let { own(it.second) } ?: "Automatic", { page = "pick_lang" }) }
             item {
                 val shown = RailPrefs.ALL.count { it !in RailPrefs.hidden }
@@ -3838,8 +3838,7 @@ fun SettingsHub(
             val opts = listOf(
                 Triple(2, "Original", "Pure black background, theme-coloured selections"),
                 Triple(7, "High Contrast", "Near-black, solid white selections"),
-                Triple(12, "Electric", "Violet blue, solid yellow selections"),
-                Triple(13, "Sunset", "Burnt orange, solid sky blue selections")
+                Triple(12, "Electric", "Violet blue, solid yellow selections")
             )
             PanelShell("Theme", { leave() }, false) {
                 item { PInfo("Move through the themes to preview them live. OK keeps it, Back cancels.") }

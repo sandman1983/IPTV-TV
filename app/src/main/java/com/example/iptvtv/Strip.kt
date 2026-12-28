@@ -277,16 +277,17 @@ fun ChannelStrip(
         }.focusRequester(rootFr).focusable()
     ) {
         // Fondu comme le Replay : l'écran s'assombrit à gauche et en bas pour lire les infos ; la vidéo reste visible en haut à droite.
-        val base = Th.bgBottom
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.98f), 0.32f to base.copy(alpha = 0.91f), 0.51f to base.copy(alpha = 0.64f), 0.69f to base.copy(alpha = 0.25f), 0.87f to base.copy(alpha = 0.06f), 1f to Color.Transparent)))
+        val base = if (Th.tinted) Th.veil else Th.bgBottom
+        val vk = if (Th.tinted) 0.72f else 1f      // Electric : voile sombre et léger
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.98f * vk), 0.32f to base.copy(alpha = 0.91f * vk), 0.51f to base.copy(alpha = 0.64f * vk), 0.69f to base.copy(alpha = 0.25f * vk), 0.87f to base.copy(alpha = 0.06f * vk), 1f to Color.Transparent)))
         // Coin haut gauche (derrière les infos) encore un peu plus sombre, qui s'estompe en arc de cercle.
         Box(Modifier.fillMaxSize().drawBehind {
             drawRect(Brush.radialGradient(
-                0f to base.copy(alpha = 0.60f), 0.45f to base.copy(alpha = 0.35f), 0.75f to base.copy(alpha = 0.10f), 1f to Color.Transparent,
+                0f to base.copy(alpha = 0.60f * vk), 0.45f to base.copy(alpha = 0.35f * vk), 0.75f to base.copy(alpha = 0.10f * vk), 1f to Color.Transparent,
                 center = androidx.compose.ui.geometry.Offset.Zero, radius = size.width * 0.67f
             ))
         })
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.30f), 0.20f to Color.Transparent, 0.46f to base.copy(alpha = 0.22f), 0.60f to base.copy(alpha = 0.68f), 0.75f to base.copy(alpha = 0.88f), 1f to base.copy(alpha = 0.96f))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.30f * vk), 0.20f to Color.Transparent, 0.46f to base.copy(alpha = 0.22f * vk), 0.60f to base.copy(alpha = 0.68f * vk), 0.75f to base.copy(alpha = 0.88f * vk), 1f to base.copy(alpha = 0.96f * vk))))
         // Infos de la chaîne choisie en haut à gauche (même place que dans le Replay).
         (list.firstOrNull { it.id == heroId } ?: list.getOrNull(selIdx))?.let { sc ->
             Column(Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 42.dp).width(400.dp)) {
@@ -296,7 +297,7 @@ fun ChannelStrip(
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 // Les cartes ont déjà leur fond : l'ombre reste légère derrière elles et ne fonce que sous les catégories.
-                .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color.Transparent, 0.8f to Th.ovMid, 1f to Th.ovEnd))
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color.Transparent, 0.8f to (if (Th.tinted) Th.night(0x66) else Th.ovMid), 1f to (if (Th.tinted) Th.night(0xA6) else Th.ovEnd)))
                 .padding(top = 34.dp, bottom = 14.dp)
         ) {
             val rowFs by androidx.compose.animation.core.animateFloatAsState(if (ls.canScrollBackward) 1f else 0f, label = "rowFs")
@@ -314,7 +315,7 @@ fun ChannelStrip(
                         drawContent()
                         // Fondu seulement du côté où il reste des cartes : au bout de la liste, la carte est nette.
                         if (rowFs > 0.01f || rowFe > 0.01f) {
-                            val e = 56.dp.toPx() / size.width
+                            val e = (if (Th.tinted) 22.dp else 56.dp).toPx() / size.width
                             drawRect(
                                 Brush.horizontalGradient(
                                     0f to Color.Black.copy(alpha = 1f - rowFs), e to Color.Black,
@@ -466,7 +467,8 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             // Comme la liste « Recent » : carte choisie sombre (comme les autres), juste teintée de la couleur du thème
             // (blanc en High Contrast) ; le texte reste blanc. Le cadre et sa lueur glissent par-dessus (StripFrame).
             .background(TILE_DARK)
-            .background(Th.wash(if (Th.solidFocus) Th.focusBg else Th.sel, 0.14f * g))
+            // Electric : carte choisie en bloc plein (jaune), texte sombre.
+            .background(if (Th.tinted) Th.focusBg.copy(alpha = g) else Th.wash(if (Th.solidFocus) Th.focusBg else Th.sel, 0.14f * g))
             .border(
                 1.dp,
                 Brush.linearGradient(
@@ -504,13 +506,13 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
         }
         // Barre d'avancement : en Contraste élevé, sur la carte blanche, elle passe en sombre (sinon blanc sur blanc).
         if (p != null) {
-            val hc = false
+            val hc = Th.tinted && focused
             Box(Modifier.fillMaxWidth().height(4.dp).background(if (hc) Color(0x33000000) else Color(0x33FFFFFF))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(if (hc) Th.focusText else Th.sel))
             }
         } else Spacer(Modifier.height(4.dp))
         // Couleurs du texte. Contraste élevé, carte choisie (blanche) : nom presque noir et gras, titre gris foncé, plus léger.
-        val hcF = false // texte toujours clair (carte choisie sombre, comme « Recent »)
+        val hcF = Th.tinted && focused // sinon texte toujours clair (carte choisie sombre, comme « Recent »)
         val nameCol = if (hcF) Th.onFocus else Th.text
         val titleCol = if (hcF) Color(0xFF3A414D) else Th.sub
         // Nom de la chaîne ; la chaîne en cours a les 3 petites barres animées (comme dans la liste des chaînes).
@@ -521,7 +523,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             CardLine(niceName(ch.name), nameCol, 14, if (hcF) FontWeight.Bold else FontWeight.SemiBold, focused, Modifier.weight(1f, fill = false))
             if (playing) {
                 Spacer(Modifier.width(6.dp))
-                EqBars()
+                EqBars(if (hcF) Th.focusText else Th.sel)
             }
         }
         // Titre sur une seule ligne, discret.
@@ -553,12 +555,11 @@ private fun CardLine(text: String, col: Color, size: Int, weight: FontWeight, sc
 
 // Les 3 petites barres animées de la chaîne en cours.
 @Composable
-private fun EqBars() {
+private fun EqBars(ec: Color = Th.sel) {
     val eq = androidx.compose.animation.core.rememberInfiniteTransition(label = "eq")
     val e1 by eq.animateFloat(3f, 10f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(420), androidx.compose.animation.core.RepeatMode.Reverse), label = "e1")
     val e2 by eq.animateFloat(10f, 4f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(540), androidx.compose.animation.core.RepeatMode.Reverse), label = "e2")
     val e3 by eq.animateFloat(5f, 10f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(340), androidx.compose.animation.core.RepeatMode.Reverse), label = "e3")
-    val ec = Th.sel
     Row(Modifier.height(10.dp), verticalAlignment = Alignment.Bottom) {
         Box(Modifier.width(2.dp).height(e1.dp).background(ec))
         Spacer(Modifier.width(1.dp))

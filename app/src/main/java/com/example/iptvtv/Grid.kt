@@ -1172,7 +1172,7 @@ fun EpgGrid(
                 }
             }
             // Voile sombre uni sur toute la vidéo (sans dégradé, donc sans séparation visible).
-            .background(Th.night(0xE6))
+            .background(Th.deep(0xE6))
     ) {
     // Menu vertical à gauche : le guide commence après lui ; en haut, le titre et les catégories.
     // Menu de gauche ouvert (plus large) : tout le guide glisse vers la droite, au même rythme que le menu (comme TiviMate).
@@ -1247,7 +1247,7 @@ fun EpgGrid(
             }
         }
         // Voile plus sombre derrière la grille (chaînes + tuiles) : la vidéo ne se voit presque plus entre les lignes.
-        Row(Modifier.weight(1f).fillMaxWidth().background(Brush.verticalGradient(0f to Th.night(0x59), 0.12f to Th.night(0x8C), 1f to Th.night(0x8C)))) {
+        Row(Modifier.weight(1f).fillMaxWidth().background(Brush.verticalGradient(0f to Th.deep(0x59), 0.12f to Th.deep(0x8C), 1f to Th.deep(0x8C)))) {
             // Bord droit de la grille : les tuiles s'effacent en fondu au lieu d'être coupées net.
             Column(
                 Modifier.weight(1f).fillMaxHeight()
@@ -1256,12 +1256,12 @@ fun EpgGrid(
                         drawContent()
                         // Fondu à droite (programmes qui continuent) et en bas (chaînes suivantes) au lieu d'une coupure nette.
                         // En bas : seulement s'il reste des chaînes dessous (la dernière chaîne est entière, sans fondu).
-                        val fw = 40.dp.toPx()
+                        val fw = (if (Th.tinted) 16.dp else 40.dp).toPx()
                         drawRect(
                             Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fw, endX = size.width),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
-                        val fb = 40.dp.toPx() * gridFadeB
+                        val fb = (if (Th.tinted) 16.dp else 40.dp).toPx() * gridFadeB
                         if (fb > 0.5f) drawRect(
                             Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - fb, endY = size.height),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
@@ -1446,10 +1446,15 @@ fun EpgGrid(
                                     // Chaque chaîne dans sa case, comme les tuiles des programmes (même hauteur, coins, liseré « verre ») ;
                                     // la chaîne choisie est plus claire, teintée de la couleur du thème (lu au dessin).
                                     Modifier.width(lw).fillMaxHeight().padding(start = 10.dp, top = 4.dp, bottom = 4.dp).clip(RoundedCornerShape(9.dp))
-                                        .background(Th.cell.copy(alpha = 0.96f))
+                                        // Electric : case bleu nuit, les logos de toutes les couleurs s'y voient.
+                                        .background(if (Th.tinted) Th.logoTile else Th.cell.copy(alpha = 0.96f))
                                         .glassEdge(RoundedCornerShape(9.dp), 0f)
                                         .drawBehind {
-                                            if (sel?.first?.id == ch.id) {
+                                            if (sel?.first?.id == ch.id && Th.tinted) {
+                                                val sw = 2.5.dp.toPx()
+                                                drawRoundRect(Th.sel, androidx.compose.ui.geometry.Offset(sw / 2f, sw / 2f), androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw),
+                                                    androidx.compose.ui.geometry.CornerRadius(9.dp.toPx() - sw / 2f), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+                                            } else if (sel?.first?.id == ch.id) {
                                                 drawRect(Th.w(0x33))
                                                 drawRect(Th.wash(Th.sel, 0.16f))
                                             }
@@ -2102,7 +2107,7 @@ fun PlayBar(
                             // badges centrés sur la même ligne que les heures.
                             Row(
                                 // Hauteur fixe assez grande pour les heures et les badges : rien n'est coupé, tout est centré sur une ligne.
-                                Modifier.padding(top = 3.dp).offset(x = (-8).dp).height(24.dp).clip(RoundedCornerShape(6.dp)).background(if (Th.white) Th.w(0x14) else Color(0x59000000))
+                                Modifier.padding(top = 3.dp).offset(x = (-8).dp).height(24.dp).clip(RoundedCornerShape(6.dp)).background(if (Th.tinted) Color.Transparent else if (Th.white) Th.w(0x14) else Color(0x59000000))
                                     .padding(horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {

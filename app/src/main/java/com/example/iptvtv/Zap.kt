@@ -530,9 +530,10 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
     // autres thèmes = verre avec liseré de la couleur du thème.
     // Comme la liste « Recent » : carte sombre et texte clair dans tous les thèmes ; seule la couleur du cadre change
     // (blanc en High Contrast, couleur du thème sinon).
-    val ink = Th.text
-    val inkSub = Th.sub
-    val acc = if (Th.solidFocus) Th.focusBg else Th.sel
+    // Electric : carte choisie en bloc plein (jaune), texte sombre.
+    val ink = if (Th.tinted) Th.focusText else Th.text
+    val inkSub = if (Th.tinted) Th.focusSub else Th.sub
+    val acc = if (Th.tinted) Th.focusText else if (Th.solidFocus) Th.focusBg else Th.sel
     // Pilule : la carte dépasse un peu du bord gauche de la pilule ; à droite elle dépasse comme avant.
     // Sélection comme la liste « Recent » : cadre de la couleur du thème (blanc en High Contrast) détaché par un petit espace,
     // avec une légère lueur autour.
@@ -568,7 +569,7 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                 .background(Th.night(235))
                 // Cadre : petit éclat de verre (réglage "Selection shine") ; sinon l'ancien cadre.
                 // Cadre du thème (comme avant) ; le petit éclat est ajouté par-dessus si "Selection shine" est activé.
-                .background(Th.wash(fc, 0.14f))
+                .background(if (Th.tinted) fc else Th.wash(fc, 0.14f))
         ) {
             Row(
                 // Changement de chaîne (comme Sky / Google TV / Netflix) : rien ne bouge dans la carte ; le texte change
@@ -608,11 +609,11 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                     )
                     Text(
                         if (p == null) "" else "${hm(p.start)} – ${hm(p.stop)}  ·  " + (if (live) tr(zDur(p.stop - nowMs) + " left") else tr("in " + zDur(p.start - nowMs))),
-                        color = Th.desc, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        color = if (Th.tinted) inkSub else Th.desc, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                     Box(Modifier.fillMaxWidth().height(18.dp), contentAlignment = Alignment.CenterStart) {
                         if (p != null && live) {
-                            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Th.w(0x2E))) {
+                            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (Th.tinted) Color(0x33000000) else Th.w(0x2E))) {
                                 Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(acc))
                             }
                         } else if (p != null) {
@@ -644,13 +645,13 @@ private fun ZArrow(t: String, modifier: Modifier) {
     val fc = if (Th.solidFocus) Th.focusBg else Th.sel
     val left = t == "‹"
     Box(
-        modifier.size(22.dp).clip(CircleShape).background(fc)
+        modifier.size(22.dp).clip(CircleShape).background(if (Th.tinted) Th.focusText else fc)
             .drawBehind {
                 val w = size.width; val h = size.height
                 val path = androidx.compose.ui.graphics.Path()
                 if (left) { path.moveTo(w * 0.58f, h * 0.30f); path.lineTo(w * 0.40f, h * 0.5f); path.lineTo(w * 0.58f, h * 0.70f) }
                 else { path.moveTo(w * 0.42f, h * 0.30f); path.lineTo(w * 0.60f, h * 0.5f); path.lineTo(w * 0.42f, h * 0.70f) }
-                drawPath(path, if (Th.white) Color.White else Color(0xFF111418), style = androidx.compose.ui.graphics.drawscope.Stroke(2.2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                drawPath(path, if (Th.white) Color.White else if (Th.tinted) fc else Color(0xFF111418), style = androidx.compose.ui.graphics.drawscope.Stroke(2.2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
             }
     )
 }

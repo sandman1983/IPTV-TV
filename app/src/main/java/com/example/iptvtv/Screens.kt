@@ -86,11 +86,13 @@ fun fcolor(normal: Color, focused: Color = Color(0xFF14213D)): Color =
     }
 
 // Tuile au repos des listes en verre (liste des chaînes, catégories, Up next) : noire, assez transparente pour laisser voir la vidéo.
-val TILE_DARK: Color get() = Th.night(0xD1)   // 82 %
+val TILE_DARK: Color get() = if (Th.tinted) Th.cell.copy(alpha = 0.92f) else Th.night(0xD1)   // 82 %
 // Fond de la liste des chaînes : plus léger que les autres panneaux, la vidéo reste bien visible derrière.
 val CH_BG: Color get() = if (Th.perf) Th.guideBgP else Th.guideBg.copy(alpha = 0.82f)
 // Côté infos : le sombre de la liste s'efface vers la droite (vers la vignette du programme), la vidéo y reste bien visible.
 val CH_FADE: Brush get() = if (Th.perf) Brush.horizontalGradient(listOf(Th.guideBgP, Th.guideBgP))
+    // Electric : voile sombre et léger, les tuiles bleues s'en détachent ; plus soutenu à droite, sous la description.
+    else if (Th.tinted) Brush.horizontalGradient(0f to Th.night(115), 0.38f to Th.night(140), 0.5f to Th.night(184), 1f to Th.night(173))
     else Brush.horizontalGradient(
         // Voile plus fort à droite (description) : le texte reste lisible même sur une image claire.
         0f to Th.guideBg.copy(alpha = 0.92f), 0.35f to Th.guideBg.copy(alpha = 0.9f),
@@ -164,6 +166,8 @@ fun FocusRow(
                 val ir = androidx.compose.ui.geometry.CornerRadius((r - ins).coerceAtLeast(2.dp.toPx()))
                 val io = androidx.compose.ui.geometry.Offset(ins, ins)
                 val isz = androidx.compose.ui.geometry.Size(size.width - 2 * ins, size.height - 2 * ins)
+                // Electric : bloc plein, texte sombre.
+                if (Th.tinted) { drawRoundRect(fc, cornerRadius = androidx.compose.ui.geometry.CornerRadius(r)); return@drawBehind }
                 drawRoundRect(TILE_DARK, topLeft = io, size = isz, cornerRadius = ir)
                 // White : la ligne choisie est un bloc sombre plein, texte blanc.
                 drawRoundRect(if (Th.white) fc else Th.wash(fc, 0.14f), topLeft = io, size = isz, cornerRadius = ir)
@@ -187,7 +191,7 @@ fun FocusRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Listes en verre : la ligne choisie reste sombre, texte clair (pas de couleurs « sélection pleine »).
-        CompositionLocalProvider(LocalRowFocused provides (f && (Th.white && glass || !soft && !glass)), LocalRowSel provides f) { content() }
+        CompositionLocalProvider(LocalRowFocused provides (f && ((Th.white || Th.tinted) && glass || !soft && !glass)), LocalRowSel provides f) { content() }
     }
 }
 
@@ -544,7 +548,7 @@ fun ChannelPanel(
             // Coin en haut à droite (logo, heure, titre) : un voile sombre qui s'efface vers le milieu de l'écran.
             .then(if (Th.perf) Modifier else Modifier.drawBehind {
                 drawRect(Brush.radialGradient(
-                    0f to Th.night(153), 0.45f to Th.night(77), 1f to Color.Transparent,
+                    0f to Th.night(if (Th.tinted) 64 else 153), 0.45f to Th.night(if (Th.tinted) 38 else 77), 1f to Color.Transparent,
                     center = androidx.compose.ui.geometry.Offset(size.width, 0f), radius = size.width * 0.55f
                 ))
             })
@@ -810,7 +814,7 @@ fun ChannelPanel(
                             glass = true
                         ) {
                             val rf = LocalRowSel.current
-                            val rfHc = false // ligne choisie sombre (style « Recent ») : couleurs claires partout
+                            val rfHc = Th.tinted && rf // sinon ligne choisie sombre (style « Recent ») : couleurs claires partout
                             Box(Modifier.fillMaxSize()) {
                             Row(
                                 Modifier.fillMaxSize().padding(horizontal = 12.dp),
@@ -1318,9 +1322,9 @@ fun SearchScreen(
 
     // Par-dessus Films / Football : exactement le voile des Réglages ouverts sur Films (écran assombri de 55 %,
     // puis fondu vers le panneau, sans trait de séparation).
-    Row(Modifier.fillMaxSize().then(if (over) Modifier.background(Color.Black.copy(alpha = 0.55f)) else Modifier)) {
+    Row(Modifier.fillMaxSize().then(if (over) Modifier.background(Color.Black.copy(alpha = if (Th.tinted) 0.25f else 0.55f)) else Modifier)) {
         Box(Modifier.weight(0.50f).fillMaxHeight().then(
-            if (over) Modifier.background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 0.55f to Th.guideBg.copy(alpha = 0.55f), 1f to Th.guideBg))
+            if (over) Modifier.background(sideVeil())
             else Modifier.background(Th.scrim)))
         Box(Modifier.width(1.dp).fillMaxHeight().background(if (over) Th.guideBg else Th.divider))
         Column(Modifier.weight(0.50f).fillMaxHeight().background(Th.guideBg).padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 10.dp)) {
@@ -1563,6 +1567,6 @@ private val EP_LINE_RX = Regex("^T\\d{1,4}(?: E\\d{1,5})?(?= · |$)")
 // Petit nombre atténué à droite d'une catégorie (sombre sur la ligne blanche choisie en Contraste élevé).
 @Composable
 private fun CatCount(n: Int) {
-    val hc = false // ligne choisie sombre partout (style « Recent »)
+    val hc = Th.tinted && LocalRowFocused.current // sinon ligne choisie sombre (style « Recent »)
     Text("$n", color = if (hc) Th.focusSub else Th.sub, fontSize = 13.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
 }

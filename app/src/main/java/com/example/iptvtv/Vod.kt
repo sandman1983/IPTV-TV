@@ -1895,8 +1895,14 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                     modifier = Modifier.fillMaxSize()
                 )
             }
+            // Electric : fondus plus courts, l'image reste vive.
+            if (Th.tinted) {
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base, 0.14f to base.copy(alpha = 0.74f), 0.32f to base.copy(alpha = 0.3f), 0.5f to Color.Transparent)))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.12f), 0.1f to Color.Transparent, 0.76f to Color.Transparent, 0.92f to base.copy(alpha = 0.72f), 1f to base)))
+            } else {
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base, 0.18f to base.copy(alpha = 0.85f), 0.42f to base.copy(alpha = 0.35f), 0.62f to Color.Transparent)))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.25f), 0.12f to Color.Transparent, 0.62f to Color.Transparent, 0.86f to base.copy(alpha = 0.8f), 1f to base)))
+            }
         }
 
         // Page de détail ou recherche ouverte : l'écran dessous n'est pas dessiné (la sélection ne peut pas s'y perdre).
@@ -2288,7 +2294,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         }
         // Fondu en bas de l'écran (page principale et Catégories), dessiné SOUS le menu : il ne le touche jamais, ouvert ou fermé.
         if (mode != "search")
-            Box(Modifier.align(Alignment.BottomEnd).padding(start = RAIL_W).fillMaxWidth().height(120.dp)
+            Box(Modifier.align(Alignment.BottomEnd).padding(start = RAIL_W).fillMaxWidth().height(if (Th.tinted) 48.dp else 120.dp)
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to base.copy(alpha = 0.75f), 1f to base)))
         SideRail(if (ser) "series" else "movies", if (countries.size > 1) countryLabel(country) else "", cycleCountry)
         }
@@ -2750,8 +2756,13 @@ private fun DetailPage(
                 model = coil.request.ImageRequest.Builder(ctx).data(bd).crossfade(300).build(),
                 contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize()
             ) }
+            if (Th.tinted) {
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base, 0.16f to base.copy(alpha = 0.76f), 0.36f to base.copy(alpha = 0.32f), 0.56f to Color.Transparent)))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.12f), 0.1f to Color.Transparent, 0.62f to base.copy(alpha = 0.1f), 0.9f to base.copy(alpha = 0.78f), 1f to base)))
+            } else {
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base, 0.2f to base.copy(alpha = 0.85f), 0.45f to base.copy(alpha = 0.4f), 0.7f to base.copy(alpha = 0.12f), 1f to Color.Transparent)))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.3f), 0.15f to base.copy(alpha = 0.1f), 0.55f to base.copy(alpha = 0.35f), 0.85f to base.copy(alpha = 0.88f), 1f to base)))
+            }
         }
 
         val em = epMenu
@@ -3951,7 +3962,7 @@ private fun SearchPage(
                                     drawContent()
                                     val e0 = recState.layoutInfo.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size > recState.layoutInfo.viewportEndOffset } == true
                                     if (e0) {
-                                        val e = (48.dp.toPx() / size.width).coerceIn(0.01f, 0.4f)
+                                        val e = ((if (Th.tinted) 22.dp else 48.dp).toPx() / size.width).coerceIn(0.01f, 0.4f)
                                         drawRect(
                                             Brush.horizontalGradient(0f to Color.Black, 1f - e to Color.Black, 1f to Color.Transparent),
                                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
@@ -4048,7 +4059,7 @@ private fun SearchPage(
             }
         }
         // Fondu en bas : la rangée suivante se fond dans le fond au lieu d'être coupée net.
-        Box(Modifier.align(Alignment.BottomEnd).padding(start = 262.dp).fillMaxWidth().height(120.dp)
+        Box(Modifier.align(Alignment.BottomEnd).padding(start = 262.dp).fillMaxWidth().height(if (Th.tinted) 48.dp else 120.dp)
             .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to base.copy(alpha = 0.75f), 1f to base)))
         // Effacer une recherche récente ?
         if (askRemove.isNotEmpty()) {
@@ -4850,7 +4861,7 @@ private fun PersonPage(p: CastP, kind: String, films: List<Vod>, hidden: Map<Str
 @Composable
 private fun EdgeFade(modifier: Modifier, base: Color) {
     Box(modifier, contentAlignment = Alignment.CenterEnd) {
-        Box(Modifier.width(90.dp).fillMaxHeight().background(Brush.horizontalGradient(0f to Color.Transparent, 1f to base)))
+        Box(Modifier.width(if (Th.tinted) 36.dp else 90.dp).fillMaxHeight().background(Brush.horizontalGradient(0f to Color.Transparent, 1f to base)))
     }
 }
 

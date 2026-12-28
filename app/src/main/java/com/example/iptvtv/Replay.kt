@@ -356,19 +356,20 @@ fun ReplayScreen(
     }
     val btnReq = remember { FocusRequester() }
     var btnTick by remember { mutableStateOf(0) }
-    val base = Th.bgBottom
+    val base = if (Th.tinted) Th.veil else Th.bgBottom
+    val vk = if (Th.tinted) 0.78f else 1f      // Electric : voile sombre et léger
     Box(Modifier.fillMaxSize()) {
         // 1. Fond : la vidéo en cours (derrière l'écran), sous des voiles en dégradé.
         // Voiles aux couleurs du thème : texte lisible à gauche et en bas, image visible à droite
         // Même fondu que la liste horizontale : sombre à gauche, coin haut gauche ombré en arc, vidéo visible à droite.
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.98f), 0.32f to base.copy(alpha = 0.91f), 0.51f to base.copy(alpha = 0.64f), 0.69f to base.copy(alpha = 0.25f), 0.87f to base.copy(alpha = 0.06f), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.98f * vk), 0.32f to base.copy(alpha = 0.91f * vk), 0.51f to base.copy(alpha = 0.64f * vk), 0.69f to base.copy(alpha = 0.25f * vk), 0.87f to base.copy(alpha = 0.06f * vk), 1f to Color.Transparent)))
         Box(Modifier.fillMaxSize().drawWithContent {
             drawRect(Brush.radialGradient(
-                0f to base.copy(alpha = 0.60f), 0.45f to base.copy(alpha = 0.35f), 0.75f to base.copy(alpha = 0.10f), 1f to Color.Transparent,
+                0f to base.copy(alpha = 0.60f * vk), 0.45f to base.copy(alpha = 0.35f * vk), 0.75f to base.copy(alpha = 0.10f * vk), 1f to Color.Transparent,
                 center = androidx.compose.ui.geometry.Offset.Zero, radius = size.width * 0.67f
             ))
         })
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.35f), 0.18f to Color.Transparent, 0.5f to base.copy(alpha = 0.2f), 0.72f to base.copy(alpha = 0.92f), 1f to base)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.35f * vk), 0.18f to Color.Transparent, 0.5f to base.copy(alpha = 0.2f * vk), 0.72f to base.copy(alpha = 0.92f * vk), 1f to base.copy(alpha = if (Th.tinted) 0.8f else 1f))))
 
         // Menu vertical à gauche (avec le pays du Replay) : l'écran commence après lui.
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
@@ -609,7 +610,7 @@ private fun RCard(c: Channel, p: Prog, live: Boolean, dayLabel: String, w: Tripl
         Modifier.width(176.dp).graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
             .focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
-            .clickable { onClick() }
+            .cardClick(f) { onClick() }
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))

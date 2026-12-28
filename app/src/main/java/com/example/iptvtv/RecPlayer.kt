@@ -646,7 +646,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             // Fondu en haut (comme celui du bas) + picon de la chaîne devant le titre : lisible, et ne se confond plus avec l'image.
             Row(
                 Modifier.align(Alignment.TopStart).fillMaxWidth()
-                    .background(Brush.verticalGradient(0f to Th.bgBottom.copy(alpha = 0.92f), 0.55f to Th.bgBottom.copy(alpha = 0.55f), 1f to Color.Transparent))
+                    .background(Brush.verticalGradient(0f to Th.over.copy(alpha = 0.92f), 0.55f to Th.over.copy(alpha = 0.55f), 1f to Color.Transparent))
                     .padding(start = 48.dp, end = 48.dp, top = 24.dp, bottom = 64.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

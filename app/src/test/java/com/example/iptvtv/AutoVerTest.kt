@@ -34,3 +34,12 @@ class AutoVerTest {
         assertNull(AutoVer.next("a", "", emptyList(), setOf("a")))
     }
 }
+
+class LiveOffTest {
+    // Multiview arrête la chaîne principale (sinon : plus de son Dolby au retour).
+    @Test fun `multiview stops the main channel`() {
+        assertTrue(liveOff("multi", true))
+        assertFalse(liveOff("", true))
+        assertFalse(liveOff("guide", true))
+    }
+}

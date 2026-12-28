@@ -348,6 +348,20 @@ class EdgeBump {
 fun Modifier.bump(b: EdgeBump): Modifier = this.graphicsLayer { translationX = b.x.value }
 
 
+// Carte avec un texte sous l'image (accueil, replay, enregistrements) : l'ombre de la carte choisie a des coins arrondis
+// et dépasse un peu du texte (avant : l'effet d'Android, un rectangle à angles droits).
+@Composable
+fun Modifier.cardClick(f: Boolean, onClick: () -> Unit): Modifier = this.drawBehind {
+    if (f) {
+        val m = 4.dp.toPx()
+        drawRoundRect(
+            Color.Black.copy(alpha = if (Th.tinted) 0.24f else 0.12f), topLeft = androidx.compose.ui.geometry.Offset(-m, -m),
+            size = androidx.compose.ui.geometry.Size(size.width + 2 * m, size.height + 2 * m),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx())
+        )
+    }
+}.clickable(androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onClick() }
+
 // Rangée qui va jusqu'au bord droit de l'écran : la carte qui dépasse s'efface en douceur (au lieu d'être coupée net),
 // seulement s'il reste des cartes à droite (comme la liste horizontale des chaînes).
 fun Modifier.fadeEnd(st: androidx.compose.foundation.lazy.LazyListState): Modifier = this
@@ -355,7 +369,7 @@ fun Modifier.fadeEnd(st: androidx.compose.foundation.lazy.LazyListState): Modifi
     .drawWithContent {
         drawContent()
         if (st.canScrollForward) {
-            val e = (64.dp.toPx() / size.width).coerceIn(0.01f, 0.3f)
+            val e = ((if (Th.tinted) 28.dp else 64.dp).toPx() / size.width).coerceIn(0.01f, 0.3f)
             drawRect(Brush.horizontalGradient(0f to Color.Black, 1f - e to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
         }
     }

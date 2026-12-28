@@ -2589,7 +2589,7 @@ private fun SidePanel(p: Float, right: Boolean, content: @Composable ColumnScope
                 .graphicsLayer { translationX = sgn * (1f - p) * 480.dp.toPx() }
                 .width(340.dp).heightIn(max = maxHeight - 64.dp)
                 .clip(RoundedCornerShape(22.dp))
-                .background(Th.night(204))
+                .background(if (Th.tinted) BIG_TILE else Th.night(204))
                 .border(1.dp, Th.edge(0.10f), RoundedCornerShape(22.dp))
                 // Éclat du bord comme la barre du match : coin haut gauche, et plus discret en bas à droite (réglage « Selection shine »).
                 .then(if (Th.shine) Modifier.shine(RoundedCornerShape(22.dp), 1f, width = 1.5.dp, glow = false).drawWithContent {

@@ -1850,7 +1850,7 @@ fun App() {
 
     MaterialTheme(colorScheme = if (Th.light) androidx.compose.material3.lightColorScheme() else darkColorScheme()) {
         // Fond derrière tout : noir pour une vidéo en plein écran, sinon celui du thème.
-        Box(Modifier.fillMaxSize().background(if (screen == "" && cur != null && full) Color.Black else Th.night(255))) {
+        Box(Modifier.fillMaxSize().background(if (screen == "" && cur != null && full) Color.Black else Th.page)) {
             // Lecteur vidéo toujours présent en fond : aperçu à l'accueil, plein écran en lecture.
             // Zoom / Fill : la zone vidéo est agrandie au-delà de l'écran (centrée).
             // Accueil : la vidéo se réduit en haut à droite (style Netflix) ; plein écran ailleurs. Passage animé dans les deux sens.
@@ -1898,7 +1898,7 @@ fun App() {
                 // apparaissait un instant en sortant d'une vidéo.
                 update = {
                     // Avant la première image : pas de rectangle noir sur l'accueil bleu nuit.
-                    it.setShutterBackgroundColor((if (heroShown) Th.night(255) else Color.Black).toArgb())
+                    it.setShutterBackgroundColor((if (heroShown) Th.page else Color.Black).toArgb())
                     it.resizeMode = PicMode.resize(PicMode.main); SubStyle.size; SubStyle.bg; SubStyle.apply(it)
                     it.visibility = if (liveOff(liveScreen, cfg.bgSound)) android.view.View.INVISIBLE else android.view.View.VISIBLE
                 },
@@ -2135,7 +2135,7 @@ fun App() {
             }
             // Réglages par-dessus Films / Séries / Enregistrements : l'écran reste dessous, assombri.
             if (setOver) {
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (Th.tinted) 0.25f else 0.55f)))
                 // Les flèches restent dans les Réglages : sans ça, Gauche pouvait choisir une carte de l'écran resté dessous
                 // (ex. le grand match de Football) au lieu de la colonne de gauche.
                 Box(Modifier.fillMaxSize().focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()) {
@@ -2718,7 +2718,8 @@ fun Home(
             val f = if (HeroAnim.shown) 1f else 0f
             val x0 = size.width * (1f - HERO_W) * f
             val vh = size.height + (size.width * HERO_W * (9f / 16f) - size.height) * f
-            val fx = size.width * 0.20f * f
+            val fx = size.width * (if (Th.tinted) 0.09f else 0.20f) * f
+            val k = if (Th.tinted) 0.32f else 0f      // Electric : fondu du bas plus court, l'image reste entière
             // Bas : plein sous la vidéo
             if (vh < size.height) drawRect(hb, androidx.compose.ui.geometry.Offset(0f, vh - 1f), androidx.compose.ui.geometry.Size(size.width, size.height - vh + 1f))
             // Gauche : plein, puis fondu vers la vidéo
@@ -2728,7 +2729,7 @@ fun Home(
             )
             // Bas de la vidéo : fondu vers le fond (s'installe en même temps que la réduction)
             drawRect(
-                Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 0.7f to hb.copy(alpha = 0.75f * f), 0.85f to hb.copy(alpha = f), 1f to hb.copy(alpha = f), endY = vh),
+                Brush.verticalGradient(0f to Color.Transparent, 0.45f + k to Color.Transparent, 0.7f + k * 0.65f to hb.copy(alpha = 0.6f * f), 0.85f + k * 0.4f to hb.copy(alpha = f), 1f to hb.copy(alpha = f), endY = vh),
                 topLeft = androidx.compose.ui.geometry.Offset(x0, 0f), size = androidx.compose.ui.geometry.Size(size.width - x0, vh)
             )
         })
@@ -2760,7 +2761,7 @@ fun Home(
                     if (cur != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (cur.icon.isNotBlank()) {
-                                EvenLogo(cur.icon, cur.invert, 56.dp, 30.dp, Modifier.padding(end = 10.dp), ay = 0.5f)
+                                EvenLogo(cur.icon, cur.invert, 56.dp, 30.dp, Modifier.padding(end = 10.dp).logoPlate(), ay = 0.5f)
                             }
                             Text(niceName(cur.name), color = Th.sub, fontSize = 16.sp)
                         }
@@ -2807,7 +2808,7 @@ fun Home(
                         drawContent()
                         // Aperçu de la rangée suivante, avec un fondu tant qu'il reste des rangées en dessous
                         if (listState.canScrollForward) drawRect(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(0.78f to Color.Black, 1f to Color.Transparent),
+                            androidx.compose.ui.graphics.Brush.verticalGradient((if (Th.tinted) 0.9f else 0.78f) to Color.Black, 1f to Color.Transparent),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
                         // En haut : la rangée qui part s'efface doucement sous les infos (plus de bord net).
@@ -3111,7 +3112,7 @@ fun ChannelCard(
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused; onFocusState(it.isFocused); if (it.isFocused) onFocus() }
             .onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
-            .clickable { onClick() }
+            .cardClick(f) { onClick() }
     ) {
         Box(
             // Comme la carte de la liste horizontale : image 16:9 entière (166 x 93,4 dp, rien de coupé), puis la barre dessous (4 dp) ;
@@ -3854,7 +3855,7 @@ fun PlayerScreen(
                         .graphicsLayer { translationX = -(1f - recP.value) * 480.dp.toPx() }
                         .width(330.dp)
                         .clip(RoundedCornerShape(22.dp))
-                        .background(Th.night(240))
+                        .background(if (Th.tinted) BIG_TILE else Th.night(240))
                         .border(1.dp, Th.edge(0.10f), RoundedCornerShape(22.dp))
                         .edgeLight(RoundedCornerShape(22.dp))
                         .padding(top = 14.dp, start = 12.dp, end = 12.dp, bottom = 10.dp)
@@ -4207,5 +4208,6 @@ fun fromScreen(s: String): String = if (s in setOf("guide", "sports", "replay", 
 
 // Écrans pendant lesquels la chaîne en direct est arrêtée (elle reprend à la sortie).
 fun liveOff(screen: String, bgSound: Boolean): Boolean =
-    screen == "recs" || screen == "recplay" || screen == "catchplay" ||
+    // Multiview aussi : en simple pause, la chaîne gardait la sortie Dolby et la connexion ; au retour elle restait muette.
+    screen == "recs" || screen == "recplay" || screen == "catchplay" || screen == "multi" ||
     screen == "movies" || screen == "series" || screen == "vod"
