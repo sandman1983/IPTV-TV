@@ -176,7 +176,8 @@ fun ChannelStrip(
         val s = (padPx + i * stepPx + cardPx / 2f - rowW / 2f).coerceIn(0f, maxS)
         return s to (padPx + i * stepPx - s)
     }
-    // Vrai pendant que la rangée glisse : le bloc plein de Neon attend l'arrêt (il arrivait en retard, sur une autre carte que le cadre).
+    // Le bloc plein de Neon attend que la carte soit presque dans le cadre (LIME_WAIT) : plein juste quand elle s'arrête.
+    // Touche maintenue : la carte suivante arrive avant, le cadre voyage seul.
     var gliding by remember { mutableStateOf(false) }
     LaunchedEffect(vSel, cat, rowW, endless) {
         if (vSel < 0 || rowW <= 0) return@LaunchedEffect
@@ -203,8 +204,8 @@ fun ChannelStrip(
             val cur2 = ls.firstVisibleItemIndex * stepPx + ls.firstVisibleItemScrollOffset
             launch { try { ls.animateScrollBy(s - cur2, spec) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
             launch { frameX.animateTo(fx, spec) }
+            launch { delay(LIME_WAIT); gliding = false }
         }
-        gliding = false
     }
     // En descendant sur la barre : elle ne bouge pas si la catégorie est déjà entièrement visible (comme le guide) ;
     // en la parcourant : la catégorie choisie reste en 3e position.
@@ -495,6 +496,7 @@ private fun ProgRow(l: ProgLine, playing: Boolean, recs: List<Rec>, nowMs: Long)
             kotlinx.coroutines.coroutineScope {
                 launch { ls.animateScrollBy(s - cur, spec) }
                 launch { frameX.animateTo(fx, spec) }
+                launch { delay(LIME_WAIT); gliding = false }
             }
         }
         gliding = false
@@ -579,6 +581,7 @@ private val STRIP_W = 160.dp
 private val STRIP_GAP = 8.dp
 private val STRIP_PAD = 24.dp
 private val STRIP_TOP = 14.dp
+private const val LIME_WAIT = 110L   // la glissade dure 260 ms, dont les 3/4 du chemin dans les 110 premières
 
 // Cadre de sélection qui glisse : cadre épais aux couleurs du thème, petit éclat (Sky Glass) et légère lueur autour.
 @Composable
@@ -620,7 +623,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
     val shape = RoundedCornerShape(10.dp)
     // Carte choisie : grandit légèrement, le cadre et le fond clair apparaissent en fondu.
     val g by androidx.compose.animation.core.animateFloatAsState(
-        if (focused && (still || !Th.tinted)) 1f else 0f, androidx.compose.animation.core.tween(if (!Th.tinted) 260 else if (focused && still) 120 else 60), label = "stripGrow"
+        if (focused && (still || !Th.tinted)) 1f else 0f, androidx.compose.animation.core.tween(if (!Th.tinted) 260 else if (focused && still) 100 else 60), label = "stripGrow"
     )
     // Plus d'élévation : toutes les cartes au même niveau, même hauteur. Le cadre est dessiné à part (StripFrame) et glisse.
     Column(
