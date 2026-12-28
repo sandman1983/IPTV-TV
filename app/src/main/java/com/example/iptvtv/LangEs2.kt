@@ -109,7 +109,6 @@ Will record => Se grabará
 All channels => Todos los canales
 PLAYING => VIENDO
 OK ON A SHOW · REMIND OR RECORD => OK: AVISO O GRABACIÓN
-REMIND => AVISO
 Programs => Programas
 scheduled => programado
 recording => grabando

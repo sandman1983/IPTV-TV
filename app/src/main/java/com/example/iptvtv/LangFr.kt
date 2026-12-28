@@ -848,7 +848,6 @@ Will record => Sera enregistré
 All channels => Toutes les chaînes
 PLAYING => EN LECTURE
 OK ON A SHOW · REMIND OR RECORD => OK : RAPPEL OU ENREGISTREMENT
-REMIND => RAPPEL
 Programs => Programmes
 scheduled => prévu
 recording => en cours

@@ -523,7 +523,9 @@ private fun ProgRow(l: ProgLine, playing: Boolean, recs: List<Rec>, nowMs: Long)
         ) {
             itemsIndexed(l.progs, key = { _, p -> p.start }) { i, p ->
                 val live = p.start <= nowMs
-                val day = dayLabel(p.start, nowMs)
+                // Au-delà de demain : jour court (« mer. 20:00 »), la date complète est écrite en haut.
+                val far = p.start - nowMs > 48 * 3600_000L || dayLabel(p.start, nowMs).let { it != today && it != tr("Tomorrow") }
+                val day = if (far) java.text.SimpleDateFormat("EEE", Lang.loc).format(java.util.Date(p.start)) else dayLabel(p.start, nowMs)
                 val id = "${l.ch.id}_${p.start}"
                 StripTile(
                     l.ch, p, 0, false, i == l.idx, i == l.idx, playing && live, nowMs,
@@ -687,8 +689,8 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
         ) {
             CardLine(time ?: niceName(ch.name), nameCol, 14, if (hcF) FontWeight.Bold else FontWeight.SemiBold, focused, Modifier.weight(1f, fill = false))
             // Déjà prévu : on le voit sur la carte.
-            if (rec && p != null) RecMark(ch.id, p, Modifier.padding(start = 8.dp), onLight = hcF)
-            if (rem) UpMark(tr("REMIND"), if (hcF) Th.focusText else Th.sel)
+            if (rec && p != null) RecMark(ch.id, p, Modifier.padding(start = 6.dp), onLight = hcF)
+            if (rem) UpMark(if (hcF) Th.focusText else Th.sel, Modifier.padding(start = 6.dp))
             if (playing) {
                 Spacer(Modifier.width(6.dp))
                 EqBars(if (hcF) Th.focusText else Th.sel)

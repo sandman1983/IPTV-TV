@@ -4566,16 +4566,8 @@ fun VMenuIcon(kind: String, f: Boolean) {
             }
             // Rappel : cloche (barrée = retirer).
             "bell", "unbell" -> {
-                val p = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(w * 0.14f, w * 0.70f); lineTo(w * 0.86f, w * 0.70f)
-                    cubicTo(w * 0.74f, w * 0.60f, w * 0.76f, w * 0.48f, w * 0.75f, w * 0.38f)
-                    cubicTo(w * 0.73f, w * 0.06f, w * 0.27f, w * 0.06f, w * 0.25f, w * 0.38f)
-                    cubicTo(w * 0.24f, w * 0.48f, w * 0.26f, w * 0.60f, w * 0.14f, w * 0.70f)
-                    close()
-                }
-                drawPath(p, col, style = st)
+                bell(col, sw)
                 if (kind == "unbell") ln(0.12f, 0.92f, 0.88f, 0.10f)
-                ln(0.43f, 0.86f, 0.57f, 0.86f)
             }
             // Enregistrer : anneau et point plein (barré = annuler).
             "rec", "unrec" -> {

@@ -1038,7 +1038,7 @@ fun ChannelPanel(
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                                 )
                                 if (hasR) RecMark(fc.id, u, Modifier.padding(start = 8.dp), onLight = sel && Th.solidFocus)
-                                if (hasM) UpMark(tr("REMIND"), GOLD)
+                                if (hasM) UpMark(if (sel && Th.solidFocus) Th.focusText else GOLD, Modifier.padding(start = 8.dp))
                                 Spacer(Modifier.width(10.dp))
                                 Text(durTxt, color = if (sel && Th.solidFocus) Th.focusSub else upSub, fontSize = 12.sp, maxLines = 1, softWrap = false)
                             }
@@ -1507,15 +1507,25 @@ fun SearchScreen(
 // Guide : une colonne par chaîne (logo, programme en cours, programmes suivants)
 // ---------------------------------------------------------------------------
 
-// Petite pastille "REMIND" sur une ligne de la liste Up next.
-@Composable
-fun UpMark(t: String, c: Color) {
-    Text(
-        t, color = c, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, softWrap = false,
-        modifier = Modifier.padding(start = 8.dp).border(1.dp, c, buttonSh(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp)
-    )
+// Cloche du rappel : la même dans les panneaux (VMenuIcon) et à côté d'un programme (UpMark).
+fun androidx.compose.ui.graphics.drawscope.DrawScope.bell(col: Color, sw: Float) {
+    val w = size.width
+    val p = androidx.compose.ui.graphics.Path().apply {
+        moveTo(w * 0.14f, w * 0.70f); lineTo(w * 0.86f, w * 0.70f)
+        cubicTo(w * 0.74f, w * 0.60f, w * 0.76f, w * 0.48f, w * 0.75f, w * 0.38f)
+        cubicTo(w * 0.73f, w * 0.06f, w * 0.27f, w * 0.06f, w * 0.25f, w * 0.38f)
+        cubicTo(w * 0.24f, w * 0.48f, w * 0.26f, w * 0.60f, w * 0.14f, w * 0.70f)
+        close()
+    }
+    drawPath(p, col, style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+    drawLine(col, androidx.compose.ui.geometry.Offset(w * 0.43f, w * 0.86f), androidx.compose.ui.geometry.Offset(w * 0.57f, w * 0.86f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
 }
 
+// Rappel prévu pour ce programme : petite cloche, sans mot ni cadre (le mot coupait l'heure sur les cartes).
+@Composable
+fun UpMark(c: Color, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier.size(14.dp)) { bell(c, 1.6.dp.toPx()) }
+}
 
 // "Today", "Tomorrow" ou "Mon 30 Nov" pour une heure donnée.
 fun dayLabel(ms: Long, nowMs: Long): String {
