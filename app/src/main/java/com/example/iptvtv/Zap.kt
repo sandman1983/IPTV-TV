@@ -609,7 +609,7 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                         minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        if (p == null) "" else "${hm(p.start)} – ${hm(p.stop)}  ·  " + (if (live) tr(zDur(p.stop - nowMs) + " left") else tr("in " + zDur(p.start - nowMs))),
+                        if (p == null) "" else "${hm(p.start)} – ${hm(p.stop)}  ·  " + (if (live) zDur(p.stop - nowMs) else tr("in " + zDur(p.start - nowMs))),
                         color = if (Th.tinted) inkSub else Th.desc, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                     Box(Modifier.fillMaxWidth().height(18.dp), contentAlignment = Alignment.CenterStart) {
