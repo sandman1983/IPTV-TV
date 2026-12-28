@@ -1002,7 +1002,8 @@ fun rememberCardPreview(ch: List<Channel>, curId: Int?): CardPreview {
         val id = cp.focusId
         val c = if (id != null) ch.firstOrNull { it.id == id } else null
         val on = ctx.getSharedPreferences("iptv_player", 0).getBoolean("cardPreview", true)
-        if (c != null && on && c.id != curId) {
+        // Abonnement à une seule connexion : pas d'aperçu, il couperait la chaîne en cours.
+        if (c != null && on && c.id != curId && OneLine.key(c.url).isEmpty()) {
             delay(1500) // l'aperçu ne démarre qu'après 1,5 s sur la même carte (défilement fluide, moins de connexions)
             try {
                 val su = StreamHdr.split(c.url)

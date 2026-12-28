@@ -951,7 +951,8 @@ fun App() {
     }
     // Surveillance du flux (comme Sparkle) : roue de chargement pendant l'attente, et reconnexion complète
     // si le flux reste bloqué 5 s (chargement sans fin) ou si l'image est figée (la position n'avance plus).
-    // Au plus 3 tentatives d'affilée ; le compteur repart à zéro après 20 s de lecture normale.
+    // 3 tentatives rapprochées, puis une toutes les 15 à 30 s avec le message habituel. Le compteur repart à zéro après 20 s de lecture
+    // normale, et pour chaque nouvelle chaîne (rien ne reste de la précédente).
     var bufShow by remember { mutableStateOf(false) }
     LaunchedEffect(exo) {
         var stuckMs = 0L
@@ -961,6 +962,7 @@ fun App() {
         var lastPos = -1L
         var lastItem: Any? = null
         var hadReady = false
+        var lastUri = ""
         while (true) {
             delay(500)
             val playing = exo.playWhenReady && exo.currentMediaItem != null
@@ -968,6 +970,8 @@ fun App() {
             // Nouvelle chaîne (zapping) : le chargement normal du début ne montre pas la roue.
             val item = exo.currentMediaItem
             if (item !== lastItem) { lastItem = item; hadReady = false }
+            val uri = item?.localConfiguration?.uri?.toString().orEmpty()
+            if (uri != lastUri) { lastUri = uri; stuckMs = 0; frozenMs = 0; okMs = 0; attempts = 0; lastPos = -1L }
             if (st == Player.STATE_READY) hadReady = true
             val buffering = playing && st == Player.STATE_BUFFERING
             // Roue seulement pour un vrai blocage : la chaîne jouait déjà et attend depuis plus d'1,5 s.
@@ -980,8 +984,13 @@ fun App() {
             lastPos = pos
             if (okMs >= 20000) attempts = 0
             // Timeshift : le lecteur lit nos fichiers, la reconnexion au fournisseur se fait dans Tshift.
-            if ((stuckMs >= 5000 || frozenMs >= 5000) && attempts < 3 && !Tshift.active) {
+            // Après 3 essais : seulement le direct voulu, app à l'écran, et sans pause imposée par le système (son pris par une autre app).
+            val slow = attempts >= 3
+            val late = if (!slow) 5000L else if (attempts < 7) 15_000L else 30_000L
+            if ((stuckMs >= late || frozenMs >= late) && !Tshift.active && (!slow || (uri == liveUri[0] && liveWanted && RecService.seen &&
+                    exo.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE && OneLine.holder(uri) == null))) {
                 attempts++
+                if (slow) playErr = "No response from the server\nThe stream is offline or too slow"
                 stuckMs = 0
                 frozenMs = 0
                 okMs = 0

@@ -1224,11 +1224,11 @@ fun PSwitch(title: String, sub: String, on: Boolean, onToggle: () -> Unit, autoF
 
 // Dossier des enregistrements, lisible : nom du disque et dossier (au lieu de « 1A2B-3C4D:Films »).
 fun folderName(c: android.content.Context, uri: String): String {
-    if (uri.isBlank()) return "On the Shield"
+    if (uri.isBlank()) return "On this device"
     return try {
         val id = android.provider.DocumentsContract.getTreeDocumentId(Uri.parse(uri))
         val vol = id.substringBefore(':'); val dir = id.substringAfter(':', "").replace("/", " › ")
-        val disk = if (vol == "primary") "On the Shield" else if (android.os.Build.VERSION.SDK_INT < 24) "Drive" else
+        val disk = if (vol == "primary") "On this device" else if (android.os.Build.VERSION.SDK_INT < 24) "Drive" else
             (c.getSystemService(android.content.Context.STORAGE_SERVICE) as android.os.storage.StorageManager).storageVolumes
                 .firstOrNull { it.uuid == vol }?.getDescription(c)?.ifBlank { null } ?: "Drive not connected"
         if (dir.isBlank()) disk else "$disk · $dir"
@@ -2186,7 +2186,7 @@ private fun LazyListScope.sleepMinutes() {
         item { PRadio(if (m < 60) "$m minutes" else if (m % 60 == 0) (if (m == 60) "1 hour" else "${m / 60} hours") else "${m / 60} h ${m % 60} min",
             if (on == m) "Stops at " + hm(SleepTimer.at) else "", on == m, { SleepTimer.set(m) }, autoFocus = on == m) }
     }
-    item { PInfo("The sound fades out and the screen goes black. The Shield then goes to sleep by itself. A recording continues.") }
+    item { PInfo("The sound fades out and the screen goes black. The device then goes to sleep by itself. A recording continues.") }
 }
 
 // Réglages > Parental lock. Le code est demandé d'abord si l'app est verrouillée (les réglages ont pu rester libres).
@@ -3753,7 +3753,7 @@ fun SettingsHub(
             item { PValue("Channel list style", CHSEL_NAMES[chSelMode()], { page = "pick_chsel" }) }
             // Guide : ce qui s'affiche dans la colonne des chaînes.
             item { PValue("Guide channel column", GCH_NAMES[Th.guideCh.coerceIn(0, 2)], { page = "pick_gch" }) }
-            item { PrefSwitch("Preview on Home cards", "Uses an extra connection", "cardPreview", true) }
+            item { PrefSwitch("Preview in Search", "Needs 2 connections", "cardPreview", true) }
             item { PHeader("Online services") }
             item {
                 // Clés des services d'infos en ligne (TMDB, OMDb, OpenSubtitles), regroupées sur une page.

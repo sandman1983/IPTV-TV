@@ -283,7 +283,7 @@ object Dvr {
     fun due(ctx: Context, r: Rec, cfg: Cfg): Boolean {
         val now = System.currentTimeMillis()
         if (now >= r.stop + cfg.recStop * 60000L) {
-            val why = waits.remove(r.id) ?: if (r.id in OneLine.waited) "Another recording was using your connection" else "The Shield was off or Elite TV could not start"
+            val why = waits.remove(r.id) ?: if (r.id in OneLine.waited) "Another recording was using your connection" else "The device was off or Elite TV could not start"
             if (loadRecs(ctx).none { it.id == r.id && it.state == "scheduled" }) return false
             update(ctx, r.id) { if (it.state == "scheduled") it.copy(state = "failed", note = why) else it }
             RecNews.add(ctx, r.id)

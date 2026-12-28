@@ -623,4 +623,5 @@ Switch version automatically => Cambiar de versión automáticamente
 When a channel stops working => Cuando un canal deja de funcionar
 Switched to {} => Versión en uso: {}
 No other version works => Ninguna otra versión funciona
+The device was off or Elite TV could not start => El dispositivo estaba apagado o Elite TV no pudo arrancar
 """
