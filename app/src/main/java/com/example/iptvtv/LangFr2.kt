@@ -382,9 +382,9 @@ Only a GitHub folder works here. For one logo: Edit channel, Change logo. => Seu
 The folder can't be read. Is the drive connected? => Dossier illisible. Le disque est-il branché ?
 Not enough space for the logos. => Pas assez de place pour les logos.
 The list can't be read right now. Try again in a moment. => Liste illisible pour l'instant. Réessayer dans un moment.
-# Thème Electric
-Electric => Électrique
-Violet blue, solid yellow selections => Violet-bleu, sélection jaune pleine
+# Thème Neon
+Neon => Néon
+Black, straight lines, lime selections => Noir, lignes droites, sélection citron vert
 No photo found => Aucune photo trouvée
 The connection was lost for {n} min => Connexion perdue pendant {} min
 the connection was lost for {n} min => connexion perdue pendant {} min

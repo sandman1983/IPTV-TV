@@ -9,7 +9,6 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -295,7 +294,7 @@ private fun RailGlyph(kind: Int, col: Color) {
             15 -> {
                 // Séries : écran avec une pile d'épisodes derrière
                 val r = w * 0.08f
-                drawRoundRect(col, Offset(w * 0.08f, w * 0.30f), androidx.compose.ui.geometry.Size(w * 0.84f, w * 0.56f), androidx.compose.ui.geometry.CornerRadius(r, r), style = Stroke(sw))
+                drawRoundRect(col, Offset(w * 0.08f, w * 0.30f), androidx.compose.ui.geometry.Size(w * 0.84f, w * 0.56f), cornerR(r, r), style = Stroke(sw))
                 drawLine(col, Offset(w * 0.18f, w * 0.18f), Offset(w * 0.82f, w * 0.18f), sw, StrokeCap.Round)
                 drawLine(col, Offset(w * 0.28f, w * 0.07f), Offset(w * 0.72f, w * 0.07f), sw, StrokeCap.Round)
                 drawPath(androidx.compose.ui.graphics.Path().apply {
@@ -305,7 +304,7 @@ private fun RailGlyph(kind: Int, col: Color) {
             14 -> {
                 // Films : clap de cinéma
                 val r = w * 0.08f
-                drawRoundRect(col, Offset(w * 0.08f, w * 0.40f), androidx.compose.ui.geometry.Size(w * 0.84f, w * 0.50f), androidx.compose.ui.geometry.CornerRadius(r, r), style = Stroke(sw))
+                drawRoundRect(col, Offset(w * 0.08f, w * 0.40f), androidx.compose.ui.geometry.Size(w * 0.84f, w * 0.50f), cornerR(r, r), style = Stroke(sw))
                 val path = androidx.compose.ui.graphics.Path().apply {
                     moveTo(w * 0.10f, w * 0.30f); lineTo(w * 0.86f, w * 0.10f)
                 }

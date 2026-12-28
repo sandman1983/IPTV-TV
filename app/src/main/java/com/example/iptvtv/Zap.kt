@@ -28,8 +28,6 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -87,7 +85,7 @@ private const val Z_FADE = 150f
 // Pas de vrai flou sous Android 11 : verre teinté.
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.zGlassPill(l: Float, t: Float, w: Float, b: Float, fill: Color, edge: Color) {
     val h = size.height - t - b
-    val cr = androidx.compose.ui.geometry.CornerRadius(26.dp.toPx())
+    val cr = cornerR(26.dp.toPx())
     val o = androidx.compose.ui.geometry.Offset(l, t)
     val sz = androidx.compose.ui.geometry.Size(w, h)
     // Exactement comme les tuiles au repos des listes : fond TILE_DARK + fin liseré "verre" (glassEdge).
@@ -96,6 +94,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.zGlassPill(l: Float
         Brush.linearGradient(listOf(Th.edge(0.30f), edge.copy(alpha = 0.16f), Th.edge(0.04f)), start = o, end = androidx.compose.ui.geometry.Offset(l + w, t + h)),
         o, sz, cr, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx())
     )
+    if (Th.tinted) drawRoundRect(Th.sel, o, sz, cr, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
     // Même éclat que la barre du match : coin haut gauche, et plus discret en bas à droite.
     inset(l, t, size.width - l - w, b) { drawEdgeLight(RoundedCornerShape(26.dp)) }
 }
@@ -530,7 +529,7 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
     // autres thèmes = verre avec liseré de la couleur du thème.
     // Comme la liste « Recent » : carte sombre et texte clair dans tous les thèmes ; seule la couleur du cadre change
     // (blanc en High Contrast, couleur du thème sinon).
-    // Electric : carte choisie en bloc plein (jaune), texte sombre.
+    // Neon : carte choisie en bloc plein (jaune), texte sombre.
     val ink = if (Th.tinted) Th.focusText else Th.text
     val inkSub = if (Th.tinted) Th.focusSub else Th.sub
     val acc = if (Th.tinted) Th.focusText else if (Th.solidFocus) Th.focusBg else Th.sel
@@ -547,7 +546,7 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                         fc.copy(alpha = 0.16f * (1f - k / 6f)),
                         topLeft = androidx.compose.ui.geometry.Offset(-d, -d),
                         size = androidx.compose.ui.geometry.Size(size.width + 2 * d, size.height + 2 * d),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(15.dp.toPx() + d),
+                        cornerRadius = cornerR(15.dp.toPx() + d),
                         style = androidx.compose.ui.graphics.drawscope.Stroke(1.3.dp.toPx())
                     )
                 }
@@ -556,7 +555,7 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                 drawRoundRect(
                     fc, topLeft = androidx.compose.ui.geometry.Offset(sw / 2f, sw / 2f),
                     size = androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(15.dp.toPx() - sw / 2f),
+                    cornerRadius = cornerR(15.dp.toPx() - sw / 2f),
                     style = androidx.compose.ui.graphics.drawscope.Stroke(sw)
                 )
             }
@@ -569,13 +568,15 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                 .background(Th.night(235))
                 // Cadre : petit éclat de verre (réglage "Selection shine") ; sinon l'ancien cadre.
                 // Cadre du thème (comme avant) ; le petit éclat est ajouté par-dessus si "Selection shine" est activé.
-                .background(if (Th.tinted) fc else Th.wash(fc, 0.14f))
+                // Neon : bloc plein à droite de l'image ; noir sous l'image et le logo.
+                .then(if (Th.tinted) Modifier.drawBehind { val x = 165.dp.toPx(); drawRect(fc, topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = androidx.compose.ui.geometry.Size(size.width - x, size.height)) }
+                    else Modifier.background(Th.wash(fc, 0.14f)))
         ) {
             Row(
                 // Changement de chaîne (comme Sky / Google TV / Netflix) : rien ne bouge dans la carte ; le texte change
                 // tout de suite, seule l'image passe de l'ancienne à la nouvelle en fondu enchaîné (0,2 s).
                 // (Droite / Gauche sur les programmes : le contenu glisse, c'est voulu.)
-                Modifier.fillMaxSize().padding(start = 36.dp, end = 22.dp).graphicsLayer {
+                Modifier.fillMaxSize().padding(start = if (Th.tinted) 14.dp else 36.dp, end = 22.dp).graphicsLayer {
                     translationX = sl * 60.dp.toPx()
                     alpha = 1f - kotlin.math.abs(sl) * 0.8f
                 },
@@ -587,6 +588,11 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                         androidx.compose.animation.Crossfade(targetState = picKey, animationSpec = tween(200), label = "zpic") { k ->
                             if (k.startsWith("art|")) ArtBg(logo = ch.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty())
                             else ProgPic(k, Modifier.fillMaxSize()) { ArtBg(logo = ch.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty()) }
+                        }
+                        // Neon : logo posé sur l'image, sans rond derrière (comme les cartes de l'accueil).
+                        if (Th.tinted && ch.icon.isNotBlank()) {
+                            CornerShade()
+                            EvenLogo(ch.icon, ch.invert, 36.dp, 20.dp, Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = 5.dp))
                         }
                     }
                 }
@@ -629,7 +635,7 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
         }
         // Logo dans un cercle, à cheval sur le bord gauche de l'image : hors du fondu, il ne clignote pas ;
         // il change tout de suite de chaîne (comme le badge de chaîne de Sky / Apple TV).
-        LogoCircle(ch, 48.dp, Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
+        if (!Th.tinted) LogoCircle(ch, 48.dp, Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
         // Flèches sur les bords de la carte.
         // Flèches : rond centré sur le trait du cadre, dessiné par-dessus (jamais caché).
         if (ev > 0) ZArrow("‹", Modifier.align(Alignment.CenterStart).offset(x = (-13).dp).zIndex(2f))
@@ -660,7 +666,7 @@ private fun ZArrow(t: String, modifier: Modifier) {
 @Composable
 fun LogoCircle(ch: Channel, s: Dp, modifier: Modifier = Modifier) {
     Box(
-        modifier.size(s).clip(CircleShape).background(Color(0xFF14181F)).border(1.5.dp, Color(0x59FFFFFF), CircleShape),
+        modifier.size(s).then(if (Th.tinted) Modifier else Modifier.clip(CircleShape).background(Color(0xFF14181F)).border(1.5.dp, Color(0x59FFFFFF), CircleShape)),
         contentAlignment = Alignment.Center
     ) {
         if (ch.icon.isNotBlank()) {

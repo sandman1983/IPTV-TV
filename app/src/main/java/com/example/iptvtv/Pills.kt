@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,7 +33,7 @@ import java.util.Locale
 // l'onglet choisi est une pastille pleine de la couleur du thème. Tout suit le thème (4 thèmes + contraste élevé).
 
 // Même arrondi que les tuiles du guide (9 dp) : onglets moins "pilule".
-private val PILL = RoundedCornerShape(9.dp)
+private val PILL get() = RoundedCornerShape(9.dp)
 
 // Fond plein de l'onglet choisi, et couleur du texte posé dessus (sombre sur une couleur claire, blanc sinon).
 fun pillFill(): Color = if (Th.solidFocus) Th.focusBg else Th.sel
@@ -218,7 +217,7 @@ fun Modifier.glassFrame(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f
     if (g <= 0.01f) this
     // Cadre du thème (comme avant) + petit éclat de verre par-dessus, posé sur le cadre (réglage "Selection shine").
     // (sélections rectangulaires seulement : les ronds gardent leur cadre seul)
-    else if (Th.shine && shape !== androidx.compose.foundation.shape.CircleShape)
+    else if (Th.shine && shape !== CircleShape)
         // L'éclat est le modificateur extérieur : il se dessine après (donc au-dessus) le cadre.
         this.drawWithContent { drawContent(); drawGlint(shape, g, width.toPx(), false) }.glassFrameOld(shape, g, width)
     else this.glassFrameOld(shape, g, width)
@@ -288,7 +287,7 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlint(
 // Éclat du bord des panneaux (comme la barre du match) : vif sur un coin du haut, plus discret sur le coin opposé du bas.
 // mirror = coin haut droit + bas gauche (bandeau d'info : la vignette couvre le coin haut gauche). Suit "Selection shine".
 fun androidx.compose.ui.graphics.drawscope.DrawScope.drawEdgeLight(shape: androidx.compose.ui.graphics.Shape, mirror: Boolean = false) {
-    if (!Th.shine) return
+    if (!Th.shine || Th.tinted) return     // Neon : traits nets, sans reflets
     val sw = 1.5.dp.toPx()
     withTransform({ if (mirror) scale(-1f, 1f) }) { drawGlint(shape, 1f, sw, false) }
     withTransform({ if (mirror) scale(1f, -1f) else rotate(180f) }) { drawGlint(shape, 0.55f, sw, false) }
@@ -356,9 +355,9 @@ fun Modifier.cardClick(f: Boolean, onClick: () -> Unit): Modifier = this.drawBeh
     if (f) {
         val m = 4.dp.toPx()
         drawRoundRect(
-            Color.Black.copy(alpha = if (Th.tinted) 0.24f else 0.12f), topLeft = androidx.compose.ui.geometry.Offset(-m, -m),
+            Color.Black.copy(alpha = 0.12f), topLeft = androidx.compose.ui.geometry.Offset(-m, -m),
             size = androidx.compose.ui.geometry.Size(size.width + 2 * m, size.height + 2 * m),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx())
+            cornerRadius = cornerR(14.dp.toPx())
         )
     }
 }.clickable(androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onClick() }

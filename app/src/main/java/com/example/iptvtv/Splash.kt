@@ -122,7 +122,7 @@ private class SplashView(ctx: android.content.Context) : android.view.SurfaceVie
     }
 
     // ----- Outils -----
-    private val gold = if (Th.electric) 0xFFFFD60A.toInt() else 0xFFE6BE62.toInt()
+    private val gold = if (Th.tinted) 0xFFC6FF1A.toInt() else 0xFFE6BE62.toInt()
     private val cx = 960f
     private val cy = 446f
     private val rr = 214f
@@ -141,7 +141,9 @@ private class SplashView(ctx: android.content.Context) : android.view.SurfaceVie
     private val add = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD)
     // Lueur ronde de rayon 1, placée et agrandie au dessin (rien n'est recréé à chaque image).
     private fun g(a: Float, r: Int, gr: Int, b: Int) =
-        android.graphics.Color.argb(a255(a), r, gr, b)
+        // Neon : la même ouverture, en citron vert.
+        if (Th.tinted && r > b + 20) android.graphics.Color.argb(a255(a), (r * 0.78f).toInt(), minOf(255f, gr * 1.12f).toInt(), (b * 0.3f).toInt())
+        else android.graphics.Color.argb(a255(a), r, gr, b)
     private val glow = android.graphics.Paint().apply {
         isDither = true
         shader = android.graphics.RadialGradient(

@@ -22,8 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -123,8 +121,8 @@ private fun CtrlIcon(kind: Int, col: Color, modifier: Modifier = Modifier) {
             8 -> {
                 // Versions : deux écrans superposés (comme « Sources »)
                 val st = androidx.compose.ui.graphics.drawscope.Stroke(sw * 0.9f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                drawRoundRect(col, O(w * 0.30f, h * 0.06f), S(w * 0.64f, h * 0.50f), androidx.compose.ui.geometry.CornerRadius(2.5.dp.toPx()), style = st)
-                drawRoundRect(col, O(w * 0.06f, h * 0.38f), S(w * 0.64f, h * 0.50f), androidx.compose.ui.geometry.CornerRadius(2.5.dp.toPx()))
+                drawRoundRect(col, O(w * 0.30f, h * 0.06f), S(w * 0.64f, h * 0.50f), cornerR(2.5.dp.toPx()), style = st)
+                drawRoundRect(col, O(w * 0.06f, h * 0.38f), S(w * 0.64f, h * 0.50f), cornerR(2.5.dp.toPx()))
             }
             6 -> {
                 // Options de lecture (audio, sous-titres, image) : trois réglettes avec curseurs
@@ -135,7 +133,7 @@ private fun CtrlIcon(kind: Int, col: Color, modifier: Modifier = Modifier) {
             }
             else -> {
                 val st = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                drawRoundRect(col, O(sw / 2, h * 0.14f), S(w - sw, h * 0.72f), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()), style = st)
+                drawRoundRect(col, O(sw / 2, h * 0.14f), S(w - sw, h * 0.72f), cornerR(3.dp.toPx()), style = st)
                 drawArc(col, 40f, 280f, false, O(w * 0.2f, h * 0.34f), S(w * 0.26f, h * 0.32f), style = st)
                 drawArc(col, 40f, 280f, false, O(w * 0.56f, h * 0.34f), S(w * 0.26f, h * 0.32f), style = st)
             }
@@ -487,7 +485,7 @@ private fun GBlock(
     ) {
         // Disponible dans le VOD : petite icône ▶ au bout de la tuile (Lecture sur la télécommande ouvre sa page).
         if (vod && w > 60.dp) Box(
-            Modifier.align(Alignment.CenterEnd).size(18.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            Modifier.align(Alignment.CenterEnd).size(18.dp).clip(CircleShape)
                 .background(if (f && Th.solidFocus) (if (Th.white) Color(0x40FFFFFF) else Color(0x33000000)) else Th.w(0x40)),
             contentAlignment = Alignment.Center
         ) {
@@ -1172,7 +1170,7 @@ fun EpgGrid(
                 }
             }
             // Voile sombre uni sur toute la vidéo (sans dégradé, donc sans séparation visible).
-            .background(Th.deep(0xE6))
+            .background(Th.night(0xE6))
     ) {
     // Menu vertical à gauche : le guide commence après lui ; en haut, le titre et les catégories.
     // Menu de gauche ouvert (plus large) : tout le guide glisse vers la droite, au même rythme que le menu (comme TiviMate).
@@ -1247,7 +1245,7 @@ fun EpgGrid(
             }
         }
         // Voile plus sombre derrière la grille (chaînes + tuiles) : la vidéo ne se voit presque plus entre les lignes.
-        Row(Modifier.weight(1f).fillMaxWidth().background(Brush.verticalGradient(0f to Th.deep(0x59), 0.12f to Th.deep(0x8C), 1f to Th.deep(0x8C)))) {
+        Row(Modifier.weight(1f).fillMaxWidth().background(Brush.verticalGradient(0f to Th.night(0x59), 0.12f to Th.night(0x8C), 1f to Th.night(0x8C)))) {
             // Bord droit de la grille : les tuiles s'effacent en fondu au lieu d'être coupées net.
             Column(
                 Modifier.weight(1f).fillMaxHeight()
@@ -1446,14 +1444,13 @@ fun EpgGrid(
                                     // Chaque chaîne dans sa case, comme les tuiles des programmes (même hauteur, coins, liseré « verre ») ;
                                     // la chaîne choisie est plus claire, teintée de la couleur du thème (lu au dessin).
                                     Modifier.width(lw).fillMaxHeight().padding(start = 10.dp, top = 4.dp, bottom = 4.dp).clip(RoundedCornerShape(9.dp))
-                                        // Electric : case bleu nuit, les logos de toutes les couleurs s'y voient.
-                                        .background(if (Th.tinted) Th.logoTile else Th.cell.copy(alpha = 0.96f))
+                                        .background(Th.cell.copy(alpha = 0.96f))
                                         .glassEdge(RoundedCornerShape(9.dp), 0f)
                                         .drawBehind {
                                             if (sel?.first?.id == ch.id && Th.tinted) {
                                                 val sw = 2.5.dp.toPx()
                                                 drawRoundRect(Th.sel, androidx.compose.ui.geometry.Offset(sw / 2f, sw / 2f), androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw),
-                                                    androidx.compose.ui.geometry.CornerRadius(9.dp.toPx() - sw / 2f), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+                                                    cornerR(9.dp.toPx() - sw / 2f), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
                                             } else if (sel?.first?.id == ch.id) {
                                                 drawRect(Th.w(0x33))
                                                 drawRect(Th.wash(Th.sel, 0.16f))
@@ -2021,7 +2018,7 @@ private val GridLeftClip = object : androidx.compose.ui.graphics.Shape {
         p.addRoundRect(
             androidx.compose.ui.geometry.RoundRect(
                 0f, v, size.width, size.height - v,
-                topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(r), bottomLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(r)
+                topLeftCornerRadius = cornerR(r), bottomLeftCornerRadius = cornerR(r)
             )
         )
         p.addRect(androidx.compose.ui.geometry.Rect(r, 0f, size.width, size.height))
@@ -2058,7 +2055,7 @@ fun PlayBar(
             // La tuile
             Box(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth().height(PB_TILE_H)
-                    .clip(RoundedCornerShape(16.dp)).background(BIG_TILE).glassEdge(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(16.dp)).background(BIG_TILE).glassEdge(RoundedCornerShape(16.dp)).neonEdge(RoundedCornerShape(16.dp))
                     // Éclat en haut à droite et en bas à gauche (avant : en haut à gauche, caché derrière la vignette).
                     .edgeLight(RoundedCornerShape(16.dp), mirror = true)
             )

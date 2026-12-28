@@ -37,14 +37,14 @@ fun androidx.compose.ui.Modifier.infoFadeSame(): androidx.compose.ui.Modifier = 
 
 // Grande tuile flottante (liste "Zapping", bandeau d'info, mini lecteur) : même noir que les tuiles des listes,
 // en un peu plus sombre (88 %), fin liseré "verre", coins arrondis. Utilisée quand le style "Zapping list" est choisi.
-val BIG_TILE: Color get() = if (Th.white) Color(0xF5F6F8FA) else if (Th.tinted) Color(0xF22B1A8C) else Th.night(0xEB)   // 92 %
+val BIG_TILE: Color get() = if (Th.white) Color(0xF5F6F8FA) else if (Th.tinted) Color(0xE6000000) else Th.night(0xEB)   // 92 %
 // Bandeau d'info et mini lecteur toujours dans la tuile flottante, quel que soit le style de la liste des chaînes.
 val bigTileOn: Boolean get() = true
 // Bandeau d'info et mini lecteur dans la tuile : même haut (8 dp), même rangée (vignette, numéro, textes),
 // et même zone du bas (40 dp : conseils du bandeau / barre + heures du mini lecteur) -> rien ne bouge en passant de l'un à l'autre.
 val TILE_BOTTOM = 40.dp
 fun androidx.compose.ui.Modifier.bigTile(): androidx.compose.ui.Modifier {
-    val sh = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+    val sh = RoundedCornerShape(20.dp)
     // 10 dp du bas, 24 dp des côtés.
     return this.padding(start = 24.dp, end = 24.dp, bottom = 10.dp)
         .then(if (Th.shine) androidx.compose.ui.Modifier.shine(sh) else androidx.compose.ui.Modifier).clip(sh).background(BIG_TILE)
@@ -76,7 +76,7 @@ fun OutlinedName(
     }
 }
 
-// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, 12 Electric (seuls Original, High Contrast et Electric sont proposés)
+// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, 14 Neon (seuls Original, High Contrast et Neon sont proposés)
 // Tous les écrans lisent ces couleurs ; quand le thème change, ils se redessinent tout seuls.
 object Th {
     var mode by mutableStateOf(0)
@@ -165,30 +165,21 @@ object Th {
     // Pastille du focus presque blanche (High Contrast) : un logo blanc posé dessus reçoit un contour ou devient sombre.
     val paleFocus: Boolean get() = eff == 7 || tinted
     // Fond des tuiles flottantes et des voiles posés sur la vidéo : noir. a = opacité, de 0 à 255.
-    fun night(a: Int): Color = if (electric) veil.copy(alpha = a / 255f) else Color(a shl 24)
-    val electric: Boolean get() = eff == 12
-    // Thème teinté : ni noir ni doré nulle part.
-    val tinted: Boolean get() = electric
-    // Voile posé sur la vidéo : violet presque noir (jamais la couleur vive du thème, qui cachait l'image).
-    val veil: Color get() = Color(0xFF0C0630)
-    // Fond des pages pleines (accueil, enregistrements) : la couleur du thème.
-    val page: Color get() = if (tinted) bgBottom else night(255)
-    // Fond du guide, posé sur la vidéo.
-    fun deep(a: Int): Color = if (tinted) Color((a shl 24) or 0x22147A) else night(a)
-    // Case des logos : bleu nuit, les logos rouges, verts, bleus ou blancs s'y voient tous.
-    val logoTile: Color get() = Color(0xFF130A3D)
-    // Fondus des lecteurs (enregistrements, films) : noirs, comme dans Original.
-    val over: Color get() = if (tinted) Color.Black else bgBottom
-    // Voile léger de la couleur choisie sur une carte. Electric : blanc (du jaune sur du violet ferait du gris).
-    fun wash(c: Color, a: Float): Color = if (tinted) Color.White.copy(alpha = (a * 1.5f).coerceAtMost(1f)) else c.copy(alpha = a)
-    // Fonds gris foncé posés sur la vidéo (messages, pastilles) : la couleur du thème dans Electric.
+    fun night(a: Int): Color = Color(a shl 24)
+    // Thème Neon. (Les réglages « if (Th.tinted) » de l'app : fondus courts et légers, sélections en bloc plein.)
+    val tinted: Boolean get() = eff == 14
+    // Voile posé sur la vidéo.
+    val veil: Color get() = Color.Black
+    // Voile léger de la couleur choisie sur une carte.
+    fun wash(c: Color, a: Float): Color = c.copy(alpha = a)
+    // Fonds gris foncé posés sur la vidéo (messages, pastilles) : celle du thème dans Neon.
     fun dusk(c: Color): Color = if (tinted) chip.copy(alpha = c.alpha) else c
-    // Dernières couleurs chaudes hors palette : la couleur du thème dans Electric.
+    // Dernières couleurs chaudes hors palette : celle du thème dans Neon.
     fun warm(c: Color): Color = if (tinted) accentSoft else c
     // Couleur des noms de chaînes : l'accent du thème ; en High Contrast un bleu clair, pour les distinguer des programmes (blancs).
-    val chanName: Color get() = if (eff == 7) Color(0xFF8CC8FF) else if (tinted) time else sel
-    // Liseré d'une sélection pleine : acier en High Contrast, ton sur ton dans Electric.
-    val rim: List<Color> get() = if (tinted) listOf(focusBg, Color.White, focusBg, accentSoft) else listOf(Color(0xFF6E7C92), Color(0xFFDCE3EE), Color(0xFF55627A), Color(0xFFAEB9C9))
+    val chanName: Color get() = if (eff == 7) Color(0xFF8CC8FF) else if (tinted) Color.White else sel
+    // Liseré d'une sélection pleine : acier en High Contrast, uni dans Neon.
+    val rim: List<Color> get() = if (tinted) listOf(focusBg, focusBg) else listOf(Color(0xFF6E7C92), Color(0xFFDCE3EE), Color(0xFF55627A), Color(0xFFAEB9C9))
     val black: Boolean get() = mode == 2
 
     fun load(ctx: Context) {
@@ -204,8 +195,8 @@ object Th {
         mode = when (ctx.getSharedPreferences("iptv_player", 0).getString("theme", "black")) {
             // Deux thèmes : Original (ex-Black) et High Contrast. Les anciens choix (Dark, Midnight Teal…) reviennent à Original.
             "contrast" -> 7
-            "electric" -> 12
-            // Sunset, Midnight Sapphire, Midnight Ruby, Frost, Cinema et Nebula retirés : reviennent à Original.
+            "neon" -> 14
+            // Electric, Sunset, Midnight Sapphire, Midnight Ruby, Frost, Cinema et Nebula retirés : reviennent à Original.
             else -> 2
         }
     }
@@ -213,7 +204,7 @@ object Th {
     fun set(ctx: Context, m: Int) {
         mode = m
         ctx.getSharedPreferences("iptv_player", 0).edit()
-            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; 12 -> "electric"; 10 -> "aurora"; else -> "dark" }).apply()
+            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; 14 -> "neon"; 10 -> "aurora"; else -> "dark" }).apply()
     }
 
     // 5 = Midnight Teal, 6 = Amber Noir : couleurs dans TEAL / AMBER ci-dessous (sinon reprend Slate / Black).
@@ -339,52 +330,53 @@ object Th {
         "mvCell" to 0xFF000000L,
         "nowLine" to 0xFFFFFFFFL
     )
-    // Electric (28/12) : violet-bleu franc (jamais presque noir), sélection en bloc jaune plein, chaînes bleu clair.
-    private val ELECTRIC: Map<String, Long> = mapOf(
+    // Neon (28/12) : noir, angles droits (Corners.kt), contours fins, sélection en bloc citron vert plein, texte noir.
+    // Les logos restent transparents, toujours sur du noir : jamais de case ni de plaque derrière.
+    private val NEON: Map<String, Long> = mapOf(
         "text" to 0xFFFFFFFFL,
-        "sub" to 0xFFCFC8FFL,
-        "accent" to 0xFFFFD60AL,
-        "accentSoft" to 0xFFFFE978L,
-        "focusBg" to 0xFFFFD60AL,
-        "focusText" to 0xFF14093FL,
-        "focusSub" to 0xFF43320AL,
-        "tile" to 0xF04531B8L,
-        "tileCur" to 0xFF5B45D6L,
-        "panel" to 0xF72B1A8CL,
-        "panel2" to 0xF7311F9AL,
-        "panel3" to 0xF726167FL,
-        "scrim" to 0x2E0C0630L,
-        "header" to 0xFF2B1A8CL,
-        "headerBox" to 0xFF3B28A6L,
-        "bgBottom" to 0xFF2B1A8CL,
-        "bgMid" to 0xF22B1A8CL,
-        "gradTop" to 0x800C0630L,
-        "gradMid" to 0x4D0C0630L,
-        "barTrack" to 0x59FFFFFFL,
-        "barFill" to 0xFFFFD60AL,
-        "selTint" to 0x38FFFFFFL,
-        "selLine" to 0x80FFD60AL,
-        "sel" to 0xFFFFD60AL,
-        "cardBg" to 0xFF4531B8L,
-        "iconBg" to 0xFF3B28A6L,
-        "desc" to 0xFFE9E5FFL,
-        "time" to 0xFF9FE8FFL,
-        "gold" to 0xFFFFE978L,
-        "goldSoft" to 0xFFFFE978L,
-        "popup" to 0xF5311F9AL,
-        "cell" to 0xFF4531B8L,
-        "cellLive" to 0xFF5B45D6L,
-        "chip" to 0xFF3B28A6L,
-        "guideBg" to 0xDE2B1A8CL,
-        "logoA" to 0xFF4F3BC4L,
-        "logoB" to 0xFF3B28A6L,
-        "divider" to 0xFF5A48C8L,
+        "sub" to 0xFFB4B8AEL,
+        "accent" to 0xFFC6FF1AL,
+        "accentSoft" to 0xFFE3FF8CL,
+        "focusBg" to 0xFFC6FF1AL,
+        "focusText" to 0xFF0A0F00L,
+        "focusSub" to 0xFF2E3B00L,
+        "tile" to 0xF0101010L,
+        "tileCur" to 0xFF2A3300L,
+        "panel" to 0xF7000000L,
+        "panel2" to 0xF70A0A0AL,
+        "panel3" to 0xF7050505L,
+        "scrim" to 0x2E000000L,
+        "header" to 0xFF000000L,
+        "headerBox" to 0xFF141414L,
+        "bgBottom" to 0xFF000000L,
+        "bgMid" to 0xF2000000L,
+        "gradTop" to 0x80000000L,
+        "gradMid" to 0x4D000000L,
+        "barTrack" to 0x4DFFFFFFL,
+        "barFill" to 0xFFC6FF1AL,
+        "selTint" to 0x38C6FF1AL,
+        "selLine" to 0x80C6FF1AL,
+        "sel" to 0xFFC6FF1AL,
+        "cardBg" to 0xFF101010L,
+        "iconBg" to 0xFF1A1A1AL,
+        "desc" to 0xFFDEE2D8L,
+        "time" to 0xFFC6FF1AL,
+        "gold" to 0xFFE3FF8CL,
+        "goldSoft" to 0xFFD2E89AL,
+        "popup" to 0xF5080808L,
+        "cell" to 0xFF0C0C0CL,
+        "cellLive" to 0xFF2B2B2BL,
+        "chip" to 0xFF161616L,
+        "guideBg" to 0xE0000000L,
+        "logoA" to 0xFF2A2A2AL,
+        "logoB" to 0xFF161616L,
+        "divider" to 0xFF3A3A3AL,
         "ovMid" to 0xE6000000L,
         "ovEnd" to 0xFF000000L,
         "ovTop" to 0xEE000000L,
-        "mvCell" to 0xFF22147AL,
-        "lime" to 0xFFFFD60AL,
-        "nowLine" to 0xFFFFD60AL
+        "mvCell" to 0xFF080808L,
+        "lime" to 0xFFC6FF1AL,
+        "nowLine" to 0xFFC6FF1AL
     )
     // Aurora : presque noir violacé, sélection lavande, barres cyan.
     private val AURORA: Map<String, Long> = mapOf(
@@ -431,7 +423,7 @@ object Th {
             5 -> TEAL[name]?.let { Color(it) } ?: Color(slate)
             6 -> AMBER[name]?.let { Color(it) } ?: Color(black)
             7 -> CONTRAST[name]?.let { Color(it) } ?: Color(dark)
-            12 -> ELECTRIC[name]?.let { Color(it) } ?: Color(black)
+            14 -> NEON[name]?.let { Color(it) } ?: Color(black)
             10 -> AURORA[name]?.let { Color(it) } ?: Color(black)
             else -> pick(dark, light, black, slate, sky)
         }
@@ -514,12 +506,12 @@ fun AlwaysDark() {
 }
 
 // Logo de chaîne dans le thème White : plaque sombre derrière (beaucoup de logos sont blancs). Rien dans les autres thèmes.
-fun androidx.compose.ui.Modifier.logoPlate(): androidx.compose.ui.Modifier = if (!Th.white && !Th.tinted) this else drawBehind {
+fun androidx.compose.ui.Modifier.logoPlate(): androidx.compose.ui.Modifier = if (!Th.white) this else drawBehind {
     val dx = 4.dp.toPx(); val dy = 3.dp.toPx()
     drawRoundRect(
-        if (Th.tinted) Th.logoTile else Color(0xFF2A3038), topLeft = androidx.compose.ui.geometry.Offset(-dx, -dy),
+        Color(0xFF2A3038), topLeft = androidx.compose.ui.geometry.Offset(-dx, -dy),
         size = androidx.compose.ui.geometry.Size(size.width + 2 * dx, size.height + 2 * dy),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx())
+        cornerRadius = cornerR(5.dp.toPx())
     )
 }
 
@@ -601,7 +593,7 @@ fun androidx.compose.ui.Modifier.glass(shape: androidx.compose.ui.graphics.Shape
     this.background(
         androidx.compose.ui.graphics.Brush.linearGradient(
             listOf(
-                androidx.compose.ui.graphics.lerp(Th.cellLive, if (Th.tinted) Color.White else Th.sel, 0.10f).copy(alpha = 0.88f),
+                androidx.compose.ui.graphics.lerp(Th.cellLive, Th.sel, 0.10f).copy(alpha = 0.88f),
                 Th.cell.copy(alpha = 0.92f)
             ),
             start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
@@ -623,7 +615,8 @@ fun androidx.compose.ui.Modifier.glass(shape: androidx.compose.ui.graphics.Shape
 
 // Seulement le fin liseré clair du style "verre" (sans le dégradé du fond).
 fun androidx.compose.ui.Modifier.glassEdge(shape: androidx.compose.ui.graphics.Shape, f: Float = 0f): androidx.compose.ui.Modifier =
-    this.border(
+    if (Th.tinted) this.border(1.dp, Color.White.copy(alpha = 0.26f * (1f - f)), shape)     // Neon : contour fin et net
+    else this.border(
         1.dp,
         androidx.compose.ui.graphics.Brush.linearGradient(
             listOf(
@@ -639,13 +632,13 @@ fun androidx.compose.ui.Modifier.glassEdge(shape: androidx.compose.ui.graphics.S
 
 // Fondus derrière la barre d'info, le mini lecteur et les listes latérales (Recent, Zapping, lecteur d'un match) :
 // longue pente douce, moins sombre, sans bord visible sur la vidéo.
-// Panneau à droite (réglages, recherche, outils) : l'image se fond dans le panneau. Electric : seulement près du panneau.
+// Panneau à droite (réglages, recherche, outils) : l'image se fond dans le panneau. Neon : seulement près du panneau.
 fun sideVeil(): androidx.compose.ui.graphics.Brush =
     if (Th.tinted) androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 0.66f to Color.Transparent, 0.88f to Th.guideBg.copy(alpha = 0.4f), 1f to Th.guideBg)
     else androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 0.55f to Th.guideBg.copy(alpha = 0.55f), 1f to Th.guideBg)
 
 object Fade {
-    // Electric : un peu plus léger.
+    // Neon : un peu plus léger.
     private fun n(a: Int): Color = Th.night(if (Th.tinted) a * 78 / 100 else a)
     private fun v() = arrayOf(
         0f to Color.Transparent, 0.18f to n(0x12), 0.38f to n(0x40),

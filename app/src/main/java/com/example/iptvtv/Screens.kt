@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.verticalScroll
@@ -91,7 +90,7 @@ val TILE_DARK: Color get() = if (Th.tinted) Th.cell.copy(alpha = 0.92f) else Th.
 val CH_BG: Color get() = if (Th.perf) Th.guideBgP else Th.guideBg.copy(alpha = 0.82f)
 // Côté infos : le sombre de la liste s'efface vers la droite (vers la vignette du programme), la vidéo y reste bien visible.
 val CH_FADE: Brush get() = if (Th.perf) Brush.horizontalGradient(listOf(Th.guideBgP, Th.guideBgP))
-    // Electric : voile sombre et léger, les tuiles bleues s'en détachent ; plus soutenu à droite, sous la description.
+    // Neon : voile sombre et léger, les tuiles bleues s'en détachent ; plus soutenu à droite, sous la description.
     else if (Th.tinted) Brush.horizontalGradient(0f to Th.night(115), 0.38f to Th.night(140), 0.5f to Th.night(184), 1f to Th.night(173))
     else Brush.horizontalGradient(
         // Voile plus fort à droite (description) : le texte reste lisible même sur une image claire.
@@ -116,6 +115,8 @@ fun FocusRow(
     grow: Boolean = true,
     // glass = cadre "verre" fin (comme les cartes) au lieu du cadre doré.
     glass: Boolean = false,
+    // Neon : largeur gardée noire à gauche de la ligne choisie, sous le logo (0 = bloc plein partout).
+    logoW: androidx.compose.ui.unit.Dp = 0.dp,
     content: @Composable RowScope.() -> Unit
 ) {
     var f by remember { mutableStateOf(false) }
@@ -151,7 +152,7 @@ fun FocusRow(
                         fc.copy(alpha = 0.16f * (1f - k / 6f)),
                         topLeft = androidx.compose.ui.geometry.Offset(-d, -d),
                         size = androidx.compose.ui.geometry.Size(size.width + 2 * d, size.height + 2 * d),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r + d),
+                        cornerRadius = cornerR(r + d),
                         style = androidx.compose.ui.graphics.drawscope.Stroke(1.3.dp.toPx())
                     )
                 }
@@ -159,15 +160,21 @@ fun FocusRow(
                 drawRoundRect(
                     fc, topLeft = androidx.compose.ui.geometry.Offset(sw / 2f, sw / 2f),
                     size = androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(r - sw / 2f),
+                    cornerRadius = cornerR(r - sw / 2f),
                     style = androidx.compose.ui.graphics.drawscope.Stroke(sw)
                 )
                 val ins = sw + 3.dp.toPx()
-                val ir = androidx.compose.ui.geometry.CornerRadius((r - ins).coerceAtLeast(2.dp.toPx()))
+                val ir = cornerR((r - ins).coerceAtLeast(2.dp.toPx()))
                 val io = androidx.compose.ui.geometry.Offset(ins, ins)
                 val isz = androidx.compose.ui.geometry.Size(size.width - 2 * ins, size.height - 2 * ins)
-                // Electric : bloc plein, texte sombre.
-                if (Th.tinted) { drawRoundRect(fc, cornerRadius = androidx.compose.ui.geometry.CornerRadius(r)); return@drawBehind }
+                // Neon : bloc plein, texte sombre.
+                if (Th.tinted) {
+                    drawRect(Color.Black)
+                    val x = logoW.toPx()
+                    drawRect(fc, topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = androidx.compose.ui.geometry.Size(size.width - x, size.height))
+                    drawRect(fc, topLeft = androidx.compose.ui.geometry.Offset(sw / 2f, sw / 2f), size = androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+                    return@drawBehind
+                }
                 drawRoundRect(TILE_DARK, topLeft = io, size = isz, cornerRadius = ir)
                 // White : la ligne choisie est un bloc sombre plein, texte blanc.
                 drawRoundRect(if (Th.white) fc else Th.wash(fc, 0.14f), topLeft = io, size = isz, cornerRadius = ir)
@@ -811,7 +818,7 @@ fun ChannelPanel(
                             0.dp, 0.dp, tile = true,
                             // Contraste élevé : ligne choisie blanche, texte sombre et fin cadre verre (comme les cartes et le guide).
                             tileColor = Th.cell, tileCorner = 9.dp, tileBorder = GOLD, tileVPad = 3.dp, soft = !Th.solidFocus, grow = Th.listGrow && !Th.perf,
-                            glass = true
+                            glass = true, logoW = if (showNums) 124.dp else 84.dp
                         ) {
                             val rf = LocalRowSel.current
                             val rfHc = Th.tinted && rf // sinon ligne choisie sombre (style « Recent ») : couleurs claires partout
@@ -822,14 +829,14 @@ fun ChannelPanel(
                             ) {
                                 if (showNums) {
                                     Text(
-                                        "${numOf[c.id] ?: 0}", color = fcolor(GRAY, Color(0xFF45557A)), fontSize = 18.sp,
+                                        "${numOf[c.id] ?: 0}", color = if (Th.tinted) GRAY else fcolor(GRAY, Color(0xFF45557A)), fontSize = 18.sp,
                                         fontWeight = FontWeight.Medium, maxLines = 1,
                                         modifier = Modifier.width(40.dp)
                                     )
                                 }
                                 // Contraste élevé : fin contour d'ombre autour du logo (ligne choisie blanche : les logos blancs restent visibles).
                                 Box(Modifier.size(66.dp, 44.dp).padding(horizontal = 6.dp, vertical = 5.dp)) {
-                                    if (c.icon.isNotBlank()) ShadowLogo(c.icon, c.invert, Modifier.fillMaxSize(), halo = Th.solidFocus, w = 54.dp, h = 34.dp)
+                                    if (c.icon.isNotBlank()) ShadowLogo(c.icon, c.invert, Modifier.fillMaxSize(), halo = Th.solidFocus && !Th.tinted, w = 54.dp, h = 34.dp)
                                     // Favori : petite étoile dans le coin du logo.
                                     if (c.id in Favs.ids) Text("\u2605", color = Th.sel, fontSize = 10.sp, lineHeight = 10.sp, modifier = Modifier.align(Alignment.TopStart).offset(x = (-5).dp, y = (-4).dp))
                                 }
@@ -979,7 +986,7 @@ fun ChannelPanel(
                         .clip(RoundedCornerShape(14.dp))
                         // Même fond sombre et même liseré au repos et quand on le parcourt : seul le léger agrandissement le signale.
                         .background(TILE_DARK)
-                        .glassEdge(RoundedCornerShape(14.dp))
+                        .glassEdge(RoundedCornerShape(14.dp)).neonEdge(RoundedCornerShape(14.dp))
                         // Même éclat que le bandeau d'info et les panneaux : coin haut gauche, plus discret en bas à droite.
                         .edgeLight(RoundedCornerShape(14.dp))
                         .padding(horizontal = 12.dp, vertical = if (Th.upList) 6.dp else 12.dp)
@@ -1371,7 +1378,7 @@ fun SearchScreen(
                     androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
                         val col = if (listening) Color(0xFF14213D) else if (mf) GOLD else Th.text
                         val sw = 2.dp.toPx()
-                        drawRoundRect(col, androidx.compose.ui.geometry.Offset(size.width * 0.35f, 0f), androidx.compose.ui.geometry.Size(size.width * 0.3f, size.height * 0.58f), androidx.compose.ui.geometry.CornerRadius(size.width * 0.15f))
+                        drawRoundRect(col, androidx.compose.ui.geometry.Offset(size.width * 0.35f, 0f), androidx.compose.ui.geometry.Size(size.width * 0.3f, size.height * 0.58f), cornerR(size.width * 0.15f))
                         drawArc(col, 0f, 180f, false, androidx.compose.ui.geometry.Offset(size.width * 0.18f, size.height * 0.2f), androidx.compose.ui.geometry.Size(size.width * 0.64f, size.height * 0.55f), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
                         drawLine(col, androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.75f), androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.95f), sw)
                     }

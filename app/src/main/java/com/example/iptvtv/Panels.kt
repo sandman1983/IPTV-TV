@@ -17,8 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -114,7 +112,7 @@ private fun SNavIcon(id: String, col: Color) {
             drawLine(col, androidx.compose.ui.geometry.Offset(w * x1, w * y1), androidx.compose.ui.geometry.Offset(w * x2, w * y2), sw, androidx.compose.ui.graphics.StrokeCap.Round)
         fun rr(x: Float, y: Float, rw: Float, rh: Float) = drawRoundRect(
             col, androidx.compose.ui.geometry.Offset(w * x, w * y), androidx.compose.ui.geometry.Size(w * rw, w * rh),
-            androidx.compose.ui.geometry.CornerRadius(w * 0.1f), style = st
+            cornerR(w * 0.1f), style = st
         )
         val c0 = androidx.compose.ui.geometry.Offset(w / 2f, w / 2f)
         when (id) {
@@ -195,7 +193,7 @@ private fun ToolIcon(label: String, col: Color) {
             drawLine(col, androidx.compose.ui.geometry.Offset(w * x1, w * y1), androidx.compose.ui.geometry.Offset(w * x2, w * y2), sw, androidx.compose.ui.graphics.StrokeCap.Round)
         fun rr(x: Float, y: Float, rw: Float, rh: Float) = drawRoundRect(
             col, androidx.compose.ui.geometry.Offset(w * x, w * y), androidx.compose.ui.geometry.Size(w * rw, w * rh),
-            androidx.compose.ui.geometry.CornerRadius(w * 0.1f), style = st
+            cornerR(w * 0.1f), style = st
         )
         fun up(y0: Float, y1: Float) { ln(0.5f, y1, 0.5f, y0); ln(0.28f, y0 + 0.22f, 0.5f, y0); ln(0.72f, y0 + 0.22f, 0.5f, y0) }
         fun down(y0: Float, y1: Float) { ln(0.5f, y0, 0.5f, y1); ln(0.28f, y1 - 0.22f, 0.5f, y1); ln(0.72f, y1 - 0.22f, 0.5f, y1) }
@@ -446,7 +444,7 @@ fun RecTag(modifier: Modifier = Modifier) {
 // Enregistrement programmé (pas commencé). onLight : posé sur une ligne choisie claire.
 @Composable
 fun RecRing(modifier: Modifier = Modifier, onLight: Boolean = false) {
-    Box(modifier.size(10.dp).border(2.dp, if (onLight || Th.white) Color(0xFFC4302B) else if (Th.tinted) Color.White else Color(0xFFFF6A64), CircleShape))
+    Box(modifier.size(10.dp).border(2.dp, if (onLight || Th.white) Color(0xFFC4302B) else Color(0xFFFF6A64), CircleShape))
 }
 // L'un ou l'autre, selon que cette chaîne enregistre ce programme en ce moment.
 @Composable
@@ -3743,7 +3741,7 @@ fun SettingsHub(
             sub = { v -> if (v.isEmpty()) "Same as this device" else "" }
         )
         "display" -> PanelShell("Display", { back() }, actions = { PButton("Done", { back() }) }) {
-            item { PValue("Theme", when (Th.mode) { 7 -> "High Contrast"; 12 -> "Electric"; else -> "Original" }, { page = "theme" }, autoFocus = true) }
+            item { PValue("Theme", when (Th.mode) { 7 -> "High Contrast"; 14 -> "Neon"; else -> "Original" }, { page = "theme" }, autoFocus = true) }
             item { PValue("Language", Lang.ALL.firstOrNull { it.first == Lang.pick }?.let { own(it.second) } ?: "Automatic", { page = "pick_lang" }) }
             item {
                 val shown = RailPrefs.ALL.count { it !in RailPrefs.hidden }
@@ -3838,7 +3836,7 @@ fun SettingsHub(
             val opts = listOf(
                 Triple(2, "Original", "Pure black background, theme-coloured selections"),
                 Triple(7, "High Contrast", "Near-black, solid white selections"),
-                Triple(12, "Electric", "Violet blue, solid yellow selections")
+                Triple(14, "Neon", "Black, straight lines, lime selections")
             )
             PanelShell("Theme", { leave() }, false) {
                 item { PInfo("Move through the themes to preview them live. OK keeps it, Back cancels.") }

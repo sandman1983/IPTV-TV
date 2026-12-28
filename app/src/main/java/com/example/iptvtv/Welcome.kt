@@ -10,7 +10,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -190,7 +189,7 @@ private fun WIcon(kind: Int, col: Color) {
                 ln(0.34f, 0.50f, 0.66f, 0.50f)
             }
             3 -> {
-                drawRoundRect(col, Offset(w * 0.25f, w * 0.06f), Size(w * 0.5f, w * 0.88f), androidx.compose.ui.geometry.CornerRadius(w * 0.1f), style = st)
+                drawRoundRect(col, Offset(w * 0.25f, w * 0.06f), Size(w * 0.5f, w * 0.88f), cornerR(w * 0.1f), style = st)
                 ln(0.44f, 0.80f, 0.56f, 0.80f)
             }
             else -> {

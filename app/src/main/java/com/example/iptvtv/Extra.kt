@@ -9,7 +9,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
@@ -167,7 +166,7 @@ private fun RecCard(
                 }
                 if (f && showPlay) {
                     Box(
-                        Modifier.align(Alignment.Center).size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color.White)
+                        Modifier.align(Alignment.Center).size(28.dp).clip(CircleShape).background(Color.White)
                             .drawBehind {
                                 // Triangle "play" centré dans le cercle (léger décalage vers la droite pour l'équilibre optique)
                                 val tw = size.width * 0.34f
@@ -475,7 +474,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
         }
     }
 
-    Box(Modifier.fillMaxSize().background(if (Th.light) Color(0xFFF2F2F2) else Th.page).background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Th.header, 0.25f to Th.bgMid, 1f to Th.bgMid))) {
+    Box(Modifier.fillMaxSize().background(if (Th.light) Color(0xFFF2F2F2) else Th.night(255)).background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Th.header, 0.25f to Th.bgMid, 1f to Th.bgMid))) {
     // Fond discret : lueur dorée en haut à droite et anneaux fins comme le logo
     androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
         val gold = Th.sel

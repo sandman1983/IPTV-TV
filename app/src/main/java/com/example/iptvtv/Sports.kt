@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -1072,10 +1071,10 @@ fun SportsScreen(
             for (k in 1..3) {
                 val g = (5 - k).dp.toPx() * 1.6f
                 drawRoundRect(gold.copy(alpha = 0.05f * k), androidx.compose.ui.geometry.Offset(size.width - SPORT_END.toPx() - mw - g, SPORT_TOP.toPx() - g),
-                    androidx.compose.ui.geometry.Size(mw + 2 * g, mw * 9f / 16f + 2 * g), androidx.compose.ui.geometry.CornerRadius(10.dp.toPx() + g))
+                    androidx.compose.ui.geometry.Size(mw + 2 * g, mw * 9f / 16f + 2 * g), cornerR(10.dp.toPx() + g))
             }
             drawRoundRect(Color.Transparent, androidx.compose.ui.geometry.Offset(size.width - SPORT_END.toPx() - mw, SPORT_TOP.toPx()),
-                androidx.compose.ui.geometry.Size(mw, mw * 9f / 16f), androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
+                androidx.compose.ui.geometry.Size(mw, mw * 9f / 16f), cornerR(10.dp.toPx()),
                 blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
             drawContent()
         }) {
@@ -2590,7 +2589,7 @@ private fun SidePanel(p: Float, right: Boolean, content: @Composable ColumnScope
                 .width(340.dp).heightIn(max = maxHeight - 64.dp)
                 .clip(RoundedCornerShape(22.dp))
                 .background(if (Th.tinted) BIG_TILE else Th.night(204))
-                .border(1.dp, Th.edge(0.10f), RoundedCornerShape(22.dp))
+                .border(1.dp, Th.edge(0.10f), RoundedCornerShape(22.dp)).neonEdge(RoundedCornerShape(22.dp))
                 // Éclat du bord comme la barre du match : coin haut gauche, et plus discret en bas à droite (réglage « Selection shine »).
                 .then(if (Th.shine) Modifier.shine(RoundedCornerShape(22.dp), 1f, width = 1.5.dp, glow = false).drawWithContent {
                     drawContent()
@@ -2629,7 +2628,7 @@ private fun PlayerRow(on: Boolean, fixedH: androidx.compose.ui.unit.Dp? = null, 
                         fc.copy(alpha = 0.16f * (1f - k / 6f)),
                         topLeft = androidx.compose.ui.geometry.Offset(-d, -d),
                         size = androidx.compose.ui.geometry.Size(size.width + 2 * d, size.height + 2 * d),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx() + d),
+                        cornerRadius = cornerR(12.dp.toPx() + d),
                         style = androidx.compose.ui.graphics.drawscope.Stroke(1.3.dp.toPx())
                     )
                 }

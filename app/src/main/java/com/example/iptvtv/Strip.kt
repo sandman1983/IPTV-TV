@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.animateFloat
@@ -278,7 +277,7 @@ fun ChannelStrip(
     ) {
         // Fondu comme le Replay : l'écran s'assombrit à gauche et en bas pour lire les infos ; la vidéo reste visible en haut à droite.
         val base = if (Th.tinted) Th.veil else Th.bgBottom
-        val vk = if (Th.tinted) 0.72f else 1f      // Electric : voile sombre et léger
+        val vk = if (Th.tinted) 0.72f else 1f      // Neon : voile sombre et léger
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.98f * vk), 0.32f to base.copy(alpha = 0.91f * vk), 0.51f to base.copy(alpha = 0.64f * vk), 0.69f to base.copy(alpha = 0.25f * vk), 0.87f to base.copy(alpha = 0.06f * vk), 1f to Color.Transparent)))
         // Coin haut gauche (derrière les infos) encore un peu plus sombre, qui s'estompe en arc de cercle.
         Box(Modifier.fillMaxSize().drawBehind {
@@ -431,7 +430,7 @@ private fun StripFrame(a: Float, modifier: Modifier) {
                 fc.copy(alpha = a),
                 topLeft = androidx.compose.ui.geometry.Offset(-g, -g),
                 size = androidx.compose.ui.geometry.Size(size.width + 2 * g, size.height + 2 * g),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r),
+                cornerRadius = cornerR(r),
                 style = androidx.compose.ui.graphics.drawscope.Stroke(sw)
             )
             for (k in 1..5) {
@@ -440,7 +439,7 @@ private fun StripFrame(a: Float, modifier: Modifier) {
                     fc.copy(alpha = 0.16f * a * (1f - k / 6f)),
                     topLeft = androidx.compose.ui.geometry.Offset(-d, -d),
                     size = androidx.compose.ui.geometry.Size(size.width + 2 * d, size.height + 2 * d),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx() + d),
+                    cornerRadius = cornerR(10.dp.toPx() + d),
                     style = androidx.compose.ui.graphics.drawscope.Stroke(1.3.dp.toPx())
                 )
             }
@@ -467,7 +466,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             // Comme la liste « Recent » : carte choisie sombre (comme les autres), juste teintée de la couleur du thème
             // (blanc en High Contrast) ; le texte reste blanc. Le cadre et sa lueur glissent par-dessus (StripFrame).
             .background(TILE_DARK)
-            // Electric : carte choisie en bloc plein (jaune), texte sombre.
+            // Neon : carte choisie en bloc plein (jaune), texte sombre.
             .background(if (Th.tinted) Th.focusBg.copy(alpha = g) else Th.wash(if (Th.solidFocus) Th.focusBg else Th.sel, 0.14f * g))
             .border(
                 1.dp,

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.layout.onPlaced
@@ -1895,7 +1894,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            // Electric : fondus plus courts, l'image reste vive.
+            // Neon : fondus plus courts, l'image reste vive.
             if (Th.tinted) {
                 Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base, 0.14f to base.copy(alpha = 0.74f), 0.32f to base.copy(alpha = 0.3f), 0.5f to Color.Transparent)))
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.12f), 0.1f to Color.Transparent, 0.76f to Color.Transparent, 0.92f to base.copy(alpha = 0.72f), 1f to base)))
@@ -2840,7 +2839,16 @@ private fun DetailPage(
                     for (k in 0 until 5) { try { rq(key).requestFocus(); break } catch (e: Exception) { }; delay(16) }
                 }
             }
-            androidx.compose.foundation.lazy.LazyColumn(state = ls, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 200.dp)) {
+            // Bas pressé pendant le chargement : l'écran 2 s'ouvre dès que la distribution (ou les titres similaires) est là. Une seule pression suffit.
+            // (La marge du bas = un écran : l'écran 2 peut toujours monter tout en haut ; trop courte, il s'ouvrait sans se voir.)
+            var wantMore by remember(v) { mutableStateOf(false) }
+            LaunchedEffect(wantMore, cast, sims) {
+                if (!wantMore) return@LaunchedEffect
+                if (!cast.isNullOrEmpty()) { wantMore = false; goRow("cast#${lastIn[0]}", true) }
+                else if (cast != null && !sims.isNullOrEmpty()) { wantMore = false; goRow("sim#${lastIn[1]}", true) }
+                else if (cast != null && sims != null) wantMore = false
+            }
+            androidx.compose.foundation.lazy.LazyColumn(state = ls, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp)) {
                 item(key = "head") {
                     // Comme Netflix / Apple TV : logo, infos, résumé et boutons en bas à gauche ; l'image occupe le haut de l'écran.
                     // L'élément fait la hauteur de l'écran : le titre « Movies » reste en haut, le reste est poussé vers le bas.
@@ -2868,11 +2876,12 @@ private fun DetailPage(
                         if (credits.isNotEmpty()) Text(credits, color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp).widthIn(max = 680.dp))
                         // Bas depuis les boutons : la dernière photo choisie dans la distribution (la 1re au début).
                         Row(Modifier.padding(top = 14.dp).onPreviewKeyEvent { ev ->
-                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && !cast.isNullOrEmpty()) {
+                            if (ev.type != KeyEventType.KeyDown) false
+                            else if (ev.key == Key.DirectionDown) {
                                 // Écran 2 toujours (la distribution n'est plus visible en bas de l'écran 1).
-                                goRow("cast#${lastIn[0]}", true)
+                                if (!cast.isNullOrEmpty()) goRow("cast#${lastIn[0]}", true) else wantMore = true
                                 true
-                            } else false
+                            } else { wantMore = false; false }
                         }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             HBtn(mainLabel, "play", mainReq, prog, onFocused = { toTop() }) { mainAct() }
                             if (movieResumable) IconBtn("From start", "restart", null, onFocused = { toTop() }) { onPlayMovie(v, true) }
@@ -3034,7 +3043,7 @@ private fun DetailPage(
                     for (k2 in 0 until 8) { try { rq(k).requestFocus(); break } catch (e: Exception) { }; delay(16) }
                 }
             }
-            androidx.compose.foundation.lazy.LazyColumn(state = ls, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 300.dp)) {
+            androidx.compose.foundation.lazy.LazyColumn(state = ls, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp)) {
                 item(key = "head") {
                     Column(Modifier.fillMaxWidth().padding(start = 48.dp, top = 10.dp, end = 24.dp)) {
                         PillTitle("Series", nowMs)
@@ -3433,7 +3442,7 @@ private fun DIcon(kind: String, col: Color) {
             }
             "trailer" -> {
                 // Pellicule avec un petit triangle "lecture"
-                drawRoundRect(col, androidx.compose.ui.geometry.Offset(w * 0.06f, w * 0.2f), androidx.compose.ui.geometry.Size(w * 0.88f, w * 0.6f), androidx.compose.ui.geometry.CornerRadius(w * 0.1f), style = st)
+                drawRoundRect(col, androidx.compose.ui.geometry.Offset(w * 0.06f, w * 0.2f), androidx.compose.ui.geometry.Size(w * 0.88f, w * 0.6f), cornerR(w * 0.1f), style = st)
                 drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.42f, w * 0.36f); lineTo(w * 0.64f, w * 0.5f); lineTo(w * 0.42f, w * 0.64f); close() }, col)
             }
             "plus" -> { ln(0.5f, 0.12f, 0.5f, 0.88f); ln(0.12f, 0.5f, 0.88f, 0.5f) }
@@ -3443,7 +3452,7 @@ private fun DIcon(kind: String, col: Color) {
                 drawArc(col, 180f, 180f, false, androidx.compose.ui.geometry.Offset(w * 0.16f, w * 0.58f), androidx.compose.ui.geometry.Size(w * 0.68f, w * 0.6f), style = st)
             }
             else -> {
-                val r = androidx.compose.ui.geometry.CornerRadius(w * 0.06f)
+                val r = cornerR(w * 0.06f)
                 for ((x, y) in listOf(0.08f to 0.08f, 0.56f to 0.08f, 0.08f to 0.56f, 0.56f to 0.56f))
                     drawRoundRect(col, androidx.compose.ui.geometry.Offset(w * x, w * y), androidx.compose.ui.geometry.Size(w * 0.36f, w * 0.36f), r, style = st)
             }
@@ -3486,7 +3495,7 @@ private fun EpCard(e: Ep, title: String, img: String, w: Triple<Long, Long, Long
             modifier = Modifier.align(Alignment.TopEnd).padding(7.dp).clip(RoundedCornerShape(5.dp)).background(Th.sel).padding(horizontal = 7.dp, vertical = 2.dp)
         )
         if (done) Box(
-            Modifier.align(Alignment.TopEnd).padding(7.dp).size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0x99000000)),
+            Modifier.align(Alignment.TopEnd).padding(7.dp).size(22.dp).clip(CircleShape).background(Color(0x99000000)),
             contentAlignment = Alignment.Center
         ) { Text("\u2713", color = Th.selPic, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
         val showBar = w != null && w.second > 0L && w.first > 5000L && !done
@@ -3651,7 +3660,7 @@ private fun KeyBtn(label: String, w: androidx.compose.ui.unit.Dp, req: FocusRequ
         when (icon) {
             "mic" -> androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
                 val s = size.width; val sw = 1.8.dp.toPx()
-                drawRoundRect(ink, androidx.compose.ui.geometry.Offset(s * 0.34f, s * 0.04f), androidx.compose.ui.geometry.Size(s * 0.32f, s * 0.56f), androidx.compose.ui.geometry.CornerRadius(s * 0.16f))
+                drawRoundRect(ink, androidx.compose.ui.geometry.Offset(s * 0.34f, s * 0.04f), androidx.compose.ui.geometry.Size(s * 0.32f, s * 0.56f), cornerR(s * 0.16f))
                 drawArc(ink, 0f, 180f, false, androidx.compose.ui.geometry.Offset(s * 0.18f, s * 0.26f), androidx.compose.ui.geometry.Size(s * 0.64f, s * 0.5f), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
                 drawLine(ink, androidx.compose.ui.geometry.Offset(s * 0.5f, s * 0.76f), androidx.compose.ui.geometry.Offset(s * 0.5f, s * 0.96f), sw)
             }
@@ -3875,7 +3884,7 @@ private fun SearchPage(
                     // Le micro.
                     val w = r0 * 0.9f
                     val sw = 3.dp.toPx()
-                    drawRoundRect(gold, androidx.compose.ui.geometry.Offset(c.x - w * 0.16f, c.y - w * 0.5f), androidx.compose.ui.geometry.Size(w * 0.32f, w * 0.58f), androidx.compose.ui.geometry.CornerRadius(w * 0.16f))
+                    drawRoundRect(gold, androidx.compose.ui.geometry.Offset(c.x - w * 0.16f, c.y - w * 0.5f), androidx.compose.ui.geometry.Size(w * 0.32f, w * 0.58f), cornerR(w * 0.16f))
                     drawArc(gold, 0f, 180f, false, androidx.compose.ui.geometry.Offset(c.x - w * 0.3f, c.y - w * 0.22f), androidx.compose.ui.geometry.Size(w * 0.6f, w * 0.5f), style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round))
                     drawLine(gold, androidx.compose.ui.geometry.Offset(c.x, c.y + w * 0.28f), androidx.compose.ui.geometry.Offset(c.x, c.y + w * 0.44f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
                 }
@@ -4521,7 +4530,7 @@ fun VMenuIcon(kind: String, f: Boolean) {
                 ln(0.67f, 0.2f, 0.72f, 0.4f); ln(0.67f, 0.2f, 0.48f, 0.26f)
             }
             "clear" -> {
-                drawRoundRect(col, o(0.12f, 0.12f), androidx.compose.ui.geometry.Size(w * 0.76f, w * 0.76f), androidx.compose.ui.geometry.CornerRadius(w * 0.1f), style = st)
+                drawRoundRect(col, o(0.12f, 0.12f), androidx.compose.ui.geometry.Size(w * 0.76f, w * 0.76f), cornerR(w * 0.1f), style = st)
                 ln(0.36f, 0.36f, 0.64f, 0.64f); ln(0.64f, 0.36f, 0.36f, 0.64f)
             }
             "watched" -> eye()
@@ -4531,11 +4540,11 @@ fun VMenuIcon(kind: String, f: Boolean) {
             "list" -> { ln(0.12f, 0.25f, 0.88f, 0.25f); ln(0.12f, 0.5f, 0.88f, 0.5f); ln(0.12f, 0.75f, 0.88f, 0.75f) }
             // Autres versions : deux écrans décalés l'un derrière l'autre.
             "versions" -> {
-                drawRoundRect(col, o(0.1f, 0.34f), androidx.compose.ui.geometry.Size(w * 0.6f, w * 0.48f), androidx.compose.ui.geometry.CornerRadius(w * 0.08f), style = st)
+                drawRoundRect(col, o(0.1f, 0.34f), androidx.compose.ui.geometry.Size(w * 0.6f, w * 0.48f), cornerR(w * 0.08f), style = st)
                 ln(0.3f, 0.18f, 0.82f, 0.18f); ln(0.9f, 0.26f, 0.9f, 0.62f)
             }
             "image" -> {
-                drawRoundRect(col, o(0.1f, 0.18f), androidx.compose.ui.geometry.Size(w * 0.8f, w * 0.64f), androidx.compose.ui.geometry.CornerRadius(w * 0.08f), style = st)
+                drawRoundRect(col, o(0.1f, 0.18f), androidx.compose.ui.geometry.Size(w * 0.8f, w * 0.64f), cornerR(w * 0.08f), style = st)
                 ln(0.18f, 0.72f, 0.42f, 0.46f); ln(0.42f, 0.46f, 0.58f, 0.6f); ln(0.58f, 0.6f, 0.68f, 0.52f); ln(0.68f, 0.52f, 0.84f, 0.72f)
                 drawCircle(col, w * 0.06f, o(0.68f, 0.34f))
             }
@@ -4568,10 +4577,10 @@ fun VMenuIcon(kind: String, f: Boolean) {
                 drawArc(col, -50f, 100f, false, o(0.38f, 0.23f), sz, style = st)
             }
             // Arrêter un enregistrement en cours.
-            "stop" -> drawRoundRect(col, o(0.2f, 0.2f), androidx.compose.ui.geometry.Size(w * 0.6f, w * 0.6f), androidx.compose.ui.geometry.CornerRadius(w * 0.1f))
+            "stop" -> drawRoundRect(col, o(0.2f, 0.2f), androidx.compose.ui.geometry.Size(w * 0.6f, w * 0.6f), cornerR(w * 0.1f))
             // Regarder la chaîne : un écran sur son pied.
             "tv" -> {
-                drawRoundRect(col, o(0.08f, 0.18f), androidx.compose.ui.geometry.Size(w * 0.84f, w * 0.54f), androidx.compose.ui.geometry.CornerRadius(w * 0.09f), style = st)
+                drawRoundRect(col, o(0.08f, 0.18f), androidx.compose.ui.geometry.Size(w * 0.84f, w * 0.54f), cornerR(w * 0.09f), style = st)
                 ln(0.34f, 0.88f, 0.66f, 0.88f)
             }
             "rename" -> {
@@ -4708,7 +4717,7 @@ private fun IconBtn(label: String, icon: String, req: FocusRequester? = null, ba
 private fun CastCircle(p: CastP, req: FocusRequester, onFocused: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.08f else 1f, label = "cc")
-    val sh = androidx.compose.foundation.shape.CircleShape
+    val sh = CircleShape
     Column(
         Modifier.width(96.dp).focusRequester(req).onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }.clickable { onClick() },
         horizontalAlignment = Alignment.CenterHorizontally
@@ -4738,7 +4747,7 @@ private fun CreditCard(c: PCredit, avail: Boolean, req: FocusRequester, onFocuse
             ArtBg()
             Text(c.title, color = Th.text.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 3, modifier = Modifier.align(Alignment.Center).padding(6.dp))
             if (c.poster.isNotBlank()) AsyncImage(model = c.poster, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            if (avail) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Th.sel), contentAlignment = Alignment.Center) {
+            if (avail) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(20.dp).clip(CircleShape).background(Th.sel), contentAlignment = Alignment.Center) {
                 DIcon("play", Th.onSel)
             }
         }

@@ -10,7 +10,6 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -357,7 +356,7 @@ fun ReplayScreen(
     val btnReq = remember { FocusRequester() }
     var btnTick by remember { mutableStateOf(0) }
     val base = if (Th.tinted) Th.veil else Th.bgBottom
-    val vk = if (Th.tinted) 0.78f else 1f      // Electric : voile sombre et léger
+    val vk = if (Th.tinted) 0.78f else 1f      // Neon : voile sombre et léger
     Box(Modifier.fillMaxSize()) {
         // 1. Fond : la vidéo en cours (derrière l'écran), sous des voiles en dégradé.
         // Voiles aux couleurs du thème : texte lisible à gauche et en bas, image visible à droite
@@ -523,7 +522,7 @@ fun ReplayScreen(
                     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp).height(13.dp)) {
                         Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Th.text.copy(alpha = 0.15f)))
                         Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Th.sel))
-                        Box(Modifier.align(Alignment.CenterStart).offset(x = (maxWidth - 13.dp) * frac).size(13.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Th.sel))
+                        Box(Modifier.align(Alignment.CenterStart).offset(x = (maxWidth - 13.dp) * frac).size(13.dp).clip(CircleShape).background(Th.sel))
                     }
                 }
                 // Nouvelle liste à chaque chaîne, déjà placée sur la bonne carte : pas d'aller-retour.

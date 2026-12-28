@@ -613,9 +613,9 @@ Only a GitHub folder works here. For one logo: Edit channel, Change logo. => Aqu
 The folder can't be read. Is the drive connected? => No se puede leer la carpeta. ¿Está conectado el disco?
 Not enough space for the logos. => No hay espacio para los logos.
 The list can't be read right now. Try again in a moment. => No se puede leer la lista ahora. Intentar de nuevo en un momento.
-# Thème Electric
-Electric => Eléctrico
-Violet blue, solid yellow selections => Azul violeta, selección amarilla
+# Thème Neon
+Neon => Neón
+Black, straight lines, lime selections => Negro, líneas rectas, selección verde lima
 No photo found => No se encontró ninguna foto
 The connection was lost for {n} min => Conexión perdida durante {} min
 the connection was lost for {n} min => conexión perdida durante {} min

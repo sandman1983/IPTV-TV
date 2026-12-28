@@ -313,7 +313,7 @@ fun DelayPillView(modifier: androidx.compose.ui.Modifier = androidx.compose.ui.M
         kotlinx.coroutines.delay(8000)
         DelayPill.close()
     }
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(26.dp)
     androidx.compose.foundation.layout.Column(
         modifier.clip(shape).background(if (Th.tinted) BIG_TILE else Th.night(224))
             .border(1.dp, Th.edge(0.25f), shape)

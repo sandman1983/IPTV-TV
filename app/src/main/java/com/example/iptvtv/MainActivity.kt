@@ -8,7 +8,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -21,7 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -1850,7 +1848,7 @@ fun App() {
 
     MaterialTheme(colorScheme = if (Th.light) androidx.compose.material3.lightColorScheme() else darkColorScheme()) {
         // Fond derrière tout : noir pour une vidéo en plein écran, sinon celui du thème.
-        Box(Modifier.fillMaxSize().background(if (screen == "" && cur != null && full) Color.Black else Th.page)) {
+        Box(Modifier.fillMaxSize().background(if (screen == "" && cur != null && full) Color.Black else Th.night(255))) {
             // Lecteur vidéo toujours présent en fond : aperçu à l'accueil, plein écran en lecture.
             // Zoom / Fill : la zone vidéo est agrandie au-delà de l'écran (centrée).
             // Accueil : la vidéo se réduit en haut à droite (style Netflix) ; plein écran ailleurs. Passage animé dans les deux sens.
@@ -1898,7 +1896,7 @@ fun App() {
                 // apparaissait un instant en sortant d'une vidéo.
                 update = {
                     // Avant la première image : pas de rectangle noir sur l'accueil bleu nuit.
-                    it.setShutterBackgroundColor((if (heroShown) Th.page else Color.Black).toArgb())
+                    it.setShutterBackgroundColor((if (heroShown) Th.night(255) else Color.Black).toArgb())
                     it.resizeMode = PicMode.resize(PicMode.main); SubStyle.size; SubStyle.bg; SubStyle.apply(it)
                     it.visibility = if (liveOff(liveScreen, cfg.bgSound)) android.view.View.INVISIBLE else android.view.View.VISIBLE
                 },
@@ -2386,7 +2384,7 @@ fun TabGlyph(kind: Int, col: Color) {
     androidx.compose.foundation.Canvas(Modifier.size(17.dp)) {
         val w = size.width
         val h = size.height
-        val rr = androidx.compose.ui.geometry.CornerRadius(w * 0.08f)
+        val rr = cornerR(w * 0.08f)
         fun box(x0: Float, y0: Float, x1: Float, y1: Float) =
             drawRoundRect(col, androidx.compose.ui.geometry.Offset(x0 * w, y0 * h), androidx.compose.ui.geometry.Size((x1 - x0) * w, (y1 - y0) * h), rr)
         when (kind) {
@@ -2719,7 +2717,7 @@ fun Home(
             val x0 = size.width * (1f - HERO_W) * f
             val vh = size.height + (size.width * HERO_W * (9f / 16f) - size.height) * f
             val fx = size.width * (if (Th.tinted) 0.09f else 0.20f) * f
-            val k = if (Th.tinted) 0.32f else 0f      // Electric : fondu du bas plus court, l'image reste entière
+            val k = if (Th.tinted) 0.32f else 0f      // Neon : fondu du bas plus court, l'image reste entière
             // Bas : plein sous la vidéo
             if (vh < size.height) drawRect(hb, androidx.compose.ui.geometry.Offset(0f, vh - 1f), androidx.compose.ui.geometry.Size(size.width, size.height - vh + 1f))
             // Gauche : plein, puis fondu vers la vidéo
@@ -2761,7 +2759,7 @@ fun Home(
                     if (cur != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (cur.icon.isNotBlank()) {
-                                EvenLogo(cur.icon, cur.invert, 56.dp, 30.dp, Modifier.padding(end = 10.dp).logoPlate(), ay = 0.5f)
+                                EvenLogo(cur.icon, cur.invert, 56.dp, 30.dp, Modifier.padding(end = 10.dp), ay = 0.5f)
                             }
                             Text(niceName(cur.name), color = Th.sub, fontSize = 16.sp)
                         }
@@ -3128,7 +3126,7 @@ fun ChannelCard(
                                 fc.copy(alpha = 0.14f * fa * (1f - k / 6f)),
                                 topLeft = androidx.compose.ui.geometry.Offset(-d, -d),
                                 size = androidx.compose.ui.geometry.Size(size.width + 2 * d, size.height + 2 * d),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r + d),
+                                cornerRadius = cornerR(r + d),
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(1.3.dp.toPx())
                             )
                         }
@@ -3137,7 +3135,7 @@ fun ChannelCard(
                             fc.copy(alpha = fa),
                             topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
                             size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(r - w / 2),
+                            cornerRadius = cornerR(r - w / 2),
                             style = androidx.compose.ui.graphics.drawscope.Stroke(w)
                         )
                     }
@@ -3856,7 +3854,7 @@ fun PlayerScreen(
                         .width(330.dp)
                         .clip(RoundedCornerShape(22.dp))
                         .background(if (Th.tinted) BIG_TILE else Th.night(240))
-                        .border(1.dp, Th.edge(0.10f), RoundedCornerShape(22.dp))
+                        .border(1.dp, Th.edge(0.10f), RoundedCornerShape(22.dp)).neonEdge(RoundedCornerShape(22.dp))
                         .edgeLight(RoundedCornerShape(22.dp))
                         .padding(top = 14.dp, start = 12.dp, end = 12.dp, bottom = 10.dp)
                 ) {
@@ -3878,7 +3876,7 @@ fun PlayerScreen(
                                             fc.copy(alpha = 0.16f * (1f - k / 6f)),
                                             topLeft = androidx.compose.ui.geometry.Offset(-d, -d),
                                             size = androidx.compose.ui.geometry.Size(size.width + 2 * d, size.height + 2 * d),
-                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx() + d),
+                                            cornerRadius = cornerR(12.dp.toPx() + d),
                                             style = androidx.compose.ui.graphics.drawscope.Stroke(1.3.dp.toPx())
                                         )
                                     }
