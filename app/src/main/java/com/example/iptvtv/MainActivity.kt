@@ -3883,7 +3883,7 @@ fun PlayerScreen(
                                     }
                                 }
                                 .border(2.5.dp, if (sel) fc else Color.Transparent, RoundedCornerShape(12.dp)).padding(3.dp)
-                                .clip(RoundedCornerShape(9.dp)).background(if (sel) fc.copy(alpha = 0.14f) else Color.Transparent)
+                                .clip(RoundedCornerShape(9.dp)).background(if (sel) Th.wash(fc, 0.14f) else Color.Transparent)
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {

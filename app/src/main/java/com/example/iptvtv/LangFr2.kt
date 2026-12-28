@@ -382,11 +382,11 @@ Only a GitHub folder works here. For one logo: Edit channel, Change logo. => Seu
 The folder can't be read. Is the drive connected? => Dossier illisible. Le disque est-il branché ?
 Not enough space for the logos. => Pas assez de place pour les logos.
 The list can't be read right now. Try again in a moment. => Liste illisible pour l'instant. Réessayer dans un moment.
-# Thème Midnight Sapphire
-Midnight Sapphire => Midnight Sapphire
-Deep navy, ice blue selections => Bleu nuit profond, sélection bleu glace
-Midnight Ruby => Midnight Ruby
-Very dark red, bright red selections => Rouge très sombre, sélection rouge vif
+# Thèmes Electric et Sunset
+Electric => Électrique
+Violet blue, solid yellow selections => Violet-bleu, sélection jaune pleine
+Sunset => Crépuscule
+Burnt orange, solid sky blue selections => Orange brûlé, sélection bleu ciel pleine
 No photo found => Aucune photo trouvée
 The connection was lost for {n} min => Connexion perdue pendant {} min
 the connection was lost for {n} min => connexion perdue pendant {} min

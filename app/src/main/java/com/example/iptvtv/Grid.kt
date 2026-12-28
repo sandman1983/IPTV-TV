@@ -462,7 +462,7 @@ private fun GBlock(
             // Fond uni aux couleurs du thème + fin liseré clair du style "verre".
             .background(if (live) Th.cellLive.copy(alpha = 0.97f) else (if (Th.white) Color(0xFFDDE1E7) else Th.cell).copy(alpha = 0.96f))
             .glassEdge(RoundedCornerShape(9.dp), if (f) 1f else 0f)
-            .then(if (live) Modifier.background(G_GOLD.copy(alpha = 0.13f)) else Modifier)
+            .then(if (live) Modifier.background(Th.wash(G_GOLD, 0.13f)) else Modifier)
             // Trois niveaux de clarté : à venir sombre, en cours moyen, choisi nettement plus clair (pas seulement le cadre doré).
             .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else Color(0x5CFFFFFF)) else Modifier)
             // Tuile choisie : même cadre "verre" que la carte choisie de la liste horizontale (reflet en haut + cadre fin en dégradé).
@@ -471,7 +471,7 @@ private fun GBlock(
                 if (f) Modifier.border(
                     3.dp,
                     Brush.linearGradient(
-                        if (Th.solidFocus) listOf(Color(0xFF6E7C92), Color(0xFFDCE3EE), Color(0xFF55627A), Color(0xFFAEB9C9))
+                        if (Th.solidFocus) Th.rim
                         else listOf(Th.sel, androidx.compose.ui.graphics.lerp(Th.sel, Color.White, 0.65f), Th.sel, androidx.compose.ui.graphics.lerp(Th.sel, Color.White, 0.35f)),
                         start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
                     ),
@@ -1451,7 +1451,7 @@ fun EpgGrid(
                                         .drawBehind {
                                             if (sel?.first?.id == ch.id) {
                                                 drawRect(Th.w(0x33))
-                                                drawRect(Th.sel.copy(alpha = 0.16f))
+                                                drawRect(Th.wash(Th.sel, 0.16f))
                                             }
                                         }
                                         .padding(start = 6.dp, end = 6.dp),
@@ -1956,7 +1956,7 @@ private fun LightBlock(p: Prog?, x: Dp, w: Dp, nowMs: Long, mark: String, scroll
             .clip(RoundedCornerShape(9.dp))
             .background(if (live) Th.cellLive.copy(alpha = 0.97f) else (if (Th.white) Color(0xFFDDE1E7) else Th.cell).copy(alpha = 0.96f))
             .glassEdge(RoundedCornerShape(9.dp), 0f)
-            .then(if (live) Modifier.background(G_GOLD.copy(alpha = 0.13f)) else Modifier)
+            .then(if (live) Modifier.background(Th.wash(G_GOLD, 0.13f)) else Modifier)
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -2205,7 +2205,7 @@ private fun LabelBtn(kind: Int, label: String, selected: Boolean, onClick: () ->
         Box(
             Modifier.size(34.dp).clip(CircleShape)
                 // Bouton choisi : couleur du thème (doré dans le thème d'origine), blanc seulement en Contraste élevé.
-                .background(if (selected) (if (Th.white) Th.focusBg else if (Th.solidFocus) Color(0xFFF2F2F2) else Th.sel) else Th.w(0x33))
+                .background(if (selected) (if (Th.white) Th.focusBg else if (Th.tinted) Th.focusBg else if (Th.solidFocus) Color(0xFFF2F2F2) else Th.sel) else Th.w(0x33))
                 .clickable { onClick() },
             contentAlignment = Alignment.Center
         ) {

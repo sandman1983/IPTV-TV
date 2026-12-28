@@ -466,7 +466,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             // Comme la liste « Recent » : carte choisie sombre (comme les autres), juste teintée de la couleur du thème
             // (blanc en High Contrast) ; le texte reste blanc. Le cadre et sa lueur glissent par-dessus (StripFrame).
             .background(TILE_DARK)
-            .background((if (Th.solidFocus) Th.focusBg else Th.sel).copy(alpha = 0.14f * g))
+            .background(Th.wash(if (Th.solidFocus) Th.focusBg else Th.sel, 0.14f * g))
             .border(
                 1.dp,
                 Brush.linearGradient(

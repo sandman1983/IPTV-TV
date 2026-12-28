@@ -37,7 +37,7 @@ private val PILL = RoundedCornerShape(9.dp)
 
 // Fond plein de l'onglet choisi, et couleur du texte posé dessus (sombre sur une couleur claire, blanc sinon).
 fun pillFill(): Color = if (Th.solidFocus) Th.focusBg else Th.sel
-fun pillInk(): Color = if (Th.solidFocus) Th.focusText else if (Th.ruby || Th.sel.luminance() > 0.45f) Color(0xFF111418) else Color.White
+fun pillInk(): Color = if (Th.solidFocus) Th.focusText else if (Th.sel.luminance() > 0.45f) Color(0xFF111418) else Color.White
 
 // Titre de l'écran avec le jour et l'heure en petit dessous.
 @Composable
@@ -232,7 +232,7 @@ fun Modifier.glassFrameOld(shape: androidx.compose.ui.graphics.Shape, g: Float =
         .border(
             width,
             Brush.linearGradient(
-                if (Th.solidFocus) listOf(Color(0xFF6E7C92), Color(0xFFDCE3EE), Color(0xFF55627A), Color(0xFFAEB9C9)).map { it.copy(alpha = g) }
+                if (Th.solidFocus) Th.rim.map { it.copy(alpha = g) }
                 else listOf(
                     Th.sel, androidx.compose.ui.graphics.lerp(Th.sel, Color.White, 0.65f),
                     Th.sel, androidx.compose.ui.graphics.lerp(Th.sel, Color.White, 0.35f)
@@ -269,7 +269,7 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlint(
     translate(sw / 2f, sw / 2f) {
         // Fil du cadre, à peine visible (acier en Contraste élevé, pour rester net sur la carte claire).
         if (base) drawOutline(
-            outline, if (Th.solidFocus) Color(0xFF55627A).copy(alpha = 0.55f * g) else Color.White.copy(alpha = 0.12f * g),
+            outline, if (Th.solidFocus && !Th.tinted) Color(0xFF55627A).copy(alpha = 0.55f * g) else Color.White.copy(alpha = 0.12f * g),
             style = androidx.compose.ui.graphics.drawscope.Stroke(sw)
         )
         // Éclat : petit, sur ~50 dp du bord du haut.

@@ -5403,7 +5403,7 @@ fun ScoreChips(tv: Boolean, tid: String) {
             }
         } else Text(
             "$label $num", color = Th.sel, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, maxLines = 1, softWrap = false,
-            modifier = Modifier.padding(end = 8.dp).clip(RoundedCornerShape(4.dp)).background(Th.sel.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 3.dp)
+            modifier = Modifier.padding(end = 8.dp).clip(RoundedCornerShape(4.dp)).background(Th.wash(Th.sel, 0.16f)).padding(horizontal = 7.dp, vertical = 3.dp)
         )
     }
     if (sc.imdb.isNotBlank()) {

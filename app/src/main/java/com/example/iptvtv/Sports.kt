@@ -2009,7 +2009,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
         Modifier.fillMaxSize()
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
-            .background(if (f) (if (Th.solidFocus) Th.focusBg else Th.sel).copy(alpha = 0.14f) else Color.Transparent)
+            .background(if (f) Th.wash(if (Th.solidFocus) Th.focusBg else Th.sel, 0.14f) else Color.Transparent)
             .then(if (f) Modifier else Modifier.border(1.dp, Th.edge(0.10f), RoundedCornerShape(12.dp)))
     ) {
       // En direct : un peu de place en bas pour la barre du match, qui reste dans le cadre de sélection.
@@ -2635,7 +2635,7 @@ private fun PlayerRow(on: Boolean, fixedH: androidx.compose.ui.unit.Dp? = null, 
                 }
             } else Modifier)
             .border(2.5.dp, if (on) fc else Color.Transparent, RoundedCornerShape(12.dp)).padding(3.dp)
-            .clip(RoundedCornerShape(9.dp)).background(if (on) fc.copy(alpha = 0.14f) else Color.Transparent)
+            .clip(RoundedCornerShape(9.dp)).background(if (on) Th.wash(fc, 0.14f) else Color.Transparent)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         content = content
     )

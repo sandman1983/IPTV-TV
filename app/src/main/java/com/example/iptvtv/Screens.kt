@@ -166,7 +166,7 @@ fun FocusRow(
                 val isz = androidx.compose.ui.geometry.Size(size.width - 2 * ins, size.height - 2 * ins)
                 drawRoundRect(TILE_DARK, topLeft = io, size = isz, cornerRadius = ir)
                 // White : la ligne choisie est un bloc sombre plein, texte blanc.
-                drawRoundRect(if (Th.white) fc else fc.copy(alpha = 0.14f), topLeft = io, size = isz, cornerRadius = ir)
+                drawRoundRect(if (Th.white) fc else Th.wash(fc, 0.14f), topLeft = io, size = isz, cornerRadius = ir)
             } else Modifier)
             // Sélection des listes en verre : reflet "Sky Glass" (avant le clip, la lueur déborde au-dessus du coin).
             .clip(RoundedCornerShape(tileCorner))

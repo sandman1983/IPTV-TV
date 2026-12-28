@@ -76,7 +76,7 @@ fun OutlinedName(
     }
 }
 
-// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, 9 Midnight Sapphire, 11 Midnight Ruby (seuls Original, High Contrast et les deux Midnight sont proposés)
+// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, 12 Electric, 13 Sunset (seuls ces deux-là, Original et High Contrast sont proposés)
 // Tous les écrans lisent ces couleurs ; quand le thème change, ils se redessinent tout seuls.
 object Th {
     var mode by mutableStateOf(0)
@@ -161,21 +161,25 @@ object Th {
     val onFocus: Color get() = if (white) Color.White else Color(0xFF0E1116)
     val onSel: Color get() = if (white) Color.White else Color(0xFF0A0A0C)
     // Thème "High Contrast" : la sélection est un bloc blanc plein, texte noir.
-    val solidFocus: Boolean get() = eff == 7
+    val solidFocus: Boolean get() = eff == 7 || tinted
     // Pastille du focus presque blanche (High Contrast) : un logo blanc posé dessus reçoit un contour ou devient sombre.
-    val paleFocus: Boolean get() = eff == 7
+    val paleFocus: Boolean get() = eff == 7 || tinted
     // Fond des tuiles flottantes et des voiles posés sur la vidéo : noir. a = opacité, de 0 à 255.
-    fun night(a: Int): Color = if (sapphire) Color((a shl 24) or 0x080E1C) else if (ruby) Color((a shl 24) or 0x240005) else Color(a shl 24)
-    val sapphire: Boolean get() = eff == 9
-    val ruby: Boolean get() = eff == 11
+    fun night(a: Int): Color = if (electric) Color((a shl 24) or 0x22147A) else if (sunset) Color((a shl 24) or 0x5A2500) else Color(a shl 24)
+    val electric: Boolean get() = eff == 12
+    val sunset: Boolean get() = eff == 13
     // Thème teinté : ni noir ni doré nulle part.
-    val tinted: Boolean get() = sapphire || ruby
-    // Fonds gris foncé posés sur la vidéo (messages, pastilles) : bleu nuit dans Midnight Sapphire.
-    fun dusk(c: Color): Color = if (sapphire) Color(0xFF17223E).copy(alpha = c.alpha) else if (ruby) Color(0xFF52090F).copy(alpha = c.alpha) else c
-    // Dernières couleurs chaudes hors palette : bleu glace dans Midnight Sapphire.
+    val tinted: Boolean get() = electric || sunset
+    // Voile léger de la couleur choisie sur une carte. Electric et Sunset : blanc (jaune sur violet, ou bleu sur orange, ferait du gris).
+    fun wash(c: Color, a: Float): Color = (if (tinted) Color.White else c).copy(alpha = a)
+    // Fonds gris foncé posés sur la vidéo (messages, pastilles) : la couleur du thème dans Electric et Sunset.
+    fun dusk(c: Color): Color = if (tinted) chip.copy(alpha = c.alpha) else c
+    // Dernières couleurs chaudes hors palette : la couleur du thème dans Electric et Sunset.
     fun warm(c: Color): Color = if (tinted) accentSoft else c
     // Couleur des noms de chaînes : l'accent du thème ; en High Contrast un bleu clair, pour les distinguer des programmes (blancs).
-    val chanName: Color get() = if (eff == 7) Color(0xFF8CC8FF) else sel
+    val chanName: Color get() = if (eff == 7) Color(0xFF8CC8FF) else if (tinted) time else sel
+    // Liseré d'une sélection pleine : acier en High Contrast, ton sur ton dans Electric et Sunset.
+    val rim: List<Color> get() = if (tinted) listOf(focusBg, Color.White, focusBg, accentSoft) else listOf(Color(0xFF6E7C92), Color(0xFFDCE3EE), Color(0xFF55627A), Color(0xFFAEB9C9))
     val black: Boolean get() = mode == 2
 
     fun load(ctx: Context) {
@@ -191,9 +195,9 @@ object Th {
         mode = when (ctx.getSharedPreferences("iptv_player", 0).getString("theme", "black")) {
             // Deux thèmes : Original (ex-Black) et High Contrast. Les anciens choix (Dark, Midnight Teal…) reviennent à Original.
             "contrast" -> 7
-            "sapphire" -> 9
-            "ruby" -> 11
-            // Frost, Cinema et Nebula retirés : reviennent à Original.
+            "electric" -> 12
+            "sunset" -> 13
+            // Midnight Sapphire, Midnight Ruby, Frost, Cinema et Nebula retirés : reviennent à Original.
             else -> 2
         }
     }
@@ -201,7 +205,7 @@ object Th {
     fun set(ctx: Context, m: Int) {
         mode = m
         ctx.getSharedPreferences("iptv_player", 0).edit()
-            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; 9 -> "sapphire"; 11 -> "ruby"; 10 -> "aurora"; else -> "dark" }).apply()
+            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; 12 -> "electric"; 13 -> "sunset"; 10 -> "aurora"; else -> "dark" }).apply()
     }
 
     // 5 = Midnight Teal, 6 = Amber Noir : couleurs dans TEAL / AMBER ci-dessous (sinon reprend Slate / Black).
@@ -327,96 +331,99 @@ object Th {
         "mvCell" to 0xFF000000L,
         "nowLine" to 0xFFFFFFFFL
     )
-    // Midnight Sapphire (26/12) : bleu nuit profond, sélection bleu glace. Tout ce qui est noir dans Original devient ce bleu nuit
-    // (night, fondus, tuiles) ; rien ne reste doré.
-    private val SAPPHIRE: Map<String, Long> = mapOf(
-        "text" to 0xFFF2F6FFL,
-        "sub" to 0xFF9DABC6L,
-        "accent" to 0xFF8FBEFFL,
-        "accentSoft" to 0xFFC4DCFFL,
-        "focusBg" to 0xFFF2F6FFL,
-        "focusText" to 0xFF0B1224L,
-        "focusSub" to 0xFF45557AL,
-        "tile" to 0xE6141E36L,
-        "tileCur" to 0xFF24406FL,
-        "panel" to 0xF50A1224L,
-        "panel2" to 0xF50C162BL,
-        "panel3" to 0xF5080F1EL,
-        "scrim" to 0xB3080E1CL,
-        "header" to 0xFF080E1CL,
-        "headerBox" to 0xFF111B32L,
-        "bgBottom" to 0xFF080E1CL,
-        "bgMid" to 0xF2080E1CL,
-        "gradTop" to 0x99080E1CL,
-        "gradMid" to 0x66080E1CL,
-        "barFill" to 0xFF8FBEFFL,
-        "selTint" to 0x338FBEFFL,
-        "selLine" to 0x558FBEFFL,
-        "sel" to 0xFF8FBEFFL,
-        "cardBg" to 0xFF141E36L,
-        "iconBg" to 0xFF1A2642L,
-        "desc" to 0xFFD6DFF0L,
-        "time" to 0xFFB4D3FFL,
-        "gold" to 0xFFC4DCFFL,
-        "goldSoft" to 0xFFB9CBE8L,
-        "popup" to 0xF20C162BL,
-        "cell" to 0xFF141E36L,
-        "cellLive" to 0xFF162750L,
-        "chip" to 0xFF162140L,
-        "guideBg" to 0xE6080E1CL,
-        "logoA" to 0xFF22304FL,
-        "logoB" to 0xFF162140L,
-        "divider" to 0xFF25324FL,
-        "ovMid" to 0xE6080E1CL,
-        "ovEnd" to 0xFF080E1CL,
-        "ovTop" to 0xEE080E1CL,
-        "mvCell" to 0xFF0B1326L,
-        "nowLine" to 0xFF8FBEFFL
+    // Electric (28/12) : violet-bleu franc (jamais presque noir), sélection en bloc jaune plein, chaînes bleu clair.
+    private val ELECTRIC: Map<String, Long> = mapOf(
+        "text" to 0xFFFFFFFFL,
+        "sub" to 0xFFCFC8FFL,
+        "accent" to 0xFFFFD60AL,
+        "accentSoft" to 0xFFFFE978L,
+        "focusBg" to 0xFFFFD60AL,
+        "focusText" to 0xFF14093FL,
+        "focusSub" to 0xFF43320AL,
+        "tile" to 0xF04531B8L,
+        "tileCur" to 0xFF5B45D6L,
+        "panel" to 0xF72B1A8CL,
+        "panel2" to 0xF7311F9AL,
+        "panel3" to 0xF726167FL,
+        "scrim" to 0xB322147AL,
+        "header" to 0xFF2B1A8CL,
+        "headerBox" to 0xFF3B28A6L,
+        "bgBottom" to 0xFF2B1A8CL,
+        "bgMid" to 0xF22B1A8CL,
+        "gradTop" to 0x9922147AL,
+        "gradMid" to 0x6622147AL,
+        "barTrack" to 0x59FFFFFFL,
+        "barFill" to 0xFFFFD60AL,
+        "selTint" to 0x38FFFFFFL,
+        "selLine" to 0x80FFD60AL,
+        "sel" to 0xFFFFD60AL,
+        "cardBg" to 0xFF4531B8L,
+        "iconBg" to 0xFF3B28A6L,
+        "desc" to 0xFFE9E5FFL,
+        "time" to 0xFF9FE8FFL,
+        "gold" to 0xFFFFE978L,
+        "goldSoft" to 0xFFFFE978L,
+        "popup" to 0xF5311F9AL,
+        "cell" to 0xFF4531B8L,
+        "cellLive" to 0xFF5B45D6L,
+        "chip" to 0xFF3B28A6L,
+        "guideBg" to 0xF02B1A8CL,
+        "logoA" to 0xFF4F3BC4L,
+        "logoB" to 0xFF3B28A6L,
+        "divider" to 0xFF5A48C8L,
+        "ovMid" to 0xE61C0F66L,
+        "ovEnd" to 0xFF1C0F66L,
+        "ovTop" to 0xEE1C0F66L,
+        "mvCell" to 0xFF22147AL,
+        "lime" to 0xFFFFD60AL,
+        "nowLine" to 0xFFFFD60AL
     )
-    // Midnight Ruby (28/12) : rouge très sombre, sélection rouge corail vif, bien plus claire que le fond.
-    private val RUBY: Map<String, Long> = mapOf(
-        "text" to 0xFFFFF5F4L,
-        "sub" to 0xFFE3B1AEL,
-        "accent" to 0xFFFF5A4FL,
-        "accentSoft" to 0xFFFFB3ABL,
-        "focusBg" to 0xFFFFF5F4L,
-        "focusText" to 0xFF240005L,
-        "focusSub" to 0xFF7D2A32L,
-        "tile" to 0xE64D0810L,
-        "tileCur" to 0xFF8F0F1BL,
-        "panel" to 0xF52A0207L,
-        "panel2" to 0xF5320309L,
-        "panel3" to 0xF51E0104L,
-        "scrim" to 0xB3240005L,
-        "header" to 0xFF240005L,
-        "headerBox" to 0xFF40060DL,
-        "bgBottom" to 0xFF240005L,
-        "bgMid" to 0xF2240005L,
-        "gradTop" to 0x99240005L,
-        "gradMid" to 0x66240005L,
-        "barFill" to 0xFFFF5A4FL,
-        "selTint" to 0x40FF5A4FL,
-        "selLine" to 0x73FF5A4FL,
-        "sel" to 0xFFFF5A4FL,
-        "cardBg" to 0xFF4D0810L,
-        "iconBg" to 0xFF580B14L,
-        "desc" to 0xFFF5DAD8L,
-        "time" to 0xFFFFA39BL,
-        "gold" to 0xFFFFB3ABL,
-        "goldSoft" to 0xFFF0A8A0L,
-        "popup" to 0xF2320309L,
-        "cell" to 0xFF4D0810L,
-        "cellLive" to 0xFF780E1AL,
-        "chip" to 0xFF52090FL,
-        "guideBg" to 0xE6240005L,
-        "logoA" to 0xFF6A1019L,
-        "logoB" to 0xFF470810L,
-        "divider" to 0xFF6B121CL,
-        "ovMid" to 0xE6240005L,
-        "ovEnd" to 0xFF240005L,
-        "ovTop" to 0xEE240005L,
-        "mvCell" to 0xFF250306L,
-        "nowLine" to 0xFFFF5A4FL
+    // Sunset (28/12) : orange brûlé, sélection en bloc bleu ciel plein, chaînes jaune pâle.
+    private val SUNSET: Map<String, Long> = mapOf(
+        "text" to 0xFFFFFFFFL,
+        "sub" to 0xFFFFDDBDL,
+        "accent" to 0xFF8BE0FFL,
+        "accentSoft" to 0xFFC5F0FFL,
+        "focusBg" to 0xFF8BE0FFL,
+        "focusText" to 0xFF1F0D00L,
+        "focusSub" to 0xFF3A2C22L,
+        "tile" to 0xF08F3F06L,
+        "tileCur" to 0xFFAD5410L,
+        "panel" to 0xF76E2D00L,
+        "panel2" to 0xF7783200L,
+        "panel3" to 0xF7632800L,
+        "scrim" to 0xB35A2500L,
+        "header" to 0xFF6E2D00L,
+        "headerBox" to 0xFF823804L,
+        "bgBottom" to 0xFF6E2D00L,
+        "bgMid" to 0xF26E2D00L,
+        "gradTop" to 0x995A2500L,
+        "gradMid" to 0x665A2500L,
+        "barTrack" to 0x59FFFFFFL,
+        "barFill" to 0xFF8BE0FFL,
+        "selTint" to 0x38FFFFFFL,
+        "selLine" to 0x808BE0FFL,
+        "sel" to 0xFF8BE0FFL,
+        "cardBg" to 0xFF8F3F06L,
+        "iconBg" to 0xFF823804L,
+        "desc" to 0xFFFFEFE0L,
+        "time" to 0xFFFFE27AL,
+        "gold" to 0xFFC5F0FFL,
+        "goldSoft" to 0xFFC5F0FFL,
+        "popup" to 0xF5783200L,
+        "cell" to 0xFF8F3F06L,
+        "cellLive" to 0xFFAD5410L,
+        "chip" to 0xFF823804L,
+        "guideBg" to 0xF06E2D00L,
+        "logoA" to 0xFF9C480AL,
+        "logoB" to 0xFF823804L,
+        "divider" to 0xFFA85A20L,
+        "ovMid" to 0xE6431B00L,
+        "ovEnd" to 0xFF431B00L,
+        "ovTop" to 0xEE431B00L,
+        "mvCell" to 0xFF5A2500L,
+        "lime" to 0xFF8BE0FFL,
+        "nowLine" to 0xFF8BE0FFL
     )
     // Aurora : presque noir violacé, sélection lavande, barres cyan.
     private val AURORA: Map<String, Long> = mapOf(
@@ -463,8 +470,8 @@ object Th {
             5 -> TEAL[name]?.let { Color(it) } ?: Color(slate)
             6 -> AMBER[name]?.let { Color(it) } ?: Color(black)
             7 -> CONTRAST[name]?.let { Color(it) } ?: Color(dark)
-            11 -> RUBY[name]?.let { Color(it) } ?: Color(black)
-            9 -> SAPPHIRE[name]?.let { Color(it) } ?: Color(black)
+            12 -> ELECTRIC[name]?.let { Color(it) } ?: Color(black)
+            13 -> SUNSET[name]?.let { Color(it) } ?: Color(black)
             10 -> AURORA[name]?.let { Color(it) } ?: Color(black)
             else -> pick(dark, light, black, slate, sky)
         }
@@ -634,7 +641,7 @@ fun androidx.compose.ui.Modifier.glass(shape: androidx.compose.ui.graphics.Shape
     this.background(
         androidx.compose.ui.graphics.Brush.linearGradient(
             listOf(
-                androidx.compose.ui.graphics.lerp(Th.cellLive, Th.sel, 0.10f).copy(alpha = 0.88f),
+                androidx.compose.ui.graphics.lerp(Th.cellLive, if (Th.tinted) Color.White else Th.sel, 0.10f).copy(alpha = 0.88f),
                 Th.cell.copy(alpha = 0.92f)
             ),
             start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
