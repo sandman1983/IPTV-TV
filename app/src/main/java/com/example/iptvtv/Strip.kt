@@ -597,7 +597,7 @@ private fun ProgRow(l: ProgLine, playing: Boolean, recs: List<Rec>, nowMs: Long,
 private fun StripHero(ch: Channel, p: Prog?, playing: Boolean, nowMs: Long, coming: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (ch.icon.isNotBlank()) {
-            EvenLogo(ch.icon, ch.invert, 56.dp, 30.dp, Modifier.padding(end = 10.dp), ay = 0.5f)
+            SnugLogo(ch.icon, ch.invert, 56.dp, 30.dp, 10.dp)
         }
         OutlinedName(niceName(ch.name), 16.sp, Modifier.weight(1f, fill = false))
         if (ch.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 8.dp))

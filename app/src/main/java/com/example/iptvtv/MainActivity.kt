@@ -2759,7 +2759,7 @@ fun Home(
                     if (cur != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (cur.icon.isNotBlank()) {
-                                EvenLogo(cur.icon, cur.invert, 56.dp, 30.dp, Modifier.padding(end = 10.dp), ay = 0.5f)
+                                SnugLogo(cur.icon, cur.invert, 56.dp, 30.dp, 10.dp)
                             }
                             Text(niceName(cur.name), color = Th.sub, fontSize = 16.sp)
                         }
@@ -3034,8 +3034,9 @@ fun OnTag(modifier: Modifier = Modifier) {
 // Logos de chaînes tous de la même taille à l'œil, quelle que soit leur source : le bord transparent du fichier est retiré,
 // puis chaque logo occupe à peu près la même surface (un logo carré est donc moins large, un logo long moins haut).
 // Il ne dépasse jamais la place prévue (bw x bh, en pixels). ax, ay : 0 = calé à gauche / en haut, 1 = à droite / en bas.
-class EvenLogoFit(private val bw: Int, private val bh: Int, private val ax: Float, private val ay: Float) : coil.transform.Transformation {
-    override val cacheKey = "evenLogo1_${bw}x${bh}_${ax}_$ay"
+// snug : image juste aussi large que le logo (pas d'espace vide à sa droite).
+class EvenLogoFit(private val bw: Int, private val bh: Int, private val ax: Float, private val ay: Float, private val snug: Boolean = false) : coil.transform.Transformation {
+    override val cacheKey = "evenLogo1_${bw}x${bh}_${ax}_$ay" + (if (snug) "_snug" else "")
     override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap = try {
         val w = input.width; val h = input.height
         val src = if (input.config == android.graphics.Bitmap.Config.ARGB_8888) input else input.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
@@ -3053,8 +3054,9 @@ class EvenLogoFit(private val bw: Int, private val bh: Int, private val ax: Floa
             var cut = android.graphics.Bitmap.createBitmap(src, l, t, cw, ch)
             while (cut.width > dw * 2f && cut.height > dh * 2f && cut.width > 3 && cut.height > 3)
                 cut = android.graphics.Bitmap.createScaledBitmap(cut, cut.width / 2, cut.height / 2, true)
-            val out = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
-            val x0 = (bw - dw) * ax; val y0 = (bh - dh) * ay
+            val ow = if (snug) kotlin.math.ceil(dw).toInt().coerceIn(1, bw) else bw
+            val out = android.graphics.Bitmap.createBitmap(ow, bh, android.graphics.Bitmap.Config.ARGB_8888)
+            val x0 = (ow - dw) * ax; val y0 = (bh - dh) * ay
             android.graphics.Canvas(out).drawBitmap(
                 cut, null, android.graphics.RectF(x0, y0, x0 + dw, y0 + dh),
                 android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG)
@@ -3066,16 +3068,39 @@ class EvenLogoFit(private val bw: Int, private val bh: Int, private val ax: Floa
 
 // Le logo préparé pour une place de w x h (une seule fois, puis gardé en mémoire).
 @Composable
-fun evenLogoReq(url: String, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp, ax: Float = 0.5f, ay: Float = 0.5f): coil.request.ImageRequest {
+fun evenLogoReq(url: String, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp, ax: Float = 0.5f, ay: Float = 0.5f, snug: Boolean = false): coil.request.ImageRequest {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val d = androidx.compose.ui.platform.LocalDensity.current
-    return remember(url, w, h, ax, ay, d) {
+    return remember(url, w, h, ax, ay, d, snug) {
         val bw = with(d) { w.roundToPx() }.coerceAtLeast(1); val bh = with(d) { h.roundToPx() }.coerceAtLeast(1)
         // Fichier lu trois fois plus grand que sa place : assez de détails après la coupe du bord, sans charger d'énormes images.
         val read = (maxOf(bw, bh) * 3).coerceIn(160, 480)
         coil.request.ImageRequest.Builder(ctx).data(url).size(read, read).precision(coil.size.Precision.INEXACT)
-            .transformations(EvenLogoFit(bw, bh, ax, ay)).build()
+            .transformations(EvenLogoFit(bw, bh, ax, ay, snug)).build()
     }
+}
+
+// Largeur des logos déjà vus (part de leur hauteur) : le nom est tout de suite à sa place la fois suivante.
+private val logoRatio = java.util.concurrent.ConcurrentHashMap<String, Float>()
+
+// Largeur prise par le logo : la sienne, jamais plus que la place prévue ; pas encore connue : toute la place.
+internal fun snugWidth(w: Float, h: Float, ratio: Float?): Float = if (ratio == null || ratio <= 0f || ratio.isNaN()) w else (h * ratio).coerceAtMost(w)
+
+// Logo suivi du nom de la chaîne : même taille que EvenLogo, mais la place s'arrête au bord du logo
+// (sinon un logo court laissait un vide avant le nom).
+@Composable
+fun SnugLogo(url: String, invert: Boolean, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp, gap: androidx.compose.ui.unit.Dp) {
+    val key = "$url|${w.value}x${h.value}"
+    var ratio by remember(key) { mutableStateOf(logoRatio[key]) }
+    AsyncImage(
+        model = evenLogoReq(url, w, h, 0f, 0.5f, snug = true), contentDescription = null, colorFilter = invFilter(invert),
+        modifier = Modifier.padding(end = gap).size(snugWidth(w.value, h.value, ratio).dp, h),
+        contentScale = ContentScale.Fit, alignment = Alignment.CenterStart,
+        onSuccess = { st ->
+            val s = st.painter.intrinsicSize
+            if (s.width > 0f && s.height > 0f && s.width.isFinite() && s.height.isFinite()) { val r = s.width / s.height; logoRatio[key] = r; ratio = r }
+        }
+    )
 }
 
 // Logo de chaîne à taille égale, dans une place de w x h.
@@ -3898,8 +3923,7 @@ fun PlayerScreen(
                                     // Logo de la chaîne à la place du numéro (comme Sky / Apple TV) ; le numéro si la chaîne n'a pas de logo.
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         if (ch.icon.isNotBlank()) {
-                                            EvenLogo(ch.icon, ch.invert, 48.dp, 22.dp, ay = 0.5f)
-                                            Spacer(Modifier.width(8.dp))
+                                            SnugLogo(ch.icon, ch.invert, 48.dp, 22.dp, 8.dp)
                                         }
                                         Text(
                                             (if (ch.icon.isBlank() && n > 0) "%03d · ".format(n) else "") + niceName(ch.name), color = Th.w, fontSize = 13.sp,
