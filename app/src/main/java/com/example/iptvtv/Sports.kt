@@ -2791,6 +2791,12 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
 private val RX_INITIAL = Regex("^(\\p{L}{1,2}\\.[ -]?)+")
 private fun surname(p: String): String = RX_INITIAL.replace(p.trim(), "").ifBlank { p.trim() }
 
+// Point en bout de première ligne : enlevé, le retour à la ligne sépare déjà les noms (à gauche, il décalait les minutes).
+internal fun dropEndDot(t: String, cut: Int): String {
+    val a = t.take(cut).trimEnd()
+    return if (a.endsWith("\u00a0\u00b7")) a.dropLast(2) + "\n" + t.drop(cut).trimStart() else t
+}
+
 // Texte des buteurs qui tient dans la pastille, et vrai s'il lui faut deux lignes. Une ligne si possible, sinon deux ;
 // si même deux ne suffisent pas, les derniers sont comptés (« +2 ») au lieu d'être coupés.
 @Composable
@@ -2806,7 +2812,11 @@ private fun fitScorers(l: List<String>, w: androidx.compose.ui.unit.Dp): Pair<St
         ).hasVisualOverflow
         if (l.isEmpty()) Pair("", false)
         else if (fits(join(l.size), w, 1)) Pair(join(l.size), false)
-        else Pair(join((l.size downTo 1).firstOrNull { fits(join(it), w, 2) } ?: 1), true)
+        else {
+            val t = join((l.size downTo 1).firstOrNull { fits(join(it), w, 2) } ?: 1)
+            val m = tm.measure(t, style = st, maxLines = 2, constraints = androidx.compose.ui.unit.Constraints(maxWidth = with(dens) { w.roundToPx() }))
+            Pair(if (m.lineCount > 1) dropEndDot(t, m.getLineEnd(0)) else t, true)
+        }
     }
 }
 
