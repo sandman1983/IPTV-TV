@@ -35,8 +35,8 @@ fun androidx.compose.ui.Modifier.infoFadeSame(): androidx.compose.ui.Modifier = 
     )
 }
 
-// Grande tuile flottante (liste "Zapping", bandeau d'info, mini lecteur) : même noir que les tuiles des listes,
-// en un peu plus sombre (88 %), fin liseré "verre", coins arrondis. Utilisée quand le style "Zapping list" est choisi.
+// Grande tuile flottante (bandeau d'info, mini lecteur) : même noir que les tuiles des listes,
+// en un peu plus sombre (88 %), fin liseré "verre", coins arrondis.
 val BIG_TILE: Color get() = if (Th.white) Color(0xF5F6F8FA) else if (Th.tinted) Color(0xE6000000) else Th.night(0xEB)   // 92 %
 // Bandeau d'info et mini lecteur toujours dans la tuile flottante, quel que soit le style de la liste des chaînes.
 val bigTileOn: Boolean get() = true
@@ -107,19 +107,12 @@ object Th {
         strip = on
         ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("strip", on).apply()
     }
-    // 4e présentation : liste "Zapping" compacte à gauche (carte fixe, programmes suivants dans la carte).
     // Réglage Display → "Selection shine" : petit éclat de verre sur les sélections (désactivé = anciens cadres).
     var shine by mutableStateOf(true)
     fun setShine(ctx: Context, on: Boolean) {
         shine = on
         ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("shine", on).apply()
     }
-    var zap by mutableStateOf(false)
-    fun setZap(ctx: Context, on: Boolean) {
-        zap = on
-        ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("zap", on).apply()
-    }
-
     // Effet d'agrandissement des tuiles de la liste des chaînes (désactivé par défaut : plus fluide).
     var listGrow by mutableStateOf(false)
     fun setListGrow(ctx: Context, on: Boolean) {
@@ -187,7 +180,6 @@ object Th {
         perf = false
         upList = true // « List with thumbnails » retiré : toujours la liste simple
         strip = ctx.getSharedPreferences("iptv_player", 0).getBoolean("strip", false)
-        zap = ctx.getSharedPreferences("iptv_player", 0).getBoolean("zap", false)
         shine = true  // toujours actif (le réglage a été retiré)
         guideCh = ctx.getSharedPreferences("iptv_player", 0).getInt("guidech", 0)
         niceNames = true
@@ -630,7 +622,7 @@ fun androidx.compose.ui.Modifier.glassEdge(shape: androidx.compose.ui.graphics.S
     )
 
 
-// Fondus derrière la barre d'info, le mini lecteur et les listes latérales (Recent, Zapping, lecteur d'un match) :
+// Fondus derrière la barre d'info, le mini lecteur et les listes latérales (Recent, lecteur d'un match) :
 // longue pente douce, moins sombre, sans bord visible sur la vidéo.
 // Panneau à droite (réglages, recherche, outils) : l'image se fond dans le panneau. Neon : seulement près du panneau.
 fun sideVeil(): androidx.compose.ui.graphics.Brush =

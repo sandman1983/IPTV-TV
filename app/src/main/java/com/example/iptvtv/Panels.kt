@@ -3747,7 +3747,7 @@ fun SettingsHub(
                 val shown = RailPrefs.ALL.count { it !in RailPrefs.hidden }
                 PValue("Left menu", "$shown of ${RailPrefs.ALL.size} pages", { moving = ""; page = "menus" })
             }
-            // Présentations : liste, vignettes, cartes horizontales, Zapping.
+            // Présentations : liste, vignettes, cartes horizontales.
             item { PValue("Channel list style", CHSEL_NAMES[chSelMode()], { page = "pick_chsel" }) }
             // Guide : ce qui s'affiche dans la colonne des chaînes.
             item { PValue("Guide channel column", GCH_NAMES[Th.guideCh.coerceIn(0, 2)], { page = "pick_gch" }) }
@@ -3813,13 +3813,12 @@ fun SettingsHub(
             top = { ChSelPreview(if (chFoc >= 0) chFoc else chSelMode()) }
         ) {
             // « List with thumbnails » (1) retiré.
-            for (m in listOf(0, 2, 3)) item {
+            for (m in listOf(0, 2)) item {
                 PRadio(
-                    CHSEL_NAMES[m], when (m) { 0 -> "Up next as a list"; 1 -> "Up next with thumbnails"; 2 -> "Programme pictures at the bottom, categories below"; else -> "Compact list in a floating tile, live TV stays visible" },
+                    CHSEL_NAMES[m], when (m) { 0 -> "Up next as a list"; 1 -> "Up next with thumbnails"; 2 -> "Programme pictures at the bottom, categories below"; else -> "" },
                     m == chSelMode(),
                     {
                         Th.setStrip(ctx, m == 2)
-                        Th.setZap(ctx, m == 3)
                         if (m < 2) Th.setUpList(ctx, m == 0)
                         chFoc = -1
                         page = "display"
@@ -3890,8 +3889,8 @@ fun SettingsHub(
 
 // Présentation de la liste des chaînes : 0 liste, 1 liste avec vignettes, 2 cartes horizontales.
 private val GCH_NAMES = listOf("Logos and names", "Names only", "Logos only")
-private val CHSEL_NAMES = listOf("List", "List with thumbnails", "Horizontal cards", "Zapping list")
-private fun chSelMode(): Int = if (Th.zap) 3 else if (Th.strip) 2 else 0
+private val CHSEL_NAMES = listOf("List", "List with thumbnails", "Horizontal cards")
+private fun chSelMode(): Int = if (Th.strip) 2 else 0
 
 
 
@@ -3905,32 +3904,7 @@ fun ChSelPreview(m: Int) {
         Modifier.fillMaxWidth().padding(vertical = 6.dp).height(150.dp).clip(RoundedCornerShape(10.dp))
             .background(Color(0xFF2B4A36)).border(1.dp, Th.divider, RoundedCornerShape(10.dp))
     ) {
-        if (m == 3) {
-            // Liste "Zapping" : colonne compacte à gauche, carte fixe au 1er tiers, la vidéo reste visible.
-            // (Version verre : la liste dans une pilule arrondie à liseré clair.)
-            Box(Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).fillMaxHeight().width(122.dp).clip(RoundedCornerShape(12.dp)).background(if (Th.white) Color(0xF0E9ECF0) else Th.dusk(Color(0xC80E1016))).border(1.dp, Th.w(0x40), RoundedCornerShape(12.dp)))
-            Column(Modifier.padding(start = 10.dp, top = 10.dp).width(130.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.padding(start = 30.dp).width(60.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(pic))
-                for (i in 0..1) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(dim))
-                    Spacer(Modifier.width(6.dp))
-                    Box(Modifier.width(80.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(dim))
-                }
-                Row(
-                    Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(5.dp)).background(Th.w(0x33)).border(1.dp, Th.sel, RoundedCornerShape(5.dp)).padding(start = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.width(34.dp).height(19.dp).clip(RoundedCornerShape(3.dp)).background(pic))
-                    Spacer(Modifier.width(6.dp))
-                    Box(Modifier.width(60.dp).height(5.dp).clip(RoundedCornerShape(2.dp)).background(line))
-                }
-                for (i in 0..3) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(dim))
-                    Spacer(Modifier.width(6.dp))
-                    Box(Modifier.width(80.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(dim))
-                }
-            }
-        } else if (m == 2) {
+        if (m == 2) {
             // Cartes horizontales : infos en haut à gauche, cartes et catégories en bas
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Th.night(0x55), 0.5f to Th.night(0x22), 1f to Th.night(0xEE))))
             Column(Modifier.padding(start = 12.dp, top = 12.dp)) {

@@ -3915,19 +3915,8 @@ fun PlayerScreen(
                 }
             }
         }
-        // Listes des chaînes : la liste verticale et la liste "Zapping" glissent depuis la gauche, les cartes montent du bas.
-        Appear(panel && Th.zap, dx = (-40).dp, modifier = Modifier.fillMaxSize()) {
-            ChannelZap(
-                if (cfg.merge) pa.map { it.copy(src = "") } else pa,
-                if (cfg.merge) c.copy(src = "") else c, epg, nowMs, cfg.showNums,
-                cfg, cfg.country, editId != null || editCatP != null,
-                recs, cfg.remOn, onDvr,
-                { onZap(it); panel = false; panelFromMini = false; fromPanel = true }, { editId = it.id }, { editCatP = it },
-                { co -> onCfg(cfg.copy(country = co)) },
-                { closePanel() }
-            )
-        }
-        Appear(panel && Th.strip && !Th.zap, dy = 40.dp, modifier = Modifier.fillMaxSize()) {
+        // Listes des chaînes : la liste verticale glisse depuis la gauche, les cartes montent du bas.
+        Appear(panel && Th.strip, dy = 40.dp, modifier = Modifier.fillMaxSize()) {
             ChannelStrip(
                 if (cfg.merge) pa.map { it.copy(src = "") } else pa,
                 if (cfg.merge) c.copy(src = "") else c, epg, nowMs, cfg.showNums,
@@ -3937,7 +3926,7 @@ fun PlayerScreen(
                 { closePanel() }
             )
         }
-        Appear(panel && !Th.strip && !Th.zap, dx = (-40).dp, modifier = Modifier.fillMaxSize()) {
+        Appear(panel && !Th.strip, dx = (-40).dp, modifier = Modifier.fillMaxSize()) {
             CompositionLocalProvider(LocalThemed provides true) { ChannelPanel(
                 if (cfg.merge) pa.map { it.copy(src = "") } else pa, sources,
                 if (cfg.merge) c.copy(src = "") else c, epg, nowMs, focusId, refocus,
@@ -4107,7 +4096,7 @@ fun BottomInfo(
     val slide = remember { Animatable(0f) }
     val first = remember { BooleanArray(1) { true } }
     // Glissement seulement en parcourant les programmes suivants (Droite / Gauche).
-    // Changement de chaîne : rien ne glisse ; le texte change tout de suite, l'image passe en fondu (comme la carte Zapping).
+    // Changement de chaîne : rien ne glisse ; le texte change tout de suite, l'image passe en fondu.
     val lastCh = remember { intArrayOf(c.id) }
     LaunchedEffect(evIdx, c.id) {
         if (first[0]) {
