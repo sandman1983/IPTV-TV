@@ -165,13 +165,13 @@ object Th {
     // Pastille du focus presque blanche (High Contrast) : un logo blanc posé dessus reçoit un contour ou devient sombre.
     val paleFocus: Boolean get() = eff == 7
     // Fond des tuiles flottantes et des voiles posés sur la vidéo : noir. a = opacité, de 0 à 255.
-    fun night(a: Int): Color = if (sapphire) Color((a shl 24) or 0x080E1C) else if (ruby) Color((a shl 24) or 0x16060A) else Color(a shl 24)
+    fun night(a: Int): Color = if (sapphire) Color((a shl 24) or 0x080E1C) else if (ruby) Color((a shl 24) or 0x240005) else Color(a shl 24)
     val sapphire: Boolean get() = eff == 9
     val ruby: Boolean get() = eff == 11
     // Thème teinté : ni noir ni doré nulle part.
     val tinted: Boolean get() = sapphire || ruby
     // Fonds gris foncé posés sur la vidéo (messages, pastilles) : bleu nuit dans Midnight Sapphire.
-    fun dusk(c: Color): Color = if (sapphire) Color(0xFF17223E).copy(alpha = c.alpha) else if (ruby) Color(0xFF3A151B).copy(alpha = c.alpha) else c
+    fun dusk(c: Color): Color = if (sapphire) Color(0xFF17223E).copy(alpha = c.alpha) else if (ruby) Color(0xFF52090F).copy(alpha = c.alpha) else c
     // Dernières couleurs chaudes hors palette : bleu glace dans Midnight Sapphire.
     fun warm(c: Color): Color = if (tinted) accentSoft else c
     // Couleur des noms de chaînes : l'accent du thème ; en High Contrast un bleu clair, pour les distinguer des programmes (blancs).
@@ -373,50 +373,50 @@ object Th {
         "mvCell" to 0xFF0B1326L,
         "nowLine" to 0xFF8FBEFFL
     )
-    // Midnight Ruby (28/12) : rouge très sombre, sélection rose très pâle (reconnue à sa clarté, pas à sa couleur), barres rouge vif.
+    // Midnight Ruby (28/12) : rouge très sombre, sélection rouge corail vif, bien plus claire que le fond.
     private val RUBY: Map<String, Long> = mapOf(
         "text" to 0xFFFFF5F4L,
-        "sub" to 0xFFC9A8A8L,
-        "accent" to 0xFFFFC4BEL,
-        "accentSoft" to 0xFFFFDEDAL,
+        "sub" to 0xFFE3B1AEL,
+        "accent" to 0xFFFF5A4FL,
+        "accentSoft" to 0xFFFFB3ABL,
         "focusBg" to 0xFFFFF5F4L,
-        "focusText" to 0xFF1E080CL,
-        "focusSub" to 0xFF7A4A4FL,
-        "tile" to 0xE6331217L,
-        "tileCur" to 0xFF6A2028L,
-        "panel" to 0xF51A080CL,
-        "panel2" to 0xF51F0A0FL,
-        "panel3" to 0xF5140509L,
-        "scrim" to 0xB316060AL,
-        "header" to 0xFF16060AL,
-        "headerBox" to 0xFF2A0D12L,
-        "bgBottom" to 0xFF16060AL,
-        "bgMid" to 0xF216060AL,
-        "gradTop" to 0x9916060AL,
-        "gradMid" to 0x6616060AL,
-        "barFill" to 0xFFFF6B63L,
-        "selTint" to 0x33FFC4BEL,
-        "selLine" to 0x55FFC4BEL,
-        "sel" to 0xFFFFC4BEL,
-        "cardBg" to 0xFF331217L,
-        "iconBg" to 0xFF3C161CL,
-        "desc" to 0xFFEFDAD9L,
-        "time" to 0xFFFFB9B2L,
-        "gold" to 0xFFFFDEDAL,
-        "goldSoft" to 0xFFE8BFBBL,
-        "popup" to 0xF21F0A0FL,
-        "cell" to 0xFF331217L,
-        "cellLive" to 0xFF551B23L,
-        "chip" to 0xFF391419L,
-        "guideBg" to 0xE616060AL,
-        "logoA" to 0xFF4A1F26L,
-        "logoB" to 0xFF361318L,
-        "divider" to 0xFF4A2027L,
-        "ovMid" to 0xE616060AL,
-        "ovEnd" to 0xFF16060AL,
-        "ovTop" to 0xEE16060AL,
-        "mvCell" to 0xFF1A080CL,
-        "nowLine" to 0xFFFFC4BEL
+        "focusText" to 0xFF240005L,
+        "focusSub" to 0xFF7D2A32L,
+        "tile" to 0xE64D0810L,
+        "tileCur" to 0xFF8F0F1BL,
+        "panel" to 0xF52A0207L,
+        "panel2" to 0xF5320309L,
+        "panel3" to 0xF51E0104L,
+        "scrim" to 0xB3240005L,
+        "header" to 0xFF240005L,
+        "headerBox" to 0xFF40060DL,
+        "bgBottom" to 0xFF240005L,
+        "bgMid" to 0xF2240005L,
+        "gradTop" to 0x99240005L,
+        "gradMid" to 0x66240005L,
+        "barFill" to 0xFFFF5A4FL,
+        "selTint" to 0x40FF5A4FL,
+        "selLine" to 0x73FF5A4FL,
+        "sel" to 0xFFFF5A4FL,
+        "cardBg" to 0xFF4D0810L,
+        "iconBg" to 0xFF580B14L,
+        "desc" to 0xFFF5DAD8L,
+        "time" to 0xFFFFA39BL,
+        "gold" to 0xFFFFB3ABL,
+        "goldSoft" to 0xFFF0A8A0L,
+        "popup" to 0xF2320309L,
+        "cell" to 0xFF4D0810L,
+        "cellLive" to 0xFF780E1AL,
+        "chip" to 0xFF52090FL,
+        "guideBg" to 0xE6240005L,
+        "logoA" to 0xFF6A1019L,
+        "logoB" to 0xFF470810L,
+        "divider" to 0xFF6B121CL,
+        "ovMid" to 0xE6240005L,
+        "ovEnd" to 0xFF240005L,
+        "ovTop" to 0xEE240005L,
+        "mvCell" to 0xFF250306L,
+        "nowLine" to 0xFFFF5A4FL
     )
     // Aurora : presque noir violacé, sélection lavande, barres cyan.
     private val AURORA: Map<String, Long> = mapOf(

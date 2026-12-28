@@ -122,7 +122,7 @@ private class SplashView(ctx: android.content.Context) : android.view.SurfaceVie
     }
 
     // ----- Outils -----
-    private val gold = if (Th.sapphire) 0xFF8FBEFF.toInt() else if (Th.ruby) 0xFFFF9C92.toInt() else 0xFFE6BE62.toInt()
+    private val gold = if (Th.sapphire) 0xFF8FBEFF.toInt() else if (Th.ruby) 0xFFFF6A5E.toInt() else 0xFFE6BE62.toInt()
     private val cx = 960f
     private val cy = 446f
     private val rr = 214f
@@ -142,11 +142,11 @@ private class SplashView(ctx: android.content.Context) : android.view.SurfaceVie
     // Lueur ronde de rayon 1, placée et agrandie au dessin (rien n'est recréé à chaque image).
     // Midnight Sapphire : la même ouverture, en bleu glace (rouge et bleu échangés).
     private val ice = Th.sapphire
-    // Midnight Ruby : la même, en rouge rosé.
+    // Midnight Ruby : la même, en rouge corail.
     private val rose = Th.ruby
     private fun g(a: Float, r: Int, gr: Int, b: Int) =
         if (ice && r > b + 20) android.graphics.Color.argb(a255(a), b, (gr * 0.89f).toInt(), r)
-        else if (rose && r > b + 20) android.graphics.Color.argb(a255(a), r, (gr * 0.62f).toInt(), minOf(gr * 0.56f, b * 0.85f).toInt()) else android.graphics.Color.argb(a255(a), r, gr, b)
+        else if (rose && r > b + 20) android.graphics.Color.argb(a255(a), r, (gr * 0.46f).toInt(), minOf(gr * 0.40f, b * 0.7f).toInt()) else android.graphics.Color.argb(a255(a), r, gr, b)
     private val glow = android.graphics.Paint().apply {
         isDither = true
         shader = android.graphics.RadialGradient(

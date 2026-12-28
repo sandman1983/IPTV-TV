@@ -37,7 +37,7 @@ private val PILL = RoundedCornerShape(9.dp)
 
 // Fond plein de l'onglet choisi, et couleur du texte posé dessus (sombre sur une couleur claire, blanc sinon).
 fun pillFill(): Color = if (Th.solidFocus) Th.focusBg else Th.sel
-fun pillInk(): Color = if (Th.solidFocus) Th.focusText else if (Th.sel.luminance() > 0.45f) Color(0xFF111418) else Color.White
+fun pillInk(): Color = if (Th.solidFocus) Th.focusText else if (Th.ruby || Th.sel.luminance() > 0.45f) Color(0xFF111418) else Color.White
 
 // Titre de l'écran avec le jour et l'heure en petit dessous.
 @Composable

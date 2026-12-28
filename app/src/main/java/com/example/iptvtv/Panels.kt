@@ -3839,7 +3839,7 @@ fun SettingsHub(
                 Triple(2, "Original", "Pure black background, theme-coloured selections"),
                 Triple(7, "High Contrast", "Near-black, solid white selections"),
                 Triple(9, "Midnight Sapphire", "Deep navy, ice blue selections"),
-                Triple(11, "Midnight Ruby", "Very dark red, pale rose selections")
+                Triple(11, "Midnight Ruby", "Very dark red, bright red selections")
             )
             PanelShell("Theme", { leave() }, false) {
                 item { PInfo("Move through the themes to preview them live. OK keeps it, Back cancels.") }
