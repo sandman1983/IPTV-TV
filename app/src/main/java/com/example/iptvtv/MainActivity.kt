@@ -3921,6 +3921,7 @@ fun PlayerScreen(
                 if (cfg.merge) pa.map { it.copy(src = "") } else pa,
                 if (cfg.merge) c.copy(src = "") else c, epg, nowMs, cfg.showNums,
                 cfg, cfg.country, editId != null || editCatP != null,
+                recs, cfg.remOn, onDvr,
                 { onZap(it); panel = false; panelFromMini = false; fromPanel = true }, { editId = it.id }, { editCatP = it },
                 { co -> onCfg(cfg.copy(country = co)) },
                 { closePanel() }
