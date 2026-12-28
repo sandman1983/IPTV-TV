@@ -49,10 +49,9 @@ object StripState {
 
 // Liste des chaînes horizontale (3e présentation) : rangée de cartes avec la vignette du programme,
 // barre du bas avec pays, "All" et catégories.
-// Gauche / droite : chaînes (ou catégories) ; Bas : catégories ; Haut : retour aux chaînes, puis la case « Up next ».
-// Case « Up next » : Gauche / droite parcourent les programmes suivants (textes du haut et carte changent ensemble),
-// OK : rappel / enregistrement ; Bas ou Retour : la carte quittée, sur le programme en cours.
-// OK sur une catégorie : elle s'ouvre sur sa première chaîne. Appui long OK : éditer la chaîne / la catégorie.
+// Gauche / droite : chaînes (ou catégories) ; Bas : catégories ; Haut : retour aux chaînes, puis les programmes de la chaîne.
+// Haut depuis une carte : la rangée devient les programmes de cette chaîne (en cours, puis les suivants) ; Gauche / droite les parcourent,
+// OK : rappel / enregistrement (en cours : regarder) ; Bas ou Retour : toutes les chaînes, sur la carte quittée.
 @Composable
 fun ChannelStrip(
     all: List<Channel>, current: Channel, epg: Epg, nowMs: Long, showNums: Boolean,
@@ -105,20 +104,26 @@ fun ChannelStrip(
     val heldLR = remember { booleanArrayOf(false) }
     LaunchedEffect(selId) { if (heldLR[0]) delay(300); heldLR[0] = false; heroId = selId }
 
-    // Case « Up next » : programme choisi, retenu par son heure de début (la liste avance avec le temps) ; null = on est sur les cartes.
+    // Rangée des programmes d'une chaîne : programme choisi, retenu par son heure de début (la liste avance avec le temps) ; null = on est sur les cartes.
     var upAt by remember { mutableStateOf<Long?>(null) }
     val upCh = (if (upAt != null) list.getOrNull(selIdx) else null) ?: list.firstOrNull { it.id == heroId } ?: list.getOrNull(selIdx)
     val ups = remember(upCh?.epgId, epg, nowMs / 60_000L) { upCh?.let { epg.upcoming(it.epgId, 400) }.orEmpty() }
-    val upIdx = upAt?.let { upIndex(ups.map { p -> p.start }, it) } ?: -1
-    val upP = ups.getOrNull(upIdx)
-    LaunchedEffect(selId, cat, ups.isEmpty()) { if (ups.isEmpty()) upAt = null }
+    val upNow = upCh?.let { epg.now(it.epgId) }
+    val line = remember(upNow, ups) { (listOfNotNull(upNow) + ups).distinctBy { it.start } }
+    val upIdx = upAt?.let { upIndex(line.map { p -> p.start }, it) } ?: -1
+    val upP = line.getOrNull(upIdx)
+    // Gardé pendant la sortie : la rangée s'efface avec ses programmes, pas vide.
+    val shown = remember { arrayOfNulls<ProgLine>(1) }
+    if (upP != null && upCh != null) shown[0] = ProgLine(upCh, line, upIdx)
+    val upA by androidx.compose.animation.core.animateFloatAsState(if (upP != null) 1f else 0f, androidx.compose.animation.core.tween(if (upP != null) 200 else 150), label = "upA")
+    LaunchedEffect(line.isEmpty()) { if (line.isEmpty()) upAt = null }
     LaunchedEffect(selId, cat) { upAt = null }
     var dvr by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
-    // Images des deux programmes suivants prêtes d'avance.
+    // Images des programmes suivants prêtes d'avance.
     val pfCtx = LocalContext.current
     LaunchedEffect(upIdx, heroId) {
         delay(200)
-        PicPrefetch.run(pfCtx, ups.drop((upIdx + 1).coerceAtLeast(0)).take(2).map { it.icon }.filter { it.isNotBlank() })
+        PicPrefetch.run(pfCtx, line.drop((upIdx + 1).coerceAtLeast(1)).take(if (upIdx < 0) 3 else 6).map { it.icon }.filter { it.isNotBlank() })
     }
 
     // Barre du bas : [pays] (s'il y en a plusieurs), All, catégories.
@@ -248,10 +253,14 @@ fun ChannelStrip(
                     if (ev.type == KeyEventType.KeyUp) { if (upAt != null) upAt = null else onClose() }
                     true
                 }
-                // Dans la case « Up next ».
-                upP != null && !inCats && isOk -> { val ch = upCh; if (ch == null) true else okLong(ev, okFired, { dvr = Pair(ch, upP) }, { dvr = Pair(ch, upP) }) }
-                upP != null && !inCats && down && k == Key.DirectionRight -> { ups.getOrNull(upIdx + 1)?.let { upAt = it.start }; true }
-                upP != null && !inCats && down && k == Key.DirectionLeft -> { ups.getOrNull(upIdx - 1)?.let { upAt = it.start }; true }
+                // Dans les programmes de la chaîne.
+                upP != null && !inCats && isOk -> { val ch = upCh; 
+                    if (ch == null) true
+                    else if (upP.start <= nowMs) okLong(ev, okFired, { StripState.cat = cat; FavZap.on = cat == Favs.CAT; onPick(ch) }, { onEdit(ch) })
+                    else okLong(ev, okFired, { dvr = Pair(ch, upP) }, { dvr = Pair(ch, upP) })
+                }
+                upP != null && !inCats && down && k == Key.DirectionRight -> { line.getOrNull(upIdx + 1)?.let { upAt = it.start }; true }
+                upP != null && !inCats && down && k == Key.DirectionLeft -> { line.getOrNull(upIdx - 1)?.let { upAt = it.start }; true }
                 upP != null && !inCats && down && k == Key.DirectionDown -> { upAt = null; true }
                 isOk && !inCats -> {
                     val ch = list.getOrNull(selIdx)
@@ -324,7 +333,7 @@ fun ChannelStrip(
         // Infos de la chaîne choisie en haut à gauche (même place que dans le Replay).
         upCh?.let { sc ->
             Column(Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 42.dp).width(400.dp)) {
-                StripHero(sc, upP ?: epg.now(sc.epgId), sc.id == current.id && upP == null, nowMs, coming = upP != null)
+                StripHero(sc, upP ?: epg.now(sc.epgId), sc.id == current.id && (upP == null || upP.start <= nowMs), nowMs, coming = upP != null && upP.start > nowMs)
             }
         }
         Column(
@@ -336,20 +345,25 @@ fun ChannelStrip(
             // Toujours à la même place, juste au-dessus des cartes, avec ou sans description en haut.
             Box(Modifier.padding(start = 48.dp).width(400.dp).height(28.dp)) {
                 val sc = upCh
-                val p = upP ?: ups.firstOrNull()
-                if (sc != null && p != null) UpNextBox(sc, p, upP != null, upIdx > 0, upIdx < ups.lastIndex, recs, nowMs)
+                val p = ups.firstOrNull()
+                if (sc != null && upP != null) UpHint(false, niceName(sc.name), "", "")
+                else if (sc != null && p != null) UpHint(true, nextWord(), hm(p.start), p.title)
             }
             val rowFs by androidx.compose.animation.core.animateFloatAsState(if (ls.canScrollBackward) 1f else 0f, label = "rowFs")
             val rowFe by androidx.compose.animation.core.animateFloatAsState(if (ls.canScrollForward) 1f else 0f, label = "rowFe")
             var tileH by remember { mutableStateOf(0) }
-            val frameA by androidx.compose.animation.core.animateFloatAsState(if (inCats || selIdx < 0) 0f else if (upP != null) 0.55f else 1f, androidx.compose.animation.core.tween(180), label = "frameA")
+            val frameA by androidx.compose.animation.core.animateFloatAsState(if (inCats || selIdx < 0) 0f else 1f, androidx.compose.animation.core.tween(180), label = "frameA")
             Box(Modifier.fillMaxWidth().onSizeChanged { rowW = it.width }) {
             LazyRow(
                 state = ls,
                 userScrollEnabled = false,
                 // Bords gauche et droit en fondu : la carte coupée au bord s'efface au lieu d'être tranchée net.
                 modifier = Modifier.fillMaxWidth()
-                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .graphicsLayer {
+                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                        // Programmes d'une chaîne ouverts : les chaînes s'effacent vers le bas, et reviennent d'en bas.
+                        alpha = 1f - upA; translationY = upA * 24.dp.toPx()
+                    }
                     .drawWithContent {
                         drawContent()
                         // Fondu seulement du côté où il reste des cartes : au bout de la liste, la carte est nette.
@@ -376,22 +390,26 @@ fun ChannelStrip(
                             Modifier.onSizeChanged { if (it.height > 0) tileH = it.height })
                     }
                 } else itemsIndexed(list, key = { _, ch -> ch.id }) { i, ch ->
-                    StripTile(ch, epg.now(ch.epgId), numOf[ch.id] ?: 0, showNums, i == selIdx && !inCats && upP == null, i == selIdx, ch.id == current.id, nowMs,
-                        Modifier.onSizeChanged { if (it.height > 0) tileH = it.height }, still = !gliding, coming = if (i == selIdx) upP else null)
+                    StripTile(ch, epg.now(ch.epgId), numOf[ch.id] ?: 0, showNums, i == selIdx && !inCats, i == selIdx, ch.id == current.id, nowMs,
+                        Modifier.onSizeChanged { if (it.height > 0) tileH = it.height }, still = !gliding)
                 }
             }
             // Le cadre de sélection, dessiné une seule fois par-dessus la rangée, glisse d'une carte à l'autre.
             if (tileH > 0 && !frameX.value.isNaN() && frameA > 0.01f) {
                 val topPx = with(dens) { STRIP_TOP.roundToPx() }
                 StripFrame(
-                    frameA,
+                    frameA * (1f - upA),
                     Modifier.offset { androidx.compose.ui.unit.IntOffset(frameX.value.toInt(), topPx) }
                         .size(STRIP_W, with(dens) { tileH.toDp() })
                 )
             }
+            // Programmes de la chaîne : arrivent d'en haut, à la même place que les chaînes.
+            Appear(upP != null, dy = (-24).dp, modifier = Modifier.fillMaxWidth()) {
+                shown[0]?.let { ProgRow(it, it.ch.id == current.id, recs, nowMs) }
+            }
             }
             // Barre des catégories : barre de verre comme le guide et le replay.
-            PillBar(Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp).fillMaxWidth(), fadeStart = cs.canScrollBackward, fadeEnd = cs.canScrollForward) {
+            PillBar(Modifier.graphicsLayer { alpha = 1f - upA }.padding(start = 24.dp, end = 24.dp, top = 10.dp).fillMaxWidth(), fadeStart = cs.canScrollBackward, fadeEnd = cs.canScrollForward) {
                 LazyRow(
                     state = cs,
                     modifier = Modifier.fillMaxWidth(),
@@ -425,38 +443,102 @@ fun ChannelStrip(
 // Place du programme choisi dans la liste qui avance : le même (même heure de début), sinon le premier qui commence après ; -1 = plus rien.
 internal fun upIndex(starts: List<Long>, at: Long): Int = starts.indexOfFirst { it >= at }.let { if (it < 0) starts.lastIndex else it }
 
-// Case « Up next » : au repos, le programme suivant ; choisie, le programme parcouru avec ‹ › tant qu'il en reste.
+private class ProgLine(val ch: Channel, val progs: List<Prog>, val idx: Int)
+
+// Petite ligne au-dessus des cartes : « ^ Next 22:30 titre » ; dans les programmes d'une chaîne : « v » et son nom.
 @Composable
-private fun UpNextBox(ch: Channel, p: Prog, on: Boolean, before: Boolean, after: Boolean, recs: List<Rec>, nowMs: Long) {
-    val sh = RoundedCornerShape(8.dp)
-    val solid = on && Th.solidFocus
-    val ink = if (solid) Th.focusText else Th.text
-    val sub = if (solid) Th.focusSub else Th.sub
-    Row(
-        Modifier.fillMaxSize().clip(sh)
-            .background(if (solid) Th.focusBg else if (on) Th.w(0x33) else TILE_DARK)
-            .then(if (on) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (!on) Text(nextWord(), color = sub, fontSize = 13.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(end = 10.dp))
-        else Text("\u2039", color = ink.copy(alpha = if (before) 1f else 0.25f), fontSize = 17.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 10.dp))
-        Text(hm(p.start), color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(end = 8.dp))
-        Text(p.title, color = ink, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        // Déjà prévu : on le voit ici, avant de le demander deux fois.
-        val id = "${ch.id}_${p.start}"
-        if (recs.any { it.id == id + "_rec" && (it.state == "scheduled" || it.state == "recording") }) RecMark(ch.id, p, Modifier.padding(start = 8.dp), onLight = solid)
-        if (recs.any { it.id == id + "_rem" && it.state == "scheduled" }) UpMark(tr("REMIND"), if (solid) Th.focusText else Th.sel)
-        // Autre jour : dit clairement (« 20:00 » demain se lisait comme ce soir).
-        val day = dayLabel(p.start, nowMs)
-        if (day != dayLabel(nowMs, nowMs)) Text(day, color = sub, fontSize = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
-        if (on) Text("\u203A", color = ink.copy(alpha = if (after) 1f else 0.25f), fontSize = 17.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp))
-        // Au repos : petit chevron vers le haut, la touche qui y mène.
-        else Box(Modifier.padding(start = 10.dp).size(9.dp, 5.dp).drawBehind {
-            val w = 1.6.dp.toPx()
-            drawLine(sub, androidx.compose.ui.geometry.Offset(0f, size.height), androidx.compose.ui.geometry.Offset(size.width / 2f, 0f), w)
-            drawLine(sub, androidx.compose.ui.geometry.Offset(size.width / 2f, 0f), androidx.compose.ui.geometry.Offset(size.width, size.height), w)
+private fun UpHint(up: Boolean, a: String, time: String, title: String) {
+    val sub = Th.sub
+    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.padding(end = 9.dp).size(10.dp, 5.dp).drawBehind {
+            val w = 1.8.dp.toPx()
+            val tip = if (up) 0f else size.height
+            val foot = size.height - tip
+            drawLine(sub, androidx.compose.ui.geometry.Offset(0f, foot), androidx.compose.ui.geometry.Offset(size.width / 2f, tip), w)
+            drawLine(sub, androidx.compose.ui.geometry.Offset(size.width / 2f, tip), androidx.compose.ui.geometry.Offset(size.width, foot), w)
         })
+        Text(a, color = if (up) sub else Th.text, fontSize = 13.sp, fontWeight = if (up) FontWeight.Normal else FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (time.isNotEmpty()) Text(time, color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
+        if (title.isNotEmpty()) Text(title, color = sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(start = 8.dp))
+    }
+}
+
+// Rangée des programmes d'une seule chaîne : mêmes cartes et même cadre qui glisse que la rangée des chaînes.
+@Composable
+private fun ProgRow(l: ProgLine, playing: Boolean, recs: List<Rec>, nowMs: Long) {
+    val dens = LocalDensity.current
+    val stepPx = with(dens) { (STRIP_W + STRIP_GAP).toPx() }
+    val cardPx = with(dens) { STRIP_W.toPx() }
+    val padPx = with(dens) { STRIP_PAD.toPx() }
+    val ls = rememberLazyListState()
+    var rowW by remember { mutableStateOf(0) }
+    var tileH by remember { mutableStateOf(0) }
+    var gliding by remember { mutableStateOf(false) }
+    val frameX = remember { androidx.compose.animation.core.Animatable(Float.NaN) }
+    // Le programme en cours a changé : la liste avance d'une carte, on se repose sans glisser.
+    val first = l.progs.firstOrNull()?.start
+    val was = remember { arrayOf(first) }
+    LaunchedEffect(l.idx, rowW, first) {
+        if (rowW <= 0 || l.idx < 0) return@LaunchedEffect
+        gliding = true
+        val content = padPx * 2 + l.progs.size * stepPx - (stepPx - cardPx)
+        val s = (padPx + l.idx * stepPx + cardPx / 2f - rowW / 2f).coerceIn(0f, (content - rowW).coerceAtLeast(0f))
+        val fx = padPx + l.idx * stepPx - s
+        val cur = ls.firstVisibleItemIndex * stepPx + ls.firstVisibleItemScrollOffset
+        if (frameX.value.isNaN() || was[0] != first || kotlin.math.abs(s - cur) > stepPx * 6f) {
+            was[0] = first
+            val i = (s / stepPx).toInt().coerceAtLeast(0)
+            ls.scrollToItem(i, (s - i * stepPx).toInt().coerceAtLeast(0))
+            frameX.snapTo(fx)
+        } else {
+            val spec = androidx.compose.animation.core.tween<Float>(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+            kotlinx.coroutines.coroutineScope {
+                launch { ls.animateScrollBy(s - cur, spec) }
+                launch { frameX.animateTo(fx, spec) }
+            }
+        }
+        gliding = false
+    }
+    val fs by androidx.compose.animation.core.animateFloatAsState(if (ls.canScrollBackward) 1f else 0f, label = "progFs")
+    val fe by androidx.compose.animation.core.animateFloatAsState(if (ls.canScrollForward) 1f else 0f, label = "progFe")
+    val today = dayLabel(nowMs, nowMs)
+    Box(Modifier.fillMaxWidth().onSizeChanged { rowW = it.width }) {
+        LazyRow(
+            state = ls, userScrollEnabled = false,
+            modifier = Modifier.fillMaxWidth()
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    if (fs > 0.01f || fe > 0.01f) {
+                        val e = (if (Th.tinted) 22.dp else 56.dp).toPx() / size.width
+                        drawRect(
+                            Brush.horizontalGradient(0f to Color.Black.copy(alpha = 1f - fs), e to Color.Black, 1f - e to Color.Black, 1f to Color.Black.copy(alpha = 1f - fe)),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                    }
+                },
+            horizontalArrangement = Arrangement.spacedBy(STRIP_GAP),
+            contentPadding = PaddingValues(start = STRIP_PAD, end = STRIP_PAD, top = STRIP_TOP, bottom = 16.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            itemsIndexed(l.progs, key = { _, p -> p.start }) { i, p ->
+                val live = p.start <= nowMs
+                val day = dayLabel(p.start, nowMs)
+                val id = "${l.ch.id}_${p.start}"
+                StripTile(
+                    l.ch, p, 0, false, i == l.idx, i == l.idx, playing && live, nowMs,
+                    Modifier.onSizeChanged { if (it.height > 0) tileH = it.height }, still = !gliding,
+                    // Autre jour : dit clairement (« 20:00 » demain se lisait comme ce soir).
+                    time = if (live) tr("Now") else if (day != today) "$day ${hm(p.start)}" else hm(p.start),
+                    rec = recs.any { it.id == id + "_rec" && (it.state == "scheduled" || it.state == "recording") },
+                    rem = recs.any { it.id == id + "_rem" && it.state == "scheduled" }
+                )
+            }
+        }
+        if (tileH > 0 && !frameX.value.isNaN()) {
+            val topPx = with(dens) { STRIP_TOP.roundToPx() }
+            StripFrame(1f, Modifier.offset { androidx.compose.ui.unit.IntOffset(frameX.value.toInt(), topPx) }.size(STRIP_W, with(dens) { tileH.toDp() }))
+        }
     }
 }
 
@@ -529,9 +611,9 @@ private fun StripFrame(a: Float, modifier: Modifier) {
 }
 
 @Composable
-private fun StripTile(ch: Channel, pNow: Prog?, num: Int, showNums: Boolean, focused: Boolean, chosen: Boolean, playing: Boolean, nowMs: Long, modifier: Modifier = Modifier, still: Boolean = true, coming: Prog? = null) {
-    // Case « Up next » parcourue : la carte montre ce programme (image, titre), son horaire à la place du nom de la chaîne.
-    val p = coming ?: pNow
+private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focused: Boolean, chosen: Boolean, playing: Boolean, nowMs: Long, modifier: Modifier = Modifier, still: Boolean = true, time: String? = null, rec: Boolean = false, rem: Boolean = false) {
+    // « time » : carte d'un programme de la chaîne (rangée ouverte avec Haut) : son heure à la place du nom, sans logo ni pastille sur l'image.
+    val coming = time != null && p != null && p.start > nowMs
     val ctx = LocalContext.current
     val shape = RoundedCornerShape(10.dp)
     // Carte choisie : grandit légèrement, le cadre et le fond clair apparaissent en fondu.
@@ -572,7 +654,7 @@ private fun StripTile(ch: Channel, pNow: Prog?, num: Int, showNums: Boolean, foc
                         .precision(coil.size.Precision.INEXACT).build()
                 }
                 ProgPic(req, Modifier.fillMaxSize()) { ArtBg(logo = ch.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty()) }
-                if (ch.icon.isNotBlank()) {
+                if (time == null && ch.icon.isNotBlank()) {
                     CornerShade()
                     EvenLogo(ch.icon, ch.invert, 36.dp, 20.dp, Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = 5.dp))
                 }
@@ -583,11 +665,11 @@ private fun StripTile(ch: Channel, pNow: Prog?, num: Int, showNums: Boolean, foc
                     modifier = Modifier.align(Alignment.Center).padding(8.dp))
             }
             // Chaîne avec replay : pastille fixe en haut à droite de l'image (comme les badges de Sky / Prime Video).
-            if (ch.arch > 0) ReplayBadge(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp))
-            if (coming == null && ch.id in RecNow.ids) RecTag(Modifier.align(if (ch.arch > 0) Alignment.TopStart else Alignment.TopEnd).padding(5.dp))
+            if (time == null && ch.arch > 0) ReplayBadge(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp))
+            if (time == null && ch.id in RecNow.ids) RecTag(Modifier.align(if (ch.arch > 0) Alignment.TopStart else Alignment.TopEnd).padding(5.dp))
         }
         // Barre d'avancement : en Contraste élevé, sur la carte blanche, elle passe en sombre (sinon blanc sur blanc).
-        if (coming != null) Spacer(Modifier.height(4.dp))
+        if (coming) Spacer(Modifier.height(4.dp))
         else if (p != null) {
             val hc = Th.tinted && g > 0.5f
             Box(Modifier.fillMaxWidth().height(4.dp).background(if (hc) Color(0x33000000) else Color(0x33FFFFFF))) {
@@ -603,15 +685,18 @@ private fun StripTile(ch: Channel, pNow: Prog?, num: Int, showNums: Boolean, foc
             Modifier.fillMaxWidth().padding(top = 5.dp, start = 12.dp, end = 12.dp),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
         ) {
-            CardLine(if (coming != null) "${hm(coming.start)} – ${hm(coming.stop)}" else niceName(ch.name), if (coming != null) Th.sel else nameCol, 14, if (hcF || coming != null) FontWeight.Bold else FontWeight.SemiBold, focused, Modifier.weight(1f, fill = false))
-            if (playing && coming == null) {
+            CardLine(time ?: niceName(ch.name), nameCol, 14, if (hcF) FontWeight.Bold else FontWeight.SemiBold, focused, Modifier.weight(1f, fill = false))
+            // Déjà prévu : on le voit sur la carte.
+            if (rec && p != null) RecMark(ch.id, p, Modifier.padding(start = 8.dp), onLight = hcF)
+            if (rem) UpMark(tr("REMIND"), if (hcF) Th.focusText else Th.sel)
+            if (playing) {
                 Spacer(Modifier.width(6.dp))
                 EqBars(if (hcF) Th.focusText else Th.sel)
             }
         }
         // Titre sur une seule ligne, discret.
         CardLine(
-            p?.title ?: tr("No guide information"), if (coming != null) Th.text else titleCol, 13, FontWeight.Normal, focused || coming != null,
+            p?.title ?: tr("No guide information"), titleCol, 13, FontWeight.Normal, focused,
             Modifier.fillMaxWidth().padding(top = 1.dp, start = 12.dp, end = 12.dp)
         )
     }
