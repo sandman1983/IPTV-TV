@@ -193,8 +193,8 @@ private fun PinPad(a: Lock.Ask) {
             )
             Row(Modifier.padding(top = 12.dp).graphicsLayer { translationX = shake.value.dp.toPx() }, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 for (i in 0 until 4) Box(
-                    Modifier.size(12.dp).clip(CircleShape).background(if (i < code.length) Th.sel else Color.Transparent)
-                        .border(1.5.dp, if (i < code.length) Th.sel else Th.sub, CircleShape)
+                    Modifier.size(12.dp).clip(Round).background(if (i < code.length) Th.sel else Color.Transparent)
+                        .border(1.5.dp, if (i < code.length) Th.sel else Th.sub, Round)
                 )
             }
             Box(Modifier.height(34.dp), contentAlignment = Alignment.Center) {

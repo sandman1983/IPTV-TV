@@ -281,8 +281,8 @@ fun MatchLine(from: Long, to: Long, now: Long, pos: Long, paused: Boolean, note:
                 if (behind) Box(Modifier.align(Alignment.CenterStart).width(w * fLive).height(lh).clip(sh).background(Th.w(0x80)))
                 Box(Modifier.align(Alignment.CenterStart).width(w * fPos).height(lh).clip(sh).background(Th.sel))
                 Box(
-                    Modifier.align(Alignment.CenterStart).offset(x = (w * fPos - dot / 2).coerceIn(0.dp, w - dot)).size(dot).clip(CircleShape)
-                        .background(Th.sel).border(if (focus) 3.dp else 2.dp, Th.w.copy(alpha = if (focus) 1f else 0.85f), CircleShape)
+                    Modifier.align(Alignment.CenterStart).offset(x = (w * fPos - dot / 2).coerceIn(0.dp, w - dot)).size(dot).clip(Round)
+                        .background(Th.sel).border(if (focus) 3.dp else 2.dp, Th.w.copy(alpha = if (focus) 1f else 0.85f), Round)
                 )
             }
         }

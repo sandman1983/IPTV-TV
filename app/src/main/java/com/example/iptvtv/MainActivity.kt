@@ -2747,7 +2747,7 @@ fun Home(
                     val pp = epg.now(playing.epgId)
                     // Posé au bord de la zone noire, sous l'image (un peu plus bas que le bas du haut de l'accueil).
                     Row(Modifier.align(Alignment.BottomEnd).zIndex(1f).offset(y = 14.dp).padding(end = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFE5484D)))
+                        Box(Modifier.size(6.dp).clip(Round).background(Color(0xFFE5484D)))
                         Text(
                             "  " + tr("Playing") + " · ${niceName(playing.name)}" + (if (pp != null) " — ${pp.title}" else ""),
                             color = Th.sub.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,

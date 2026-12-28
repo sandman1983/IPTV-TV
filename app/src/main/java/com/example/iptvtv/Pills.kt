@@ -217,7 +217,7 @@ fun Modifier.glassFrame(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f
     if (g <= 0.01f) this
     // Cadre du thème (comme avant) + petit éclat de verre par-dessus, posé sur le cadre (réglage "Selection shine").
     // (sélections rectangulaires seulement : les ronds gardent leur cadre seul)
-    else if (Th.shine && shape !== CircleShape)
+    else if (Th.shine && shape !== CircleShape && shape !== Round)
         // L'éclat est le modificateur extérieur : il se dessine après (donc au-dessus) le cadre.
         this.drawWithContent { drawContent(); drawGlint(shape, g, width.toPx(), false) }.glassFrameOld(shape, g, width)
     else this.glassFrameOld(shape, g, width)

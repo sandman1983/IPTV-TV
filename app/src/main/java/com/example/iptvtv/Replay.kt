@@ -522,7 +522,7 @@ fun ReplayScreen(
                     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp).height(13.dp)) {
                         Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Th.text.copy(alpha = 0.15f)))
                         Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Th.sel))
-                        Box(Modifier.align(Alignment.CenterStart).offset(x = (maxWidth - 13.dp) * frac).size(13.dp).clip(CircleShape).background(Th.sel))
+                        Box(Modifier.align(Alignment.CenterStart).offset(x = (maxWidth - 13.dp) * frac).size(13.dp).clip(Round).background(Th.sel))
                     }
                 }
                 // Nouvelle liste à chaque chaîne, déjà placée sur la bonne carte : pas d'aller-retour.

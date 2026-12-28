@@ -154,7 +154,7 @@ fun VodBadge(modifier: Modifier = Modifier) {
 // Bouton « From the start » du mini lecteur (comme Sky / Google TV) : ouvre le titre dans Films / Séries.
 @Composable
 private fun VodBtn(selected: Boolean, onClick: () -> Unit) {
-    val sh = RoundedCornerShape(17.dp)
+    val sh = buttonSh(17.dp)
     Row(
         Modifier.height(34.dp).clip(sh)
             .then(if (selected) Modifier.background(pillFill()).glassFrame(sh, width = 2.dp) else Modifier.glass(sh, 0f))
@@ -172,9 +172,9 @@ private fun VodBtn(selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun CtrlCircle(kind: Int, selected: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.size(34.dp).clip(CircleShape)
+        Modifier.size(34.dp).clip(Round)
             // Sélection : pastille du thème + cadre verre (blanc plein en Contraste élevé), comme le reste de l'app.
-            .then(if (selected) Modifier.background(pillFill()).glassFrame(CircleShape, width = 2.dp) else Modifier.glass(CircleShape, 0f))
+            .then(if (selected) Modifier.background(pillFill()).glassFrame(Round, width = 2.dp) else Modifier.glass(Round, 0f))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -403,7 +403,7 @@ private fun GCountry(label: String, onClick: () -> Unit) {
 // Icône replay sur une image : petit disque sombre, lisible même sur une vignette claire.
 @Composable
 fun ReplayBadge(modifier: Modifier = Modifier) {
-    Box(modifier.size(20.dp).clip(CircleShape).background(Color(0xA6000000)), contentAlignment = Alignment.Center) {
+    Box(modifier.size(20.dp).clip(Round).background(Color(0xA6000000)), contentAlignment = Alignment.Center) {
         ReplayIcon(Th.selPic, 11.dp)
     }
 }
@@ -1863,7 +1863,7 @@ fun ProgTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsPos: Lo
         Box(Modifier.width(w * fPos).fillMaxHeight().clip(sh).background(Th.sel))
         if (behind) {
             Box(Modifier.align(Alignment.CenterStart).offset(x = w * fLive - 1.5.dp).requiredSize(3.dp, 13.dp).background(Color(0xFFE5484D)))
-            Box(Modifier.align(Alignment.CenterStart).offset(x = w * fPos - 6.5.dp).requiredSize(13.dp).clip(CircleShape).background(Th.w))
+            Box(Modifier.align(Alignment.CenterStart).offset(x = w * fPos - 6.5.dp).requiredSize(13.dp).clip(Round).background(Th.w))
         }
         Text(hm(start), color = M_GRAY, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopStart).below(7.dp))
         Text(hm(stop), color = M_GRAY, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopEnd).below(7.dp))
@@ -2146,8 +2146,8 @@ private fun PbTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsP
                 if (behind) Box(Modifier.align(Alignment.CenterStart).width(w * fLive).height(4.dp).clip(sh).background(Th.text.copy(alpha = 0.35f)))
                 Box(Modifier.align(Alignment.CenterStart).width(w * fPos).height(4.dp).clip(sh).background(Th.sel))
                 if (start <= nowMs && nowMs < stop) Box(
-                    Modifier.align(Alignment.CenterStart).offset(x = (w * fPos - 6.dp).coerceIn(0.dp, w - 12.dp)).size(12.dp).clip(CircleShape)
-                        .background(Th.sel).border(2.dp, Th.edge(0.85f), CircleShape)
+                    Modifier.align(Alignment.CenterStart).offset(x = (w * fPos - 6.dp).coerceIn(0.dp, w - 12.dp)).size(12.dp).clip(Round)
+                        .background(Th.sel).border(2.dp, Th.edge(0.85f), Round)
                 )
             }
             // Sous le curseur : « ● LIVE › » ou le retard ; sans replay, le message ⏪ ⏩ (ligne assez haute : jamais coupé).
@@ -2205,7 +2205,7 @@ private fun LabelBtn(kind: Int, label: String, selected: Boolean, onClick: () ->
     // Comme Apple TV / Google TV : boutons ronds de même taille, icône seule ; le nom n'apparaît que sous le bouton choisi.
     Column(Modifier.width(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(34.dp).clip(CircleShape)
+            Modifier.size(34.dp).clip(Round)
                 // Bouton choisi : couleur du thème (doré dans le thème d'origine), blanc seulement en Contraste élevé.
                 .background(if (selected) (if (Th.white) Th.focusBg else if (Th.tinted) Th.focusBg else if (Th.solidFocus) Color(0xFFF2F2F2) else Th.sel) else Th.w(0x33))
                 .clickable { onClick() },

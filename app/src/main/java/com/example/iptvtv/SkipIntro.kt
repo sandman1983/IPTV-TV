@@ -126,7 +126,7 @@ fun SkipPill(
     val drain = drainOf()
     val quiet = canQuiet && drain <= 0f
     val solid = selected && Th.solidFocus
-    val shape = RoundedCornerShape(50)
+    val shape = Round
     val ink = if (solid) (if (Th.white) Th.focusBg else Th.focusText) else if (quiet && !selected) Color(0xDDFFFFFF) else Color.White
     Box(
         modifier

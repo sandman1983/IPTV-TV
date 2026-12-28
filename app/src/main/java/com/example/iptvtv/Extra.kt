@@ -166,7 +166,7 @@ private fun RecCard(
                 }
                 if (f && showPlay) {
                     Box(
-                        Modifier.align(Alignment.Center).size(28.dp).clip(CircleShape).background(Color.White)
+                        Modifier.align(Alignment.Center).size(28.dp).clip(Round).background(Color.White)
                             .drawBehind {
                                 // Triangle "play" centré dans le cercle (léger décalage vers la droite pour l'équilibre optique)
                                 val tw = size.width * 0.34f

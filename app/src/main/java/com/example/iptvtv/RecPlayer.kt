@@ -706,7 +706,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac).height(5.dp).clip(RoundedCornerShape(3.dp)).background(RP_GOLD))
                     Box(
                         Modifier.align(Alignment.CenterStart).offset(x = (maxWidth * frac) - 7.dp).size(14.dp)
-                            .clip(CircleShape).background(if (rootFocused) Th.w else RP_GOLD)
+                            .clip(Round).background(if (rootFocused) Th.w else RP_GOLD)
                     )
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
@@ -738,7 +738,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                         }
                         Box(
                             Modifier.align(Alignment.CenterStart).offset(x = (w * fp) - 7.dp).size(14.dp)
-                                .clip(CircleShape).background(if (rootFocused) Th.w else RP_GOLD)
+                                .clip(Round).background(if (rootFocused) Th.w else RP_GOLD)
                         )
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
@@ -912,9 +912,9 @@ private fun RpPill(label: String, req: FocusRequester?, icon: Int = -1, onClick:
         Modifier
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }
-            .clip(RoundedCornerShape(18.dp))
+            .clip(buttonSh(18.dp))
             .background(if (f) pillFill() else Th.w(0x22))
-            .then(if (f) Modifier.glassFrame(RoundedCornerShape(18.dp), width = 2.dp) else Modifier)
+            .then(if (f) Modifier.glassFrame(buttonSh(18.dp), width = 2.dp) else Modifier)
             .clickable { onClick() }
             .padding(horizontal = 16.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
@@ -934,7 +934,7 @@ private fun RpPill(label: String, req: FocusRequester?, icon: Int = -1, onClick:
 @Composable
 private fun UpBtn(label: String, fill: Float, req: FocusRequester?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val sh = RoundedCornerShape(9.dp)
+    val sh = buttonSh(9.dp)
     Box(
         modifier.height(36.dp)
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
@@ -969,8 +969,8 @@ private fun RpBtn(kind: Int, label: String, req: FocusRequester? = null, big: Bo
         Modifier.padding(horizontal = 5.dp).size(sz).scale(sc)
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }
-            .clip(CircleShape)
-            .then(if (f) Modifier.background(pillFill()).glassFrame(CircleShape, width = 2.dp) else Modifier.glass(CircleShape))
+            .clip(Round)
+            .then(if (f) Modifier.background(pillFill()).glassFrame(Round, width = 2.dp) else Modifier.glass(Round))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {

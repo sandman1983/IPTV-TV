@@ -431,11 +431,11 @@ fun RecTag(modifier: Modifier = Modifier) {
     val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "rec")
     val a = tr.animateFloat(1f, 0.2f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1200), androidx.compose.animation.core.RepeatMode.Reverse), label = "recA")
     Row(
-        modifier.clip(RoundedCornerShape(5.dp)).background(Color(0xFFC4302B)).padding(horizontal = 6.dp, vertical = 1.dp),
+        modifier.clip(buttonSh(5.dp)).background(Color(0xFFC4302B)).padding(horizontal = 6.dp, vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Lu au dessin seulement : rien d'autre n'est refait à chaque image.
-        Box(Modifier.size(5.dp).graphicsLayer { alpha = a.value }.clip(CircleShape).background(Color.White))
+        Box(Modifier.size(5.dp).graphicsLayer { alpha = a.value }.clip(Round).background(Color.White))
         Spacer(Modifier.width(4.dp))
         Text("REC", color = Color.White, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
@@ -444,7 +444,7 @@ fun RecTag(modifier: Modifier = Modifier) {
 // Enregistrement programmé (pas commencé). onLight : posé sur une ligne choisie claire.
 @Composable
 fun RecRing(modifier: Modifier = Modifier, onLight: Boolean = false) {
-    Box(modifier.size(10.dp).border(2.dp, if (onLight || Th.white) Color(0xFFC4302B) else Color(0xFFFF6A64), CircleShape))
+    Box(modifier.size(10.dp).border(2.dp, if (onLight || Th.white) Color(0xFFC4302B) else Color(0xFFFF6A64), Round))
 }
 // L'un ou l'autre, selon que cette chaîne enregistre ce programme en ce moment.
 @Composable
@@ -483,10 +483,10 @@ fun RecSideCard(ch: Channel, p: Prog, rec: Boolean, rem: Boolean) {
 @Composable
 private fun SideBadge(t: String, c: Color) {
     Row(
-        Modifier.clip(RoundedCornerShape(5.dp)).border(1.dp, c, RoundedCornerShape(5.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
+        Modifier.clip(buttonSh(5.dp)).border(1.dp, c, buttonSh(5.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(c))
+        Box(Modifier.size(6.dp).clip(Round).background(c))
         Spacer(Modifier.width(5.dp))
         Text(tr(t), color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }

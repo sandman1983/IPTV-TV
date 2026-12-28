@@ -1512,7 +1512,7 @@ fun SearchScreen(
 fun UpMark(t: String, c: Color) {
     Text(
         t, color = c, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, softWrap = false,
-        modifier = Modifier.padding(start = 8.dp).border(1.dp, c, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp)
+        modifier = Modifier.padding(start = 8.dp).border(1.dp, c, buttonSh(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp)
     )
 }
 

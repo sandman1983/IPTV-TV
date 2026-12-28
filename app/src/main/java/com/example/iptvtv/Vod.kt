@@ -925,25 +925,34 @@ private object VodTmdb {
         out
     }
 
-    suspend fun similar(c: android.content.Context, kind: String, id: String): List<TItem> = withContext(Dispatchers.IO) {
+    // Les quatre pages demandées en même temps ; first : les « recommendations » dès qu'elles sont là, sans attendre le reste.
+    suspend fun similar(c: android.content.Context, kind: String, id: String, first: suspend (List<TItem>) -> Unit = {}): List<TItem> = withContext(Dispatchers.IO) {
         val k = "$kind:$id"
         synchronized(simC) { simC[k] }?.let { return@withContext it }
         val key = Tmdb.key(c)
         if (key.isBlank() || id.isBlank()) return@withContext emptyList()
         val ser = kind == "series"
         val tp = if (ser) "tv" else "movie"
+        val jobs = listOf("recommendations", "similar").flatMap { path -> (1..2).map { page ->
+            async { try { VodData.tmdbGet(key, "$tp/$id/$path?language=en-US&page=$page")?.optJSONArray("results") } catch (e: Exception) { null } }
+        } }
         val out = ArrayList<TItem>()
-        for (path in listOf("recommendations", "similar")) for (page in 1..2) try {
-            val a = VodData.tmdbGet(key, "$tp/$id/$path?language=en-US&page=$page")?.optJSONArray("results") ?: break
-            val isRec = path == "recommendations"
-            for (i in 0 until a.length()) {
-                val o = a.optJSONObject(i) ?: continue
-                val t = if (ser) TItem(o.optString("id"), o.optString("name"), o.optString("original_name"), o.optString("first_air_date").take(4), isRec)
-                        else TItem(o.optString("id"), o.optString("title"), o.optString("original_title"), o.optString("release_date").take(4), isRec)
-                if (out.none { it.id == t.id }) out.add(t)
+        var ok = false
+        for ((n, job) in jobs.withIndex()) {
+            val a = job.await()
+            if (a != null) {
+                ok = true
+                for (i in 0 until a.length()) {
+                    val o = a.optJSONObject(i) ?: continue
+                    val t = if (ser) TItem(o.optString("id"), o.optString("name"), o.optString("original_name"), o.optString("first_air_date").take(4), n < 2)
+                            else TItem(o.optString("id"), o.optString("title"), o.optString("original_title"), o.optString("release_date").take(4), n < 2)
+                    if (out.none { it.id == t.id }) out.add(t)
+                }
             }
-        } catch (e: Exception) { }
-        synchronized(simC) { simC[k] = out }
+            if (n == 1 && out.isNotEmpty()) first(out.toList())
+        }
+        // Rien reçu (coupure) : pas gardé en mémoire, la prochaine ouverture redemande.
+        if (ok) synchronized(simC) { simC[k] = out }
         out
     }
 
@@ -2597,18 +2606,25 @@ private fun DetailPage(
         if (info == null) return@LaunchedEffect
         if (tid.isBlank()) { if (cast == null) cast = emptyList(); if (sims == null) sims = emptyList(); return@LaunchedEffect }
         if (cast == null) cast = VodTmdb.cast(ctx, v.kind, tid)
+    }
+    // Titres similaires : en même temps que la distribution (avant : seulement après elle).
+    LaunchedEffect(tid, info != null) {
+        if (info == null || tid.isBlank() || sims != null) return@LaunchedEffect
+        // Le classement des films du fournisseur se prépare pendant que TMDB répond.
+        val idxJob = async(Dispatchers.Default) { idxHolder[0] ?: VodIndex(films).also { idxHolder[0] = it } }
+        // « Recommendations » de TMDB (ce que les gens regardent ensuite) ; la liste « similar » (mots-clés,
+        // souvent étrange) ne sert qu'à compléter une rangée trop courte.
+        suspend fun pick(src: List<TItem>): List<Vod> { val idx = idxJob.await(); return withContext(Dispatchers.Default) {
+            src.mapNotNull { t -> idx.find(t).firstOrNull { vodKey(it) !in hidden } }.filter { !(it.src == v.src && it.id == v.id) }
+        } }
+        val l = VodTmdb.similar(ctx, v.kind, tid) { r0 ->
+            // Assez de recommandations : c'est déjà la rangée finale, elle s'affiche tout de suite et ne changera plus.
+            val p = pick(r0)
+            if (p.size >= 6) withContext(Dispatchers.Main) { if (sims == null) sims = p.distinctBy { vnorm(it.title) }.take(40) }
+        }
         if (sims == null) {
-            val l = VodTmdb.similar(ctx, v.kind, tid)
-            sims = withContext(Dispatchers.Default) {
-                val idx = idxHolder[0] ?: VodIndex(films).also { idxHolder[0] = it }
-                // « Recommendations » de TMDB (ce que les gens regardent ensuite) ; la liste « similar » (mots-clés,
-                // souvent étrange) ne sert qu'à compléter une rangée trop courte.
-                fun pick(src: List<TItem>) = src.mapNotNull { t -> idx.find(t).firstOrNull { vodKey(it) !in hidden } }
-                    .filter { !(it.src == v.src && it.id == v.id) }
-                val recs = pick(l.filter { it.rec })
-                (if (recs.size >= 6) recs else recs + pick(l.filter { !it.rec }).take(6 - recs.size))
-                    .distinctBy { vnorm(it.title) }.take(40)
-            }
+            val recs = pick(l.filter { it.rec })
+            sims = (if (recs.size >= 6) recs else recs + pick(l.filter { !it.rec }).take(6 - recs.size)).distinctBy { vnorm(it.title) }.take(40)
         }
     }
     // Fiche d'un acteur ouverte (on y revient après avoir ouvert un de ses films).
