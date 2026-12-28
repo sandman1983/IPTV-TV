@@ -1516,6 +1516,7 @@ fun App() {
             retries[0] = 0
             playErr = ""
             retryOn = false
+            AutoVer.reset()
             val lu = all.firstOrNull { it.id == c.id }?.url ?: c.url
             if (OneLine.blocks(lu) != null) { exo.stop(); return@LaunchedEffect }
             val own = OneLine.own(lu)
@@ -1543,6 +1544,76 @@ fun App() {
             }
         } else {
             exo.pause()
+        }
+    }
+    // « Switch version automatically » : la chaîne ne marche plus, on essaie ses autres versions, une fois chacune.
+    val avAll by rememberUpdatedState(all)
+    val avCfg by rememberUpdatedState(cfg)
+    val avFront by rememberUpdatedState(full && screen == "")
+    LaunchedEffect(AutoVer.say, full, screen) {
+        // Dit seulement quand la chaîne est à l'écran (sinon : en y revenant).
+        if (AutoVer.say.isNotEmpty() && avFront) { Toast.makeText(ctx, tr(AutoVer.say), Toast.LENGTH_LONG).show(); AutoVer.say = "" }
+    }
+    LaunchedEffect(exo, cfg.autoVer) {
+        if (!cfg.autoVer) return@LaunchedEffect
+        val w = AutoVer.watch
+        var pos0 = -1L
+        var asked = 0L
+        var probe: kotlinx.coroutines.Job? = null
+        w.reset()
+        while (true) {
+            delay(500)
+            val item = exo.currentMediaItem
+            val u = item?.localConfiguration?.uri?.toString().orEmpty()
+            val c = bg
+            // Pause, autre écran, enregistrement, timeshift, app cachée : ce n'est pas une panne.
+            if (c == null || u.isEmpty() || u != liveUri[0] || !exo.playWhenReady || !liveWanted || !RecService.seen || Tshift.active ||
+                switching[0] || OneLine.holder(u) != null) { w.reset(); continue }
+            val pos = exo.currentPosition
+            val alive = exo.playbackState == Player.STATE_READY && pos != pos0
+            pos0 = pos
+            val err = exo.playerError
+            val code = (err?.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode ?: 0
+            // Connexion déjà prise (toutes les versions seraient refusées) ou format que la TV ne lit pas : on ne change pas.
+            if (code == 456 || code == 458 || code == 429 || (err != null && err.errorCode !in 1000..3999)) { w.reset(); continue }
+            val go = w.tick(500L, alive, code in 400..499, if (AutoVer.chId == 0) DeadWatch.FIRST else DeadWatch.NEXT)
+            if (w.healthy) { AutoVer.tried.clear(); AutoVer.over = false }
+            if (AutoVer.over) continue
+            if (!go) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (w.ask && probe?.isActive != true && now - asked >= 2000L) {
+                    asked = now
+                    probe = launch { val ok = AutoVer.online(); if (exo.currentMediaItem?.localConfiguration?.uri?.toString() == u) w.answer(ok) }
+                }
+                continue
+            }
+            val l = avAll; val g = avCfg
+            val me = l.firstOrNull { it.id == c.id } ?: c
+            val raw = channels.firstOrNull { it.id == c.id }?.url.orEmpty()
+            val vers = withContext(Dispatchers.Default) {
+                Versions.of(me, l, g).filter { me.cat in g.footOnly || it.cat !in g.footOnly }.map { it.name to it.url }
+            }
+            AutoVer.tried.add(AutoVer.urlOf(c.id) ?: me.url)
+            val nx = AutoVer.next(me.url, raw, vers, AutoVer.tried)
+            // Plus rien à essayer : retour au flux habituel, qui continue de se relancer comme d'habitude.
+            if (nx == null && AutoVer.chId == 0) { AutoVer.over = true; continue }
+            val to = nx?.second ?: me.url
+            if (OneLine.key(to).isNotEmpty()) { exo.stop(); OneLine.settle(); delay(500) }
+            // On a zappé, ou quitté l'écran, pendant ce temps.
+            if (bg?.id != c.id || u != liveUri[0] || exo.currentMediaItem?.localConfiguration?.uri?.toString() != u ||
+                !liveWanted || !RecService.seen || Tshift.active || OneLine.holder(to) != null) continue
+            if (nx == null || to == me.url) { if (nx == null) AutoVer.back() else { AutoVer.took(0, "") } } else AutoVer.took(c.id, to)
+            AutoVer.say = if (nx == null) "No other version works" else if (nx.first.isEmpty()) "Original version" else "Switched to " + own(niceName(nx.first))
+            try {
+                resetTracks(exo)
+                retries[0] = 0; playErr = ""; retryOn = false
+                val su = StreamHdr.split(to)
+                mainHdr.cur = su.second
+                liveUri[0] = su.first
+                exo.setMediaItem(MediaItem.fromUri(su.first))
+                exo.prepare()
+                exo.playWhenReady = true
+            } catch (e: IllegalStateException) { exo.stop() }
         }
     }
     // Muet aussi pendant l'ouverture : le son de la chaîne arrive avec l'accueil.
@@ -3265,7 +3336,7 @@ fun PlayerScreen(
         try { exo.stop() } catch (e: Exception) { }
         Toast.makeText(lvCtx, tr("Starting timeshift…"), Toast.LENGTH_SHORT).show()
         miniScope.launch {
-            val err = Tshift.start(lvCtx, cfg, id, all.firstOrNull { it.id == id }?.url ?: cNow.url)
+            val err = Tshift.start(lvCtx, cfg, id, AutoVer.urlOf(id) ?: all.firstOrNull { it.id == id }?.url ?: cNow.url)
             // Chaîne changée ou lecteur quitté pendant le démarrage : rien à faire ici.
             if (cNow.id != id || err == "") return@launch
             val x = if (err == null) Tshift.at(Tshift.startAt()) else null

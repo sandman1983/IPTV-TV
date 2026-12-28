@@ -619,4 +619,8 @@ Deep navy, ice blue selections => Azul noche profundo, selección azul hielo
 No photo found => No se encontró ninguna foto
 The connection was lost for {n} min => Conexión perdida durante {} min
 the connection was lost for {n} min => conexión perdida durante {} min
+Switch version automatically => Cambiar de versión automáticamente
+When a channel stops working => Cuando un canal deja de funcionar
+Switched to {} => Versión en uso: {}
+No other version works => Ninguna otra versión funciona
 """

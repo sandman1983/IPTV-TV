@@ -84,7 +84,8 @@ data class Cfg(
     val liveOnly: List<String> = emptyList(),       // catégories « Live matches only » : jamais utilisées pour les rediffusions
     val lockCats: List<String> = emptyList(),       // catégories verrouillées par le code (Lock.kt)
     val remLead: Int = 5,                          // rappel : minutes avant le début
-    val startLast: Boolean = false                  // l'app s'ouvre sur la dernière chaîne, en plein écran
+    val startLast: Boolean = false,                 // l'app s'ouvre sur la dernière chaîne, en plein écran
+    val autoVer: Boolean = false                    // chaîne morte : passe toute seule à une autre version (AutoVer.kt)
 )
 
 fun loadSources(c: Context): List<Source> {
@@ -155,6 +156,7 @@ fun cfgToJson(g: Cfg): JSONObject {
     j.put("mg", g.merge)
     j.put("us", g.updateOnStart)
     j.put("sl", g.startLast)
+    j.put("av", g.autoVer)
     j.put("em", g.epgMine)
     j.put("del", JSONArray(g.deleted))
     j.put("oe", g.ownEpgOnly)
@@ -194,6 +196,7 @@ fun cfgFromJson(j: JSONObject): Cfg {
         deleted = j.optJSONArray("del")?.let { d -> (0 until d.length()).map { d.getInt(it) } } ?: emptyList(),
         ownEpgOnly = j.optBoolean("oe", false),
         startLast = j.optBoolean("sl", false),
+        autoVer = j.optBoolean("av", false),
         country = j.optString("co", ""),
         pics = j.optJSONObject("px")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
         guideShift = j.optJSONObject("gs")?.let { o -> o.keys().asSequence().associateWith { k -> o.optInt(k) } } ?: emptyMap(),

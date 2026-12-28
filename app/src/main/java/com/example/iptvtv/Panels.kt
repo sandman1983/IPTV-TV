@@ -3593,6 +3593,7 @@ fun SettingsHub(
             item { PHeader("Live TV") }
             wakeItems()
             item { PSwitch("Start on the last channel", "Full screen when the app opens", cfg.startLast, { onCfg(cfg.copy(startLast = !cfg.startLast)) }) }
+            item { PSwitch("Switch version automatically", "When a channel stops working", cfg.autoVer, { onCfg(cfg.copy(autoVer = !cfg.autoVer)) }) }
             // La même minuterie que dans le lecteur (une seule pour toute l'app).
             item { PValue("Sleep timer", if (SleepTimer.choice == SleepTimer.OFF || SleepTimer.at <= 0L) "Off" else "Stops at " + hm(SleepTimer.at), { page = "sleep" }) }
             item { PValue("Timeshift jump", KeyMap.tsLabel(KeyMap.tsJump(ctx)), { page = "pick_tsjump" }) }
