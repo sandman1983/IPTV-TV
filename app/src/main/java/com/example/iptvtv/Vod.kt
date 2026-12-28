@@ -4894,6 +4894,19 @@ private object VerPref {
 // Résultat : la clé du titre dans Films / Séries et son type (la page complète n'est chargée qu'en l'ouvrant).
 data class LiveHit(val key: String, val kind: String, val tmdb: String = "", val title: String = "", val orig: String = "", val year: String = "")
 
+// Année du film écrite dans la description du guide : « 1969 | TP | ★6.0/10 … », « Titre | 1969 | … », « (1969) … », « Año: 1969 ».
+// Une année dans une phrase (« En 1969, un homme… ») ne compte pas.
+private val RX_DYEAR = listOf(
+    Regex("(?:^|\\|)\\s*((?:19|20)\\d{2})\\s*\\|"),
+    Regex("^\\s*[(\\[]((?:19|20)\\d{2})[)\\]]"),
+    Regex("(?i)\\b(?:year|ann[ée]e|año|jahr|anno)\\s*:\\s*((?:19|20)\\d{2})\\b")
+)
+internal fun guideYear(desc: String): Int? {
+    val d = desc.trimStart().take(160)
+    for (rx in RX_DYEAR) rx.find(d)?.let { return it.groupValues[1].toInt() }
+    return null
+}
+
 object LiveVod {
     // Petit index (identifiants TMDB, titres nettoyés, années) gardé dans un fichier : lu en une fraction de seconde
     // au démarrage, au lieu des deux gros catalogues. Refait seulement quand un catalogue a changé.
@@ -4996,6 +5009,12 @@ object LiveVod {
         }
     }
 
+    // Film trouvé par son titre seul : le catalogue ne donne ni son année ni son identifiant TMDB.
+    private fun blind(k: String, id: String): Boolean {
+        val l = lite["movie"] ?: return false
+        return l.byTmdb[id] != k && l.byTY.none { it.value == k }
+    }
+
     private fun lookup(kind: String, id: String, title: String, orig: String, year: String): String? {
         val l = lite[kind] ?: return null
         l.byTmdb[id]?.let { return it }
@@ -5007,6 +5026,8 @@ object LiveVod {
         for (n in listOf(a, b).distinct().filter { it.isNotEmpty() }) {
             val e = l.byT[n] ?: continue
             val vy = e.substringAfterLast('|').toIntOrNull()
+            // Sans année, mais son identifiant TMDB dit que c'est un autre film.
+            if (vy == null && l.byTmdb.any { it.value == e.substringBeforeLast('|') && it.key != id }) continue
             if (vy == null || (y != null && kotlin.math.abs(vy - y) <= 1)) return e.substringBeforeLast('|')
         }
         return null
@@ -5047,7 +5068,7 @@ object LiveVod {
         val film = !dvb && RX_FILMC.containsMatchIn(c)
         val ser = RX_SERC.containsMatchIn(c)
         return Hint(clean, q, min, twice || (hintOf(p)?.season ?: 0) > 0, film, ser, !film && RX_DOCC.containsMatchIn(c),
-            !film && !ser && RX_OTHERC.containsMatchIn(c), y.toIntOrNull(), p.sub.isNotBlank())
+            !film && !ser && RX_OTHERC.containsMatchIn(c), y.toIntOrNull() ?: guideYear(p.desc), p.sub.isNotBlank())
     }
 
     // Seulement en mémoire : si l'index n'est pas encore prêt, pas de badge (aucun travail lourd ici).
@@ -5067,13 +5088,14 @@ object LiveVod {
         val hn = hint(p, around) ?: return null
         synchronized(memo) { if (memo.containsKey(hn.key)) return memo[hn.key] }
         if (hn.short || hn.doc) return null
-        return byTitle(hn, emptySet())
+        return byTitle(hn, emptySet(), sure = true)
     }
     // Titre identique dans le catalogue (sans TMDB).
-    private fun byTitle(hn: Hint, no: Set<String>): LiveHit? {
+    private fun byTitle(hn: Hint, no: Set<String>, sure: Boolean = false): LiveHit? {
         fun pick(kind: String): LiveHit? {
             val e = lite[kind]?.byT?.get(hn.q) ?: return null
             val vy = e.substringAfterLast('|').toIntOrNull()
+            if (sure && kind == "movie" && hn.year != null && vy == null) return null     // année du guide invérifiable ici : find() tranchera
             if (kind == "movie" && hn.year != null && vy != null && kotlin.math.abs(vy - hn.year) > 1) return null
             return LiveHit(e.substringBeforeLast('|'), kind, title = hn.clean).takeIf { it.key !in no }
         }
@@ -5093,6 +5115,12 @@ object LiveVod {
         if (key.isNotBlank() && (hn.movieOk || hn.seriesOk)) {
             for (lang in listOf("fr-FR", "es-ES", "en-US")) {
                 val res = VodData.tmdbGet(key, "search/multi?language=$lang&query=" + URLEncoder.encode(hn.clean, "UTF-8"))?.optJSONArray("results") ?: continue
+                // Le guide donne l'année et un autre film du même titre existe : sans année ni identifiant dans le catalogue, impossible de savoir lequel c'est.
+                val twins = hn.year != null && (0 until res.length()).any { i ->
+                    val o = res.optJSONObject(i)
+                    o != null && o.optString("media_type") == "movie" && (vnorm(o.optString("title")) == q || vnorm(o.optString("original_title")) == q) &&
+                        o.optString("release_date").take(4).toIntOrNull()?.let { kotlin.math.abs(it - hn.year!!) > 1 } == true
+                }
                 for (i in 0 until minOf(6, res.length())) {
                     val o = res.optJSONObject(i) ?: continue
                     val tv = o.optString("media_type") == "tv"
@@ -5114,6 +5142,7 @@ object LiveVod {
                         notDoc -> false
                         tv -> seriesSure(hn)
                         !hn.movieOk -> false
+                        twins && blind(k, id) -> false
                         hn.year != null && y.toIntOrNull()?.let { kotlin.math.abs(it - hn.year) > 1 } == true -> false
                         else -> hn.fits(VodData.tmdbGet(key, "movie/$id")?.optInt("runtime", 0) ?: 0)
                     }
