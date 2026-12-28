@@ -176,12 +176,8 @@ fun ChannelStrip(
         val s = (padPx + i * stepPx + cardPx / 2f - rowW / 2f).coerceIn(0f, maxS)
         return s to (padPx + i * stepPx - s)
     }
-    // Le bloc plein de Neon attend que la carte soit presque dans le cadre (LIME_WAIT) : plein juste quand elle s'arrête.
-    // Touche maintenue : la carte suivante arrive avant, le cadre voyage seul.
-    var gliding by remember { mutableStateOf(false) }
     LaunchedEffect(vSel, cat, rowW, endless) {
         if (vSel < 0 || rowW <= 0) return@LaunchedEffect
-        gliding = true
         val (s, fx) = targets(vSel)
         val cur = ls.firstVisibleItemIndex * stepPx + ls.firstVisibleItemScrollOffset
         // Ouverture, changement de catégorie ou grand écart : posé directement, sans glissade.
@@ -191,7 +187,6 @@ fun ChannelStrip(
                 ls.scrollToItem(idx, (s - idx * stepPx).toInt().coerceAtLeast(0))
             } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
             frameX.snapTo(fx)
-            gliding = false
             return@LaunchedEffect
         }
         // Touche maintenue : si la rangée a pris du retard (plus de 3 cartes), elle rattrape d'un coup, puis glisse normalement.
@@ -204,7 +199,6 @@ fun ChannelStrip(
             val cur2 = ls.firstVisibleItemIndex * stepPx + ls.firstVisibleItemScrollOffset
             launch { try { ls.animateScrollBy(s - cur2, spec) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
             launch { frameX.animateTo(fx, spec) }
-            launch { delay(LIME_WAIT); gliding = false }
         }
     }
     // En descendant sur la barre : elle ne bouge pas si la catégorie est déjà entièrement visible (comme le guide) ;
@@ -354,6 +348,8 @@ fun ChannelStrip(
             val rowFe by androidx.compose.animation.core.animateFloatAsState(if (ls.canScrollForward) 1f else 0f, label = "rowFe")
             var tileH by remember { mutableStateOf(0) }
             val frameA by androidx.compose.animation.core.animateFloatAsState(if (inCats || selIdx < 0) 0f else 1f, androidx.compose.animation.core.tween(180), label = "frameA")
+            // Bord gauche du cadre, vu de la carte n° i (en pixels) : lu au dessin seulement, rien d'autre n'est refait pendant la glissade.
+            val frameOn: (Int) -> Float = { i -> frameX.value - (padPx + i * stepPx - ls.firstVisibleItemIndex * stepPx - ls.firstVisibleItemScrollOffset) }
             Box(Modifier.fillMaxWidth().onSizeChanged { rowW = it.width }) {
             LazyRow(
                 state = ls,
@@ -388,11 +384,11 @@ fun ChannelStrip(
                     items(nL * rep, key = { it }) { vi ->
                         val ch = list[vi % nL]
                         StripTile(ch, epg.now(ch.epgId), numOf[ch.id] ?: 0, showNums, vi == vSel && !inCats, vi == vSel, ch.id == current.id, nowMs,
-                            Modifier.onSizeChanged { if (it.height > 0) tileH = it.height })
+                            Modifier.onSizeChanged { if (it.height > 0) tileH = it.height }, frameOn = { frameOn(vi) }, frameA = { frameA })
                     }
                 } else itemsIndexed(list, key = { _, ch -> ch.id }) { i, ch ->
                     StripTile(ch, epg.now(ch.epgId), numOf[ch.id] ?: 0, showNums, i == selIdx && !inCats, i == selIdx, ch.id == current.id, nowMs,
-                        Modifier.onSizeChanged { if (it.height > 0) tileH = it.height }, still = !gliding)
+                        Modifier.onSizeChanged { if (it.height > 0) tileH = it.height }, frameOn = { frameOn(i) }, frameA = { frameA })
                 }
             }
             // Le cadre de sélection, dessiné une seule fois par-dessus la rangée, glisse d'une carte à l'autre.
@@ -474,14 +470,12 @@ private fun ProgRow(l: ProgLine, playing: Boolean, recs: List<Rec>, nowMs: Long)
     val ls = rememberLazyListState()
     var rowW by remember { mutableStateOf(0) }
     var tileH by remember { mutableStateOf(0) }
-    var gliding by remember { mutableStateOf(false) }
     val frameX = remember { androidx.compose.animation.core.Animatable(Float.NaN) }
     // Le programme en cours a changé : la liste avance d'une carte, on se repose sans glisser.
     val first = l.progs.firstOrNull()?.start
     val was = remember { arrayOf(first) }
     LaunchedEffect(l.idx, rowW, first) {
         if (rowW <= 0 || l.idx < 0) return@LaunchedEffect
-        gliding = true
         val content = padPx * 2 + l.progs.size * stepPx - (stepPx - cardPx)
         val s = (padPx + l.idx * stepPx + cardPx / 2f - rowW / 2f).coerceIn(0f, (content - rowW).coerceAtLeast(0f))
         val fx = padPx + l.idx * stepPx - s
@@ -496,13 +490,13 @@ private fun ProgRow(l: ProgLine, playing: Boolean, recs: List<Rec>, nowMs: Long)
             kotlinx.coroutines.coroutineScope {
                 launch { ls.animateScrollBy(s - cur, spec) }
                 launch { frameX.animateTo(fx, spec) }
-                launch { delay(LIME_WAIT); gliding = false }
             }
         }
-        gliding = false
     }
     val fs by androidx.compose.animation.core.animateFloatAsState(if (ls.canScrollBackward) 1f else 0f, label = "progFs")
     val fe by androidx.compose.animation.core.animateFloatAsState(if (ls.canScrollForward) 1f else 0f, label = "progFe")
+    // Bord gauche du cadre, vu de la carte n° i (en pixels) : lu au dessin seulement, rien d'autre n'est refait pendant la glissade.
+    val frameOn: (Int) -> Float = { i -> frameX.value - (padPx + i * stepPx - ls.firstVisibleItemIndex * stepPx - ls.firstVisibleItemScrollOffset) }
     val today = dayLabel(nowMs, nowMs)
     Box(Modifier.fillMaxWidth().onSizeChanged { rowW = it.width }) {
         LazyRow(
@@ -531,7 +525,7 @@ private fun ProgRow(l: ProgLine, playing: Boolean, recs: List<Rec>, nowMs: Long)
                 val id = "${l.ch.id}_${p.start}"
                 StripTile(
                     l.ch, p, 0, false, i == l.idx, i == l.idx, playing && live, nowMs,
-                    Modifier.onSizeChanged { if (it.height > 0) tileH = it.height }, still = !gliding,
+                    Modifier.onSizeChanged { if (it.height > 0) tileH = it.height }, frameOn = { frameOn(i) },
                     // Autre jour : dit clairement (« 20:00 » demain se lisait comme ce soir).
                     time = if (live) tr("Now") else if (day != today) "$day ${hm(p.start)}" else hm(p.start),
                     rec = recs.any { it.id == id + "_rec" && (it.state == "scheduled" || it.state == "recording") },
@@ -581,7 +575,6 @@ private val STRIP_W = 160.dp
 private val STRIP_GAP = 8.dp
 private val STRIP_PAD = 24.dp
 private val STRIP_TOP = 14.dp
-private const val LIME_WAIT = 110L   // la glissade dure 260 ms, dont les 3/4 du chemin dans les 110 premières
 
 // Cadre de sélection qui glisse : cadre épais aux couleurs du thème, petit éclat (Sky Glass) et légère lueur autour.
 @Composable
@@ -616,15 +609,21 @@ private fun StripFrame(a: Float, modifier: Modifier) {
 }
 
 @Composable
-private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focused: Boolean, chosen: Boolean, playing: Boolean, nowMs: Long, modifier: Modifier = Modifier, still: Boolean = true, time: String? = null, rec: Boolean = false, rem: Boolean = false) {
+private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focused: Boolean, chosen: Boolean, playing: Boolean, nowMs: Long, modifier: Modifier = Modifier, frameOn: () -> Float = { Float.NaN }, frameA: () -> Float = { 1f }, time: String? = null, rec: Boolean = false, rem: Boolean = false) {
     // « time » : carte d'un programme de la chaîne (rangée ouverte avec Haut) : son heure à la place du nom, sans logo ni pastille sur l'image.
     val coming = time != null && p != null && p.start > nowMs
     val ctx = LocalContext.current
     val shape = RoundedCornerShape(10.dp)
     // Carte choisie : grandit légèrement, le cadre et le fond clair apparaissent en fondu.
     val g by androidx.compose.animation.core.animateFloatAsState(
-        if (focused && (still || !Th.tinted)) 1f else 0f, androidx.compose.animation.core.tween(if (!Th.tinted) 260 else if (focused && still) 100 else 60), label = "stripGrow"
+        if (focused) 1f else 0f, androidx.compose.animation.core.tween(260), label = "stripGrow"
     )
+    // Neon : le bloc plein appartient au cadre, pas à la carte ; les cartes passent dessous. Le texte devient sombre
+    // quand plus de la moitié de la carte est dans le cadre.
+    val cardPx = with(LocalDensity.current) { STRIP_W.toPx() }
+    val frameOnNow by rememberUpdatedState(frameOn)
+    val frameANow by rememberUpdatedState(frameA)
+    val hcF by remember(cardPx) { derivedStateOf { Th.tinted && frameANow() > 0.5f && kotlin.math.abs(frameOnNow()) < cardPx / 2f } }
     // Plus d'élévation : toutes les cartes au même niveau, même hauteur. Le cadre est dessiné à part (StripFrame) et glisse.
     Column(
         modifier.width(STRIP_W)
@@ -636,8 +635,14 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
             // Comme la liste « Recent » : carte choisie sombre (comme les autres), juste teintée de la couleur du thème
             // (blanc en High Contrast) ; le texte reste blanc. Le cadre et sa lueur glissent par-dessus (StripFrame).
             .background(TILE_DARK)
-            // Neon : carte choisie en bloc plein (jaune), texte sombre.
-            .background(if (Th.tinted) Th.focusBg.copy(alpha = g) else Th.wash(if (Th.solidFocus) Th.focusBg else Th.sel, 0.14f * g))
+            .then(
+                if (Th.tinted) Modifier.drawBehind {
+                    val x = frameOnNow()
+                    val l = x.coerceAtLeast(0f)
+                    val w = (x + size.width).coerceAtMost(size.width) - l
+                    if (w > 0f) drawRect(Th.focusBg.copy(alpha = frameANow()), androidx.compose.ui.geometry.Offset(l, 0f), androidx.compose.ui.geometry.Size(w, size.height))
+                } else Modifier.background(Th.wash(if (Th.solidFocus) Th.focusBg else Th.sel, 0.14f * g))
+            )
             .border(
                 1.dp,
                 Brush.linearGradient(
@@ -676,13 +681,12 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
         // Barre d'avancement : en Contraste élevé, sur la carte blanche, elle passe en sombre (sinon blanc sur blanc).
         if (coming) Spacer(Modifier.height(4.dp))
         else if (p != null) {
-            val hc = Th.tinted && g > 0.5f
+            val hc = hcF
             Box(Modifier.fillMaxWidth().height(4.dp).background(if (hc) Color(0x33000000) else Color(0x33FFFFFF))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(if (hc) Th.focusText else Th.sel))
             }
         } else Spacer(Modifier.height(4.dp))
         // Couleurs du texte. Contraste élevé, carte choisie (blanche) : nom presque noir et gras, titre gris foncé, plus léger.
-        val hcF = Th.tinted && g > 0.5f // sinon texte toujours clair (carte choisie sombre, comme « Recent »)
         val nameCol = if (hcF) Th.onFocus else Th.text
         val titleCol = if (hcF) Color(0xFF3A414D) else Th.sub
         // Nom de la chaîne ; la chaîne en cours a les 3 petites barres animées (comme dans la liste des chaînes).
