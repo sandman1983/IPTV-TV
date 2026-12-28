@@ -176,6 +176,12 @@ fun ChannelStrip(
         val s = (padPx + i * stepPx + cardPx / 2f - rowW / 2f).coerceIn(0f, maxS)
         return s to (padPx + i * stepPx - s)
     }
+    // Touche maintenue : la rangée roule à vitesse régulière et le cadre voyage seul ; le bloc plein de Neon revient à l'arrêt.
+    var rolling by remember { mutableStateOf(false) }
+    var far by remember { mutableStateOf(false) }
+    val clock = remember { longArrayOf(0L) }
+    // Filet : relâchement jamais reçu (panneau ouvert, autre fenêtre).
+    LaunchedEffect(rolling, selId, upAt) { if (rolling) { delay(600); rolling = false } }
     LaunchedEffect(vSel, cat, rowW, endless) {
         if (vSel < 0 || rowW <= 0) return@LaunchedEffect
         val (s, fx) = targets(vSel)
@@ -187,8 +193,11 @@ fun ChannelStrip(
                 ls.scrollToItem(idx, (s - idx * stepPx).toInt().coerceAtLeast(0))
             } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
             frameX.snapTo(fx)
+            far = false
             return@LaunchedEffect
         }
+        if (rolling) { rollTo(ls, frameX, s, fx, stepPx, clock) { far = it }; return@LaunchedEffect }
+        far = false
         // Touche maintenue : si la rangée a pris du retard (plus de 3 cartes), elle rattrape d'un coup, puis glisse normalement.
         val lag = s - cur
         if (kotlin.math.abs(lag) > stepPx * 3f) {
@@ -243,6 +252,7 @@ fun ChannelStrip(
             val k = ev.key
             val down = ev.type == KeyEventType.KeyDown
             val isOk = k == Key.DirectionCenter || k == Key.Enter || k == Key.NumPadEnter
+            if (!down && (k == Key.DirectionLeft || k == Key.DirectionRight)) rolling = false
             when {
                 k == Key.Back || k == Key.Escape -> {
                     if (ev.type == KeyEventType.KeyUp) { if (upAt != null) upAt = null else onClose() }
@@ -254,8 +264,8 @@ fun ChannelStrip(
                     else if (upP.start <= nowMs) okLong(ev, okFired, { StripState.cat = cat; FavZap.on = cat == Favs.CAT; onPick(ch) }, { onEdit(ch) })
                     else okLong(ev, okFired, { dvr = Pair(ch, upP) }, { dvr = Pair(ch, upP) })
                 }
-                upP != null && !inCats && down && k == Key.DirectionRight -> { line.getOrNull(upIdx + 1)?.let { upAt = it.start }; true }
-                upP != null && !inCats && down && k == Key.DirectionLeft -> { line.getOrNull(upIdx - 1)?.let { upAt = it.start }; true }
+                upP != null && !inCats && down && k == Key.DirectionRight -> { line.getOrNull(upIdx + 1)?.let { rolling = ev.nativeKeyEvent.repeatCount > 0; upAt = it.start }; true }
+                upP != null && !inCats && down && k == Key.DirectionLeft -> { line.getOrNull(upIdx - 1)?.let { rolling = ev.nativeKeyEvent.repeatCount > 0; upAt = it.start }; true }
                 upP != null && !inCats && down && k == Key.DirectionDown -> { upAt = null; true }
                 isOk && !inCats -> {
                     val ch = list.getOrNull(selIdx)
@@ -286,12 +296,14 @@ fun ChannelStrip(
                 !down -> false
                 k == Key.DirectionLeft -> {
                     heldLR[0] = ev.nativeKeyEvent.repeatCount > 0
+                    rolling = heldLR[0] && !inCats && list.size > 1
                     if (inCats) chipIdx = (chipIdx - 1).coerceAtLeast(0)
                     else if (list.isNotEmpty()) selId = list[(selIdx - 1 + list.size) % list.size].id
                     true
                 }
                 k == Key.DirectionRight -> {
                     heldLR[0] = ev.nativeKeyEvent.repeatCount > 0
+                    rolling = heldLR[0] && !inCats && list.size > 1
                     if (inCats) chipIdx = (chipIdx + 1).coerceAtMost(chips.size - 1)
                     else if (list.isNotEmpty()) selId = list[(selIdx + 1) % list.size].id
                     true
@@ -348,6 +360,7 @@ fun ChannelStrip(
             val rowFe by androidx.compose.animation.core.animateFloatAsState(if (ls.canScrollForward) 1f else 0f, label = "rowFe")
             var tileH by remember { mutableStateOf(0) }
             val frameA by androidx.compose.animation.core.animateFloatAsState(if (inCats || selIdx < 0) 0f else 1f, androidx.compose.animation.core.tween(180), label = "frameA")
+            val limeA by androidx.compose.animation.core.animateFloatAsState(if (rolling || far) 0f else 1f, androidx.compose.animation.core.tween(if (rolling || far) 80 else 120), label = "limeA")
             // Bord gauche du cadre, vu de la carte n° i (en pixels) : lu au dessin seulement, rien d'autre n'est refait pendant la glissade.
             val frameOn: (Int) -> Float = { i -> frameX.value - (padPx + i * stepPx - ls.firstVisibleItemIndex * stepPx - ls.firstVisibleItemScrollOffset) }
             Box(Modifier.fillMaxWidth().onSizeChanged { rowW = it.width }) {
@@ -384,11 +397,11 @@ fun ChannelStrip(
                     items(nL * rep, key = { it }) { vi ->
                         val ch = list[vi % nL]
                         StripTile(ch, epg.now(ch.epgId), numOf[ch.id] ?: 0, showNums, vi == vSel && !inCats, vi == vSel, ch.id == current.id, nowMs,
-                            Modifier.onSizeChanged { if (it.height > 0) tileH = it.height }, frameOn = { frameOn(vi) }, frameA = { frameA })
+                            Modifier.onSizeChanged { if (it.height > 0) tileH = it.height }, frameOn = { frameOn(vi) }, frameA = { frameA * limeA })
                     }
                 } else itemsIndexed(list, key = { _, ch -> ch.id }) { i, ch ->
                     StripTile(ch, epg.now(ch.epgId), numOf[ch.id] ?: 0, showNums, i == selIdx && !inCats, i == selIdx, ch.id == current.id, nowMs,
-                        Modifier.onSizeChanged { if (it.height > 0) tileH = it.height }, frameOn = { frameOn(i) }, frameA = { frameA })
+                        Modifier.onSizeChanged { if (it.height > 0) tileH = it.height }, frameOn = { frameOn(i) }, frameA = { frameA * limeA })
                 }
             }
             // Le cadre de sélection, dessiné une seule fois par-dessus la rangée, glisse d'une carte à l'autre.
@@ -402,7 +415,7 @@ fun ChannelStrip(
             }
             // Programmes de la chaîne : arrivent d'en haut, à la même place que les chaînes.
             Appear(upP != null, dy = (-24).dp, modifier = Modifier.fillMaxWidth()) {
-                shown[0]?.let { ProgRow(it, it.ch.id == current.id, recs, nowMs) }
+                shown[0]?.let { ProgRow(it, it.ch.id == current.id, recs, nowMs, rolling) }
             }
             }
             // Barre des catégories : barre de verre comme le guide et le replay.
@@ -440,6 +453,39 @@ fun ChannelStrip(
 // Place du programme choisi dans la liste qui avance : le même (même heure de début), sinon le premier qui commence après ; -1 = plus rien.
 internal fun upIndex(starts: List<Long>, at: Long): Int = starts.indexOfFirst { it >= at }.let { if (it < 0) starts.lastIndex else it }
 
+// Touche maintenue : la rangée et le cadre suivent la carte choisie à vitesse régulière, sans repartir de zéro à chaque carte
+// (avant : une glissade recommencée à chaque répétition, puis un saut pour rattraper le retard). « far » : encore loin de la carte.
+private suspend fun rollTo(
+    ls: androidx.compose.foundation.lazy.LazyListState, frameX: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    s: Float, fx: Float, stepPx: Float, clock: LongArray, far: (Boolean) -> Unit
+) {
+    far(true)
+    ls.scroll {
+        while (true) {
+            val now = withFrameNanos { it }
+            val gap = (now - clock[0]) / 1_000_000f
+            clock[0] = now
+            val k = rollPart(gap)
+            val d = s - (ls.firstVisibleItemIndex * stepPx + ls.firstVisibleItemScrollOffset)
+            val f = fx - frameX.value
+            if (kotlin.math.abs(d) < 1f && kotlin.math.abs(f) < 1f) { scrollBy(d); frameX.snapTo(fx); break }
+            scrollBy(rollStep(d, k))
+            frameX.snapTo(frameX.value + rollStep(f, k))
+            if (kotlin.math.abs(d) < stepPx * 0.3f && kotlin.math.abs(f) < stepPx * 0.3f) far(false)
+        }
+    }
+    far(false)
+}
+
+// Part du chemin restant faite en une image (90 ms pour les deux tiers) ; première image ou pause : comptée comme une image normale.
+internal fun rollPart(gapMs: Float): Float = 1f - kotlin.math.exp(-(if (gapMs <= 0f || gapMs > 50f) 16.7f else gapMs) / 90f)
+
+// Au moins un pixel (la rangée avance par pixels entiers), jamais plus que ce qui reste.
+internal fun rollStep(left: Float, k: Float): Float {
+    val a = kotlin.math.abs(left)
+    return kotlin.math.sign(left) * (a * k).coerceAtLeast(1f).coerceAtMost(a)
+}
+
 private class ProgLine(val ch: Channel, val progs: List<Prog>, val idx: Int)
 
 // Petite ligne au-dessus des cartes : « ^ Next 22:30 titre » ; dans les programmes d'une chaîne : « v » et son nom.
@@ -462,7 +508,10 @@ private fun UpHint(up: Boolean, a: String, time: String, title: String) {
 
 // Rangée des programmes d'une seule chaîne : mêmes cartes et même cadre qui glisse que la rangée des chaînes.
 @Composable
-private fun ProgRow(l: ProgLine, playing: Boolean, recs: List<Rec>, nowMs: Long) {
+private fun ProgRow(l: ProgLine, playing: Boolean, recs: List<Rec>, nowMs: Long, rolling: Boolean) {
+    var far by remember { mutableStateOf(false) }
+    val clock = remember { longArrayOf(0L) }
+    val limeA by androidx.compose.animation.core.animateFloatAsState(if (rolling || far) 0f else 1f, androidx.compose.animation.core.tween(if (rolling || far) 80 else 120), label = "progLime")
     val dens = LocalDensity.current
     val stepPx = with(dens) { (STRIP_W + STRIP_GAP).toPx() }
     val cardPx = with(dens) { STRIP_W.toPx() }
@@ -485,7 +534,10 @@ private fun ProgRow(l: ProgLine, playing: Boolean, recs: List<Rec>, nowMs: Long)
             val i = (s / stepPx).toInt().coerceAtLeast(0)
             ls.scrollToItem(i, (s - i * stepPx).toInt().coerceAtLeast(0))
             frameX.snapTo(fx)
-        } else {
+            far = false
+        } else if (rolling) rollTo(ls, frameX, s, fx, stepPx, clock) { far = it }
+        else {
+            far = false
             val spec = androidx.compose.animation.core.tween<Float>(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)
             kotlinx.coroutines.coroutineScope {
                 launch { ls.animateScrollBy(s - cur, spec) }
@@ -525,7 +577,7 @@ private fun ProgRow(l: ProgLine, playing: Boolean, recs: List<Rec>, nowMs: Long)
                 val id = "${l.ch.id}_${p.start}"
                 StripTile(
                     l.ch, p, 0, false, i == l.idx, i == l.idx, playing && live, nowMs,
-                    Modifier.onSizeChanged { if (it.height > 0) tileH = it.height }, frameOn = { frameOn(i) },
+                    Modifier.onSizeChanged { if (it.height > 0) tileH = it.height }, frameOn = { frameOn(i) }, frameA = { limeA },
                     // Autre jour : dit clairement (« 20:00 » demain se lisait comme ce soir).
                     time = if (live) tr("Now") else if (day != today) "$day ${hm(p.start)}" else hm(p.start),
                     rec = recs.any { it.id == id + "_rec" && (it.state == "scheduled" || it.state == "recording") },
