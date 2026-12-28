@@ -429,7 +429,7 @@ Incomplete: {t} => Incomplet : {}
 # Affichage
 Theme => Thème
 Original => Original
-High Contrast => Contraste élevé
+High Contrast => Noir et blanc
 Left menu => Menu de gauche
 {n} of {n} pages => {} pages sur {}
 Channel list style => Style de la liste

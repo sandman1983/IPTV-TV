@@ -385,6 +385,8 @@ The list can't be read right now. Try again in a moment. => Liste illisible pour
 # Thème Midnight Sapphire
 Midnight Sapphire => Midnight Sapphire
 Deep navy, ice blue selections => Bleu nuit profond, sélection bleu glace
+Midnight Ruby => Midnight Ruby
+Very dark red, pale rose selections => Rouge très sombre, sélection rose pâle
 No photo found => Aucune photo trouvée
 The connection was lost for {n} min => Connexion perdue pendant {} min
 the connection was lost for {n} min => connexion perdue pendant {} min

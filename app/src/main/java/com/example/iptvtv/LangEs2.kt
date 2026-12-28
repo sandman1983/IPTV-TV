@@ -616,6 +616,8 @@ The list can't be read right now. Try again in a moment. => No se puede leer la 
 # Thème Midnight Sapphire
 Midnight Sapphire => Midnight Sapphire
 Deep navy, ice blue selections => Azul noche profundo, selección azul hielo
+Midnight Ruby => Midnight Ruby
+Very dark red, pale rose selections => Rojo muy oscuro, selección rosa pálido
 No photo found => No se encontró ninguna foto
 The connection was lost for {n} min => Conexión perdida durante {} min
 the connection was lost for {n} min => conexión perdida durante {} min

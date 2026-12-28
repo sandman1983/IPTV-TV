@@ -72,7 +72,7 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 private val GRAY: Color get() = Th.dark(Color(0xFFB0B8C8))
-private val CYAN: Color get() = if (Th.white || Th.sapphire) Th.accent else Color(0xFF1EB6E8)
+private val CYAN: Color get() = if (Th.white || Th.tinted) Th.accent else Color(0xFF1EB6E8)
 private val GOLD: Color get() = Th.sel
 
 val LocalRowFocused = compositionLocalOf { false }

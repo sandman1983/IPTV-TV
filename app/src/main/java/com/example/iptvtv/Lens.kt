@@ -376,7 +376,7 @@ fun LensGuide(
     }
 }
 
-private val L_GOLD: Color get() = if (Th.white || Th.sapphire) Th.sel else Color(0xFFF5B544)
+private val L_GOLD: Color get() = if (Th.white || Th.tinted) Th.sel else Color(0xFFF5B544)
 
 @Composable
 private fun LensLabel(ch: Channel, num: Int, showNums: Boolean, level: Int, h: Dp) {

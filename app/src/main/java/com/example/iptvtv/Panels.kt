@@ -3743,7 +3743,7 @@ fun SettingsHub(
             sub = { v -> if (v.isEmpty()) "Same as this device" else "" }
         )
         "display" -> PanelShell("Display", { back() }, actions = { PButton("Done", { back() }) }) {
-            item { PValue("Theme", when (Th.mode) { 7 -> "High Contrast"; 9 -> "Midnight Sapphire"; else -> "Original" }, { page = "theme" }, autoFocus = true) }
+            item { PValue("Theme", when (Th.mode) { 7 -> "High Contrast"; 9 -> "Midnight Sapphire"; 11 -> "Midnight Ruby"; else -> "Original" }, { page = "theme" }, autoFocus = true) }
             item { PValue("Language", Lang.ALL.firstOrNull { it.first == Lang.pick }?.let { own(it.second) } ?: "Automatic", { page = "pick_lang" }) }
             item {
                 val shown = RailPrefs.ALL.count { it !in RailPrefs.hidden }
@@ -3838,7 +3838,8 @@ fun SettingsHub(
             val opts = listOf(
                 Triple(2, "Original", "Pure black background, theme-coloured selections"),
                 Triple(7, "High Contrast", "Near-black, solid white selections"),
-                Triple(9, "Midnight Sapphire", "Deep navy, ice blue selections")
+                Triple(9, "Midnight Sapphire", "Deep navy, ice blue selections"),
+                Triple(11, "Midnight Ruby", "Very dark red, pale rose selections")
             )
             PanelShell("Theme", { leave() }, false) {
                 item { PInfo("Move through the themes to preview them live. OK keeps it, Back cancels.") }

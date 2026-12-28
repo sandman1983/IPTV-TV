@@ -76,7 +76,7 @@ fun OutlinedName(
     }
 }
 
-// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, 9 Midnight Sapphire (seuls Original, High Contrast et Midnight Sapphire sont proposés)
+// Thèmes : 0 = sombre (par défaut), 1 = clair, 2 = noir (Original), 7 High Contrast, 9 Midnight Sapphire, 11 Midnight Ruby (seuls Original, High Contrast et les deux Midnight sont proposés)
 // Tous les écrans lisent ces couleurs ; quand le thème change, ils se redessinent tout seuls.
 object Th {
     var mode by mutableStateOf(0)
@@ -165,12 +165,15 @@ object Th {
     // Pastille du focus presque blanche (High Contrast) : un logo blanc posé dessus reçoit un contour ou devient sombre.
     val paleFocus: Boolean get() = eff == 7
     // Fond des tuiles flottantes et des voiles posés sur la vidéo : noir. a = opacité, de 0 à 255.
-    fun night(a: Int): Color = if (sapphire) Color((a shl 24) or 0x080E1C) else Color(a shl 24)
+    fun night(a: Int): Color = if (sapphire) Color((a shl 24) or 0x080E1C) else if (ruby) Color((a shl 24) or 0x16060A) else Color(a shl 24)
     val sapphire: Boolean get() = eff == 9
+    val ruby: Boolean get() = eff == 11
+    // Thème teinté : ni noir ni doré nulle part.
+    val tinted: Boolean get() = sapphire || ruby
     // Fonds gris foncé posés sur la vidéo (messages, pastilles) : bleu nuit dans Midnight Sapphire.
-    fun dusk(c: Color): Color = if (sapphire) Color(0xFF17223E).copy(alpha = c.alpha) else c
+    fun dusk(c: Color): Color = if (sapphire) Color(0xFF17223E).copy(alpha = c.alpha) else if (ruby) Color(0xFF3A151B).copy(alpha = c.alpha) else c
     // Dernières couleurs chaudes hors palette : bleu glace dans Midnight Sapphire.
-    fun warm(c: Color): Color = if (sapphire) accentSoft else c
+    fun warm(c: Color): Color = if (tinted) accentSoft else c
     // Couleur des noms de chaînes : l'accent du thème ; en High Contrast un bleu clair, pour les distinguer des programmes (blancs).
     val chanName: Color get() = if (eff == 7) Color(0xFF8CC8FF) else sel
     val black: Boolean get() = mode == 2
@@ -189,6 +192,7 @@ object Th {
             // Deux thèmes : Original (ex-Black) et High Contrast. Les anciens choix (Dark, Midnight Teal…) reviennent à Original.
             "contrast" -> 7
             "sapphire" -> 9
+            "ruby" -> 11
             // Frost, Cinema et Nebula retirés : reviennent à Original.
             else -> 2
         }
@@ -197,7 +201,7 @@ object Th {
     fun set(ctx: Context, m: Int) {
         mode = m
         ctx.getSharedPreferences("iptv_player", 0).edit()
-            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; 9 -> "sapphire"; 10 -> "aurora"; else -> "dark" }).apply()
+            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; 9 -> "sapphire"; 11 -> "ruby"; 10 -> "aurora"; else -> "dark" }).apply()
     }
 
     // 5 = Midnight Teal, 6 = Amber Noir : couleurs dans TEAL / AMBER ci-dessous (sinon reprend Slate / Black).
@@ -369,6 +373,51 @@ object Th {
         "mvCell" to 0xFF0B1326L,
         "nowLine" to 0xFF8FBEFFL
     )
+    // Midnight Ruby (28/12) : rouge très sombre, sélection rose très pâle (reconnue à sa clarté, pas à sa couleur), barres rouge vif.
+    private val RUBY: Map<String, Long> = mapOf(
+        "text" to 0xFFFFF5F4L,
+        "sub" to 0xFFC9A8A8L,
+        "accent" to 0xFFFFC4BEL,
+        "accentSoft" to 0xFFFFDEDAL,
+        "focusBg" to 0xFFFFF5F4L,
+        "focusText" to 0xFF1E080CL,
+        "focusSub" to 0xFF7A4A4FL,
+        "tile" to 0xE6331217L,
+        "tileCur" to 0xFF6A2028L,
+        "panel" to 0xF51A080CL,
+        "panel2" to 0xF51F0A0FL,
+        "panel3" to 0xF5140509L,
+        "scrim" to 0xB316060AL,
+        "header" to 0xFF16060AL,
+        "headerBox" to 0xFF2A0D12L,
+        "bgBottom" to 0xFF16060AL,
+        "bgMid" to 0xF216060AL,
+        "gradTop" to 0x9916060AL,
+        "gradMid" to 0x6616060AL,
+        "barFill" to 0xFFFF6B63L,
+        "selTint" to 0x33FFC4BEL,
+        "selLine" to 0x55FFC4BEL,
+        "sel" to 0xFFFFC4BEL,
+        "cardBg" to 0xFF331217L,
+        "iconBg" to 0xFF3C161CL,
+        "desc" to 0xFFEFDAD9L,
+        "time" to 0xFFFFB9B2L,
+        "gold" to 0xFFFFDEDAL,
+        "goldSoft" to 0xFFE8BFBBL,
+        "popup" to 0xF21F0A0FL,
+        "cell" to 0xFF331217L,
+        "cellLive" to 0xFF551B23L,
+        "chip" to 0xFF391419L,
+        "guideBg" to 0xE616060AL,
+        "logoA" to 0xFF4A1F26L,
+        "logoB" to 0xFF361318L,
+        "divider" to 0xFF4A2027L,
+        "ovMid" to 0xE616060AL,
+        "ovEnd" to 0xFF16060AL,
+        "ovTop" to 0xEE16060AL,
+        "mvCell" to 0xFF1A080CL,
+        "nowLine" to 0xFFFFC4BEL
+    )
     // Aurora : presque noir violacé, sélection lavande, barres cyan.
     private val AURORA: Map<String, Long> = mapOf(
         "text" to 0xFFF3F1FAL,
@@ -414,6 +463,7 @@ object Th {
             5 -> TEAL[name]?.let { Color(it) } ?: Color(slate)
             6 -> AMBER[name]?.let { Color(it) } ?: Color(black)
             7 -> CONTRAST[name]?.let { Color(it) } ?: Color(dark)
+            11 -> RUBY[name]?.let { Color(it) } ?: Color(black)
             9 -> SAPPHIRE[name]?.let { Color(it) } ?: Color(black)
             10 -> AURORA[name]?.let { Color(it) } ?: Color(black)
             else -> pick(dark, light, black, slate, sky)

@@ -45,7 +45,7 @@ fun ArtBg(glyph: Boolean = false, modifier: Modifier = Modifier.fillMaxSize(), l
     }
     val ctx = LocalContext.current
     val logoCol by produceState(LogoColor.cached(logo), logo) { if (logo.isNotBlank() && value == null) value = LogoColor.get(ctx, logo) }
-    val base = logoCol?.takeIf { it != Color.Unspecified } ?: theme.col ?: (if (Th.sapphire) Color(0xFF2B4C82) else Color(0xFF7A5A1E))
+    val base = logoCol?.takeIf { it != Color.Unspecified } ?: theme.col ?: (if (Th.sapphire) Color(0xFF2B4C82) else if (Th.ruby) Color(0xFF7A2A32) else Color(0xFF7A5A1E))
     Box(
         modifier
             .background(Brush.linearGradient(listOf(shade(base, 0.62f), shade(base, 0.30f), shade(base, 0.14f)), start = Offset.Zero, end = Offset.Infinite))
@@ -62,7 +62,7 @@ fun ArtBg(glyph: Boolean = false, modifier: Modifier = Modifier.fillMaxSize(), l
 suspend fun artBitmap(ctx: android.content.Context, logo: String, cat: String, title: String, w: Int, h: Int): android.graphics.Bitmap {
     val theme = artTheme(cat, title)
     val logoCol = if (logo.isBlank()) null else LogoColor.get(ctx, logo)
-    val base = logoCol?.takeIf { it != Color.Unspecified } ?: theme.col ?: (if (Th.sapphire) Color(0xFF2B4C82) else Color(0xFF7A5A1E))
+    val base = logoCol?.takeIf { it != Color.Unspecified } ?: theme.col ?: (if (Th.sapphire) Color(0xFF2B4C82) else if (Th.ruby) Color(0xFF7A2A32) else Color(0xFF7A5A1E))
     val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
     val cv = androidx.compose.ui.graphics.Canvas(android.graphics.Canvas(b))
     androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(

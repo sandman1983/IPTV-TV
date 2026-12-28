@@ -103,7 +103,7 @@ object RemCard {
             val b = LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(16), dp(12), dp(16), dp(13))
-                background = GradientDrawable().apply { setColor(if (Th.sapphire) Th.night(235).toArgb() else Color.argb(235, 14, 16, 20)); cornerRadius = 14 * d; setStroke(dp(1).coerceAtLeast(1), Color.argb(90, 255, 255, 255)) }
+                background = GradientDrawable().apply { setColor(if (Th.tinted) Th.night(235).toArgb() else Color.argb(235, 14, 16, 20)); cornerRadius = 14 * d; setStroke(dp(1).coerceAtLeast(1), Color.argb(90, 255, 255, 255)) }
                 addView(line(tr("Reminder"), 13f, Th.sel.toArgb(), true))
                 if (!shy) {
                     addView(line(r.title, 17f, Color.WHITE, true, 2))
