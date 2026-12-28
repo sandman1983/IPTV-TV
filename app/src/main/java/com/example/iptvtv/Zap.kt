@@ -568,35 +568,30 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
                 .background(Th.night(235))
                 // Cadre : petit éclat de verre (réglage "Selection shine") ; sinon l'ancien cadre.
                 // Cadre du thème (comme avant) ; le petit éclat est ajouté par-dessus si "Selection shine" est activé.
-                // Neon : bloc plein à droite de l'image ; noir sous l'image et le logo.
-                .then(if (Th.tinted) Modifier.drawBehind { val x = 165.dp.toPx(); drawRect(fc, topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = androidx.compose.ui.geometry.Size(size.width - x, size.height)) }
-                    else Modifier.background(Th.wash(fc, 0.14f)))
+                // Neon : bloc plein, toute la carte (plus de noir autour de l'image).
+                .background(if (Th.tinted) fc else Th.wash(fc, 0.14f))
         ) {
             Row(
                 // Changement de chaîne (comme Sky / Google TV / Netflix) : rien ne bouge dans la carte ; le texte change
                 // tout de suite, seule l'image passe de l'ancienne à la nouvelle en fondu enchaîné (0,2 s).
                 // (Droite / Gauche sur les programmes : le contenu glisse, c'est voulu.)
-                Modifier.fillMaxSize().padding(start = if (Th.tinted) 14.dp else 36.dp, end = 22.dp).graphicsLayer {
+                Modifier.fillMaxSize().padding(start = if (Th.tinted) 34.dp else 36.dp, end = if (Th.tinted) 18.dp else 22.dp).graphicsLayer {
                     translationX = sl * 60.dp.toPx()
                     alpha = 1f - kotlin.math.abs(sl) * 0.8f
                 },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.width(144.dp).height(81.dp)) {
+                // Neon : image un peu plus grande (entière), du haut du nom de la chaîne au bas de la barre.
+                Box(if (Th.tinted) Modifier.offset(y = (-1).dp).width(160.dp).height(90.dp) else Modifier.width(144.dp).height(81.dp)) {
                     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Th.cardBg)) {
                         val picKey = if (p == null || p.icon.isBlank()) "art|${ch.id}|${p?.title}" else p.icon
                         androidx.compose.animation.Crossfade(targetState = picKey, animationSpec = tween(200), label = "zpic") { k ->
                             if (k.startsWith("art|")) ArtBg(logo = ch.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty())
                             else ProgPic(k, Modifier.fillMaxSize()) { ArtBg(logo = ch.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty()) }
                         }
-                        // Neon : logo posé sur l'image, sans rond derrière (comme les cartes de l'accueil).
-                        if (Th.tinted && ch.icon.isNotBlank()) {
-                            CornerShade()
-                            EvenLogo(ch.icon, ch.invert, 36.dp, 20.dp, Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = 5.dp))
-                        }
                     }
                 }
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(if (Th.tinted) 10.dp else 14.dp))
                 // Chaque ligne a sa place fixe, titre court ou long : nom, titre (toujours la place de deux lignes), heure,
                 // puis la barre (en cours) ou l'aide OK (à venir), dans la même hauteur. Rien ne monte ni ne descend en changeant de chaîne.
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -635,7 +630,7 @@ private fun ZCard(ch: Channel, evs: List<Prog>, ev: Int, sl: Float, num: Int, sh
         }
         // Logo dans un cercle, à cheval sur le bord gauche de l'image : hors du fondu, il ne clignote pas ;
         // il change tout de suite de chaîne (comme le badge de chaîne de Sky / Apple TV).
-        if (!Th.tinted) LogoCircle(ch, 48.dp, Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
+        LogoCircle(ch, 48.dp, boxed = true, modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
         // Flèches sur les bords de la carte.
         // Flèches : rond centré sur le trait du cadre, dessiné par-dessus (jamais caché).
         if (ev > 0) ZArrow("‹", Modifier.align(Alignment.CenterStart).offset(x = (-13).dp).zIndex(2f))
@@ -663,10 +658,11 @@ private fun ZArrow(t: String, modifier: Modifier) {
 }
 
 // Logo de chaîne dans un cercle sombre à fin liseré clair (même taille pour tous les logos).
+// Neon : carré noir sur la carte choisie (boxed), logo transparent dans la liste.
 @Composable
-fun LogoCircle(ch: Channel, s: Dp, modifier: Modifier = Modifier) {
+fun LogoCircle(ch: Channel, s: Dp, modifier: Modifier = Modifier, boxed: Boolean = false) {
     Box(
-        modifier.size(s).then(if (Th.tinted) Modifier else Modifier.clip(CircleShape).background(Color(0xFF14181F)).border(1.5.dp, Color(0x59FFFFFF), CircleShape)),
+        modifier.size(s).then(if (Th.tinted) (if (boxed) Modifier.background(Color.Black) else Modifier) else Modifier.clip(CircleShape).background(Color(0xFF14181F)).border(1.5.dp, Color(0x59FFFFFF), CircleShape)),
         contentAlignment = Alignment.Center
     ) {
         if (ch.icon.isNotBlank()) {
