@@ -116,7 +116,8 @@ internal fun handRect(w: Float, h: Float, inset: Float, radius: Float, amp: Floa
         if (d >= len) break
         // Un trait droit s'arrête au début de l'arrondi suivant, pour ne pas le sauter.
         var next = d + if (bend(start + d)) tight else wide
-        if (!bend(start + d) && bend(start + next)) { var x = d + tight; while (x < next && !bend(start + x)) x += tight; next = x }
+        // (Cherché pas à pas : sur une petite tuile, l'arrondi entier est plus court que ce pas.)
+        if (!bend(start + d)) { var x = d + tight; while (x < next && !bend(start + x)) x += tight; next = minOf(x, next) }
         d = minOf(next, len)
     }
     return out
