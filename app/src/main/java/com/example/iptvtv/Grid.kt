@@ -326,7 +326,7 @@ private const val DPM = 4.4f
 // recouvraient. Les programmes courts qui se suivent sont regroupés en une seule tuile "N short programmes" ;
 // sa description liste chaque programme avec son heure.
 private const val SHORT_MS = 6 * 60000L
-private fun mergeShorts(l: List<Prog>): List<Prog> {
+internal fun mergeShorts(l: List<Prog>): List<Prog> {
     if (l.none { it.stop - it.start < SHORT_MS }) return l
     val out = ArrayList<Prog>(l.size)
     var i = 0
@@ -614,7 +614,7 @@ private fun InfoHint(modifier: Modifier = Modifier) {
 // Tous les détails d'un programme, au milieu du guide assombri (comme la touche i de Sky). La carte prend la hauteur du texte ;
 // un texte très long défile avec Haut / Bas.
 @Composable
-private fun InfoCard(ch: Channel, pr: Prog, nowMs: Long, st: androidx.compose.foundation.ScrollState) {
+fun InfoCard(ch: Channel, pr: Prog, nowMs: Long, st: androidx.compose.foundation.ScrollState) {
     val desc = remember(pr.desc) { dropCredits(pr.desc) }
     val credits = remember(pr.desc) { creditsOf(pr.desc) }
     val shape = RoundedCornerShape(18.dp)
@@ -704,6 +704,11 @@ fun EpgGrid(
     onPlay: (Channel) -> Unit, onDvr: (Channel, Prog, String) -> Unit, onEdit: (Channel) -> Unit, onEditCat: (String) -> Unit, editing: Boolean = false, country: String = "", countryName: String = "", onCountry: () -> Unit = {},
     onCatchup: (Channel, Prog) -> Unit = { _, _ -> }, backDirect: Boolean = false, onVod: (LiveHit) -> Unit = {}, onBack: () -> Unit
 ) {
+    // Bouton rond à côté du titre : guide vertical (VGuide.kt).
+    if (Th.vguide) {
+        VGuide(chans, epg, current, recs, remOn, onPlay, onDvr, onEdit, onEditCat, editing, country, countryName, onCountry, backDirect, onVod, onBack)
+        return
+    }
     var dvrFor by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
     var liveVodFor by remember { mutableStateOf<Triple<Channel, Prog, LiveHit>?>(null) }
     var toast by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -740,7 +745,8 @@ fun EpgGrid(
     // Retour du VOD : pas d'icône du menu à rouvrir, la sélection revient directement sur la tuile quittée.
     val keptVod = remember { GuideState.keep && GuideState.fromVod }
     val kept = remember {
-        (GuideState.keep && (GuideState.fromVod || (RailNav.back.isNotEmpty() && RailNav.back != "guide")))
+        // (Ou passage du guide vertical à la grille : même chaîne, même catégorie.)
+        (GuideSwitch.on || (GuideState.keep && (GuideState.fromVod || (RailNav.back.isNotEmpty() && RailNav.back != "guide"))))
             .also { GuideState.keep = false; GuideState.fromVod = false }
     }
     var cat by remember {
@@ -1094,6 +1100,7 @@ fun EpgGrid(
     // Garde : pendant 2 s, tant que l'utilisateur n'a touché à rien, si la sélection quitte la grille
     // (elle partait dans le menu de gauche juste après l'ouverture depuis le mini lecteur), on la remet.
     val userKey = remember { booleanArrayOf(false) }
+    val switchReq = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         // Retour d'un autre écran : le menu s'ouvre sur l'icône quittée ; la grille garde sa sélection pour la sortie du menu.
         if (keptVod) {
@@ -1101,6 +1108,12 @@ fun EpgGrid(
             delay(150)
             wrapProg = GuideState.kProg.takeIf { it > 0L }
             wrapId = GuideState.kCh.takeIf { it != Int.MIN_VALUE }
+            return@LaunchedEffect
+        }
+        if (GuideSwitch.on) {
+            // Passage d'une présentation à l'autre : la sélection reste sur le bouton rond.
+            GuideSwitch.on = false
+            for (k in 0 until 12) { delay(60); if (userKey[0]) break; try { switchReq.requestFocus() } catch (ex: Exception) { } }
             return@LaunchedEffect
         }
         if (kept) return@LaunchedEffect
@@ -1182,7 +1195,32 @@ fun EpgGrid(
             verticalAlignment = Alignment.CenterVertically
         ) {
             PillTitle("Guide", nowMs)
-            Spacer(Modifier.width(18.dp))
+            Spacer(Modifier.width(16.dp))
+            // Bouton rond : guide vertical (et retour), en un clic.
+            var swF by remember { mutableStateOf(false) }
+            GuideSwitchIcon(
+                swF,
+                Modifier.focusRequester(switchReq).onFocusChanged { swF = it.isFocused }
+                    .onPreviewKeyEvent { ev ->
+                        if (ev.type != KeyEventType.KeyDown) false
+                        else if (ev.key == Key.DirectionRight) { focusChips(); true }
+                        else if (ev.key == Key.DirectionUp) true
+                        else if (ev.key == Key.DirectionLeft) { if (ev.nativeKeyEvent.repeatCount == 0) RailNav.focusMenu?.invoke(); true }
+                        else if (ev.key == Key.DirectionDown && rows.isNotEmpty()) {
+                            // Vers la ligne choisie de la grille (comme depuis les catégories).
+                            val tid = sel?.first?.id?.takeIf { id -> rows.any { it.id == id } } ?: rows.first().id
+                            wrapProg = sel?.second?.start
+                            val ix = rows.indexOfFirst { it.id == tid }
+                            scope.launch {
+                                try { if (ls.layoutInfo.visibleItemsInfo.none { it.index == ix }) ls.scrollToItem(ix.coerceAtLeast(0)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                                wrapId = tid
+                            }
+                            true
+                        } else false
+                    }
+                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { GuideSwitch.go(vodCtx, cat, sel?.first?.id ?: Int.MIN_VALUE) }
+            )
+            Spacer(Modifier.width(10.dp))
             PillBar(Modifier.weight(1f), fadeStart = chipState.canScrollBackward, fadeEnd = chipState.canScrollForward) {
             LazyRow(
                 // Bas depuis les catégories : toujours vers la grille (jamais vers le menu de gauche).

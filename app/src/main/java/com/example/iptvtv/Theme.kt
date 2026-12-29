@@ -107,6 +107,12 @@ object Th {
         strip = on
         ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("strip", on).apply()
     }
+    // Guide vertical (chaînes côte à côte), choisi avec le bouton rond du guide.
+    var vguide by mutableStateOf(false)
+    fun setVguide(ctx: Context, on: Boolean) {
+        vguide = on
+        ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("vguide", on).apply()
+    }
     // Liste des chaînes « La page » (logos et page à lire).
     var page by mutableStateOf(false)
     fun setPage(ctx: Context, on: Boolean) {
@@ -191,6 +197,7 @@ object Th {
         perf = false
         upList = true // « List with thumbnails » retiré : toujours la liste simple
         strip = ctx.getSharedPreferences("iptv_player", 0).getBoolean("strip", false)
+        vguide = ctx.getSharedPreferences("iptv_player", 0).getBoolean("vguide", false)
         page = !strip && ctx.getSharedPreferences("iptv_player", 0).getBoolean("chpage", false)
         shine = true  // toujours actif (le réglage a été retiré)
         guideCh = ctx.getSharedPreferences("iptv_player", 0).getInt("guidech", 0)
