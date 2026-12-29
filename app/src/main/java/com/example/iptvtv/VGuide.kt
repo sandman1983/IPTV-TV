@@ -576,8 +576,9 @@ private fun VColumn(c: Channel, p: Prog?, rest: List<Prog>, sel: Int, playing: B
                         val rq = remember { coil.request.ImageRequest.Builder(ctx).data(pic).size(320, 180).precision(coil.size.Precision.INEXACT).build() }
                         ProgPic(rq, Modifier.fillMaxSize()) { alt() }
                     }
-                    if (p != null && p.start <= nowMs) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x66000000))) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(Th.selPic))
+                    if (p != null && p.start <= nowMs) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(if (full) 4.dp else 3.dp).background(if (full) Th.focusBg else Color(0x66000000)).background(if (full) Color(0x33000000) else Color.Transparent)) {
+                        // Sélection en bloc plein (Neon, Noir et blanc) : barre noire dessus, comme sur les cartes.
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(if (full) Th.focusText else Th.selPic))
                     }
                 }
                 if (p == null) Text(tr("No guide information"), color = if (full) Th.focusSub else Th.sub, fontSize = 13.sp, maxLines = 2, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))

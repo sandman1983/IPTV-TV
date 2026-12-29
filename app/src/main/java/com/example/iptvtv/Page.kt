@@ -108,7 +108,12 @@ fun ChannelPage(
     val pfCtx = LocalContext.current
     LaunchedEffect(upIdx, pageId) {
         delay(200)
-        PicPrefetch.run(pfCtx, ups.drop(upIdx + 1).take(3).map { it.icon }.filter { it.isNotBlank() })
+        warmPics(pfCtx, ups.drop(upIdx + 1).take(3).map { it.icon })
+    }
+    // Images des chaînes voisines prêtes d'avance, à leur vraie taille : Haut / Bas les montre tout de suite.
+    LaunchedEffect(selId, list, nowMs / 60_000L) {
+        delay(40)
+        warmPics(pfCtx, listOf(1, -1, 2, -2, 3, -3).mapNotNull { d -> list.getOrNull(selIdx + d)?.let { epg.now(it.epgId)?.icon } })
     }
 
     // Catégories : [pays] (s'il y en a plusieurs), toutes les chaînes, catégories, verrouillées.
@@ -354,18 +359,37 @@ private fun UpLine(ch: Channel, p: Prog, on: Boolean, recs: List<Rec>, nowMs: Lo
     }
 }
 
+private fun pageReq(ctx: android.content.Context, pic: String) =
+    coil.request.ImageRequest.Builder(ctx).data(pic).size(640, 360).precision(coil.size.Precision.INEXACT)
+
+// Téléchargées (en ménageant le serveur, comme partout), puis gardées en mémoire prêtes à afficher.
+private suspend fun warmPics(ctx: android.content.Context, urls: List<String>) = kotlinx.coroutines.coroutineScope {
+    for (u in urls.filter { it.isNotBlank() }.distinct()) launch {
+        PicPrefetch.run(ctx, listOf(u))
+        coil.Coil.imageLoader(ctx).execute(pageReq(ctx, u).networkCachePolicy(coil.request.CachePolicy.DISABLED).build())
+    }
+}
+
 // Image du programme ; sans image : le fond dessiné, comme sur les cartes.
+// La nouvelle ne remplace l'ancienne qu'une fois prête (avant : un cadre gris vide clignotait entre les deux). Après 0,4 s d'attente,
+// le fond dessiné de la chaîne prend la place : l'image d'une autre chaîne ne reste pas.
 @Composable
 private fun PagePic(ch: Channel, p: Prog?, modifier: Modifier) {
     val sh = RoundedCornerShape(10.dp)
     val ctx = LocalContext.current
-    val pic = p?.icon.orEmpty()
     if (p == null) return
+    var ready by remember { mutableStateOf<Triple<Channel, Prog, Boolean>?>(null) }     // Boolean : image prête
+    LaunchedEffect(ch.id, p.start, p.icon) {
+        val ok = p.icon.isBlank() || kotlinx.coroutines.withTimeoutOrNull(400) { coil.Coil.imageLoader(ctx).execute(pageReq(ctx, p.icon).build()) } != null
+        ready = Triple(ch, p, ok)
+    }
+    val (rc, rp, rok) = ready ?: return
+    val pic = rp.icon
     Box(modifier.width(224.dp).aspectRatio(16f / 9f).clip(sh).background(Th.cardBg).glassEdge(sh)) {
-        val alt: @Composable () -> Unit = { ArtBg(logo = ch.icon, cat = p.cat, title = p.title) }
-        if (pic.isBlank()) alt()
-        else {
-            val req = remember(pic) { coil.request.ImageRequest.Builder(ctx).data(pic).size(640, 360).precision(coil.size.Precision.INEXACT).crossfade(150).build() }
+        val alt: @Composable () -> Unit = { ArtBg(logo = rc.icon, cat = rp.cat, title = rp.title) }
+        if (pic.isBlank() || !rok) alt()
+        if (pic.isNotBlank()) {
+            val req = remember(pic) { pageReq(ctx, pic).crossfade(150).build() }
             ProgPic(req, Modifier.fillMaxSize()) { alt() }
         }
     }

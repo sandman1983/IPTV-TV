@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -32,7 +33,7 @@ fun ArtBg(glyph: Boolean = false, modifier: Modifier = Modifier.fillMaxSize(), l
     val theme = artTheme(cat, title)
     if (logo.isBlank() && theme == ArtTheme.NONE) {
         Box(
-            modifier
+            modifier.clipToBounds()
                 .background(Brush.verticalGradient(listOf(Color(0xFF0C0F16), Color(0xFF1B2232))))
                 .drawBehind {
                     val g = Offset(size.width * 0.92f, size.height * 0.12f)
@@ -47,7 +48,8 @@ fun ArtBg(glyph: Boolean = false, modifier: Modifier = Modifier.fillMaxSize(), l
     val logoCol by produceState(LogoColor.cached(logo), logo) { if (logo.isNotBlank() && value == null) value = LogoColor.get(ctx, logo) }
     val base = logoCol?.takeIf { it != Color.Unspecified } ?: theme.col ?: (if (Th.tinted) Color(0xFF55601F) else Color(0xFF7A5A1E))
     Box(
-        modifier
+        // Le dessin reste dans la place de l'image (dans Neon, les cercles débordaient sur le nom et le titre de la carte).
+        modifier.clipToBounds()
             .background(Brush.linearGradient(listOf(shade(base, 0.62f), shade(base, 0.30f), shade(base, 0.14f)), start = Offset.Zero, end = Offset.Infinite))
             .drawBehind {
                 // Lueur de la couleur en haut à droite : de la profondeur plutôt qu'un aplat.
