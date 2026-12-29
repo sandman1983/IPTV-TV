@@ -37,7 +37,7 @@ fun androidx.compose.ui.Modifier.infoFadeSame(): androidx.compose.ui.Modifier = 
 
 // Grande tuile flottante (bandeau d'info, mini lecteur) : même noir que les tuiles des listes,
 // en un peu plus sombre (88 %), fin liseré "verre", coins arrondis.
-val BIG_TILE: Color get() = if (Th.white) Color(0xF5F6F8FA) else if (Th.tinted) Color(0xE6000000) else Th.night(0xEB)   // 92 %
+val BIG_TILE: Color get() = if (Th.white) Color(0xF5F6F8FA) else if (Th.deep) Color(0xE6000000) else Th.night(0xEB)   // 92 %
 // Bandeau d'info et mini lecteur toujours dans la tuile flottante, quel que soit le style de la liste des chaînes.
 val bigTileOn: Boolean get() = true
 // Bandeau d'info et mini lecteur dans la tuile : même haut (8 dp), même rangée (vignette, numéro, textes),
@@ -170,10 +170,13 @@ object Th {
     // Pastille du focus presque blanche (High Contrast) : un logo blanc posé dessus reçoit un contour ou devient sombre.
     val paleFocus: Boolean get() = eff == 7 || tinted
     // Fond des tuiles flottantes et des voiles posés sur la vidéo : noir. a = opacité, de 0 à 255.
-    // (Caravage : noir chaud.)
-    fun night(a: Int): Color = Palette.tint(eff)?.copy(alpha = a / 255f) ?: Color((a shl 24) or (if (atelier) 0x070403 else 0))
+    fun night(a: Int): Color = Color(a shl 24)
     // Thème Neon. (Les réglages « if (Th.tinted) » de l'app : fondus courts et légers, sélections en bloc plein.)
     val tinted: Boolean get() = eff == 14
+    // Vrai noir et fondus courts : Neon et Caravage.
+    val deep: Boolean get() = tinted || atelier
+    // Voile clair d'une ligne choisie : presque rien dans Caravage (il la rendait grise ; la craie suffit).
+    fun lift(a: Int): Color = if (atelier) Color(a / 4 shl 24 or 0xFFFFFF) else w(a)
     // Caravage (« atelier » dans le code et les réglages gardés) : voir Craft.kt.
     val atelier: Boolean get() = eff == 15
     // Partie remplie des barres d'avancement : la couleur de la sélection ; ocre dans Caravage.
@@ -193,7 +196,6 @@ object Th {
     val black: Boolean get() = mode == 2
 
     fun load(ctx: Context) {
-        Palette.load(ctx)
         // Mode performance, effet d'agrandissement de la liste et noms lisibles : réglages fixes (retirés de l'écran Display).
         perf = false
         upList = true // « List with thumbnails » retiré : toujours la liste simple
@@ -392,50 +394,50 @@ object Th {
         "lime" to 0xFFC6FF1AL,
         "nowLine" to 0xFFC6FF1AL
     )
-    // Caravage (29/12) : noir chaud, crème et craie (sélection), ocre doré (heures et avancement), rouge sur les boutons. Dessin : Craft.kt.
+    // Caravage (29/12) : le même noir que Neon, craie blanche (sélection), ocre (heures et avancement), rouge sur les boutons. Dessin : Craft.kt.
     private val ATELIER: Map<String, Long> = mapOf(
-        "text" to 0xFFF8EDD6L,
-        "sub" to 0xFFB8A88EL,
-        "accent" to 0xFFFBF1DAL,
+        "text" to 0xFFF8F5EFL,
+        "sub" to 0xFFB9B5ACL,
+        "accent" to 0xFFFDFBF6L,
         "accentSoft" to 0xFFF0CF8AL,
-        "focusBg" to 0xFFFBF1DAL,
-        "focusText" to 0xFF150C06L,
-        "focusSub" to 0xFF5C4B36L,
-        "tile" to 0xF01A110BL,
-        "tileCur" to 0xFF4A2416L,
-        "panel" to 0xF70E0906L,
-        "panel2" to 0xF7120B07L,
-        "panel3" to 0xF70C0805L,
-        "scrim" to 0xB3070403L,
-        "header" to 0xFF0B0705L,
-        "headerBox" to 0xFF1C120BL,
-        "bgBottom" to 0xFF0B0705L,
-        "bgMid" to 0xF20B0705L,
-        "gradTop" to 0x99070403L,
-        "gradMid" to 0x66070403L,
-        "barTrack" to 0x40FBF1DAL,
+        "focusBg" to 0xFFFDFBF6L,
+        "focusText" to 0xFF0C0A08L,
+        "focusSub" to 0xFF4F4A42L,
+        "tile" to 0xF0080808L,
+        "tileCur" to 0xFF1C1A18L,
+        "panel" to 0xF7000000L,
+        "panel2" to 0xF7050505L,
+        "panel3" to 0xF7030303L,
+        "scrim" to 0x2E000000L,
+        "header" to 0xFF000000L,
+        "headerBox" to 0xFF0C0C0CL,
+        "bgBottom" to 0xFF000000L,
+        "bgMid" to 0xF2000000L,
+        "gradTop" to 0x80000000L,
+        "gradMid" to 0x4D000000L,
+        "barTrack" to 0x4DFDFBF6L,
         "barFill" to 0xFFE0A83CL,
-        "selTint" to 0x24FBF1DAL,
-        "selLine" to 0x66FBF1DAL,
-        "sel" to 0xFFFBF1DAL,
-        "cardBg" to 0xFF1A110BL,
-        "iconBg" to 0xFF26190FL,
-        "desc" to 0xFFEBDDC2L,
+        "selTint" to 0x1FFDFBF6L,
+        "selLine" to 0x66FDFBF6L,
+        "sel" to 0xFFFDFBF6L,
+        "cardBg" to 0xFF0A0A0AL,
+        "iconBg" to 0xFF101010L,
+        "desc" to 0xFFE4E0D8L,
         "time" to 0xFFE0A83CL,
         "gold" to 0xFFF0CF8AL,
         "goldSoft" to 0xFFD9BE8CL,
-        "popup" to 0xF50E0906L,
-        "cell" to 0xFF1C120CL,
-        "cellLive" to 0xFF3A2518L,
-        "chip" to 0xFF1F140DL,
-        "guideBg" to 0xE60B0705L,
-        "logoA" to 0xFF3A281BL,
-        "logoB" to 0xFF1C120CL,
-        "divider" to 0xFF463222L,
-        "ovMid" to 0xE6070403L,
-        "ovEnd" to 0xFF070403L,
-        "ovTop" to 0xEE070403L,
-        "mvCell" to 0xFF0E0906L,
+        "popup" to 0xF5030303L,
+        "cell" to 0xFF050505L,
+        "cellLive" to 0xFF14120FL,
+        "chip" to 0xFF0C0C0CL,
+        "guideBg" to 0xE0000000L,
+        "logoA" to 0xFF1E1D1BL,
+        "logoB" to 0xFF0E0E0DL,
+        "divider" to 0xFF3A3834L,
+        "ovMid" to 0xE6000000L,
+        "ovEnd" to 0xFF000000L,
+        "ovTop" to 0xEE000000L,
+        "mvCell" to 0xFF050505L,
         "lime" to 0xFFE0A83CL,
         "nowLine" to 0xFFE0A83CL
     )
@@ -479,9 +481,8 @@ object Th {
         "nowLine" to 0xFF67D4F5L
     )
     private val INK = Color(0xFF14181D)
-    // Couleurs choisies dans Réglages › Affichage › Couleurs : Palette.kt.
     private fun pk(name: String, dark: Long, light: Long, black: Long, slate: Long = dark, sky: Long = slate): Color =
-        Palette.over(eff, name, when (eff) {
+        when (eff) {
             5 -> TEAL[name]?.let { Color(it) } ?: Color(slate)
             6 -> AMBER[name]?.let { Color(it) } ?: Color(black)
             7 -> CONTRAST[name]?.let { Color(it) } ?: Color(dark)
@@ -489,7 +490,7 @@ object Th {
             15 -> ATELIER[name]?.let { Color(it) } ?: Color(black)
             10 -> AURORA[name]?.let { Color(it) } ?: Color(black)
             else -> pick(dark, light, black, slate, sky)
-        })
+        }
 
     val text: Color get() = pk("text", 0xFFFFFFFF, 0xFF111827, 0xFFFFFFFF, 0xFFE6EAF0, 0xFFFFFFFF)
     val sub: Color get() = pk("sub", 0xFFB0B8C8, 0xFF6B7280, 0xFFA9ADB6, 0xFF9AA6B8, 0xFF9BA7BD)
@@ -699,12 +700,12 @@ fun androidx.compose.ui.Modifier.glassEdge(shape: androidx.compose.ui.graphics.S
 // longue pente douce, moins sombre, sans bord visible sur la vidéo.
 // Panneau à droite (réglages, recherche, outils) : l'image se fond dans le panneau. Neon : seulement près du panneau.
 fun sideVeil(): androidx.compose.ui.graphics.Brush =
-    if (Th.tinted) androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 0.66f to Color.Transparent, 0.88f to Th.guideBg.copy(alpha = 0.4f), 1f to Th.guideBg)
+    if (Th.deep) androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 0.66f to Color.Transparent, 0.88f to Th.guideBg.copy(alpha = 0.4f), 1f to Th.guideBg)
     else androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 0.55f to Th.guideBg.copy(alpha = 0.55f), 1f to Th.guideBg)
 
 object Fade {
     // Neon : un peu plus léger.
-    private fun n(a: Int): Color = Th.night(if (Th.tinted) a * 78 / 100 else a)
+    private fun n(a: Int): Color = Th.night(if (Th.deep) a * 78 / 100 else a)
     private fun v() = arrayOf(
         0f to Color.Transparent, 0.18f to n(0x12), 0.38f to n(0x40),
         0.6f to n(0x85), 0.8f to n(0xBD), 1f to n(0xE0)

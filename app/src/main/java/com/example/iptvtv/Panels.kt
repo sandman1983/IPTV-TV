@@ -246,7 +246,7 @@ private fun SNavItem(id: String, label: String, active: Boolean, focusMe: Boolea
     }
     Row(
         Modifier.fillMaxWidth().padding(vertical = 2.dp).height(44.dp).clip(RoundedCornerShape(9.dp))
-            .background(if (f) (if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Color.Transparent)
+            .background(if (f) (if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Th.lift(0x22)) else Color.Transparent)
             .then(if (f) Modifier.glassFrame(RoundedCornerShape(9.dp), width = 2.dp) else Modifier)
             .focusRequester(fr)
             .onFocusChanged {
@@ -432,7 +432,7 @@ fun RecTag(modifier: Modifier = Modifier) {
     val a = tr.animateFloat(1f, 0.2f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1200), androidx.compose.animation.core.RepeatMode.Reverse), label = "recA")
     Row(
         // Caravage : crayon rouge sur fond sombre ; ailleurs, pastille rouge.
-        modifier.clip(buttonSh(5.dp)).then(if (Th.atelier) Modifier.background(Color(0xF0170D08)).pencilEdge(buttonSh(5.dp), 1f, Color(0xFFE05A44), 1.4.dp) else Modifier.background(Color(0xFFC4302B))).padding(horizontal = 6.dp, vertical = 1.dp),
+        modifier.clip(buttonSh(5.dp)).then(if (Th.atelier) Modifier.background(Color(0xF0000000)).pencilEdge(buttonSh(5.dp), 1f, Color(0xFFE05A44), 1.4.dp) else Modifier.background(Color(0xFFC4302B))).padding(horizontal = 6.dp, vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Lu au dessin seulement : rien d'autre n'est refait à chaque image.
@@ -1074,7 +1074,7 @@ fun PItem(
             // Fond uni du thème + fin liseré clair (sans dégradé)
             .background(Th.cell)
             .glassEdge(RoundedCornerShape(9.dp), if (f) 1f else 0f)
-            .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
+            .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Th.lift(0x22)) else Modifier)
             // Sélection : même cadre verre que les listes et les cartes, en plus fin.
             .then(if (f) Modifier.glassFrame(RoundedCornerShape(9.dp), width = 2.dp) else Modifier)
             .onGloballyPositioned {
@@ -1291,7 +1291,7 @@ fun PButton(label: String, onClick: () -> Unit, autoFocus: Boolean = false) {
             Modifier.fillMaxWidth().padding(vertical = 2.dp).height(42.dp).clip(sh9)
                 .then(if (autoFocus) Modifier.focusRequester(fr) else Modifier)
                 .then(if (first && actSc != null) Modifier.focusRequester(actSc.req) else Modifier)
-                .background(if (f) (if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Color.Transparent)
+                .background(if (f) (if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Th.lift(0x22)) else Color.Transparent)
                 .then(if (f) Modifier.glassFrame(sh9, width = 2.dp) else Modifier)
                 .onFocusChanged { f = it.isFocused }
                 .onPreviewKeyEvent { holdGuard(it) }
@@ -1313,7 +1313,7 @@ fun PButton(label: String, onClick: () -> Unit, autoFocus: Boolean = false) {
             .then(if (autoFocus) Modifier.focusRequester(fr) else Modifier)
             .then(if (first && actSc != null) Modifier.focusRequester(actSc.req) else Modifier)
             .background(
-                if (f) (if (two && Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Color(0x22FFFFFF))
+                if (f) (if (two && Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Th.lift(0x22))
                 else if (two) Th.cell else Color.Transparent
             ).cloth(f && two, two)
             .then(if (f) (if (two) Modifier.glassFrame(sh, width = 2.dp) else Modifier.softEdge(sh, Th.sel, 2.dp)) else Modifier)
@@ -2712,7 +2712,7 @@ fun SettingsHub(
             "logo_link", "logo_pack" -> page = "logos"
             "pick_recstart", "pick_recstop", "pick_remlead" -> page = "dvr"
             "sync", "setup" -> page = "sources"
-            "theme", "colours", "pick_chsel" -> page = "display"
+            "theme", "pick_chsel" -> page = "display"
             "src_menu" -> page = "setup"
             "src_backup" -> page = "sources"
             "src_bk" -> page = "src_backup"
@@ -3744,8 +3744,6 @@ fun SettingsHub(
         )
         "display" -> PanelShell("Display", { back() }, actions = { PButton("Done", { back() }) }) {
             item { PValue("Theme", when (Th.mode) { 7 -> "High Contrast"; 14 -> "Neon"; 15 -> "Caravaggio"; else -> "Original" }, { page = "theme" }, autoFocus = true) }
-            // Couleurs du thème choisi (rien dans High Contrast : il ne serait plus noir et blanc).
-            if (Palette.slots(Th.mode).isNotEmpty()) item { PValue("Colours", if (Palette.slots(Th.mode).all { Palette.at(Th.mode, it) == 0 }) "Original colours" else "Custom", { page = "colours" }) }
             item { PValue("Language", Lang.ALL.firstOrNull { it.first == Lang.pick }?.let { own(it.second) } ?: "Automatic", { page = "pick_lang" }) }
             item {
                 val shown = RailPrefs.ALL.count { it !in RailPrefs.hidden }
@@ -3848,19 +3846,6 @@ fun SettingsHub(
                 for ((m, n, d) in opts) item {
                     PRadio(n, d, themeKeep == m, { Th.set(ctx, m); themeKeep = -1; page = "display" }, autoFocus = themeKeep == m, onFocus = { Th.mode = m })
                 }
-            }
-        }
-        "colours" -> {
-            // Aperçu en direct, comme les thèmes : OK garde tout, Retour (ou quitter la page) remet les couleurs d'avant.
-            val before = remember { Palette.picks }
-            val kept = remember { booleanArrayOf(false) }
-            DisposableEffect(Unit) { onDispose { if (!kept[0]) Palette.picks = before } }
-            fun keep() { kept[0] = true; Palette.save(ctx); page = "display" }
-            BackHandler { page = "display" }
-            PanelShell("Colours", { page = "display" }, false) {
-                item { PInfo("Left / Right changes a colour, live. OK keeps them all, Back cancels.") }
-                for ((i, s) in Palette.slots(Th.mode).withIndex()) item { PColours(s, Th.mode, i == 0) { keep() } }
-                item { PItem("Original colours", "Everything as it came with this theme", { Palette.reset(Th.mode); keep() }) }
             }
         }
         "city" -> PanelShell(

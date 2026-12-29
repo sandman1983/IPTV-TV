@@ -574,7 +574,7 @@ private fun VColumn(c: Channel, progs: List<Prog>, near: Boolean, on: Boolean, p
         val p = progs.firstOrNull()
         Box(
             Modifier.fillMaxWidth().height(rowH + picH).padding(vertical = 1.5.dp).clip(sh)
-                .background(if (full) Th.focusBg else if (on) Th.w(0x26) else Th.w(0x12))
+                .background(if (full) Th.focusBg else if (Th.atelier) (if (on) Color(0xFF1B1713) else Color(0xF5000000)) else if (on) Th.w(0x26) else Th.w(0x12))
                 .then(if (on) Modifier.glassFrame(sh, width = 2.5.dp) else if (Th.atelier) Modifier.pencilEdge(sh, 1f) else Modifier)
         ) {
             Column(Modifier.fillMaxSize().graphicsLayer {

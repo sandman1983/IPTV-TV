@@ -1904,7 +1904,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                 )
             }
             // Neon : fondus plus courts, l'image reste vive.
-            if (Th.tinted) {
+            if (Th.deep) {
                 Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base, 0.14f to base.copy(alpha = 0.74f), 0.32f to base.copy(alpha = 0.3f), 0.5f to Color.Transparent)))
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.12f), 0.1f to Color.Transparent, 0.76f to Color.Transparent, 0.92f to base.copy(alpha = 0.72f), 1f to base)))
             } else {
@@ -1913,8 +1913,6 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             }
         }
 
-        // Caravage : la lumière passe aussi sur le bord fondu de l'image (sans marche visible).
-        if (Th.atelier) Box(Modifier.fillMaxSize().paper())
         // Page de détail ou recherche ouverte : l'écran dessous n'est pas dessiné (la sélection ne peut pas s'y perdre).
         if (detailStack.isEmpty() && !searchOpen && picker == null) {
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
@@ -2304,7 +2302,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         }
         // Fondu en bas de l'écran (page principale et Catégories), dessiné SOUS le menu : il ne le touche jamais, ouvert ou fermé.
         if (mode != "search")
-            Box(Modifier.align(Alignment.BottomEnd).padding(start = RAIL_W).fillMaxWidth().height(if (Th.tinted) 48.dp else 120.dp)
+            Box(Modifier.align(Alignment.BottomEnd).padding(start = RAIL_W).fillMaxWidth().height(if (Th.deep) 48.dp else 120.dp)
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to base.copy(alpha = 0.75f), 1f to base)))
         SideRail(if (ser) "series" else "movies", if (countries.size > 1) countryLabel(country) else "", cycleCountry)
         }
@@ -2773,7 +2771,7 @@ private fun DetailPage(
                 model = coil.request.ImageRequest.Builder(ctx).data(bd).crossfade(300).build(),
                 contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize()
             ) }
-            if (Th.tinted) {
+            if (Th.deep) {
                 Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base, 0.16f to base.copy(alpha = 0.76f), 0.36f to base.copy(alpha = 0.32f), 0.56f to Color.Transparent)))
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.12f), 0.1f to Color.Transparent, 0.62f to base.copy(alpha = 0.1f), 0.9f to base.copy(alpha = 0.78f), 1f to base)))
             } else {
@@ -2782,8 +2780,6 @@ private fun DetailPage(
             }
         }
 
-        // Caravage : la lumière passe aussi sur le bord fondu de l'image (sans marche visible).
-        if (Th.atelier) Box(Modifier.fillMaxSize().paper())
         val em = epMenu
         if (em != null) {
             val close = { epMenu = null }
@@ -3879,7 +3875,7 @@ private fun SearchPage(
         return
     }
 
-    Box(Modifier.fillMaxSize().background(base).paper()) {
+    Box(Modifier.fillMaxSize().background(base)) {
         // Écoute : un micro doré dans un cercle de verre qui grandit avec la voix (comme Google TV / YouTube),
         // au milieu des résultats assombris. Retour = annuler.
         if (listening) {
@@ -3991,7 +3987,7 @@ private fun SearchPage(
                                     drawContent()
                                     val e0 = recState.layoutInfo.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size > recState.layoutInfo.viewportEndOffset } == true
                                     if (e0) {
-                                        val e = ((if (Th.tinted) 22.dp else 48.dp).toPx() / size.width).coerceIn(0.01f, 0.4f)
+                                        val e = ((if (Th.deep) 22.dp else 48.dp).toPx() / size.width).coerceIn(0.01f, 0.4f)
                                         drawRect(
                                             Brush.horizontalGradient(0f to Color.Black, 1f - e to Color.Black, 1f to Color.Transparent),
                                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
@@ -4088,7 +4084,7 @@ private fun SearchPage(
             }
         }
         // Fondu en bas : la rangée suivante se fond dans le fond au lieu d'être coupée net.
-        Box(Modifier.align(Alignment.BottomEnd).padding(start = 262.dp).fillMaxWidth().height(if (Th.tinted) 48.dp else 120.dp)
+        Box(Modifier.align(Alignment.BottomEnd).padding(start = 262.dp).fillMaxWidth().height(if (Th.deep) 48.dp else 120.dp)
             .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to base.copy(alpha = 0.75f), 1f to base)))
         // Effacer une recherche récente ?
         if (askRemove.isNotEmpty()) {
@@ -4208,7 +4204,7 @@ private fun ImagePicker(v: Vod, type: String, src: Source?, onClose: () -> Unit)
     }
     val first = remember { FocusRequester() }
     LaunchedEffect(imgs != null) { if (imgs != null) { delay(120); try { first.requestFocus() } catch (e: Exception) { } } }
-    Box(Modifier.fillMaxSize().background(base).paper()) {
+    Box(Modifier.fillMaxSize().background(base)) {
         Column(Modifier.fillMaxSize().padding(start = 48.dp, top = 22.dp, end = 32.dp)) {
             Text(tr(if (poster) "Choose a poster" else "Choose a background"), color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
             Text(v.title, color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp, bottom = 14.dp))
@@ -4811,7 +4807,7 @@ private fun PersonPage(p: CastP, kind: String, films: List<Vod>, hidden: Map<Str
     val credits = pi?.credits.orEmpty().take(80)
     val byId = remember(matched) { matched.associate { (if (it.first.tv) "t" else "m") + it.first.id to it.second } }
 
-    Box(Modifier.fillMaxSize().background(base).paper()) {
+    Box(Modifier.fillMaxSize().background(base)) {
         androidx.compose.foundation.lazy.LazyColumn(state = ls, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 200.dp)) {
             item(key = "head") {
                 Row(Modifier.fillMaxWidth().padding(start = 48.dp, top = 26.dp, end = 90.dp)) {
@@ -4882,7 +4878,7 @@ private fun PersonPage(p: CastP, kind: String, films: List<Vod>, hidden: Map<Str
 @Composable
 private fun EdgeFade(modifier: Modifier, base: Color) {
     Box(modifier, contentAlignment = Alignment.CenterEnd) {
-        Box(Modifier.width(if (Th.tinted) 36.dp else 90.dp).fillMaxHeight().background(Brush.horizontalGradient(0f to Color.Transparent, 1f to base)))
+        Box(Modifier.width(if (Th.deep) 36.dp else 90.dp).fillMaxHeight().background(Brush.horizontalGradient(0f to Color.Transparent, 1f to base)))
     }
 }
 

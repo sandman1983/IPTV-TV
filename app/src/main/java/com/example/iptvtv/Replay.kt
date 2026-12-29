@@ -355,8 +355,8 @@ fun ReplayScreen(
     }
     val btnReq = remember { FocusRequester() }
     var btnTick by remember { mutableStateOf(0) }
-    val base = if (Th.tinted) Th.veil else Th.bgBottom
-    val vk = if (Th.tinted) 0.78f else 1f      // Neon : voile sombre et léger
+    val base = if (Th.deep) Th.veil else Th.bgBottom
+    val vk = if (Th.deep) 0.78f else 1f      // Neon : voile sombre et léger
     Box(Modifier.fillMaxSize()) {
         // 1. Fond : la vidéo en cours (derrière l'écran), sous des voiles en dégradé.
         // Voiles aux couleurs du thème : texte lisible à gauche et en bas, image visible à droite

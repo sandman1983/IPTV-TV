@@ -36,7 +36,7 @@ import java.util.Locale
 private val PILL get() = RoundedCornerShape(9.dp)
 
 // Fond plein de l'onglet choisi, et couleur du texte posé dessus (sombre sur une couleur claire, blanc sinon).
-fun pillFill(): Color = if (Th.atelier) Palette.cloth.mid else if (Th.solidFocus) Th.focusBg else Th.sel
+fun pillFill(): Color = if (Th.atelier) Color(0xFF9E2416) else if (Th.solidFocus) Th.focusBg else Th.sel
 fun pillInk(): Color = if (Th.atelier) Color(0xFFFFF4DC) else if (Th.solidFocus) Th.focusText else if (Th.sel.luminance() > 0.45f) Color(0xFF111418) else Color.White
 
 // Titre de l'écran avec le jour et l'heure en petit dessous.
@@ -370,7 +370,7 @@ fun Modifier.fadeEnd(st: androidx.compose.foundation.lazy.LazyListState): Modifi
     .drawWithContent {
         drawContent()
         if (st.canScrollForward) {
-            val e = ((if (Th.tinted) 28.dp else 64.dp).toPx() / size.width).coerceIn(0.01f, 0.3f)
+            val e = ((if (Th.deep) 28.dp else 64.dp).toPx() / size.width).coerceIn(0.01f, 0.3f)
             drawRect(Brush.horizontalGradient(0f to Color.Black, 1f - e to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
         }
     }

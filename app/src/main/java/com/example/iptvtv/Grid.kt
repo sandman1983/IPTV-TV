@@ -1298,12 +1298,12 @@ fun EpgGrid(
                         drawContent()
                         // Fondu à droite (programmes qui continuent) et en bas (chaînes suivantes) au lieu d'une coupure nette.
                         // En bas : seulement s'il reste des chaînes dessous (la dernière chaîne est entière, sans fondu).
-                        val fw = (if (Th.tinted) 16.dp else 40.dp).toPx()
+                        val fw = (if (Th.deep) 16.dp else 40.dp).toPx()
                         drawRect(
                             Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fw, endX = size.width),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
-                        val fb = (if (Th.tinted) 16.dp else 40.dp).toPx() * gridFadeB
+                        val fb = (if (Th.deep) 16.dp else 40.dp).toPx() * gridFadeB
                         if (fb > 0.5f) drawRect(
                             Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - fb, endY = size.height),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
@@ -1496,8 +1496,8 @@ fun EpgGrid(
                                                 drawRoundRect(Th.sel, androidx.compose.ui.geometry.Offset(sw / 2f, sw / 2f), androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw),
                                                     cornerR(9.dp.toPx() - sw / 2f), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
                                             } else if (sel?.first?.id == ch.id) {
-                                                drawRect(Th.w(0x33))
-                                                drawRect(Th.wash(Th.sel, 0.16f))
+                                                drawRect(Th.lift(0x33))
+                                                drawRect(Th.wash(Th.sel, if (Th.atelier) 0.08f else 0.16f))
                                             }
                                         }
                                         .padding(start = 6.dp, end = 6.dp),

@@ -326,8 +326,8 @@ fun ChannelStrip(
         }.focusRequester(rootFr).focusable()
     ) {
         // Fondu comme le Replay : l'écran s'assombrit à gauche et en bas pour lire les infos ; la vidéo reste visible en haut à droite.
-        val base = if (Th.tinted) Th.veil else Th.bgBottom
-        val vk = if (Th.tinted) 0.72f else 1f      // Neon : voile sombre et léger
+        val base = if (Th.deep) Th.veil else Th.bgBottom
+        val vk = if (Th.deep) 0.72f else 1f      // Neon : voile sombre et léger
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base.copy(alpha = 0.98f * vk), 0.32f to base.copy(alpha = 0.91f * vk), 0.51f to base.copy(alpha = 0.64f * vk), 0.69f to base.copy(alpha = 0.25f * vk), 0.87f to base.copy(alpha = 0.06f * vk), 1f to Color.Transparent)))
         // Coin haut gauche (derrière les infos) encore un peu plus sombre, qui s'estompe en arc de cercle.
         Box(Modifier.fillMaxSize().drawBehind {
@@ -346,7 +346,7 @@ fun ChannelStrip(
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 // Les cartes ont déjà leur fond : l'ombre reste légère derrière elles et ne fonce que sous les catégories.
-                .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color.Transparent, 0.8f to (if (Th.tinted) Th.night(0x66) else Th.ovMid), 1f to (if (Th.tinted) Th.night(0xA6) else Th.ovEnd)))
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color.Transparent, 0.8f to (if (Th.deep) Th.night(0x66) else Th.ovMid), 1f to (if (Th.deep) Th.night(0xA6) else Th.ovEnd)))
                 .padding(top = 6.dp, bottom = 14.dp)
         ) {
             // Toujours à la même place, juste au-dessus des cartes, avec ou sans description en haut.
@@ -378,7 +378,7 @@ fun ChannelStrip(
                         drawContent()
                         // Fondu seulement du côté où il reste des cartes : au bout de la liste, la carte est nette.
                         if (rowFs > 0.01f || rowFe > 0.01f) {
-                            val e = (if (Th.tinted) 22.dp else 56.dp).toPx() / size.width
+                            val e = (if (Th.deep) 22.dp else 56.dp).toPx() / size.width
                             drawRect(
                                 Brush.horizontalGradient(
                                     0f to Color.Black.copy(alpha = 1f - rowFs), e to Color.Black,
@@ -558,7 +558,7 @@ private fun ProgRow(l: ProgLine, playing: Boolean, recs: List<Rec>, nowMs: Long,
                 .drawWithContent {
                     drawContent()
                     if (fs > 0.01f || fe > 0.01f) {
-                        val e = (if (Th.tinted) 22.dp else 56.dp).toPx() / size.width
+                        val e = (if (Th.deep) 22.dp else 56.dp).toPx() / size.width
                         drawRect(
                             Brush.horizontalGradient(0f to Color.Black.copy(alpha = 1f - fs), e to Color.Black, 1f - e to Color.Black, 1f to Color.Black.copy(alpha = 1f - fe)),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn

@@ -559,7 +559,7 @@ fun RecordingsScreen(recs: List<Rec>, channels: List<Channel>, epg: Epg, dvrUri:
                         drawContent()
                         // Aperçu de la rangée suivante, avec un fondu tant qu'il reste des rangées en dessous
                         if (lc.canScrollForward) drawRect(
-                            androidx.compose.ui.graphics.Brush.verticalGradient((if (Th.tinted) 0.9f else 0.78f) to androidx.compose.ui.graphics.Color.Black, 1f to androidx.compose.ui.graphics.Color.Transparent),
+                            androidx.compose.ui.graphics.Brush.verticalGradient((if (Th.deep) 0.9f else 0.78f) to androidx.compose.ui.graphics.Color.Black, 1f to androidx.compose.ui.graphics.Color.Transparent),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
                     },

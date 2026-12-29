@@ -85,13 +85,13 @@ fun fcolor(normal: Color, focused: Color = Color(0xFF14213D)): Color =
     }
 
 // Tuile au repos des listes en verre (liste des chaînes, catégories, Up next) : noire, assez transparente pour laisser voir la vidéo.
-val TILE_DARK: Color get() = if (Th.tinted) Th.cell.copy(alpha = 0.92f) else Th.night(0xD1)   // 82 %
+val TILE_DARK: Color get() = if (Th.deep) Th.cell.copy(alpha = 0.92f) else Th.night(0xD1)   // 82 %
 // Fond de la liste des chaînes : plus léger que les autres panneaux, la vidéo reste bien visible derrière.
 val CH_BG: Color get() = if (Th.perf) Th.guideBgP else Th.guideBg.copy(alpha = 0.82f)
 // Côté infos : le sombre de la liste s'efface vers la droite (vers la vignette du programme), la vidéo y reste bien visible.
 val CH_FADE: Brush get() = if (Th.perf) Brush.horizontalGradient(listOf(Th.guideBgP, Th.guideBgP))
     // Neon : voile sombre et léger, les tuiles bleues s'en détachent ; plus soutenu à droite, sous la description.
-    else if (Th.tinted) Brush.horizontalGradient(0f to Th.night(115), 0.38f to Th.night(140), 0.5f to Th.night(184), 1f to Th.night(173))
+    else if (Th.deep) Brush.horizontalGradient(0f to Th.night(115), 0.38f to Th.night(140), 0.5f to Th.night(184), 1f to Th.night(173))
     else Brush.horizontalGradient(
         // Voile plus fort à droite (description) : le texte reste lisible même sur une image claire.
         0f to Th.guideBg.copy(alpha = 0.92f), 0.35f to Th.guideBg.copy(alpha = 0.9f),
@@ -186,7 +186,7 @@ fun FocusRow(
             // Verre : tuiles au repos presque noires avec le fin liseré des cartes de l'accueil ; la sélection garde le verre.
             .then(if (glass && f) Modifier else Modifier.background(if (f && !soft) fbg else if (glass && !f) TILE_DARK else tcol))
             .then(if (glass && !f) Modifier.glassEdge(tileSh) else Modifier)
-            .then(if (f && soft && !glass) Modifier.background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
+            .then(if (f && soft && !glass) Modifier.background(if (Th.light) Color(0x14000000) else Th.lift(0x22)) else Modifier)
             .then(
                 if (f && glass) Modifier
                 else if (f && tileBorder != Color.Unspecified) Modifier.softEdge(RoundedCornerShape(tileCorner), tileBorder, 2.dp) else Modifier
@@ -558,7 +558,7 @@ fun ChannelPanel(
             // Coin en haut à droite (logo, heure, titre) : un voile sombre qui s'efface vers le milieu de l'écran.
             .then(if (Th.perf) Modifier else Modifier.drawBehind {
                 drawRect(Brush.radialGradient(
-                    0f to Th.night(if (Th.tinted) 64 else 153), 0.45f to Th.night(if (Th.tinted) 38 else 77), 1f to Color.Transparent,
+                    0f to Th.night(if (Th.deep) 64 else 153), 0.45f to Th.night(if (Th.deep) 38 else 77), 1f to Color.Transparent,
                     center = androidx.compose.ui.geometry.Offset(size.width, 0f), radius = size.width * 0.55f
                 ))
             })
@@ -1026,7 +1026,7 @@ fun ChannelPanel(
                             val hasM = recs.any { it.id == "${fc.id}_${u.start}_rem" && it.state == "scheduled" }
                             Row(
                                 Modifier.fillMaxWidth().height(23.dp).clip(RoundedCornerShape(7.dp))
-                                    .background(if (sel) (if (Th.solidFocus) Th.focusBg else if (ltUp) Color(0x14000000) else Color(0x22FFFFFF)) else Color.Transparent)
+                                    .background(if (sel) (if (Th.solidFocus) Th.focusBg else if (ltUp) Color(0x14000000) else Th.lift(0x22)) else Color.Transparent)
                                     .then(if (sel) Modifier.glassFrame(RoundedCornerShape(7.dp), width = 2.dp) else Modifier)
                                     .padding(horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -1056,7 +1056,7 @@ fun ChannelPanel(
                                 Modifier.weight(1f).graphicsLayer { scaleX = chipScale; scaleY = chipScale }
                                     .clip(RoundedCornerShape(9.dp))
                                     // High Contrast : la vignette choisie a un fond blanc plein (comme les tuiles du guide)
-                                    .background(if (sel) (if (Th.solidFocus) Th.focusBg else if (ltUp) Color(0x14000000) else Color(0x22FFFFFF)) else Color.Transparent)
+                                    .background(if (sel) (if (Th.solidFocus) Th.focusBg else if (ltUp) Color(0x14000000) else Th.lift(0x22)) else Color.Transparent)
                                     .then(if (sel) Modifier.glassFrame(RoundedCornerShape(9.dp), width = 2.dp) else Modifier).padding(4.dp)
                             ) {
                                 Box(
@@ -1147,7 +1147,7 @@ private fun SearchRow(
     Row(
         Modifier.fillMaxWidth().height(104.dp).clip(shape)
             .background(if (hc) Th.focusBg else Th.cell)
-            .then(if (f && !hc) Modifier.background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
+            .then(if (f && !hc) Modifier.background(if (Th.light) Color(0x14000000) else Th.lift(0x22)) else Modifier)
             .then(if (f) Modifier.glassFrame(shape, width = 3.dp) else Modifier)
             .onFocusChanged { f = it.isFocused; onFocusState(it.isFocused) }
             .clickable { onClick() }
@@ -1333,7 +1333,7 @@ fun SearchScreen(
 
     // Par-dessus Films / Football : exactement le voile des Réglages ouverts sur Films (écran assombri de 55 %,
     // puis fondu vers le panneau, sans trait de séparation).
-    Row(Modifier.fillMaxSize().then(if (over) Modifier.background(Color.Black.copy(alpha = if (Th.tinted) 0.25f else 0.55f)) else Modifier)) {
+    Row(Modifier.fillMaxSize().then(if (over) Modifier.background(Color.Black.copy(alpha = if (Th.deep) 0.25f else 0.55f)) else Modifier)) {
         Box(Modifier.weight(0.50f).fillMaxHeight().then(
             if (over) Modifier.background(sideVeil())
             else Modifier.background(Th.scrim)))

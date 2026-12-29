@@ -229,8 +229,8 @@ fun ChannelPage(
         }.focusRequester(rootFr).focusable()
     ) {
         // Sombre à gauche pour lire, la vidéo apparaît à droite.
-        val base = if (Th.tinted) Th.veil else Th.bgBottom
-        val vk = if (Th.tinted) 0.86f else 1f
+        val base = if (Th.deep) Th.veil else Th.bgBottom
+        val vk = if (Th.deep) 0.86f else 1f
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
             0f to base.copy(alpha = 0.98f * vk), 0.45f to base.copy(alpha = 0.94f * vk), 0.60f to base.copy(alpha = 0.84f * vk),
             0.78f to base.copy(alpha = 0.45f * vk), 1f to base.copy(alpha = 0.18f * vk)
@@ -338,7 +338,7 @@ private fun UpLine(ch: Channel, p: Prog, on: Boolean, recs: List<Rec>, nowMs: Lo
     val sh = RoundedCornerShape(7.dp)
     Row(
         Modifier.fillMaxWidth().height(26.dp).padding(vertical = 1.dp).clip(sh)
-            .background(if (!on) Color.Transparent else if (solid) Th.focusBg else Th.w(0x22))
+            .background(if (!on) Color.Transparent else if (solid) Th.focusBg else Th.lift(0x22))
             .then(if (on) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -384,7 +384,7 @@ private fun CatColumn(chips: List<String>, at: Int, cat: String, country: String
                 val sh = RoundedCornerShape(9.dp)
                 Row(
                     Modifier.fillMaxWidth().height(rowH).padding(vertical = 3.dp).clip(sh)
-                        .background(if (solid) Th.focusBg else if (on) Th.w(0x22) else Color.Transparent)
+                        .background(if (solid) Th.focusBg else if (on) Th.lift(0x22) else Color.Transparent)
                         .then(if (on) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically

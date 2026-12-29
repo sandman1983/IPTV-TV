@@ -2133,7 +2133,7 @@ fun App() {
             }
             // Réglages par-dessus Films / Séries / Enregistrements : l'écran reste dessous, assombri.
             if (setOver) {
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (Th.tinted) 0.25f else 0.55f)))
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (Th.deep) 0.25f else 0.55f)))
                 // Les flèches restent dans les Réglages : sans ça, Gauche pouvait choisir une carte de l'écran resté dessous
                 // (ex. le grand match de Football) au lieu de la colonne de gauche.
                 Box(Modifier.fillMaxSize().focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()) {
@@ -2716,8 +2716,8 @@ fun Home(
             val f = if (HeroAnim.shown) 1f else 0f
             val x0 = size.width * (1f - HERO_W) * f
             val vh = size.height + (size.width * HERO_W * (9f / 16f) - size.height) * f
-            val fx = size.width * (if (Th.tinted) 0.09f else 0.20f) * f
-            val k = if (Th.tinted) 0.32f else 0f      // Neon : fondu du bas plus court, l'image reste entière
+            val fx = size.width * (if (Th.deep) 0.09f else 0.20f) * f
+            val k = if (Th.deep) 0.32f else 0f      // Neon : fondu du bas plus court, l'image reste entière
             // Bas : plein sous la vidéo
             if (vh < size.height) drawRect(hb, androidx.compose.ui.geometry.Offset(0f, vh - 1f), androidx.compose.ui.geometry.Size(size.width, size.height - vh + 1f))
             // Gauche : plein, puis fondu vers la vidéo
@@ -2731,8 +2731,6 @@ fun Home(
                 topLeft = androidx.compose.ui.geometry.Offset(x0, 0f), size = androidx.compose.ui.geometry.Size(size.width - x0, vh)
             )
         })
-        // Caravage : la lumière du coin, aussi sur le bord fondu de la vidéo (sans marche visible) ; elle s'éteint avant l'image.
-        if (Th.atelier && HeroAnim.shown) Box(Modifier.fillMaxSize().paper())
         // Menu vertical à gauche : le contenu commence après lui.
         // Haut de l'accueil : les infos de la carte choisie (comme Netflix / Google TV), après un court arrêt ;
         // à l'ouverture, la chaîne en cours. La chaîne en lecture reste rappelée par une ligne grise au-dessus des rangées.
@@ -2808,7 +2806,7 @@ fun Home(
                         drawContent()
                         // Aperçu de la rangée suivante, avec un fondu tant qu'il reste des rangées en dessous
                         if (listState.canScrollForward) drawRect(
-                            androidx.compose.ui.graphics.Brush.verticalGradient((if (Th.tinted) 0.9f else 0.78f) to Color.Black, 1f to Color.Transparent),
+                            androidx.compose.ui.graphics.Brush.verticalGradient((if (Th.deep) 0.9f else 0.78f) to Color.Black, 1f to Color.Transparent),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
                         // En haut : la rangée qui part s'efface doucement sous les infos (plus de bord net).
@@ -3881,7 +3879,7 @@ fun PlayerScreen(
                         .graphicsLayer { translationX = -(1f - recP.value) * 480.dp.toPx() }
                         .width(330.dp)
                         .clip(RoundedCornerShape(22.dp))
-                        .background(if (Th.tinted) BIG_TILE else Th.night(240))
+                        .background(if (Th.deep) BIG_TILE else Th.night(240))
                         .softEdge(RoundedCornerShape(22.dp), Th.edge(0.10f)).neonEdge(RoundedCornerShape(22.dp))
                         .edgeLight(RoundedCornerShape(22.dp))
                         .padding(top = 14.dp, start = 12.dp, end = 12.dp, bottom = 10.dp)
