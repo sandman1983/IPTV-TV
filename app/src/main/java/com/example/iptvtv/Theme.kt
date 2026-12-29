@@ -107,6 +107,12 @@ object Th {
         strip = on
         ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("strip", on).apply()
     }
+    // Liste des chaînes « La page » (logos et page à lire).
+    var page by mutableStateOf(false)
+    fun setPage(ctx: Context, on: Boolean) {
+        page = on
+        ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("chpage", on).apply()
+    }
     // Réglage Display → "Selection shine" : petit éclat de verre sur les sélections (désactivé = anciens cadres).
     var shine by mutableStateOf(true)
     fun setShine(ctx: Context, on: Boolean) {
@@ -185,6 +191,7 @@ object Th {
         perf = false
         upList = true // « List with thumbnails » retiré : toujours la liste simple
         strip = ctx.getSharedPreferences("iptv_player", 0).getBoolean("strip", false)
+        page = !strip && ctx.getSharedPreferences("iptv_player", 0).getBoolean("chpage", false)
         shine = true  // toujours actif (le réglage a été retiré)
         guideCh = ctx.getSharedPreferences("iptv_player", 0).getInt("guidech", 0)
         niceNames = true

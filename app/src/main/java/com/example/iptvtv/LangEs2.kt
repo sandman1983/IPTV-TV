@@ -625,4 +625,6 @@ No other version works => Ninguna otra versión funciona
 The device was off or Elite TV could not start => El dispositivo estaba apagado o Elite TV no pudo arrancar
 Caravaggio => Caravaggio
 Light out of the dark, white chalk, red cloth => Luz en la oscuridad, tiza blanca, paño rojo
+Reading page => La página
+Logos on the left, a full page to read => Logos a la izquierda, una página para leer
 """

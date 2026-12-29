@@ -785,7 +785,7 @@ private fun CardLine(text: String, col: Color, size: Int, weight: FontWeight, sc
 
 // Les 3 petites barres animées de la chaîne en cours.
 @Composable
-private fun EqBars(ec: Color = Th.sel) {
+fun EqBars(ec: Color = Th.sel) {
     val eq = androidx.compose.animation.core.rememberInfiniteTransition(label = "eq")
     val e1 by eq.animateFloat(3f, 10f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(420), androidx.compose.animation.core.RepeatMode.Reverse), label = "e1")
     val e2 by eq.animateFloat(10f, 4f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(540), androidx.compose.animation.core.RepeatMode.Reverse), label = "e2")

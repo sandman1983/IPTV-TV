@@ -3813,12 +3813,13 @@ fun SettingsHub(
             top = { ChSelPreview(if (chFoc >= 0) chFoc else chSelMode()) }
         ) {
             // « List with thumbnails » (1) retiré.
-            for (m in listOf(0, 2)) item {
+            for (m in listOf(0, 2, 3)) item {
                 PRadio(
-                    CHSEL_NAMES[m], when (m) { 0 -> "Up next as a list"; 1 -> "Up next with thumbnails"; 2 -> "Programme pictures at the bottom, categories below"; else -> "" },
+                    CHSEL_NAMES[m], when (m) { 0 -> "Up next as a list"; 1 -> "Up next with thumbnails"; 2 -> "Programme pictures at the bottom, categories below"; 3 -> "Logos on the left, a full page to read"; else -> "" },
                     m == chSelMode(),
                     {
                         Th.setStrip(ctx, m == 2)
+                        Th.setPage(ctx, m == 3)
                         if (m < 2) Th.setUpList(ctx, m == 0)
                         chFoc = -1
                         page = "display"
@@ -3890,8 +3891,8 @@ fun SettingsHub(
 
 // Présentation de la liste des chaînes : 0 liste, 1 liste avec vignettes, 2 cartes horizontales.
 private val GCH_NAMES = listOf("Logos and names", "Names only", "Logos only")
-private val CHSEL_NAMES = listOf("List", "List with thumbnails", "Horizontal cards")
-private fun chSelMode(): Int = if (Th.strip) 2 else 0
+private val CHSEL_NAMES = listOf("List", "List with thumbnails", "Horizontal cards", "Reading page")
+private fun chSelMode(): Int = if (Th.page) 3 else if (Th.strip) 2 else 0
 
 
 
@@ -3923,6 +3924,27 @@ fun ChSelPreview(m: Int) {
             }
             Row(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (i in 0..5) Box(Modifier.width(30.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (i == 1) line else dim))
+            }
+        } else if (m == 3) {
+            // La page : logos et leur barre à gauche, texte au milieu, image en haut à droite
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Th.night(0xEE), 0.6f to Th.night(0xCC), 1f to Th.night(0x33))))
+            Row(Modifier.fillMaxSize().padding(10.dp)) {
+                Column(Modifier.width(46.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (i in 0..5) Column(
+                        Modifier.width(42.dp).height(17.dp).then(if (i == 2) Modifier.border(1.5.dp, Th.sel, RoundedCornerShape(4.dp)) else Modifier),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+                    ) {
+                        Box(Modifier.width(22.dp).height(6.dp).clip(RoundedCornerShape(2.dp)).background(if (i == 2) Th.text else line))
+                        Box(Modifier.padding(top = 2.dp).width(22.dp).height(1.5.dp).background(dim)) { Box(Modifier.width((6 + i * 3).dp).fillMaxHeight().background(Th.bar)) }
+                    }
+                }
+                Column(Modifier.padding(start = 14.dp, top = 4.dp).weight(1f).fillMaxHeight()) {
+                    Box(Modifier.width(110.dp).height(8.dp).clip(RoundedCornerShape(3.dp)).background(line))
+                    for (i in 0..4) Box(Modifier.padding(top = if (i == 0) 9.dp else 5.dp).width((150 - (i % 3) * 14).dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(dim))
+                    Spacer(Modifier.weight(1f))
+                    for (i in 0..2) Box(Modifier.padding(top = 5.dp).width((110 - i * 12).dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(dim))
+                }
+                Box(Modifier.width(76.dp).height(43.dp).clip(RoundedCornerShape(4.dp)).background(pic))
             }
         } else {
             // Listes : colonne des chaînes à gauche, détails et "Up next" à droite
