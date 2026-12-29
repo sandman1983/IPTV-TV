@@ -84,7 +84,7 @@ fun PillBar(modifier: Modifier = Modifier, fadeStart: Boolean = false, fadeEnd: 
     Box(
         modifier.clip(RoundedCornerShape(13.dp))
             .background(Th.text.copy(alpha = 0.07f))
-            .border(1.dp, Th.text.copy(alpha = 0.10f), RoundedCornerShape(13.dp))
+            .softEdge(RoundedCornerShape(13.dp), Th.text.copy(alpha = 0.10f))
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
@@ -143,7 +143,7 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
         modifier
             .graphicsLayer {
                 // Légère lueur de la couleur du thème sous la pastille du focus.
-                if (focused) {
+                if (focused && !Th.atelier) {
                     shadowElevation = 8.dp.toPx()
                     shape = PILL
                     clip = false
@@ -208,7 +208,7 @@ fun GlobeIcon(col: Color, modifier: Modifier = Modifier) {
 // Fin séparateur vertical dans la barre (après l'onglet pays).
 @Composable
 fun PillDivider() {
-    Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(22.dp).background(Th.text.copy(alpha = 0.22f)))
+    Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(22.dp).rule(Th.text.copy(alpha = 0.22f)))
 }
 
 // Cadre "verre" de l'élément choisi (cartes, tuiles) : reflet clair en haut + cadre fin en dégradé.

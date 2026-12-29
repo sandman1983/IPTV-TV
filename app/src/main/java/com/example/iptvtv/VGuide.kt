@@ -570,12 +570,12 @@ private fun VColumn(c: Channel, progs: List<Prog>, near: Boolean, on: Boolean, p
         }
         // ----- Programme du haut : la tuile et le cadre ne bougent pas, seul le contenu change -----
         val full = on && Th.solidFocus
-        val sh = RoundedCornerShape(10.dp)
+        val sh = RoundedCornerShape(10.dp, c.id and 0xFFF)
         val p = progs.firstOrNull()
         Box(
             Modifier.fillMaxWidth().height(rowH + picH).padding(vertical = 1.5.dp).clip(sh)
                 .background(if (full) Th.focusBg else if (on) Th.w(0x26) else Th.w(0x12))
-                .then(if (on) Modifier.glassFrame(sh, width = 2.5.dp) else Modifier)
+                .then(if (on) Modifier.glassFrame(sh, width = 2.5.dp) else if (Th.atelier) Modifier.pencilEdge(sh, 1f) else Modifier)
         ) {
             Column(Modifier.fillMaxSize().graphicsLayer {
                 val v = move.first.value
@@ -601,7 +601,7 @@ private fun VColumn(c: Channel, progs: List<Prog>, near: Boolean, on: Boolean, p
         Column(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
             Column(Modifier.graphicsLayer { val v = move.first.value; if (slides) { translationY = v * rowH.toPx() } else { alpha = 1f - 0.85f * kotlin.math.abs(v) } }) {
                 progs.drop(1).forEach { q ->
-                    Box(Modifier.fillMaxWidth().height(rowH).padding(vertical = 1.5.dp).clip(RoundedCornerShape(8.dp)).background(Th.w(0x12))) { VText(c, q, false, false, recs, nowMs) }
+                    Box(Modifier.fillMaxWidth().height(rowH).padding(vertical = 1.5.dp).then(if (Th.atelier) Modifier.artTile(RoundedCornerShape(8.dp, (q.start / 60000L % 997L).toInt()), false, false) else Modifier.clip(RoundedCornerShape(8.dp)).background(Th.w(0x12)))) { VText(c, q, false, false, recs, nowMs) }
                 }
             }
         }

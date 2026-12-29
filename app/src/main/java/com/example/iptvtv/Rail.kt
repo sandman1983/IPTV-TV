@@ -231,7 +231,7 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
             Spacer(Modifier.weight(1f))
             // En bas : le pays, puis sous un séparateur les réglages et Quitter.
             for (ri in bottom.filter { it.key == "country" }) RailRow(ri, false, open, req(ri.key), rowH) { pick(ri.key) }
-            Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp).fillMaxWidth().height(1.dp).background(Th.text.copy(alpha = 0.16f)))
+            Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp).fillMaxWidth().height(1.dp).rule(Th.text.copy(alpha = 0.16f)))
             for (ri in bottom.filter { it.key != "country" }) RailRow(ri, false, open, req(ri.key), rowH) { pick(ri.key) }
         }
     }

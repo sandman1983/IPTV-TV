@@ -444,7 +444,7 @@ fun RecTag(modifier: Modifier = Modifier) {
 // Enregistrement programmé (pas commencé). onLight : posé sur une ligne choisie claire.
 @Composable
 fun RecRing(modifier: Modifier = Modifier, onLight: Boolean = false) {
-    Box(modifier.size(10.dp).border(2.dp, if (onLight || Th.white) Color(0xFFC4302B) else Color(0xFFFF6A64), Round))
+    Box(modifier.size(10.dp).softEdge(Round, if (onLight || Th.white) Color(0xFFC4302B) else Color(0xFFFF6A64), 2.dp))
 }
 // L'un ou l'autre, selon que cette chaîne enregistre ce programme en ce moment.
 @Composable
@@ -483,7 +483,7 @@ fun RecSideCard(ch: Channel, p: Prog, rec: Boolean, rem: Boolean) {
 @Composable
 private fun SideBadge(t: String, c: Color) {
     Row(
-        Modifier.clip(buttonSh(5.dp)).border(1.dp, c, buttonSh(5.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
+        Modifier.clip(buttonSh(5.dp)).softEdge(buttonSh(5.dp), c).padding(horizontal = 7.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(6.dp).clip(Round).background(c))
@@ -768,7 +768,7 @@ fun PanelShell(
     Row(Modifier.fillMaxSize()) {
         if (!two) {
             Box(Modifier.weight(0.48f).fillMaxHeight().background(Th.scrim))
-            Box(Modifier.width(1.dp).fillMaxHeight().background(Th.divider))
+            Box(Modifier.width(1.dp).fillMaxHeight().rule(Th.divider))
         } else if (!hosted) {
             // Deux colonnes : la vidéo reste visible à gauche et se fond dans le panneau.
             Box(Modifier.weight(1f).fillMaxHeight().background(sideVeil()))
@@ -781,7 +781,7 @@ fun PanelShell(
                     // Ce qu'on modifie ; sur les pages à outils (plusieurs éléments cochés), seulement les outils.
                     if (!toolsLeft || side!!.keepCard) side!!.card(toolsLeft)
                     if (toolsLeft) {
-                        if (side!!.keepCard) Box(Modifier.padding(start = 6.dp, top = 14.dp, bottom = 8.dp).fillMaxWidth().height(1.dp).background(Th.divider))
+                        if (side!!.keepCard) Box(Modifier.padding(start = 6.dp, top = 14.dp, bottom = 8.dp).fillMaxWidth().height(1.dp).rule(Th.divider))
                         // Outils : Haut / Bas restent dans la colonne, Droite revient à la liste.
                         Column(
                             Modifier.weight(1f).fillMaxWidth()
@@ -795,7 +795,7 @@ fun PanelShell(
                     }
                 }
             }
-            Box(Modifier.width(1.dp).fillMaxHeight().background(Th.divider))
+            Box(Modifier.width(1.dp).fillMaxHeight().rule(Th.divider))
         }
         Row(
             (if (!two) Modifier.weight(0.52f) else if (hosted) Modifier.fillMaxWidth() else Modifier.width(400.dp)).fillMaxHeight().background(Th.guideBg)
@@ -981,7 +981,7 @@ fun SNavFrame(snav: SNav?, content: @Composable () -> Unit) {
                 else Text(tr("Settings"), color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
                 SNavItems(snav)
             }
-            Box(Modifier.width(1.dp).fillMaxHeight().background(Th.divider))
+            Box(Modifier.width(1.dp).fillMaxHeight().rule(Th.divider))
             Box(Modifier.width(400.dp).fillMaxHeight()) {
                 CompositionLocalProvider(LocalSNavHosted provides true) { content() }
             }
@@ -1207,7 +1207,7 @@ fun PSwitch(title: String, sub: String, on: Boolean, onToggle: () -> Unit, autoF
             Box(
                 Modifier.size(38.dp, 20.dp).clip(RoundedCornerShape(10.dp))
                     .background(track)
-                    .then(if (dark) Modifier.border(1.dp, if (Th.white) Color.White else Color(0xFF111111), RoundedCornerShape(10.dp)) else Modifier)
+                    .then(if (dark) Modifier.softEdge(RoundedCornerShape(10.dp), if (Th.white) Color.White else Color(0xFF111111)) else Modifier)
             ) {
                 Box(
                     Modifier.align(if (on) Alignment.CenterEnd else Alignment.CenterStart)
@@ -1259,7 +1259,7 @@ fun PRadio(title: String, sub: String, selected: Boolean, onClick: () -> Unit, a
         title, sub, onClick, autoFocus = autoFocus, onFocus = onFocus, titleSize = titleSize,
         leading = { f ->
             val c = if (f && Th.solidFocus) Th.focusText else if (selected) Th.sel else Th.text
-            Box(Modifier.size(18.dp).border(2.dp, c, CircleShape).padding(4.dp)) {
+            Box(Modifier.size(18.dp).softEdge(CircleShape, c, 2.dp).padding(4.dp)) {
                 if (selected) Box(Modifier.fillMaxSize().clip(CircleShape).background(c))
             }
         }
@@ -1314,7 +1314,7 @@ fun PButton(label: String, onClick: () -> Unit, autoFocus: Boolean = false) {
                 if (f) (if (two && Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Color(0x22FFFFFF))
                 else if (two) Th.cell else Color.Transparent
             ).cloth(f && two, two)
-            .then(if (f) (if (two) Modifier.glassFrame(sh, width = 2.dp) else Modifier.border(2.dp, Th.sel, sh)) else Modifier)
+            .then(if (f) (if (two) Modifier.glassFrame(sh, width = 2.dp) else Modifier.softEdge(sh, Th.sel, 2.dp)) else Modifier)
             .onFocusChanged { f = it.isFocused }
             .onPreviewKeyEvent { holdGuard(it) }
             .clickable { onClick() }
@@ -2972,7 +2972,7 @@ fun SettingsHub(
                     leading = { f ->
                         val c = if (f && Th.solidFocus) Th.focusText else Th.text
                         Box(
-                            Modifier.size(20.dp).border(2.dp, c, RoundedCornerShape(3.dp)),
+                            Modifier.size(20.dp).softEdge(RoundedCornerShape(3.dp), c, 2.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             if (s.enabled) Text("✓", color = c, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -3287,7 +3287,7 @@ fun SettingsHub(
                         icon = c.icon, autoFocus = if (selIn) c.id == gChSel else (i == 0 && gChSel != -2),
                         trailing = if (!gPick) null else { f ->
                             val col = if (f && Th.solidFocus) Th.focusText else Th.text
-                            Box(Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)).border(2.dp, col, RoundedCornerShape(5.dp))
+                            Box(Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)).softEdge(RoundedCornerShape(5.dp), col, 2.dp)
                                 .background(if (tk) col else Color.Transparent), contentAlignment = Alignment.Center) {
                                 if (tk) Text("\u2713", color = if (f && Th.solidFocus) Th.focusBg else Th.bgBottom, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             }
@@ -3904,7 +3904,7 @@ fun ChSelPreview(m: Int) {
     val pic = Th.sel.copy(alpha = 0.55f)
     Box(
         Modifier.fillMaxWidth().padding(vertical = 6.dp).height(150.dp).clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF2B4A36)).border(1.dp, Th.divider, RoundedCornerShape(10.dp))
+            .background(Color(0xFF2B4A36)).softEdge(RoundedCornerShape(10.dp), Th.divider)
     ) {
         if (m == 2) {
             // Cartes horizontales : infos en haut à gauche, cartes et catégories en bas
@@ -3987,7 +3987,7 @@ fun ChSelPreview(m: Int) {
 @Composable
 fun PTick(on: Boolean, focused: Boolean) {
     val col = if (focused && Th.solidFocus) Th.focusText else Th.text
-    Box(Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)).border(2.dp, col, RoundedCornerShape(5.dp))
+    Box(Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)).softEdge(RoundedCornerShape(5.dp), col, 2.dp)
         .background(if (on) col else Color.Transparent), contentAlignment = Alignment.Center) {
         if (on) Text("\u2713", color = if (focused && Th.solidFocus) Th.focusBg else Th.bgBottom, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }

@@ -230,7 +230,7 @@ fun LensGuide(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     itemsIndexed(chips) { i, c ->
-                        if (c == "" || c == "#now") Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(22.dp).background(Th.divider))
+                        if (c == "" || c == "#now") Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(22.dp).rule(Th.divider))
                         val label = when (c) { "#co" -> countryName; "#now" -> tr("Now"); "#prime" -> tr("Prime time"); "#tom" -> tr("Tomorrow"); "" -> tr("All"); else -> catName(c) }
                         LensChip(label, !c.startsWith("#") && c == cat, inHead && i == chipIdx, c.startsWith("#"))
                     }
@@ -416,7 +416,7 @@ private fun LensCard(p: Prog, logo: String, level: Int, sel: Boolean, rec: Boole
             val ctx = LocalContext.current
             Box(
                 modifier.clip(shape).background(Th.cardBg)
-                    .then(if (sel) Modifier.border(2.dp, Th.sel, shape) else Modifier)
+                    .then(if (sel) Modifier.softEdge(shape, Th.sel, 2.dp) else Modifier)
             ) {
                 if (p.icon.isNotBlank()) {
                     val req = remember(p.icon) {
@@ -467,7 +467,7 @@ private fun LensChip(label: String, selected: Boolean, focused: Boolean, jump: B
     Column(
         Modifier.clip(shape)
             .background(if (focused) Th.selTint else Color.Transparent)
-            .then(if (focused) Modifier.border(2.dp, Th.sel, shape) else Modifier)
+            .then(if (focused) Modifier.softEdge(shape, Th.sel, 2.dp) else Modifier)
             .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

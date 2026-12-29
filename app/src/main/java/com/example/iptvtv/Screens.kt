@@ -125,10 +125,12 @@ fun FocusRow(
     val tcol = if (tileColor != Color.Unspecified) tileColor else Th.tile
     val fired = remember { booleanArrayOf(true) }
     val gk by animateFloatAsState(if (tile && f && grow) 1f else 0f, label = "tileGrow")
+    // Caravage : chaque ligne a sa propre forme.
+    val tileSh = RoundedCornerShape(tileCorner, handSeed())
     val base = if (!tile) {
         modifier.fillMaxWidth().clip(RoundedCornerShape(corner))
             .background(if (f) fbg else Color.Transparent)
-            .then(if (f) Modifier.border(2.dp, GOLD, RoundedCornerShape(corner)) else Modifier)
+            .then(if (f) Modifier.softEdge(RoundedCornerShape(corner), GOLD, 2.dp) else Modifier)
     } else {
         modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = tileVPad)
             .zIndex(if (f) 1f else 0f)
@@ -143,7 +145,7 @@ fun FocusRow(
             // Listes en verre, ligne choisie : comme la liste « Recent » — cadre plein de la couleur du thème (blanc en
             // High Contrast) avec une légère lueur, petit espace (3 dp) puis l'intérieur sombre légèrement teinté.
             // Dessiné avant le clip : la lueur déborde autour de la ligne.
-            .then(if (glass && f && Th.atelier) Modifier.artRow(RoundedCornerShape(tileCorner)) else if (glass && f) Modifier.drawBehind {
+            .then(if (glass && f && Th.atelier) Modifier.artRow(tileSh) else if (glass && f) Modifier.drawBehind {
                 val fc = if (Th.solidFocus) Th.focusBg else Th.sel
                 val r = tileCorner.toPx() + 3.dp.toPx()
                 for (k in 1..5) {
@@ -180,14 +182,14 @@ fun FocusRow(
                 drawRoundRect(if (Th.white) fc else Th.wash(fc, 0.14f), topLeft = io, size = isz, cornerRadius = ir)
             } else Modifier)
             // Sélection des listes en verre : reflet "Sky Glass" (avant le clip, la lueur déborde au-dessus du coin).
-            .clip(RoundedCornerShape(tileCorner))
+            .clip(tileSh)
             // Verre : tuiles au repos presque noires avec le fin liseré des cartes de l'accueil ; la sélection garde le verre.
             .then(if (glass && f) Modifier else Modifier.background(if (f && !soft) fbg else if (glass && !f) TILE_DARK else tcol))
-            .then(if (glass && !f) Modifier.glassEdge(RoundedCornerShape(tileCorner)) else Modifier)
+            .then(if (glass && !f) Modifier.glassEdge(tileSh) else Modifier)
             .then(if (f && soft && !glass) Modifier.background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)) else Modifier)
             .then(
                 if (f && glass) Modifier
-                else if (f && tileBorder != Color.Unspecified) Modifier.border(2.dp, tileBorder, RoundedCornerShape(tileCorner)) else Modifier
+                else if (f && tileBorder != Color.Unspecified) Modifier.softEdge(RoundedCornerShape(tileCorner), tileBorder, 2.dp) else Modifier
             )
     }
     Row(
@@ -204,6 +206,7 @@ fun FocusRow(
 
 @Composable
 fun Bar(frac: Float, modifier: Modifier = Modifier, h: androidx.compose.ui.unit.Dp = 8.dp, pic: Boolean = false) {
+    if (Th.atelier) { HandLine(frac, modifier.height(h.coerceAtMost(5.dp)), ring = false, thick = 3.2.dp); return }
     val shape = RoundedCornerShape(2.dp)
     val foc = LocalRowFocused.current
     Box(
@@ -1334,7 +1337,7 @@ fun SearchScreen(
         Box(Modifier.weight(0.50f).fillMaxHeight().then(
             if (over) Modifier.background(sideVeil())
             else Modifier.background(Th.scrim)))
-        Box(Modifier.width(1.dp).fillMaxHeight().background(if (over) Th.guideBg else Th.divider))
+        Box(Modifier.width(1.dp).fillMaxHeight().rule(if (over) Th.guideBg else Th.divider))
         Column(Modifier.weight(0.50f).fillMaxHeight().background(Th.guideBg).padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(

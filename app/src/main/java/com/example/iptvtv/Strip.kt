@@ -666,7 +666,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
     // « time » : carte d'un programme de la chaîne (rangée ouverte avec Haut) : son heure à la place du nom, sans logo ni pastille sur l'image.
     val coming = time != null && p != null && p.start > nowMs
     val ctx = LocalContext.current
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(10.dp, (if (time != null && p != null) (p.start / 60000L % 997L).toInt() else ch.id) and 0xFFF)
     // Carte choisie : grandit légèrement, le cadre et le fond clair apparaissent en fondu.
     val g by androidx.compose.animation.core.animateFloatAsState(
         if (focused) 1f else 0f, androidx.compose.animation.core.tween(260), label = "stripGrow"
@@ -696,14 +696,14 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
                     if (w > 0f) drawRect(Th.focusBg.copy(alpha = frameANow()), androidx.compose.ui.geometry.Offset(l, 0f), androidx.compose.ui.geometry.Size(w, size.height))
                 } else Modifier.background(Th.wash(if (Th.solidFocus) Th.focusBg else Th.sel, 0.14f * g))
             )
-            .border(
+            .then(if (Th.atelier) Modifier.pencilEdge(shape, 1f - g) else Modifier.border(
                 1.dp,
                 Brush.linearGradient(
                     listOf(Th.edge(0.65f * (1f - g)), Th.sel.copy(alpha = 0.38f * (1f - g)), Th.edge(0.24f * (1f - g))),
                     start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite
                 ),
                 shape
-            )
+            ))
             .padding(bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

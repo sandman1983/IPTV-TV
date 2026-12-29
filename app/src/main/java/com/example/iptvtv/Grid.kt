@@ -147,7 +147,7 @@ fun VodBadge(modifier: Modifier = Modifier) {
     Text(
         // Même famille que la pastille NOW (forme, hauteur, taille du texte) : contour de la couleur du thème, la plus visible des deux.
         tr("IN YOUR VOD"), color = Th.sel, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-        modifier = modifier.border(1.dp, Th.sel, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp)
+        modifier = modifier.softEdge(RoundedCornerShape(50), Th.sel).padding(horizontal = 8.dp, vertical = 2.dp)
     )
 }
 
@@ -431,6 +431,9 @@ fun ReplayIcon(col: Color, s: Dp, modifier: Modifier = Modifier) {
     }
 }
 
+// Une main par programme : la même tuile garde toujours son trait.
+private fun tileSeed(p: Prog?): Int = if (p == null) 5 else (((p.start / 60000L) % 9973L).toInt() * 13 + p.title.length) % 997
+
 @Composable
 private fun GBlock(
     p: Prog?, x: Dp, w: Dp, nowMs: Long, req: FocusRequester?, mark: String,
@@ -453,6 +456,8 @@ private fun GBlock(
     Box(
         Modifier.offset(x = x).width(w).fillMaxHeight().padding(horizontal = 3.dp, vertical = 4.dp)
             .zIndex(if (f) 1f else 0f)
+            // Caravage : sa propre tuile, dessinée à la main (Craft.kt).
+            .then(if (Th.atelier) Modifier.artTile(RoundedCornerShape(9.dp, tileSeed(p)), live, f) else Modifier
             // La tuile choisie ne grandit plus (elle recouvrait la case de la chaîne) : cadre et couleur suffisent, comme TiviMate.
             .clip(RoundedCornerShape(9.dp))
             // Tuiles sombres légèrement translucides (couleur du thème) : la vidéo se devine à peine, le texte reste net.
@@ -476,7 +481,7 @@ private fun GBlock(
                     ),
                     RoundedCornerShape(9.dp)
                 ) else Modifier
-            )
+            ))
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onSel() }
             .onPreviewKeyEvent { okLong(it, fired, onPlay, onLong) }
@@ -601,7 +606,7 @@ private fun DetailTop(selProvider: () -> Pair<Channel, Prog?>?, nowMs: Long) {
 private fun InfoHint(modifier: Modifier = Modifier) {
     val c = Th.text.copy(alpha = 0.75f)
     Row(
-        modifier.border(1.dp, Th.text.copy(alpha = 0.28f), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 1.dp),
+        modifier.softEdge(RoundedCornerShape(6.dp), Th.text.copy(alpha = 0.28f)).padding(horizontal = 7.dp, vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.width(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -648,7 +653,7 @@ fun InfoCard(ch: Channel, pr: Prog, nowMs: Long, st: androidx.compose.foundation
             if (desc.isNotBlank() || credits.isNotEmpty()) Column(Modifier.padding(top = 14.dp).weight(1f, fill = false).verticalScroll(st, enabled = false)) {
                 if (desc.isNotBlank()) Text(desc, color = Th.text.copy(alpha = 0.92f), fontSize = 14.sp, lineHeight = 20.sp)
                 if (credits.isNotEmpty()) {
-                    if (desc.isNotBlank()) Box(Modifier.padding(top = 12.dp, bottom = 8.dp).fillMaxWidth().height(1.dp).background(Th.text.copy(alpha = 0.14f)))
+                    if (desc.isNotBlank()) Box(Modifier.padding(top = 12.dp, bottom = 8.dp).fillMaxWidth().height(1.dp).rule(Th.text.copy(alpha = 0.14f)))
                     for ((k, v) in credits) Text(
                         androidx.compose.ui.text.buildAnnotatedString {
                             pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)); append(k); pop()
@@ -1482,9 +1487,9 @@ fun EpgGrid(
                                     // Marge à gauche : la case de la chaîne choisie ne touche plus le bord du menu.
                                     // Chaque chaîne dans sa case, comme les tuiles des programmes (même hauteur, coins, liseré « verre ») ;
                                     // la chaîne choisie est plus claire, teintée de la couleur du thème (lu au dessin).
-                                    Modifier.width(lw).fillMaxHeight().padding(start = 10.dp, top = 4.dp, bottom = 4.dp).clip(RoundedCornerShape(9.dp))
+                                    Modifier.width(lw).fillMaxHeight().padding(start = 10.dp, top = 4.dp, bottom = 4.dp).clip(RoundedCornerShape(9.dp, ch.id and 0xFFF))
                                         .background(Th.cell.copy(alpha = 0.96f))
-                                        .glassEdge(RoundedCornerShape(9.dp), 0f)
+                                        .glassEdge(RoundedCornerShape(9.dp, ch.id and 0xFFF), 0f)
                                         .drawBehind {
                                             if (sel?.first?.id == ch.id && Th.tinted) {
                                                 val sw = 2.5.dp.toPx()
@@ -1994,10 +1999,11 @@ private fun LightBlock(p: Prog?, x: Dp, w: Dp, nowMs: Long, mark: String, scroll
     val past = p != null && p.stop <= nowMs
     Box(
         Modifier.offset(x = x).width(w).fillMaxHeight().padding(horizontal = 3.dp, vertical = 4.dp)
+            .then(if (Th.atelier) Modifier.artTile(RoundedCornerShape(9.dp, tileSeed(p)), live, false, lite = true) else Modifier
             .clip(RoundedCornerShape(9.dp))
             .background(if (live) Th.cellLive.copy(alpha = 0.97f) else (if (Th.white) Color(0xFFDDE1E7) else Th.cell).copy(alpha = 0.96f))
             .glassEdge(RoundedCornerShape(9.dp), 0f)
-            .then(if (live) Modifier.background(Th.wash(G_GOLD, 0.13f)) else Modifier)
+            .then(if (live) Modifier.background(Th.wash(G_GOLD, 0.13f)) else Modifier))
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -2030,8 +2036,8 @@ private fun GapTile(x: Dp, w: Dp, scroll: () -> Int = { 0 }) {
     val cutLeft by remember(xPx) { derivedStateOf { scroll() > xPx + 2 } }
     Box(
         Modifier.offset(x = x).width(w).fillMaxHeight().padding(horizontal = 3.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(9.dp)).background(Th.cell.copy(alpha = 0.96f))
-            .glassEdge(RoundedCornerShape(9.dp), 0f).padding(horizontal = 10.dp),
+            .then(if (Th.atelier) Modifier.artTile(RoundedCornerShape(9.dp, w.value.toInt() % 97), false, false) else Modifier.clip(RoundedCornerShape(9.dp)).background(Th.cell.copy(alpha = 0.96f))
+            .glassEdge(RoundedCornerShape(9.dp), 0f)).padding(horizontal = 10.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         if (w > 70.dp) Text(
@@ -2188,7 +2194,7 @@ private fun PbTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsP
                 Box(Modifier.align(Alignment.CenterStart).width(w * fPos).height(4.dp).clip(sh).background(Th.bar))
                 if (start <= nowMs && nowMs < stop) Box(
                     Modifier.align(Alignment.CenterStart).offset(x = (w * fPos - 6.dp).coerceIn(0.dp, w - 12.dp)).size(12.dp).clip(Round)
-                        .background(Th.sel).border(2.dp, Th.edge(0.85f), Round)
+                        .background(Th.sel).softEdge(Round, Th.edge(0.85f), 2.dp)
                 )
                 }
             }
@@ -2224,7 +2230,7 @@ fun NextCard(n: Prog?, logo: String = "") {
     if (n == null) return
     Row(
         // 16 dp au-dessus et à droite, 15 dp jusqu'à la barre : bien posée dans le coin, comme les boutons du mini lecteur.
-        Modifier.padding(top = 8.dp).width(250.dp).height(60.dp).clip(RoundedCornerShape(10.dp)).then(if (Th.atelier) Modifier.artRest(RoundedCornerShape(10.dp)) else Modifier.background(Th.w(0x33)).border(1.dp, Th.edge(0.10f), RoundedCornerShape(10.dp))).padding(8.dp),
+        Modifier.padding(top = 8.dp).width(250.dp).height(60.dp).clip(RoundedCornerShape(10.dp)).then(if (Th.atelier) Modifier.artRest(RoundedCornerShape(10.dp)) else Modifier.background(Th.w(0x33)).softEdge(RoundedCornerShape(10.dp), Th.edge(0.10f))).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp)).background(Th.cardBg).then(if (Th.atelier) Modifier.pencilEdge(RoundedCornerShape(6.dp), 1f) else Modifier)) {
@@ -2246,11 +2252,11 @@ private fun LabelBtn(kind: Int, label: String, selected: Boolean, onClick: () ->
     // Comme Apple TV / Google TV : boutons ronds de même taille, icône seule ; le nom n'apparaît que sous le bouton choisi.
     Column(Modifier.width(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(34.dp).clip(Round)
+            Modifier.size(34.dp).clip(roundOf(kind))
                 // Bouton choisi : couleur du thème (doré dans le thème d'origine), blanc seulement en Contraste élevé.
                 .background(if (selected) (if (Th.white) Th.focusBg else if (Th.tinted) Th.focusBg else if (Th.solidFocus) Color(0xFFF2F2F2) else Th.sel) else Th.w(0x33)).cloth(selected, true)
                 // Caravage : craie autour du bouton choisi, crayon autour des autres.
-                .then(if (!Th.atelier) Modifier else if (selected) Modifier.artFrame(Round) else Modifier.pencilEdge(Round, 1f))
+                .then(if (!Th.atelier) Modifier else if (selected) Modifier.artFrame(roundOf(kind)) else Modifier.pencilEdge(roundOf(kind), 1f))
                 .clickable { onClick() },
             contentAlignment = Alignment.Center
         ) {

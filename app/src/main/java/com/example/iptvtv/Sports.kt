@@ -1082,7 +1082,7 @@ fun SportsScreen(
         val miniH = miniW * 9f / 16f
         // Cadre et nom de la chaîne sur le mini téléviseur.
         Box(Modifier.align(Alignment.TopEnd).padding(top = SPORT_TOP, end = SPORT_END).size(miniW, miniH)
-            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(10.dp))) {
+            .softEdge(RoundedCornerShape(10.dp), Color.White.copy(alpha = 0.25f))) {
             if (playing == null) Text(tr(if (reMode) "Select a re-airing" else "Select a live match"), color = Th.sub, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center))
             else Text(niceName(playing.name), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(5.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 2.dp))
@@ -1232,7 +1232,7 @@ fun SportsScreen(
                         .clickable(remember { MutableInteractionSource() }, null) { custRet = ""; cust = "main" }
                         .size(44.dp, 34.dp).clip(RoundedCornerShape(13.dp))
                         .background(if (gearF) pillFill() else Th.text.copy(alpha = 0.07f)).cloth(gearF)
-                        .then(if (gearF) Modifier.glassFrame(RoundedCornerShape(13.dp), width = 2.dp) else Modifier.border(1.dp, Th.text.copy(alpha = 0.10f), RoundedCornerShape(13.dp))),
+                        .then(if (gearF) Modifier.glassFrame(RoundedCornerShape(13.dp), width = 2.dp) else Modifier.softEdge(RoundedCornerShape(13.dp), Th.text.copy(alpha = 0.10f))),
                     contentAlignment = Alignment.Center
                 ) { GearIcon(if (gearF) pillInk() else Th.text.copy(alpha = 0.72f), Modifier.size(18.dp)) }
             }
@@ -2039,7 +2039,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
         Spacer(Modifier.height(4.dp))
         Spacer(Modifier.weight(1f))
         // Fine ligne entre les clubs et la date / les chaînes.
-        Box(Modifier.fillMaxWidth().padding(bottom = 2.dp).height(1.dp).background(Th.w.copy(alpha = 0.12f)))
+        Box(Modifier.fillMaxWidth().padding(bottom = 2.dp).height(1.dp).rule(Th.w.copy(alpha = 0.12f)))
         if (reair) {
             // À l'antenne : « 38 min left » (la rangée s'appelle déjà « On now ») sur la chaîne que OK ouvre ; sinon le jour et l'heure de la prochaine diffusion.
             val nx = reNow ?: m.chans.filter { it.second.stop > now }.minByOrNull { it.second.start }

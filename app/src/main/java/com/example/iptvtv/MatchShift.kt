@@ -294,7 +294,7 @@ fun MatchLine(from: Long, to: Long, now: Long, pos: Long, paused: Boolean, note:
 fun MatchShiftPill(late: Long, paused: Boolean, modifier: Modifier = Modifier) {
     Row(
         modifier.padding(top = 28.dp, end = 40.dp).clip(RoundedCornerShape(18.dp))
-            .background(Th.guideBg.copy(alpha = 0.88f)).border(1.dp, Th.text.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+            .background(Th.guideBg.copy(alpha = 0.88f)).softEdge(RoundedCornerShape(18.dp), Th.text.copy(alpha = 0.14f))
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

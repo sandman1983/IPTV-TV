@@ -166,7 +166,7 @@ object Updater {
 @Composable
 fun UpdateCard(modifier: Modifier) {
     DarkZone()
-    Column(modifier.width(300.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)) {
+    Column(modifier.width(300.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg).softEdge(RoundedCornerShape(12.dp), Th.selLine).padding(16.dp)) {
         Text(tr("New version available"), color = Th.sel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text(tr("To install it: Settings > About"), color = Th.text, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
     }

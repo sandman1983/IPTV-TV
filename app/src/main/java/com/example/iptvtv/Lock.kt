@@ -183,7 +183,7 @@ private fun PinPad(a: Lock.Ask) {
         contentAlignment = Alignment.Center
     ) {
         Column(
-            Modifier.width(280.dp).clip(RoundedCornerShape(16.dp)).background(BIG_TILE).border(1.dp, Th.selLine, RoundedCornerShape(16.dp)).padding(horizontal = 18.dp, vertical = 16.dp),
+            Modifier.width(280.dp).clip(RoundedCornerShape(16.dp)).background(BIG_TILE).softEdge(RoundedCornerShape(16.dp), Th.selLine).padding(horizontal = 18.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             LockIcon(Th.sel, Modifier.size(20.dp))

@@ -729,7 +729,7 @@ fun ReminderBox(r: Rec, modifier: Modifier, head: String = "Reminder", yes: Stri
         }
     }
     // Même chose que la boîte de sortie : la sélection reste dans la boîte.
-    Column(modifier.focusProperties { exit = { FocusRequester.Cancel } }.focusGroup().width(360.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)) {
+    Column(modifier.focusProperties { exit = { FocusRequester.Cancel } }.focusGroup().width(360.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg).softEdge(RoundedCornerShape(12.dp), Th.selLine).padding(16.dp)) {
         Text(tr(head), color = Th.sel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text(r.title, color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text((if (r.chName.isEmpty()) "" else niceName(r.chName) + " · ") + hm(r.start), color = MUTED, fontSize = 14.sp, modifier = Modifier.padding(bottom = if (note.isEmpty()) 8.dp else 2.dp))
@@ -744,7 +744,7 @@ fun ReminderBox(r: Rec, modifier: Modifier, head: String = "Reminder", yes: Stri
 @Composable
 fun SleepCard(modifier: Modifier) {
     DarkZone()
-    Column(modifier.width(300.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)) {
+    Column(modifier.width(300.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg).softEdge(RoundedCornerShape(12.dp), Th.selLine).padding(16.dp)) {
         Text(tr("Sleep timer"), color = Th.sel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text(tr("Stops in ${SleepTimer.warn} s"), color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Text(tr("Press any key for ${SleepTimer.MORE} more minutes"), color = MUTED, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
@@ -755,7 +755,7 @@ fun SleepCard(modifier: Modifier) {
 @Composable
 fun RecNewsCard(r: Rec, more: Int, modifier: Modifier) {
     DarkZone()
-    Column(modifier.width(360.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)) {
+    Column(modifier.width(360.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg).softEdge(RoundedCornerShape(12.dp), Th.selLine).padding(16.dp)) {
         Text(tr(if (r.state == "failed") "Not recorded" else "Recorded in part"), color = Th.sel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text(r.title, color = Th.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(niceName(r.chName) + " · " + hm(r.start), color = MUTED, fontSize = 14.sp, modifier = Modifier.padding(bottom = 2.dp))
@@ -2218,7 +2218,7 @@ fun App() {
                 }
                 Column(
                     Modifier.align(Alignment.Center).width(760.dp).clip(RoundedCornerShape(12.dp))
-                        .background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(18.dp)
+                        .background(Th.guideBg).softEdge(RoundedCornerShape(12.dp), Th.selLine).padding(18.dp)
                 ) {
                     Text(tr("The app closed unexpectedly last time"), color = Th.err, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Text(tr("Please take a photo of this and send it to Claude:"), color = MUTED, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
@@ -2233,7 +2233,7 @@ fun App() {
                 val parts = playErr.split("\n")
                 Column(
                     Modifier.align(Alignment.TopEnd).padding(24.dp).width(440.dp)
-                        .clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(16.dp)
+                        .clip(RoundedCornerShape(12.dp)).background(Th.guideBg).softEdge(RoundedCornerShape(12.dp), Th.selLine).padding(16.dp)
                 ) {
                     Text(tr("Stream problem"), color = Th.sel, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     Text(tr(parts.first()), color = Th.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
@@ -2442,7 +2442,7 @@ fun TopTab(label: String, selected: Boolean, req: FocusRequester? = null, icon: 
             .graphicsLayer { scaleX = sc; scaleY = sc }
             .clip(RoundedCornerShape(9.dp))
             .background(if (f) Th.selTint else Color.Transparent)
-            .then(if (f) Modifier.border(2.dp, Th.sel, RoundedCornerShape(9.dp)) else Modifier)
+            .then(if (f) Modifier.softEdge(RoundedCornerShape(9.dp), Th.sel, 2.dp) else Modifier)
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }
             .clickable { onClick() }
@@ -3128,8 +3128,8 @@ fun ChannelCard(
     // Couleur du cadre : celle du thème (blanc seulement pour les thèmes à sélection blanche).
     val fc = if (Th.solidFocus) Th.focusBg else Th.sel
     val p = epg.now(c.epgId)
-    val outer = RoundedCornerShape(12.dp)
-    val inner = RoundedCornerShape(9.dp)
+    val outer = RoundedCornerShape(12.dp, c.id and 0xFFF)
+    val inner = RoundedCornerShape(9.dp, c.id and 0xFFF)
     Column(
         own.width(176.dp)
             .zIndex(if (f) 1f else 0f)
@@ -3773,7 +3773,7 @@ fun PlayerScreen(
             Column(
                 // Sous la pastille du replay / de la pause quand elle est affichée (avant, les deux se superposaient).
                 Modifier.align(Alignment.TopEnd).padding(top = if (tsOn || livePauseAt != 0L) 76.dp else 28.dp, end = 40.dp).clip(RoundedCornerShape(12.dp))
-                    .background(Th.guideBg.copy(alpha = 0.92f)).border(1.dp, Th.text.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                    .background(Th.guideBg.copy(alpha = 0.92f)).softEdge(RoundedCornerShape(12.dp), Th.text.copy(alpha = 0.14f))
                     .padding(horizontal = 18.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.End
             ) {
@@ -3789,7 +3789,7 @@ fun PlayerScreen(
             // Repère permanent (pastille verre) : on n'est pas en direct.
             Row(
                 Modifier.align(Alignment.TopEnd).padding(top = 28.dp, end = 40.dp).clip(RoundedCornerShape(18.dp))
-                    .background(Th.guideBg.copy(alpha = 0.88f)).border(1.dp, Th.text.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+                    .background(Th.guideBg.copy(alpha = 0.88f)).softEdge(RoundedCornerShape(18.dp), Th.text.copy(alpha = 0.14f))
                     .padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

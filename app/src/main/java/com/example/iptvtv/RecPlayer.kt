@@ -970,8 +970,8 @@ private fun RpBtn(kind: Int, label: String, req: FocusRequester? = null, big: Bo
         Modifier.padding(horizontal = 5.dp).size(sz).scale(sc)
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }
-            .clip(Round)
-            .then(if (f) Modifier.background(pillFill()).cloth(true).glassFrame(Round, width = 2.dp) else Modifier.glass(Round))
+            .clip(roundOf(kind))
+            .then(if (f) Modifier.background(pillFill()).cloth(true).glassFrame(roundOf(kind), width = 2.dp) else Modifier.glass(roundOf(kind)))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {

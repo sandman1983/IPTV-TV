@@ -1983,7 +1983,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                             Spacer(Modifier.width(10.dp))
                             Text(
                                 heroCert, color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                                modifier = Modifier.border(1.dp, Th.text.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp)
+                                modifier = Modifier.softEdge(RoundedCornerShape(4.dp), Th.text.copy(alpha = 0.6f)).padding(horizontal = 6.dp, vertical = 1.dp)
                             )
                         }
                         if (ser) {
@@ -2885,7 +2885,7 @@ private fun DetailPage(
                             for (b in qualityBadges(v)) {
                                 Spacer(Modifier.width(8.dp))
                                 Text(b, color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
-                                    modifier = Modifier.padding(top = 8.dp).border(1.dp, Th.text.copy(alpha = 0.4f), RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+                                    modifier = Modifier.padding(top = 8.dp).softEdge(RoundedCornerShape(5.dp), Th.text.copy(alpha = 0.4f)).padding(horizontal = 6.dp, vertical = 1.dp))
                             }
                         }
                         if (i != null && i.plot.isNotBlank()) Text(
@@ -3281,7 +3281,7 @@ private fun InfoMeta(v: Vod, i: VodInfo?, cert: String = "", have: Int? = null) 
             Spacer(Modifier.width(10.dp))
             Text(
                 cert, color = Th.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                modifier = Modifier.border(1.dp, Th.text.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp)
+                modifier = Modifier.softEdge(RoundedCornerShape(4.dp), Th.text.copy(alpha = 0.6f)).padding(horizontal = 6.dp, vertical = 1.dp)
             )
         }
     }

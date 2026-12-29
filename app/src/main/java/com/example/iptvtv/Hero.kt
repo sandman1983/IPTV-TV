@@ -382,7 +382,7 @@ private fun HeroChip(label: String, selected: Boolean, focused: Boolean) {
     Column(
         Modifier.clip(shape)
             .background(if (focused) Th.selTint else Color.Transparent)
-            .then(if (focused) Modifier.border(2.dp, Th.sel, shape) else Modifier)
+            .then(if (focused) Modifier.softEdge(shape, Th.sel, 2.dp) else Modifier)
             .padding(horizontal = 10.dp, vertical = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

@@ -157,7 +157,7 @@ private fun WTile(kind: Int, title: String, sub: String, req: FocusRequester, on
             .onFocusChanged { f = it.isFocused; if (it.isFocused) Welcome.tile = kind }
             .clip(sh)
             .background(if (solid) Th.focusBg else Color.White.copy(alpha = if (f) 0.14f else 0.06f))
-            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.border(1.dp, Color.White.copy(alpha = 0.12f), sh))
+            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.softEdge(sh, Color.White.copy(alpha = 0.12f)))
             .clickable(remember { MutableInteractionSource() }, null) { onClick() }
             .padding(14.dp)
     ) {
@@ -208,7 +208,7 @@ private fun WButton(label: String, main: Boolean, req: FocusRequester? = null, o
     Box(
         Modifier.fillMaxWidth().height(38.dp).then(if (req != null) Modifier.focusRequester(req) else Modifier).onFocusChanged { f = it.isFocused }.clip(sh)
             .background(if (solid) Th.focusBg else Color.White.copy(alpha = if (f) 0.16f else if (main) 0.10f else 0.04f))
-            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.border(1.dp, Color.White.copy(alpha = 0.12f), sh))
+            .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.softEdge(sh, Color.White.copy(alpha = 0.12f)))
             .clickable(remember { MutableInteractionSource() }, null) { onClick() },
         contentAlignment = Alignment.Center
     ) { Text(tr(label), color = if (solid) Th.focusText else Th.text, fontSize = 14.sp, fontWeight = if (main) FontWeight.Bold else FontWeight.Medium, maxLines = 1) }

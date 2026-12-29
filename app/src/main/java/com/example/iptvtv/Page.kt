@@ -256,7 +256,7 @@ fun ChannelPage(
                     )
                 }
             }
-            Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 26.dp).background(Th.text.copy(alpha = 0.16f)))
+            Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 26.dp).rule(Th.text.copy(alpha = 0.16f)))
             // ----- La page -----
             if (ch != null) Column(Modifier.padding(start = 26.dp, top = 30.dp, bottom = 22.dp).width(410.dp).fillMaxHeight()) {
                 PageText(ch, shownP, if (showNums) numOf[ch.id] ?: 0 else 0, ch.id == current.id && upIdx < 0, nowMs, Modifier.weight(1f))
