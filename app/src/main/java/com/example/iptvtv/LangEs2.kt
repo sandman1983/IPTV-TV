@@ -631,6 +631,4 @@ Right now => Ahora
 Tonight => Esta noche
 Tomorrow evening => Mañana noche
 Started {} ago => Desde hace {}
-Covers => Las carátulas
-Small covers in 3D, Up flips them to the evening => Imágenes en relieve, Arriba: la noche
 """

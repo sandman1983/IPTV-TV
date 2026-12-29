@@ -1646,7 +1646,7 @@ private fun TeamLine(t: Team, col: Color, size: androidx.compose.ui.unit.TextUni
         if (score != null) {
             Box(Modifier.width(30.dp), contentAlignment = Alignment.CenterEnd) {
                 if (Th.atelier) ChalkNum(score.toString(), (size.value * 0.80f).dp, c = scoreCol)
-                else Text(score.toString(), color = scoreCol, fontSize = size, fontWeight = if (scoreCol == col) FontWeight.ExtraBold else FontWeight.Bold)
+                else TurnNum(score, t.id, scoreCol, size, if (scoreCol == col) FontWeight.ExtraBold else FontWeight.Bold)
             }
         }
     }
@@ -1966,7 +1966,7 @@ private fun GlassTeam(t: Team, score: Int?, scorers: String) {
             if (scorers.isNotEmpty()) Text("\u26BD  $scorers", color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (score != null && Th.atelier) ChalkNum(score.toString(), 24.dp, Modifier.padding(start = 10.dp))
-        else if (score != null) Text(score.toString(), color = Th.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 10.dp))
+        else if (score != null) TurnNum(score, t.id, Th.text, 26.sp, FontWeight.ExtraBold, Modifier.padding(start = 10.dp))
     }
 }
 
@@ -2018,6 +2018,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
             .background(bg)
             .background(if (f) Th.wash(if (Th.solidFocus) Th.focusBg else Th.sel, 0.14f) else Color.Transparent)
             .then(if (f) Modifier else Modifier.softEdge(RoundedCornerShape(12.dp), Th.edge(0.10f)))
+            .then(if (liveRow) Modifier.goalEdge(fx.id, (fx.sh ?: 0) + (fx.sa ?: 0), RoundedCornerShape(12.dp)) else Modifier)
     ) {
       // En direct : un peu de place en bas pour la barre du match, qui reste dans le cadre de sélection.
       // Lignes de texte plus serrées (18 sp au lieu de 24) : la carte était pleine et la fine ligne touchait l'écusson du bas.
@@ -2782,9 +2783,9 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
                         ChalkNum("-", 24.dp, Modifier.padding(horizontal = 9.dp), c = Color.White.copy(alpha = 0.55f))
                         ChalkNum("${fx.sa ?: 0}", 28.dp)
                     } else {
-                    Text("${fx.sh ?: 0}", color = Th.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                    TurnNum(fx.sh ?: 0, fx.home.id, Th.text, 30.sp, FontWeight.ExtraBold)
                     Text("  /  ", color = Th.w.copy(alpha = 0.35f), fontSize = 22.sp)
-                    Text("${fx.sa ?: 0}", color = Th.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                    TurnNum(fx.sa ?: 0, fx.away.id, Th.text, 30.sp, FontWeight.ExtraBold)
                     }
                 }
             }

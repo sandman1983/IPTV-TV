@@ -58,8 +58,7 @@ fun ChannelStrip(
     cfgG: Cfg, country: String, editing: Boolean,
     recs: List<Rec>, remOn: Boolean, onDvr: (Channel, Prog, String) -> Unit,
     onPick: (Channel) -> Unit, onEdit: (Channel) -> Unit, onEditCat: (String) -> Unit,
-    onCountry: (String) -> Unit, onClose: () -> Unit,
-    covers: Boolean = false     // même liste, mêmes touches, dessinée en pochettes (Covers.kt)
+    onCountry: (String) -> Unit, onClose: () -> Unit
 ) {
     DarkZone()
     // Pays : appliqué en sortant (comme la liste des chaînes).
@@ -117,6 +116,9 @@ fun ChannelStrip(
     val shown = remember { arrayOfNulls<ProgLine>(1) }
     if (upP != null && upCh != null) shown[0] = ProgLine(upCh, line, upIdx)
     val upA by androidx.compose.animation.core.animateFloatAsState(if (upP != null) 1f else 0f, androidx.compose.animation.core.tween(if (upP != null) 200 else 150), label = "upA")
+    // Haut : les cartes se retournent une à une (Turn.kt), les programmes sont au dos ; Bas : elles reviennent.
+    val turn = androidx.compose.animation.core.animateFloatAsState(if (upP != null) 1f else 0f, androidx.compose.animation.core.tween(TURN_ROW, easing = androidx.compose.animation.core.LinearEasing), label = "stripTurn")
+    val backOn by remember { derivedStateOf { turn.value > 0f } }
     LaunchedEffect(line.isEmpty()) { if (line.isEmpty()) upAt = null }
     LaunchedEffect(selId, cat) { upAt = null }
     var dvr by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
@@ -326,10 +328,6 @@ fun ChannelStrip(
             }
         }.focusRequester(rootFr).focusable()
     ) {
-        if (covers) ChannelCovers(
-            list, selIdx, current.id, epg, nowMs, upCh, upP ?: upCh?.let { epg.now(it.epgId) }, upAt != null || heroId == selId,
-            shown[0], upP != null, chips, chipIdx, inCats, cat, selCo, cs, recs
-        ) else {
         // Fondu comme le Replay : l'écran s'assombrit à gauche et en bas pour lire les infos ; la vidéo reste visible en haut à droite.
         val base = if (Th.deep) Th.veil else Th.bgBottom
         val vk = if (Th.deep) 0.72f else 1f      // Neon : voile sombre et léger
@@ -376,8 +374,8 @@ fun ChannelStrip(
                 modifier = Modifier.fillMaxWidth()
                     .graphicsLayer {
                         compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
-                        // Programmes d'une chaîne ouverts : les chaînes s'effacent vers le bas, et reviennent d'en bas.
-                        alpha = 1f - upA; translationY = upA * 24.dp.toPx()
+                        // Toutes retournées : plus rien à dessiner de ce côté.
+                        alpha = if (turn.value >= 1f) 0f else 1f
                     }
                     .drawWithContent {
                         drawContent()
@@ -406,22 +404,22 @@ fun ChannelStrip(
                     }
                 } else itemsIndexed(list, key = { _, ch -> ch.id }) { i, ch ->
                     StripTile(ch, epg.now(ch.epgId), numOf[ch.id] ?: 0, showNums, i == selIdx && !inCats, i == selIdx, ch.id == current.id, nowMs,
-                        Modifier.onSizeChanged { if (it.height > 0) tileH = it.height }, frameOn = { frameOn(i) }, frameA = { frameA * limeA })
+                        Modifier.onSizeChanged { if (it.height > 0) tileH = it.height }.graphicsLayer {
+                            if (turn.value > 0f) turnFace(turnPart(turn.value, i - ls.firstVisibleItemIndex - ls.firstVisibleItemScrollOffset / stepPx), false)
+                        }, frameOn = { frameOn(i) }, frameA = { frameA * limeA * (1f - turn.value * 5f).coerceAtLeast(0f) })
                 }
             }
             // Le cadre de sélection, dessiné une seule fois par-dessus la rangée, glisse d'une carte à l'autre.
             if (tileH > 0 && !frameX.value.isNaN() && frameA > 0.01f) {
                 val topPx = with(dens) { STRIP_TOP.roundToPx() }
                 StripFrame(
-                    frameA * (1f - upA),
-                    Modifier.offset { androidx.compose.ui.unit.IntOffset(frameX.value.toInt(), topPx) }
+                    frameA,
+                    Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha; alpha = (1f - turn.value * 5f).coerceAtLeast(0f) }.offset { androidx.compose.ui.unit.IntOffset(frameX.value.toInt(), topPx) }
                         .size(STRIP_W, with(dens) { tileH.toDp() })
                 )
             }
-            // Programmes de la chaîne : arrivent d'en haut, à la même place que les chaînes.
-            Appear(upP != null, dy = (-24).dp, modifier = Modifier.fillMaxWidth()) {
-                shown[0]?.let { ProgRow(it, it.ch.id == current.id, recs, nowMs, rolling) }
-            }
+            // Programmes de la chaîne : au dos des cartes, à la même place.
+            if (upP != null || backOn) shown[0]?.let { ProgRow(it, it.ch.id == current.id, recs, nowMs, rolling) { turn.value } }
             }
             // Barre des catégories : barre de verre comme le guide et le replay.
             PillBar(Modifier.graphicsLayer { alpha = 1f - upA }.padding(start = 24.dp, end = 24.dp, top = 10.dp).fillMaxWidth(), fadeStart = cs.canScrollBackward, fadeEnd = cs.canScrollForward) {
@@ -445,7 +443,6 @@ fun ChannelStrip(
                     }
                 }
             }
-        }
         }
         dvr?.let { d ->
             DvrMenu(
@@ -492,7 +489,7 @@ internal fun rollStep(left: Float, k: Float): Float {
     return kotlin.math.sign(left) * (a * k).coerceAtLeast(1f).coerceAtMost(a)
 }
 
-internal class ProgLine(val ch: Channel, val progs: List<Prog>, val idx: Int)
+private class ProgLine(val ch: Channel, val progs: List<Prog>, val idx: Int)
 
 // Petite ligne au-dessus des cartes : « ^ Next 22:30 titre » ; dans les programmes d'une chaîne : « v » et son nom.
 @Composable
@@ -514,7 +511,9 @@ private fun UpHint(up: Boolean, a: String, time: String, title: String) {
 
 // Rangée des programmes d'une seule chaîne : mêmes cartes et même cadre qui glisse que la rangée des chaînes.
 @Composable
-private fun ProgRow(l: ProgLine, playing: Boolean, recs: List<Rec>, nowMs: Long, rolling: Boolean) {
+private fun ProgRow(l: ProgLine, playing: Boolean, recs: List<Rec>, nowMs: Long, rolling: Boolean, turn: () -> Float) {
+    // Le cadre arrive quand les cartes sont presque toutes tournées.
+    fun done() = ((turn() - 0.70f) * 4f).coerceIn(0f, 1f)
     var far by remember { mutableStateOf(false) }
     val clock = remember { longArrayOf(0L) }
     val limeA by androidx.compose.animation.core.animateFloatAsState(if (rolling || far) 0f else 1f, androidx.compose.animation.core.tween(if (rolling || far) 80 else 120), label = "progLime")
@@ -583,7 +582,9 @@ private fun ProgRow(l: ProgLine, playing: Boolean, recs: List<Rec>, nowMs: Long,
                 val id = "${l.ch.id}_${p.start}"
                 StripTile(
                     l.ch, p, 0, false, i == l.idx, i == l.idx, playing && live, nowMs,
-                    Modifier.onSizeChanged { if (it.height > 0) tileH = it.height }, frameOn = { frameOn(i) }, frameA = { limeA },
+                    Modifier.onSizeChanged { if (it.height > 0) tileH = it.height }.graphicsLayer {
+                        if (turn() < 1f) turnFace(turnPart(turn(), i - ls.firstVisibleItemIndex - ls.firstVisibleItemScrollOffset / stepPx), true)
+                    }, frameOn = { frameOn(i) }, frameA = { limeA * done() },
                     // Autre jour : dit clairement (« 20:00 » demain se lisait comme ce soir).
                     time = if (live) tr("Now") else if (day != today) "$day ${hm(p.start)}" else hm(p.start),
                     rec = recs.any { it.id == id + "_rec" && (it.state == "scheduled" || it.state == "recording") },
@@ -593,7 +594,7 @@ private fun ProgRow(l: ProgLine, playing: Boolean, recs: List<Rec>, nowMs: Long,
         }
         if (tileH > 0 && !frameX.value.isNaN()) {
             val topPx = with(dens) { STRIP_TOP.roundToPx() }
-            StripFrame(1f, Modifier.offset { androidx.compose.ui.unit.IntOffset(frameX.value.toInt(), topPx) }.size(STRIP_W, with(dens) { tileH.toDp() }))
+            StripFrame(1f, Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha; alpha = done() }.offset { androidx.compose.ui.unit.IntOffset(frameX.value.toInt(), topPx) }.size(STRIP_W, with(dens) { tileH.toDp() }))
         }
     }
 }

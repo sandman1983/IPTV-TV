@@ -119,12 +119,6 @@ object Th {
         page = on
         ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("chpage", on).apply()
     }
-    // Liste des chaînes « Les pochettes » (images debout, retournées avec Haut).
-    var covers by mutableStateOf(false)
-    fun setCovers(ctx: Context, on: Boolean) {
-        covers = on
-        ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("chcovers", on).remove("chwheel").apply()
-    }
     // Réglage Display → "Selection shine" : petit éclat de verre sur les sélections (désactivé = anciens cadres).
     var shine by mutableStateOf(true)
     fun setShine(ctx: Context, on: Boolean) {
@@ -205,9 +199,12 @@ object Th {
         // Mode performance, effet d'agrandissement de la liste et noms lisibles : réglages fixes (retirés de l'écran Display).
         perf = false
         upList = true // « List with thumbnails » retiré : toujours la liste simple
+        // La roue et les pochettes, essayées puis retirées : retour aux cartes horizontales (une seule fois).
+        ctx.getSharedPreferences("iptv_player", 0).let {
+            if (it.getBoolean("chcovers", false) || it.getBoolean("chwheel", false)) it.edit().putBoolean("strip", true).putBoolean("chpage", false).apply()
+            if (it.contains("chcovers") || it.contains("chwheel")) it.edit().remove("chcovers").remove("chwheel").apply()
+        }
         strip = ctx.getSharedPreferences("iptv_player", 0).getBoolean("strip", false)
-        // « chwheel » : La roue, retirée, remplacée par les pochettes.
-        covers = ctx.getSharedPreferences("iptv_player", 0).let { it.getBoolean("chcovers", false) || it.getBoolean("chwheel", false) }
         vguide = ctx.getSharedPreferences("iptv_player", 0).getBoolean("vguide", false)
         page = !strip && ctx.getSharedPreferences("iptv_player", 0).getBoolean("chpage", false)
         shine = true  // toujours actif (le réglage a été retiré)
