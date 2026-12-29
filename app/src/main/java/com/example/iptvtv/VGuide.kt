@@ -244,10 +244,21 @@ fun VGuide(
     }
     val ls = rememberLazyListState(initialFirstVisibleItemIndex = col0)
     val clock = remember { longArrayOf(0L) }
+    val placed = remember { arrayOf<List<Channel>?>(null) }     // liste déjà placée à l'écran
     LaunchedEffect(col0, rows, colPx) {
         if (colPx <= 0) return@LaunchedEffect
         fun left() = (col0 - ls.firstVisibleItemIndex) * colPx.toFloat() - ls.firstVisibleItemScrollOffset
-        if (kotlin.math.abs(left()) > colPx * 4f) { ls.scrollToItem(col0); return@LaunchedEffect }
+        // Autre catégorie : posé directement sur la chaîne choisie, puis vérifié une fois la nouvelle liste affichée
+        // (le glissement pouvait s'arrêter au premier essai : la sélection restait hors de l'écran et rien ne semblait répondre).
+        if (placed[0] != rows || kotlin.math.abs(left()) > colPx * 4f) {
+            for (k in 0 until 5) {
+                ls.scrollToItem(col0)
+                withFrameNanos { }
+                if (kotlin.math.abs(left()) < colPx / 2f) break
+            }
+            placed[0] = rows
+            return@LaunchedEffect
+        }
         // Glissement continu, même touche maintenue (sans repartir de zéro à chaque chaîne).
         ls.scroll {
             while (true) {
@@ -260,6 +271,8 @@ fun VGuide(
                 if (c == 0f) break
             }
         }
+        // Filet : arrêté avant la colonne voulue.
+        if (kotlin.math.abs(left()) > colPx / 2f) ls.scrollToItem(col0)
     }
     // Images prêtes d'avance : la rangée du haut (un peu plus loin aussi), puis celles des autres moments pour les chaînes à l'écran.
     LaunchedEffect(col0, moment, rows) {
