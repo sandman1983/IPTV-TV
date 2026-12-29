@@ -701,7 +701,8 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                     )
                 }
                 val frac = if (vdur > 0) (vpos.toFloat() / vdur).coerceIn(0f, 1f) else 0f
-                BoxWithConstraints(Modifier.fillMaxWidth().height(16.dp)) {
+                if (Th.atelier) HandLine(frac, Modifier.fillMaxWidth().height(16.dp), hot = rootFocused)
+                else BoxWithConstraints(Modifier.fillMaxWidth().height(16.dp)) {
                     Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Th.barTrack))
                     Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac).height(5.dp).clip(RoundedCornerShape(3.dp)).background(RP_GOLD))
                     Box(
@@ -819,7 +820,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             Column(
                 Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = if (show) 140.dp else 36.dp)
                     .width(340.dp).clip(RoundedCornerShape(12.dp)).background(Th.guideBg.copy(alpha = 0.92f))
-                    .border(1.dp, Th.selLine.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                    .softEdge(RoundedCornerShape(12.dp), Th.selLine.copy(alpha = 0.6f))
                     .padding(10.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -890,7 +891,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
             // Même transparence que la boîte "Exit the app?" : pas de voile sur l'image.
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(
-                    Modifier.clip(RoundedCornerShape(12.dp)).background(Th.guideBg).border(1.dp, Th.selLine, RoundedCornerShape(12.dp)).padding(horizontal = 24.dp, vertical = 16.dp),
+                    Modifier.clip(RoundedCornerShape(12.dp)).background(Th.guideBg).softEdge(RoundedCornerShape(12.dp), Th.selLine).padding(horizontal = 24.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(tr("Stop playing?"), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -914,7 +915,7 @@ private fun RpPill(label: String, req: FocusRequester?, icon: Int = -1, onClick:
             .onFocusChanged { f = it.isFocused }
             .clip(buttonSh(18.dp))
             .background(if (f) pillFill() else Th.w(0x22)).cloth(f, true)
-            .then(if (f) Modifier.glassFrame(buttonSh(18.dp), width = 2.dp) else Modifier)
+            .then(if (f) Modifier.glassFrame(buttonSh(18.dp), width = 2.dp) else if (Th.atelier) Modifier.pencilEdge(buttonSh(18.dp), 1f) else Modifier)
             .clickable { onClick() }
             .padding(horizontal = 16.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
@@ -922,7 +923,7 @@ private fun RpPill(label: String, req: FocusRequester?, icon: Int = -1, onClick:
         Row(verticalAlignment = Alignment.CenterVertically) {
             val ink = if (f) pillInk() else Th.text
             if (icon >= 0) {
-                Canvas(Modifier.size(13.dp)) { rpGlyph(icon, ink) }
+                Canvas(Modifier.size(13.dp).pencil()) { rpGlyph(icon, ink) }
                 Spacer(Modifier.width(7.dp))
             }
             Text(trNav(label), color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -976,14 +977,14 @@ private fun RpBtn(kind: Int, label: String, req: FocusRequester? = null, big: Bo
     ) {
         when (kind) {
             0, 1 -> {
-                Canvas(Modifier.size(sz * 0.8f)) { rpSeek(kind == 1, ink) }
+                Canvas(Modifier.size(sz * 0.8f).pencil()) { rpSeek(kind == 1, ink) }
                 Text(label, color = ink, fontSize = 8.sp, fontWeight = FontWeight.Bold)
             }
             6 -> Text(label, color = ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             8 -> Box(Modifier.size(24.dp, 17.dp).border(1.5.dp, ink, RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) {
                 Text(label, color = ink, fontSize = 9.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
             }
-            else -> Canvas(Modifier.size(sz * (if (kind == 7 || kind == 9 || kind == 10) 0.5f else 0.42f))) { rpGlyph(kind, ink) }
+            else -> Canvas(Modifier.size(sz * (if (kind == 7 || kind == 9 || kind == 10) 0.5f else 0.42f)).pencil()) { rpGlyph(kind, ink) }
         }
     }
 }

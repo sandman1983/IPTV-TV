@@ -70,7 +70,7 @@ private val M_GRAY: Color get() = Th.sub
 // Icônes dessinées : 0 pause, 1 lecture, 2 audio (haut-parleur), 3 sous-titres (CC), 4 liste, 5 guide, 6 langue (globe)
 @Composable
 private fun CtrlIcon(kind: Int, col: Color, modifier: Modifier = Modifier) {
-    androidx.compose.foundation.Canvas(modifier.size(16.dp)) {
+    androidx.compose.foundation.Canvas(modifier.size(16.dp).pencil()) {
         val w = size.width
         val h = size.height
         val sw = 1.8.dp.toPx()
@@ -462,9 +462,9 @@ private fun GBlock(
             .glassEdge(RoundedCornerShape(9.dp), if (f) 1f else 0f)
             .then(if (live) Modifier.background(Th.wash(G_GOLD, 0.13f)) else Modifier)
             // Trois niveaux de clarté : à venir sombre, en cours moyen, choisi nettement plus clair (pas seulement le cadre doré).
-            .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else if (Th.atelier) Th.sel.copy(alpha = 0.30f) else Color(0x5CFFFFFF)) else Modifier)
+            .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else if (Th.atelier) Th.sel.copy(alpha = 0.20f) else Color(0x5CFFFFFF)) else Modifier)
             // Tuile choisie : même cadre "verre" que la carte choisie de la liste horizontale (reflet en haut + cadre fin en dégradé).
-            .then(if (f) Modifier.background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f), 0.45f to Color.Transparent)) else Modifier)
+            .then(if (f && !Th.atelier) Modifier.background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f), 0.45f to Color.Transparent)) else Modifier)
             .then(
                 if (f && Th.atelier) Modifier.artFrame(RoundedCornerShape(9.dp))
                 else if (f) Modifier.border(
@@ -621,7 +621,7 @@ fun InfoCard(ch: Channel, pr: Prog, nowMs: Long, st: androidx.compose.foundation
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xB3000000)), contentAlignment = Alignment.Center) {
         Column(
             Modifier.width(640.dp).heightIn(max = maxHeight - 72.dp).clip(shape).background(Th.guideBg.copy(alpha = 1f))
-                .border(1.dp, Th.text.copy(alpha = 0.16f), shape).padding(20.dp)
+                .softEdge(shape, Th.text.copy(alpha = 0.16f)).padding(20.dp)
         ) {
             Row {
                 Box(Modifier.size(192.dp, 108.dp).clip(RoundedCornerShape(10.dp))) {
@@ -2102,7 +2102,7 @@ fun PlayBar(
             Box(
                 Modifier.align(Alignment.TopStart).padding(start = 14.dp).size(PB_PIC_W, PB_PIC_H)
                     .clip(RoundedCornerShape(12.dp)).background(Th.cardBg)
-                    .border(1.dp, Th.edge(0.22f), RoundedCornerShape(12.dp))
+                    .softEdge(RoundedCornerShape(12.dp), Th.edge(0.22f))
             ) {
                 val picKey = if (sp != null && sp.icon.isNotBlank()) sp.icon else "art|${c.id}|${sp?.title.orEmpty()}"
                 androidx.compose.animation.Crossfade(targetState = picKey, animationSpec = androidx.compose.animation.core.tween(200), label = "pbpic") { k ->
@@ -2129,7 +2129,7 @@ fun PlayBar(
                             // Pastille NOW (discrète : la barre et le temps restant le disent déjà) ; plus de pastille LIVE rouge (pas fiable).
                             if (live) Text(
                                 tr("NOW"), color = Th.text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, lineHeight = 12.sp, maxLines = 1, softWrap = false,
-                                modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(50)).background(Th.w(0x2B)).padding(horizontal = 8.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(50)).then(if (Th.atelier) Modifier.artRest(RoundedCornerShape(50)) else Modifier.background(Th.w(0x2B))).padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                             if ((live || sp == null) && c.id in RecNow.ids) RecTag(Modifier.padding(start = 8.dp))
                             if (c.arch > 0) ReplayIcon(Th.sel, 12.dp, Modifier.padding(start = 8.dp))
@@ -2143,7 +2143,7 @@ fun PlayBar(
                             // badges centrés sur la même ligne que les heures.
                             Row(
                                 // Hauteur fixe assez grande pour les heures et les badges : rien n'est coupé, tout est centré sur une ligne.
-                                Modifier.padding(top = 3.dp).offset(x = (-8).dp).height(24.dp).clip(RoundedCornerShape(6.dp)).background(if (Th.tinted) Color.Transparent else if (Th.white) Th.w(0x14) else Color(0x59000000))
+                                Modifier.padding(top = 3.dp).offset(x = (-8).dp).height(24.dp).clip(RoundedCornerShape(6.dp)).background(if (Th.tinted || Th.atelier) Color.Transparent else if (Th.white) Th.w(0x14) else Color(0x59000000))
                                     .padding(horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -2181,6 +2181,8 @@ private fun PbTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsP
         Column(Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth().height(12.dp)) {
                 val sh = RoundedCornerShape(2.dp)
+                if (Th.atelier) HandLine(fPos, Modifier.fillMaxSize(), ring = start <= nowMs && nowMs < stop, upTo = if (behind) fLive else 0f)
+                else {
                 Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(4.dp).clip(sh).background(Th.w(0x33)))
                 if (behind) Box(Modifier.align(Alignment.CenterStart).width(w * fLive).height(4.dp).clip(sh).background(Th.text.copy(alpha = 0.35f)))
                 Box(Modifier.align(Alignment.CenterStart).width(w * fPos).height(4.dp).clip(sh).background(Th.bar))
@@ -2188,6 +2190,7 @@ private fun PbTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsP
                     Modifier.align(Alignment.CenterStart).offset(x = (w * fPos - 6.dp).coerceIn(0.dp, w - 12.dp)).size(12.dp).clip(Round)
                         .background(Th.sel).border(2.dp, Th.edge(0.85f), Round)
                 )
+                }
             }
             // Sous le curseur : « ● LIVE › » ou le retard ; sans replay, le message ⏪ ⏩ (ligne assez haute : jamais coupé).
             Box(Modifier.fillMaxWidth().height(15.dp)) {
@@ -2221,11 +2224,10 @@ fun NextCard(n: Prog?, logo: String = "") {
     if (n == null) return
     Row(
         // 16 dp au-dessus et à droite, 15 dp jusqu'à la barre : bien posée dans le coin, comme les boutons du mini lecteur.
-        Modifier.padding(top = 8.dp).width(250.dp).height(60.dp).clip(RoundedCornerShape(10.dp)).background(Th.w(0x33))
-            .border(1.dp, Th.edge(0.10f), RoundedCornerShape(10.dp)).padding(8.dp),
+        Modifier.padding(top = 8.dp).width(250.dp).height(60.dp).clip(RoundedCornerShape(10.dp)).then(if (Th.atelier) Modifier.artRest(RoundedCornerShape(10.dp)) else Modifier.background(Th.w(0x33)).border(1.dp, Th.edge(0.10f), RoundedCornerShape(10.dp))).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp)).background(Th.cardBg)) {
+        Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp)).background(Th.cardBg).then(if (Th.atelier) Modifier.pencilEdge(RoundedCornerShape(6.dp), 1f) else Modifier)) {
             if (n.icon.isNotBlank()) ProgPic(n.icon, Modifier.fillMaxSize()) { ArtBg(logo = logo, cat = n.cat, title = n.title) }
             else ArtBg(logo = logo, cat = n.cat, title = n.title)
         }
@@ -2246,7 +2248,9 @@ private fun LabelBtn(kind: Int, label: String, selected: Boolean, onClick: () ->
         Box(
             Modifier.size(34.dp).clip(Round)
                 // Bouton choisi : couleur du thème (doré dans le thème d'origine), blanc seulement en Contraste élevé.
-                .background(if (selected) (if (Th.white) Th.focusBg else if (Th.tinted) Th.focusBg else if (Th.solidFocus) Color(0xFFF2F2F2) else Th.sel) else Th.w(0x33)).cloth(selected)
+                .background(if (selected) (if (Th.white) Th.focusBg else if (Th.tinted) Th.focusBg else if (Th.solidFocus) Color(0xFFF2F2F2) else Th.sel) else Th.w(0x33)).cloth(selected, true)
+                // Caravage : craie autour du bouton choisi, crayon autour des autres.
+                .then(if (!Th.atelier) Modifier else if (selected) Modifier.artFrame(Round) else Modifier.pencilEdge(Round, 1f))
                 .clickable { onClick() },
             contentAlignment = Alignment.Center
         ) {

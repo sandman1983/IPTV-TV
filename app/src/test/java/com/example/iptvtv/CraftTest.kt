@@ -22,6 +22,21 @@ class CraftTest {
         assertEquals(0, handRect(3f, 3f, 4f, 2f, 1f, 5f).size)
     }
 
+    // Le fond d'une tuile dépassait derrière le trait : il coupait les coins. Le trait suit maintenant tout le bord.
+    @Test fun `the hand line follows the corners`() {
+        for ((w, h) in listOf(700f to 100f, 60f to 100f, 68f to 68f, 1700f to 236f)) {
+            val rad = minOf(18f, minOf(w, h) / 2f)
+            val p = handRect(w, h, 1.2f, rad, 0.8f, 30f, 0.02f)
+            fun gap(x: Float, y: Float) = p.zipWithNext().minOf { (a, b) ->
+                val dx = b.first - a.first; val dy = b.second - a.second
+                val t = (((x - a.first) * dx + (y - a.second) * dy) / (dx * dx + dy * dy).coerceAtLeast(1e-6f)).coerceIn(0f, 1f)
+                Math.hypot((x - a.first - t * dx).toDouble(), (y - a.second - t * dy).toDouble()).toFloat()
+            }
+            val k = rad * (1f - Math.sqrt(0.5).toFloat())
+            for ((x, y) in listOf(k to k, w - k to k, k to h - k, w - k to h - k, w / 2 to 0f, w / 2 to h, 0f to h / 2, w to h / 2)) assertTrue("$w x $h : $x,$y ${gap(x, y)}", gap(x, y) < 3f)
+        }
+    }
+
     private fun ratio(a: Color, b: Color): Float { val x = a.luminance(); val y = b.luminance(); return (maxOf(x, y) + 0.05f) / (minOf(x, y) + 0.05f) }
 
     @Test fun `texts and bars are easy to read in Caravaggio`() {

@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -28,7 +29,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -95,13 +98,28 @@ internal fun handRect(w: Float, h: Float, inset: Float, radius: Float, amp: Floa
     val ph = rnd.nextFloat() * 6f
     val start = ex * 0.12f
     val len = total * (1f + over * (ex / total) * 2f)
-    val n = (len / step).toInt().coerceIn(12, 160)
-    return List(n + 1) { i ->
-        val d = len * i / n
-        val p = at(start + d)
-        val o = amp * (0.6f * Math.sin(ph + d / (step * 5.0)).toFloat() + (rnd.nextFloat() - 0.5f) * 0.8f)
-        Pair(p[0] + p[2] * o, p[1] + p[3] * o)
+    // Points serrés dans les arrondis : trop espacés, le trait coupait les coins et le fond de la tuile dépassait derrière lui.
+    val wide = maxOf(step, len / 150f)
+    val tight = minOf(wide, maxOf(c * 0.3f, step * 0.12f))
+    fun bend(d0: Float): Boolean {
+        var d = d0 % total
+        for (e in floatArrayOf(ex, ey, ex, ey)) { if (d < e) return false; d -= e; if (d < q) return true; d -= q }
+        return true
     }
+    val out = ArrayList<Pair<Float, Float>>()
+    var d = 0f
+    while (true) {
+        val p = at(start + d)
+        val calm = if (bend(start + d)) 0.35f else 1f
+        val o = amp * (0.6f * Math.sin(ph + d / (step * 5.0)).toFloat() + (rnd.nextFloat() - 0.5f) * 0.8f) * calm
+        out.add(Pair(p[0] + p[2] * o, p[1] + p[3] * o))
+        if (d >= len) break
+        // Un trait droit s'arrête au début de l'arrondi suivant, pour ne pas le sauter.
+        var next = d + if (bend(start + d)) tight else wide
+        if (!bend(start + d) && bend(start + next)) { var x = d + tight; while (x < next && !bend(start + x)) x += tight; next = x }
+        d = minOf(next, len)
+    }
+    return out
 }
 
 private fun List<Pair<Float, Float>>.toPath(): Path = Path().also { p ->
@@ -128,8 +146,8 @@ private fun Modifier.chalk(shape: Shape, g: Float, inset: Dp, width: Dp): Modifi
         val i = inset.toPx(); val sw = width.toPx()
         val r = (shape.corner(size, this) - i).coerceAtLeast(3.dp.toPx())
         val step = 11.dp.toPx()
-        val main = handRect(size.width, size.height, i, r, 0.7.dp.toPx(), step).toPath()
-        val thin = handRect(size.width, size.height, i + 0.8.dp.toPx(), r, 1.1.dp.toPx(), step * 1.3f, 0.3f).toPath()
+        val main = handRect(size.width, size.height, i, r, 0.55.dp.toPx(), step).toPath()
+        val thin = handRect(size.width, size.height, i + 0.6.dp.toPx(), r, 0.9.dp.toPx(), step * 1.3f, 0.3f).toPath()
         onDrawWithContent {
             drawContent()
             val full = p.value >= 0.999f
@@ -146,7 +164,7 @@ private fun Modifier.chalk(shape: Shape, g: Float, inset: Dp, width: Dp): Modifi
 // ----- Ce que le reste de l'app utilise -----
 
 // Cadre de l'élément choisi, à la place du cadre de verre des autres thèmes.
-fun Modifier.artFrame(shape: Shape, g: Float = 1f, inset: Dp = 1.8.dp, width: Dp = 2.6.dp): Modifier =
+fun Modifier.artFrame(shape: Shape, g: Float = 1f, inset: Dp = 1.35.dp, width: Dp = 2.6.dp): Modifier =
     chalk(shape, g, inset, width)
 
 // Ligne choisie d'une liste.
@@ -161,8 +179,9 @@ fun Modifier.cloth(f: Boolean, rest: Boolean = false): Modifier =
 
 // Caravage : contour au crayon des cases et des cartes au repos.
 fun Modifier.pencilEdge(shape: Shape, a: Float): Modifier = if (a <= 0.01f) this else drawWithCache {
-    val sw = 1.1.dp.toPx()
-    val p = handRect(size.width, size.height, sw * 0.8f, shape.corner(size, this), 0.45.dp.toPx(), 15.dp.toPx(), 0.02f).toPath()
+    // Sur le bord même : le fond s'arrête au trait. Trait un peu plus fort autour des grands panneaux.
+    val sw = (if (size.minDimension > 90.dp.toPx()) 1.5.dp else 1.2.dp).toPx()
+    val p = handRect(size.width, size.height, sw * 0.5f, shape.corner(size, this), 0.38.dp.toPx(), 15.dp.toPx(), 0.02f).toPath()
     onDrawWithContent { drawContent(); drawPath(p, Color(0xFF9A8060), alpha = 0.62f * a, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
 }
 
@@ -195,3 +214,36 @@ fun Modifier.pencilUnder(): Modifier = if (!Th.atelier) this else drawWithCache 
 
 // Partie remplie d'une barre d'avancement : ocre dans Caravage.
 fun Modifier.barPaint(c: Color): Modifier = if (Th.atelier && c == Th.bar) background(Grain.ochre) else background(c)
+
+// Case, bouton ou petit panneau au repos dans Caravage : terre d'ombre et trait de crayon. Rien dans les autres thèmes.
+fun Modifier.artRest(shape: Shape): Modifier = if (!Th.atelier) this else cloth(false, true).pencilEdge(shape, 1f)
+
+// Fin liseré d'un panneau ou d'une image : crayon dans Caravage, le même qu'avant ailleurs.
+fun Modifier.softEdge(shape: Shape, c: Color, w: Dp = 1.dp): Modifier =
+    if (Th.atelier) pencilEdge(shape, 1f) else border(w, c, shape)
+
+// Caravage : barre d'avancement des lecteurs. Un trait de crayon sur toute la largeur, la partie vue à la craie ocre,
+// et un anneau de craie à la position (plein quand la barre a la sélection). upTo : fin du direct (derrière lui en replay).
+@androidx.compose.runtime.Composable
+fun HandLine(f: Float, modifier: Modifier, ring: Boolean = true, hot: Boolean = false, upTo: Float = 0f) {
+    val at = androidx.compose.runtime.rememberUpdatedState(Triple(f.coerceIn(0f, 1f), upTo.coerceIn(0f, 1f), hot))
+    androidx.compose.foundation.layout.Box(modifier.drawWithCache {
+        val y = size.height / 2f
+        val n = (size.width / 16.dp.toPx()).toInt().coerceIn(4, 120)
+        val rnd = java.util.Random(size.width.toLong())
+        val line = List(n + 1) { i -> Pair(size.width * i / n, y + (0.5f * Math.sin(i / 3.0).toFloat() + (rnd.nextFloat() - 0.5f) * 0.7f) * 0.8.dp.toPx()) }.toPath()
+        val r = 5.5.dp.toPx()
+        val dot = handRect(2 * r, 2 * r, 0f, r, 0.35.dp.toPx(), 3.dp.toPx(), 0.1f).toPath()
+        fun st(w: Dp) = Stroke(w.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        onDrawBehind {
+            val (a, live, on) = at.value
+            drawPath(line, Color(0xFFB8A88E), alpha = 0.55f, style = st(1.5.dp))
+            if (live > a) clipRect(right = size.width * live) { drawPath(line, Color(0xFFF6EAD0), alpha = 0.55f, style = st(2.4.dp)) }
+            if (a > 0f) clipRect(right = size.width * a) { drawPath(line, Grain.ochre, style = st(4.6.dp)) }
+            if (ring) translate((size.width * a - r).coerceIn(0f, size.width - 2 * r), y - r) {
+                drawCircle(if (on) Color(0xFFFBF1DA) else Color(0xFF1C120C), r, Offset(r, r))
+                drawPath(dot, Grain.chalk, style = st(2.4.dp))
+            }
+        }
+    })
+}

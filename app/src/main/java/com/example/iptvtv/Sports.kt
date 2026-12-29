@@ -1687,7 +1687,7 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
             // Pastille : compétition + minute (ou heure du coup d'envoi).
             Row(
                 Modifier.clip(RoundedCornerShape(14.dp)).background(Th.w.copy(alpha = 0.08f))
-                    .border(1.dp, Th.edge(0.20f), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 3.dp),
+                    .softEdge(RoundedCornerShape(14.dp), Th.edge(0.20f)).padding(horizontal = 12.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (fx.emblem.isNotBlank()) { LeagueLogo(fx.emblem, 15.dp); Spacer(Modifier.width(6.dp)) }
@@ -1949,7 +1949,7 @@ val CREST_DISC: Color get() = Th.w.copy(alpha = 0.16f)   // disque translucide (
 private fun GlassTeam(t: Team, score: Int?, scorers: String) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Th.w.copy(alpha = 0.07f))
-            .border(1.dp, Th.edge(0.16f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+            .softEdge(RoundedCornerShape(10.dp), Th.edge(0.16f)).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Crest(t.crest, Modifier.size(34.dp))
@@ -2009,7 +2009,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
             .background(if (f) Th.wash(if (Th.solidFocus) Th.focusBg else Th.sel, 0.14f) else Color.Transparent)
-            .then(if (f) Modifier else Modifier.border(1.dp, Th.edge(0.10f), RoundedCornerShape(12.dp)))
+            .then(if (f) Modifier else Modifier.softEdge(RoundedCornerShape(12.dp), Th.edge(0.10f)))
     ) {
       // En direct : un peu de place en bas pour la barre du match, qui reste dans le cadre de sélection.
       // Lignes de texte plus serrées (18 sp au lieu de 24) : la carte était pleine et la fine ligne touchait l'écusson du bas.
@@ -2589,7 +2589,7 @@ private fun SidePanel(p: Float, right: Boolean, content: @Composable ColumnScope
                 .width(340.dp).heightIn(max = maxHeight - 64.dp)
                 .clip(RoundedCornerShape(22.dp))
                 .background(if (Th.tinted) BIG_TILE else Th.night(204))
-                .border(1.dp, Th.edge(0.10f), RoundedCornerShape(22.dp)).neonEdge(RoundedCornerShape(22.dp))
+                .softEdge(RoundedCornerShape(22.dp), Th.edge(0.10f)).neonEdge(RoundedCornerShape(22.dp))
                 // Éclat du bord comme la barre du match : coin haut gauche, et plus discret en bas à droite (réglage « Selection shine »).
                 .then(if (Th.shine) Modifier.shine(RoundedCornerShape(22.dp), 1f, width = 1.5.dp, glow = false).drawWithContent {
                     drawContent()
@@ -2723,7 +2723,7 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
     // Tuiles de verre (comme les habillages TV) : même fond que les autres panneaux, reflet en haut.
     fun Modifier.tile(shape: androidx.compose.ui.graphics.Shape) = this.clip(shape).background(BIG_TILE)
         .then(if (Th.shine) Modifier.shine(shape, 1f, width = 1.5.dp, glow = false) else Modifier)
-        .border(1.dp, Th.edge(0.16f), shape)
+        .softEdge(shape, Th.edge(0.16f))
     // Le bas de la barre est fixe : les buteurs sont au-dessus et prennent leur place vers le haut (une ou deux lignes),
     // chaque équipe de son côté ; la barre ne bouge jamais.
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {

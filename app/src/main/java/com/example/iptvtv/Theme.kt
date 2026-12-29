@@ -651,7 +651,8 @@ fun androidx.compose.foundation.layout.BoxScope.CornerShade() {
 // Effet "verre" aux couleurs du thème (cartes, puces de catégories) : fond en dégradé diagonal teinté de l'accent,
 // fin liseré clair en dégradé. f = 0..1 (sélection) : le liseré clair s'efface quand le cadre d'accent apparaît.
 fun androidx.compose.ui.Modifier.glass(shape: androidx.compose.ui.graphics.Shape, f: Float = 0f): androidx.compose.ui.Modifier =
-    this.background(
+    if (Th.atelier) this.cloth(false, true).pencilEdge(shape, 1f - f)
+    else this.background(
         androidx.compose.ui.graphics.Brush.linearGradient(
             listOf(
                 androidx.compose.ui.graphics.lerp(Th.cellLive, Th.sel, 0.10f).copy(alpha = 0.88f),

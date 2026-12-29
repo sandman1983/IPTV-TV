@@ -3882,7 +3882,7 @@ fun PlayerScreen(
                         .width(330.dp)
                         .clip(RoundedCornerShape(22.dp))
                         .background(if (Th.tinted) BIG_TILE else Th.night(240))
-                        .border(1.dp, Th.edge(0.10f), RoundedCornerShape(22.dp)).neonEdge(RoundedCornerShape(22.dp))
+                        .softEdge(RoundedCornerShape(22.dp), Th.edge(0.10f)).neonEdge(RoundedCornerShape(22.dp))
                         .edgeLight(RoundedCornerShape(22.dp))
                         .padding(top = 14.dp, start = 12.dp, end = 12.dp, bottom = 10.dp)
                 ) {
@@ -4107,7 +4107,7 @@ fun Badge(t: String) {
         // Compact (bandeau d'info et mini lecteur) : tient à côté du bouton « From the start ».
         t, color = Th.sub, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
         modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(4.dp))
-            .background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF))
+            .then(if (Th.atelier) Modifier.artRest(RoundedCornerShape(4.dp)) else Modifier.background(if (Th.light) Color(0x14000000) else Color(0x22FFFFFF)))
             .padding(horizontal = 5.dp, vertical = 1.dp)
     )
 }

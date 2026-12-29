@@ -316,7 +316,7 @@ fun DelayPillView(modifier: androidx.compose.ui.Modifier = androidx.compose.ui.M
     val shape = RoundedCornerShape(26.dp)
     androidx.compose.foundation.layout.Column(
         modifier.clip(shape).background(if (Th.tinted) BIG_TILE else Th.night(224))
-            .border(1.dp, Th.edge(0.25f), shape)
+            .softEdge(shape, Th.edge(0.25f))
             .padding(horizontal = 26.dp, vertical = 10.dp),
         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
     ) {
