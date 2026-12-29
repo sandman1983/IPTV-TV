@@ -2234,9 +2234,11 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     // Live now / Re-airing now : lignes compactes de hauteur fixe ; la carte montre un nombre entier de lignes
     // (jamais une ligne coupée en haut ou en bas).
-    val leftRowH = 96.dp
+    // Caravage : 8 dp de plus, la barre d'avancement ne touche plus le cadre à la craie.
+    val leftRowN = if (Th.atelier) 104 else 96
+    val leftRowH = leftRowN.dp
     val scrH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-    val visL = ((scrH - 64 - 24 - 40) / 96).coerceAtLeast(1)
+    val visL = ((scrH - 64 - 24 - 40) / leftRowN).coerceAtLeast(1)
     LaunchedEffect(sel, panel) { if (panel == "live") try {
         // Fenêtre de lignes entières : on ne défile que quand la sélection sort de la carte.
         val first = listState.firstVisibleItemIndex
@@ -2646,7 +2648,7 @@ private fun PlayerRow(on: Boolean, fixedH: androidx.compose.ui.unit.Dp? = null, 
                     )
                 }
             } else Modifier)
-            .then(if (on && Th.atelier) Modifier.artRow(RoundedCornerShape(12.dp)) else Modifier.border(2.5.dp, if (on) fc else Color.Transparent, RoundedCornerShape(12.dp))).padding(3.dp)
+            .then(if (on && Th.atelier) Modifier.artRow(RoundedCornerShape(12.dp, -3)) else Modifier.border(2.5.dp, if (on) fc else Color.Transparent, RoundedCornerShape(12.dp))).padding(3.dp)
             .clip(RoundedCornerShape(9.dp)).background(if (on && !Th.atelier) Th.wash(fc, 0.14f) else Color.Transparent)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         content = content

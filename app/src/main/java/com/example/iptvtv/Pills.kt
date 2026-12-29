@@ -36,7 +36,7 @@ import java.util.Locale
 private val PILL get() = RoundedCornerShape(9.dp)
 
 // Fond plein de l'onglet choisi, et couleur du texte posé dessus (sombre sur une couleur claire, blanc sinon).
-fun pillFill(): Color = if (Th.atelier) Color(0xFF9E2416) else if (Th.solidFocus) Th.focusBg else Th.sel
+fun pillFill(): Color = if (Th.atelier) Palette.cloth.mid else if (Th.solidFocus) Th.focusBg else Th.sel
 fun pillInk(): Color = if (Th.atelier) Color(0xFFFFF4DC) else if (Th.solidFocus) Th.focusText else if (Th.sel.luminance() > 0.45f) Color(0xFF111418) else Color.White
 
 // Titre de l'écran avec le jour et l'heure en petit dessous.

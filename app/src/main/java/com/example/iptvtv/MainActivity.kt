@@ -3909,9 +3909,10 @@ fun PlayerScreen(
                                         )
                                     }
                                 }
-                                .then(if (sel && Th.atelier) Modifier.artRow(RoundedCornerShape(12.dp)) else Modifier.border(2.5.dp, if (sel) fc else Color.Transparent, RoundedCornerShape(12.dp))).padding(3.dp)
+                                .then(if (sel && Th.atelier) Modifier.artRow(RoundedCornerShape(12.dp, -2)) else Modifier.border(2.5.dp, if (sel) fc else Color.Transparent, RoundedCornerShape(12.dp))).padding(3.dp)
                                 .clip(RoundedCornerShape(9.dp)).background(if (sel && !Th.atelier) Th.wash(fc, 0.14f) else Color.Transparent)
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                // Caravage : le cadre à la craie penche un peu, la barre d'avancement reste bien au-dessus.
+                                .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = if (Th.atelier) 10.dp else 4.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 // Petite vignette du programme, propre (le logo est à côté du nom) ; sinon le logo sur fond sombre.

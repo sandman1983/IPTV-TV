@@ -34,7 +34,7 @@ object SplashState {
 }
 
 private val SP_BG = Color(0xFF06070B)
-private val SP_GOLD: Color get() = if (Th.tinted || Th.atelier) Th.sel else Color(0xFFD4AF6A)   // le logo suit le thème
+private val SP_GOLD: Color get() = if (Th.tinted || Th.atelier) Th.sel else Palette.own(Th.mode) ?: Color(0xFFD4AF6A)   // le logo suit le thème
 
 // Ouverture « Lumière » : une ligne de lumière traverse l'écran et s'ouvre en anneau, le losange se met en place, le « play »
 // s'allume, les lettres se rassemblent, puis le logo s'envole en grains d'or et l'accueil apparaît derrière.
@@ -122,7 +122,9 @@ private class SplashView(ctx: android.content.Context) : android.view.SurfaceVie
     }
 
     // ----- Outils -----
-    private val gold = if (Th.tinted) 0xFFC6FF1A.toInt() else if (Th.atelier) 0xFFF9F2E2.toInt() else 0xFFE6BE62.toInt()
+    // Couleur choisie dans les réglages : le logo et sa lumière la prennent aussi.
+    private val own = Palette.own(Th.mode)
+    private val gold = own?.let { android.graphics.Color.rgb((it.red * 255).toInt(), (it.green * 255).toInt(), (it.blue * 255).toInt()) } ?: if (Th.tinted) 0xFFC6FF1A.toInt() else if (Th.atelier) 0xFFF9F2E2.toInt() else 0xFFE6BE62.toInt()
     private val cx = 960f
     private val cy = 446f
     private val rr = 214f
@@ -141,8 +143,9 @@ private class SplashView(ctx: android.content.Context) : android.view.SurfaceVie
     private val add = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD)
     // Lueur ronde de rayon 1, placée et agrandie au dessin (rien n'est recréé à chaque image).
     private fun g(a: Float, r: Int, gr: Int, b: Int) =
+        if (own != null && r > b + 20) { val m = maxOf(r, gr, b); android.graphics.Color.argb(a255(a), (m * own.red).toInt(), (m * own.green).toInt(), (m * own.blue).toInt()) }
         // Neon : la même ouverture, en citron vert.
-        if (Th.tinted && r > b + 20) android.graphics.Color.argb(a255(a), (r * 0.78f).toInt(), minOf(255f, gr * 1.12f).toInt(), (b * 0.3f).toInt())
+        else if (Th.tinted && r > b + 20) android.graphics.Color.argb(a255(a), (r * 0.78f).toInt(), minOf(255f, gr * 1.12f).toInt(), (b * 0.3f).toInt())
         // Caravage : en lumière blanche, à peine chaude.
         else if (Th.atelier && r > b + 20) { val m = maxOf(r, gr, b); android.graphics.Color.argb(a255(a), m, (m * 0.96f).toInt(), (m * 0.87f).toInt()) }
         else android.graphics.Color.argb(a255(a), r, gr, b)

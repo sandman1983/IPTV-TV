@@ -2712,7 +2712,7 @@ fun SettingsHub(
             "logo_link", "logo_pack" -> page = "logos"
             "pick_recstart", "pick_recstop", "pick_remlead" -> page = "dvr"
             "sync", "setup" -> page = "sources"
-            "theme", "pick_chsel" -> page = "display"
+            "theme", "colours", "pick_chsel" -> page = "display"
             "src_menu" -> page = "setup"
             "src_backup" -> page = "sources"
             "src_bk" -> page = "src_backup"
@@ -3744,6 +3744,8 @@ fun SettingsHub(
         )
         "display" -> PanelShell("Display", { back() }, actions = { PButton("Done", { back() }) }) {
             item { PValue("Theme", when (Th.mode) { 7 -> "High Contrast"; 14 -> "Neon"; 15 -> "Caravaggio"; else -> "Original" }, { page = "theme" }, autoFocus = true) }
+            // Couleurs du thème choisi (rien dans High Contrast : il ne serait plus noir et blanc).
+            if (Palette.slots(Th.mode).isNotEmpty()) item { PValue("Colours", if (Palette.slots(Th.mode).all { Palette.at(Th.mode, it) == 0 }) "Original colours" else "Custom", { page = "colours" }) }
             item { PValue("Language", Lang.ALL.firstOrNull { it.first == Lang.pick }?.let { own(it.second) } ?: "Automatic", { page = "pick_lang" }) }
             item {
                 val shown = RailPrefs.ALL.count { it !in RailPrefs.hidden }
@@ -3846,6 +3848,19 @@ fun SettingsHub(
                 for ((m, n, d) in opts) item {
                     PRadio(n, d, themeKeep == m, { Th.set(ctx, m); themeKeep = -1; page = "display" }, autoFocus = themeKeep == m, onFocus = { Th.mode = m })
                 }
+            }
+        }
+        "colours" -> {
+            // Aperçu en direct, comme les thèmes : OK garde tout, Retour (ou quitter la page) remet les couleurs d'avant.
+            val before = remember { Palette.picks }
+            val kept = remember { booleanArrayOf(false) }
+            DisposableEffect(Unit) { onDispose { if (!kept[0]) Palette.picks = before } }
+            fun keep() { kept[0] = true; Palette.save(ctx); page = "display" }
+            BackHandler { page = "display" }
+            PanelShell("Colours", { page = "display" }, false) {
+                item { PInfo("Left / Right changes a colour, live. OK keeps them all, Back cancels.") }
+                for ((i, s) in Palette.slots(Th.mode).withIndex()) item { PColours(s, Th.mode, i == 0) { keep() } }
+                item { PItem("Original colours", "Everything as it came with this theme", { Palette.reset(Th.mode); keep() }) }
             }
         }
         "city" -> PanelShell(

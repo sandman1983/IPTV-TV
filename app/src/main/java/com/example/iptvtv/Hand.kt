@@ -34,8 +34,10 @@ internal fun handPoints(w: Float, h: Float, r: Float, round: Boolean, seed: Int,
             Pair((w / 2f) * (1f + (x * cr - y * sr) * 0.985f).coerceIn(0f, 2f), (h / 2f) * (1f + (x * sr + y * cr) * 0.985f).coerceIn(0f, 2f))
         }
     }
-    val a = minOf(2.1f * u, m * 0.065f)
-    val b = minOf(1.8f * u, m * 0.055f)
+    // Numéro négatif : main plus sage (lignes de liste serrées, où le cadre frôlerait le contenu).
+    val calm = if (seed < 0) 0.45f else 1f
+    val a = minOf(2.1f * u, m * 0.065f) * calm
+    val b = minOf(1.8f * u, m * 0.055f) * calm
     val cs = listOf(0f to 0f, w to 0f, w to h, 0f to h).mapIndexed { i, (x, y) ->
         val dx = a * (0.9f + j() * 0.9f); val dy = a * (0.9f + j() * 0.9f)
         Pair(if (i == 0 || i == 3) x + dx else x - dx, if (i < 2) y + dy else y - dy)

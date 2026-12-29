@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -62,8 +63,11 @@ private object Grain {
         val b = android.graphics.Bitmap.createBitmap(px, TILE, TILE, android.graphics.Bitmap.Config.ARGB_8888)
         return ShaderBrush(ImageShader(b.asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
     }
-    val chalk: Brush by lazy { rough(0xFBF1DA, 3, 0.30f) }
-    val ochre: Brush by lazy { rough(0xE0A83C, 5, 0.24f) }
+    // Une texture par couleur choisie (réglage Couleurs), gardée.
+    private val made = HashMap<Int, Brush>()
+    private fun of(c: Color, seed: Int, hole: Float): Brush { val k = c.toArgb() and 0xFFFFFF; return made.getOrPut(k * 8 + seed) { rough(k, seed, hole) } }
+    val chalk: Brush get() = of(Th.sel, 3, 0.30f)
+    val ochre: Brush get() = of(Th.bar, 5, 0.24f)
     val mask: Brush by lazy { rough(0xFFFFFF, 9, 0.20f) }
     // Papier : points clairs très discrets.
     val paper: Brush by lazy {
@@ -183,7 +187,7 @@ fun Modifier.artRow(shape: Shape): Modifier =
 // Rien dans les autres thèmes.
 fun Modifier.cloth(f: Boolean, rest: Boolean = false): Modifier =
     if (!Th.atelier || (!f && !rest)) this
-    else background(Brush.linearGradient(if (f) listOf(Color(0xFFB5301F), Color(0xFF82190F), Color(0xFF4C0C08)) else listOf(Color(0xE63A2417), Color(0xE6170D08))))
+    else background(Brush.linearGradient(if (f) Palette.cloth.let { listOf(it.c, it.mid, it.low) } else listOf(Color(0xE63A2417), Color(0xE6170D08))))
 
 // Second passage du crayon, à côté du premier.
 private fun List<Pair<Float, Float>>.shaky(seed: Int, d: Float): List<Pair<Float, Float>> {
@@ -297,10 +301,10 @@ fun HandLine(f: Float, modifier: Modifier, ring: Boolean = true, hot: Boolean = 
         onDrawBehind {
             val (a, live, on) = at.value
             drawPath(line, Color(0xFFB8A88E), alpha = 0.55f, style = st(1.5.dp))
-            if (live > a) clipRect(right = size.width * live) { drawPath(line, Color(0xFFF6EAD0), alpha = 0.55f, style = st(2.4.dp)) }
+            if (live > a) clipRect(right = size.width * live) { drawPath(line, Th.sel, alpha = 0.55f, style = st(2.4.dp)) }
             if (a > 0f) clipRect(right = size.width * a) { drawPath(line, Grain.ochre, style = st(thick)) }
             if (ring) translate((size.width * a - r).coerceIn(0f, size.width - 2 * r), y - r) {
-                drawCircle(if (on) Color(0xFFFBF1DA) else Color(0xFF1C120C), r, Offset(r, r))
+                drawCircle(if (on) Th.sel else Color(0xFF1C120C), r, Offset(r, r))
                 drawPath(dot, Grain.chalk, style = st(2.4.dp))
             }
         }
@@ -352,7 +356,7 @@ fun ChalkNum(t: String, h: Dp, modifier: Modifier = Modifier, ochre: Boolean = f
             x += digitW(ch) * k
         }
         // Petits chiffres : couleur pleine (le grain de la craie les rendrait difficiles à lire).
-        val brush: Brush = if (h < 15.dp) androidx.compose.ui.graphics.SolidColor(if (ochre) Color(0xFFE0A83C) else Color(0xFFFBF1DA)) else if (ochre) Grain.ochre else Grain.chalk
+        val brush: Brush = if (h < 15.dp) androidx.compose.ui.graphics.SolidColor(if (ochre) Th.bar else Th.sel) else if (ochre) Grain.ochre else Grain.chalk
         val st = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
         onDrawBehind {
             val a = p.value * lines.size

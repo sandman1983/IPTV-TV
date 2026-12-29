@@ -171,7 +171,7 @@ object Th {
     val paleFocus: Boolean get() = eff == 7 || tinted
     // Fond des tuiles flottantes et des voiles posés sur la vidéo : noir. a = opacité, de 0 à 255.
     // (Caravage : noir chaud.)
-    fun night(a: Int): Color = Color((a shl 24) or (if (atelier) 0x070403 else 0))
+    fun night(a: Int): Color = Palette.tint(eff)?.copy(alpha = a / 255f) ?: Color((a shl 24) or (if (atelier) 0x070403 else 0))
     // Thème Neon. (Les réglages « if (Th.tinted) » de l'app : fondus courts et légers, sélections en bloc plein.)
     val tinted: Boolean get() = eff == 14
     // Caravage (« atelier » dans le code et les réglages gardés) : voir Craft.kt.
@@ -193,6 +193,7 @@ object Th {
     val black: Boolean get() = mode == 2
 
     fun load(ctx: Context) {
+        Palette.load(ctx)
         // Mode performance, effet d'agrandissement de la liste et noms lisibles : réglages fixes (retirés de l'écran Display).
         perf = false
         upList = true // « List with thumbnails » retiré : toujours la liste simple
@@ -478,8 +479,9 @@ object Th {
         "nowLine" to 0xFF67D4F5L
     )
     private val INK = Color(0xFF14181D)
+    // Couleurs choisies dans Réglages › Affichage › Couleurs : Palette.kt.
     private fun pk(name: String, dark: Long, light: Long, black: Long, slate: Long = dark, sky: Long = slate): Color =
-        when (eff) {
+        Palette.over(eff, name, when (eff) {
             5 -> TEAL[name]?.let { Color(it) } ?: Color(slate)
             6 -> AMBER[name]?.let { Color(it) } ?: Color(black)
             7 -> CONTRAST[name]?.let { Color(it) } ?: Color(dark)
@@ -487,7 +489,7 @@ object Th {
             15 -> ATELIER[name]?.let { Color(it) } ?: Color(black)
             10 -> AURORA[name]?.let { Color(it) } ?: Color(black)
             else -> pick(dark, light, black, slate, sky)
-        }
+        })
 
     val text: Color get() = pk("text", 0xFFFFFFFF, 0xFF111827, 0xFFFFFFFF, 0xFFE6EAF0, 0xFFFFFFFF)
     val sub: Color get() = pk("sub", 0xFFB0B8C8, 0xFF6B7280, 0xFFA9ADB6, 0xFF9AA6B8, 0xFF9BA7BD)
