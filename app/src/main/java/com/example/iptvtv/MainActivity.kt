@@ -2716,10 +2716,25 @@ fun Home(
             val f = if (HeroAnim.shown) 1f else 0f
             val x0 = size.width * (1f - HERO_W) * f
             val vh = size.height + (size.width * HERO_W * (9f / 16f) - size.height) * f
-            val fx = size.width * (if (Th.deep) 0.09f else 0.20f) * f
-            val k = if (Th.deep) 0.32f else 0f      // Neon : fondu du bas plus court, l'image reste entière
+            val deep = Th.deep
+            val fx = size.width * (if (deep) 0.18f else 0.20f) * f
             // Bas : plein sous la vidéo
             if (vh < size.height) drawRect(hb, androidx.compose.ui.geometry.Offset(0f, vh - 1f), androidx.compose.ui.geometry.Size(size.width, size.height - vh + 1f))
+            // Neon et Caravage : l'image sort de l'ombre sans bord visible, à gauche comme en bas (Pills.kt, softStops).
+            // À gauche, la montée est un peu plus rapide : le score affiché par la chaîne dans le coin reste lisible.
+            if (deep) {
+                if (x0 + fx > 1f) {
+                    if (x0 > 0.5f) drawRect(hb, size = androidx.compose.ui.geometry.Size(x0 + 0.5f, vh))
+                    if (fx > 1f) drawRect(
+                        Brush.horizontalGradient(*softStops(hb, 0f, 1f, 0.55f), startX = x0, endX = x0 + fx),
+                        topLeft = androidx.compose.ui.geometry.Offset(x0, 0f), size = androidx.compose.ui.geometry.Size(fx, vh)
+                    )
+                }
+                if (f > 0f) drawRect(
+                    Brush.verticalGradient(*softStops(hb, 0.96f, 0.48f, 1f, f), startY = 0f, endY = vh),
+                    topLeft = androidx.compose.ui.geometry.Offset(x0, 0f), size = androidx.compose.ui.geometry.Size(size.width - x0, vh)
+                )
+            } else {
             // Gauche : plein, puis fondu vers la vidéo
             if (x0 + fx > 1f) drawRect(
                 Brush.horizontalGradient(0f to hb, x0 / size.width to hb, (x0 + fx * 0.45f) / size.width to hb.copy(alpha = 0.6f), (x0 + fx) / size.width to Color.Transparent),
@@ -2727,9 +2742,10 @@ fun Home(
             )
             // Bas de la vidéo : fondu vers le fond (s'installe en même temps que la réduction)
             drawRect(
-                Brush.verticalGradient(0f to Color.Transparent, 0.45f + k to Color.Transparent, 0.7f + k * 0.65f to hb.copy(alpha = 0.6f * f), 0.85f + k * 0.4f to hb.copy(alpha = f), 1f to hb.copy(alpha = f), endY = vh),
+                Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 0.7f to hb.copy(alpha = 0.6f * f), 0.85f to hb.copy(alpha = f), 1f to hb.copy(alpha = f), endY = vh),
                 topLeft = androidx.compose.ui.geometry.Offset(x0, 0f), size = androidx.compose.ui.geometry.Size(size.width - x0, vh)
             )
+            }
         })
         // Menu vertical à gauche : le contenu commence après lui.
         // Haut de l'accueil : les infos de la carte choisie (comme Netflix / Google TV), après un court arrêt ;

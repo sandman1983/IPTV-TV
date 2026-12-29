@@ -1903,10 +1903,10 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            // Neon : fondus plus courts, l'image reste vive.
+            // Neon et Caravage : l'image sort doucement du noir, sans bord visible.
             if (Th.deep) {
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base, 0.14f to base.copy(alpha = 0.74f), 0.32f to base.copy(alpha = 0.3f), 0.5f to Color.Transparent)))
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.12f), 0.1f to Color.Transparent, 0.76f to Color.Transparent, 0.92f to base.copy(alpha = 0.72f), 1f to base)))
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(*softStops(base, 0f, 0.62f, 0.8f))))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(*softStops(base, 0.95f, 0.44f))))
             } else {
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base, 0.18f to base.copy(alpha = 0.85f), 0.42f to base.copy(alpha = 0.35f), 0.62f to Color.Transparent)))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.25f), 0.12f to Color.Transparent, 0.62f to Color.Transparent, 0.86f to base.copy(alpha = 0.8f), 1f to base)))
@@ -2772,8 +2772,8 @@ private fun DetailPage(
                 contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize()
             ) }
             if (Th.deep) {
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base, 0.16f to base.copy(alpha = 0.76f), 0.36f to base.copy(alpha = 0.32f), 0.56f to Color.Transparent)))
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.12f), 0.1f to Color.Transparent, 0.62f to base.copy(alpha = 0.1f), 0.9f to base.copy(alpha = 0.78f), 1f to base)))
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(*softStops(base, 0f, 0.68f, 0.8f))))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(*softStops(base, 0.94f, 0.36f))))
             } else {
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to base, 0.2f to base.copy(alpha = 0.85f), 0.45f to base.copy(alpha = 0.4f), 0.7f to base.copy(alpha = 0.12f), 1f to Color.Transparent)))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.3f), 0.15f to base.copy(alpha = 0.1f), 0.55f to base.copy(alpha = 0.35f), 0.85f to base.copy(alpha = 0.88f), 1f to base)))

@@ -374,3 +374,17 @@ fun Modifier.fadeEnd(st: androidx.compose.foundation.lazy.LazyListState): Modifi
             drawRect(Brush.horizontalGradient(0f to Color.Black, 1f - e to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
         }
     }
+
+// Part d'image visible à la fraction t du fondu (0 : noir, 1 : image entière). Départ et arrivée sans cassure : pas de bord visible.
+// lift < 1 : l'image monte plus vite au début.
+internal fun softPart(t: Float, lift: Float = 1f): Float {
+    val x = t.coerceIn(0f, 1f)
+    return Math.pow((x * x * x * (x * (6f * x - 15f) + 10f)).toDouble(), lift.toDouble()).toFloat().coerceIn(0f, 1f)
+}
+// Fondu doux : c plein en « dark », transparent en « clear » (dans un sens ou dans l'autre), fractions de 0 à 1. a : force du voile.
+fun softStops(c: Color, dark: Float, clear: Float, lift: Float = 1f, a: Float = 1f): Array<Pair<Float, Color>> {
+    val l = (0..14).map { i -> val t = i / 14f; Pair(dark + (clear - dark) * t, c.copy(alpha = c.alpha * a * (1f - softPart(t, lift)))) }
+    val up = if (dark <= clear) l else l.reversed()
+    // Au-delà des deux bouts : la même valeur.
+    return (listOf(Pair(0f, up.first().second)) + up.filter { it.first > 0f && it.first < 1f } + Pair(1f, up.last().second)).toTypedArray()
+}
