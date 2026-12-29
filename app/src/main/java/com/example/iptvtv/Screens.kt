@@ -143,8 +143,7 @@ fun FocusRow(
             // Listes en verre, ligne choisie : comme la liste « Recent » — cadre plein de la couleur du thème (blanc en
             // High Contrast) avec une légère lueur, petit espace (3 dp) puis l'intérieur sombre légèrement teinté.
             // Dessiné avant le clip : la lueur déborde autour de la ligne.
-            .unlit(f, 0.74f)
-            .then(if (glass && f && Th.art) Modifier.artRow(RoundedCornerShape(tileCorner)) else if (glass && f) Modifier.drawBehind {
+            .then(if (glass && f && Th.atelier) Modifier.artRow(RoundedCornerShape(tileCorner)) else if (glass && f) Modifier.drawBehind {
                 val fc = if (Th.solidFocus) Th.focusBg else Th.sel
                 val r = tileCorner.toPx() + 3.dp.toPx()
                 for (k in 1..5) {

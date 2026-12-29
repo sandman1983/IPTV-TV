@@ -2,11 +2,9 @@ package com.example.iptvtv
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -35,8 +33,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// Thèmes « Atelier » (dessiné à la main : fusain, craie blanche, sanguine) et « Projecteur » (seulement de la lumière) :
-// tout leur dessin est ici. Les autres thèmes n'entrent jamais dans ces fonctions (Th.atelier / Th.beam / Th.art).
+// Thème « Caravage » (Th.atelier) : noir chaud, lumière venue d'un coin, craie autour de ce qui est choisi, drap rouge sur les boutons.
+// Tout son dessin est ici ; les autres thèmes n'entrent jamais dans ces fonctions.
 
 // ----- Matières : petites images répétées, créées une seule fois -----
 private const val TILE = 160
@@ -58,8 +56,8 @@ private object Grain {
         val b = android.graphics.Bitmap.createBitmap(px, TILE, TILE, android.graphics.Bitmap.Config.ARGB_8888)
         return ShaderBrush(ImageShader(b.asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
     }
-    val chalk: Brush by lazy { rough(0xFBF8F0, 3, 0.30f) }
-    val red: Brush by lazy { rough(0xE08A5F, 5, 0.24f) }
+    val chalk: Brush by lazy { rough(0xFBF1DA, 3, 0.30f) }
+    val ochre: Brush by lazy { rough(0xE0A83C, 5, 0.24f) }
     val mask: Brush by lazy { rough(0xFFFFFF, 9, 0.20f) }
     // Papier : points clairs très discrets.
     val paper: Brush by lazy {
@@ -145,87 +143,55 @@ private fun Modifier.chalk(shape: Shape, g: Float, inset: Dp, width: Dp): Modifi
     }
 }
 
-// Projecteur : bord éclairé par le haut, qui s'éteint vers le bas, et un peu de lumière sur l'élément.
-private fun Modifier.rimLight(shape: Shape, g: Float, inset: Dp): Modifier = drawWithCache {
-    val i = inset.toPx(); val sw = 1.5.dp.toPx()
-    val s = Size((size.width - 2 * i - sw).coerceAtLeast(1f), (size.height - 2 * i - sw).coerceAtLeast(1f))
-    val o = shape.createOutline(s, layoutDirection, this)
-    val edge = Brush.verticalGradient(0f to Th.sel.copy(alpha = 0.95f * g), 0.5f to Th.sel.copy(alpha = 0.5f * g), 1f to Th.sel.copy(alpha = 0.22f * g), startY = 0f, endY = s.height)
-    val top = Brush.verticalGradient(0f to Th.sel.copy(alpha = 0.10f * g), 0.5f to Color.Transparent, startY = 0f, endY = s.height)
-    onDrawWithContent {
-        drawContent()
-        drawContext.transform.translate(i + sw / 2f, i + sw / 2f)
-        drawOutline(o, top)
-        drawOutline(o, edge, style = Stroke(sw))
-        drawContext.transform.translate(-i - sw / 2f, -i - sw / 2f)
-    }
-}
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawOutline(o: Outline, b: Brush, style: androidx.compose.ui.graphics.drawscope.DrawStyle = androidx.compose.ui.graphics.drawscope.Fill) {
-    when (o) {
-        is Outline.Rounded -> drawPath(Path().apply { addRoundRect(o.roundRect) }, b, style = style)
-        is Outline.Generic -> drawPath(o.path, b, style = style)
-        is Outline.Rectangle -> drawRect(b, topLeft = o.rect.topLeft, size = o.rect.size, style = style)
-    }
-}
-
-// Flaque de lumière derrière l'élément choisi : elle déborde (à placer avant tout découpage).
-private fun Modifier.pool(g: Float, spread: Float): Modifier = drawBehind {
-    val rx = size.width * (0.5f + spread); val ry = size.height * 0.5f + size.width * spread * 0.6f
-    if (rx <= 0f || ry <= 0f) return@drawBehind
-    val c = Offset(size.width / 2f, size.height / 2f)
-    scale(1f, ry / rx, c) {
-        drawCircle(
-            Brush.radialGradient(0f to Th.sel.copy(alpha = 0.34f * g), 0.55f to Th.sel.copy(alpha = 0.15f * g), 1f to Color.Transparent, center = c, radius = rx),
-            radius = rx, center = c
-        )
-    }
-}
-
 // ----- Ce que le reste de l'app utilise -----
 
 // Cadre de l'élément choisi, à la place du cadre de verre des autres thèmes.
 fun Modifier.artFrame(shape: Shape, g: Float = 1f, inset: Dp = 1.8.dp, width: Dp = 2.6.dp): Modifier =
-    if (Th.atelier) chalk(shape, g, inset, width) else rimLight(shape, g, inset.coerceAtLeast(0.dp))
-
-// Carte choisie : dans Projecteur, la lumière déborde autour.
-fun Modifier.artCard(shape: Shape, g: Float = 1f, inset: Dp = 1.8.dp): Modifier =
-    (if (Th.beam) pool(g, 0.34f) else this).artFrame(shape, g, inset)
+    chalk(shape, g, inset, width)
 
 // Ligne choisie d'une liste.
 fun Modifier.artRow(shape: Shape): Modifier =
-    if (Th.atelier) background(TILE_DARK, shape).background(Th.sel.copy(alpha = 0.06f), shape).artFrame(shape, inset = 1.dp)
-    else pool(0.8f, 0.10f).background(Th.cell.copy(alpha = 0.6f), shape).background(
-        Brush.horizontalGradient(0f to Th.sel.copy(alpha = 0.10f), 0.4f to Th.sel.copy(alpha = 0.26f), 1f to Th.sel.copy(alpha = 0.08f)), shape
-    ).artFrame(shape, inset = 0.dp)
+    background(TILE_DARK, shape).background(Th.sel.copy(alpha = 0.06f), shape).artFrame(shape, inset = 1.dp)
 
-// Projecteur : ce qui n'est pas choisi reste dans l'ombre. Rien dans les autres thèmes.
-fun Modifier.unlit(on: Boolean, low: Float = 0.6f): Modifier = if (!Th.beam) this else composed {
-    val a by animateFloatAsState(if (on) 1f else low, tween(180), label = "unlit")
-    this.graphicsLayer { alpha = a; compositingStrategy = CompositingStrategy.ModulateAlpha }
-}
+// Boutons : au repos, terre d'ombre ; choisi, le drap rouge du Caravage, éclairé d'un côté (la craie en fait le tour).
+// Rien dans les autres thèmes.
+fun Modifier.cloth(f: Boolean, rest: Boolean = false): Modifier =
+    if (!Th.atelier || (!f && !rest)) this
+    else background(Brush.linearGradient(if (f) listOf(Color(0xFFB5301F), Color(0xFF82190F), Color(0xFF4C0C08)) else listOf(Color(0xE63A2417), Color(0xE6170D08))))
 
-// Atelier : contour au crayon des cases et des cartes au repos.
+// Caravage : contour au crayon des cases et des cartes au repos.
 fun Modifier.pencilEdge(shape: Shape, a: Float): Modifier = if (a <= 0.01f) this else drawWithCache {
     val sw = 1.1.dp.toPx()
     val p = handRect(size.width, size.height, sw * 0.8f, shape.corner(size, this), 0.45.dp.toPx(), 15.dp.toPx(), 0.02f).toPath()
-    onDrawWithContent { drawContent(); drawPath(p, Color(0xFFA39C90), alpha = 0.62f * a, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+    onDrawWithContent { drawContent(); drawPath(p, Color(0xFF9A8060), alpha = 0.62f * a, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
 }
 
-// Atelier : icône au trait de crayon (le grain du papier passe à travers).
+// Caravage : icône au trait de crayon (le grain du papier passe à travers).
 fun Modifier.pencil(): Modifier = if (!Th.atelier) this else
     graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent(); drawRect(Grain.mask, blendMode = BlendMode.DstIn) }
 
-// Atelier : grain du papier sur les fonds pleins.
-fun Modifier.paper(): Modifier = if (!Th.atelier) this else drawBehind { drawRect(Grain.paper) }
+// Fond des grands écrans : une lumière chaude qui vient du coin en haut à gauche, le reste dans le noir, et le grain de la toile
+// (il évite aussi les paliers visibles dans un dégradé aussi sombre).
+fun Modifier.paper(): Modifier = if (!Th.atelier) this else drawWithCache {
+    val c = Offset(60.dp.toPx(), -30.dp.toPx())
+    val r = 780.dp.toPx()
+    val l = Color(0xFF9A5428)
+    val light = Brush.radialGradient(
+        0f to l.copy(alpha = 0.52f), 0.35f to l.copy(alpha = 0.25f), 0.62f to l.copy(alpha = 0.09f), 1f to l.copy(alpha = 0f), center = c, radius = r
+    )
+    onDrawBehind {
+        scale(1f, 0.74f, Offset.Zero) { drawRect(light, size = Size(size.width, size.height / 0.74f)) }
+        drawRect(Grain.paper)
+    }
+}
 
-// Atelier : trait de crayon sous un titre.
+// Caravage : trait de crayon sous un titre.
 fun Modifier.pencilUnder(): Modifier = if (!Th.atelier) this else drawWithCache {
     val y = size.height + 1.dp.toPx()
     val r = java.util.Random(size.width.toLong())
     val p = List(9) { i -> Pair(size.width * i / 8f, y + (r.nextFloat() - 0.5f) * 1.4.dp.toPx() - i * 0.12.dp.toPx()) }.toPath()
-    onDrawBehind { drawPath(p, Color(0xFFB9B2A6), style = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round)) }
+    onDrawBehind { drawPath(p, Color(0xFFB8A88E), style = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round)) }
 }
 
-// Partie remplie d'une barre d'avancement : sanguine dans Atelier.
-fun Modifier.barPaint(c: Color): Modifier = if (Th.atelier && c == Th.bar) background(Grain.red) else background(c)
+// Partie remplie d'une barre d'avancement : ocre dans Caravage.
+fun Modifier.barPaint(c: Color): Modifier = if (Th.atelier && c == Th.bar) background(Grain.ochre) else background(c)

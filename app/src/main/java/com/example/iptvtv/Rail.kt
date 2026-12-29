@@ -190,7 +190,9 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
         if (dim > 0.01f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f * dim)))
         Column(
             Modifier.fillMaxHeight().width(w)
-                .background(if (open) Th.header else Th.headerP).paper()
+                // Caravage : sur ces écrans, la lumière du fond passe derrière le menu fermé.
+                .then(if (Th.atelier && !open && active in setOf("home", "movies", "series")) Modifier else Modifier.background(if (open) Th.header else Th.headerP))
+                .then(if (open) Modifier.paper() else Modifier)
                 .onFocusChanged { foc = it.hasFocus; RailNav.hasFocus = it.hasFocus; if (!it.hasFocus) RailNav.returning = false }
                 // En entrant dans le menu : la sélection va sur l'écran en cours (Accueil sur l'accueil), pas sur l'élément le plus proche ;
                 // au retour de Recherche / Réglages / Multiview : sur leur icône (sinon cette règle renvoyait la sélection sur Accueil).

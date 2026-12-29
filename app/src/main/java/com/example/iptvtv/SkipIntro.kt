@@ -133,7 +133,7 @@ fun SkipPill(
             .focusRequester(req)
             .onFocusChanged { onFocus(it.isFocused) }
             .clip(shape)
-            .background(if (solid) (if (Th.white) Color.White else Th.focusBg) else if (quiet && !selected) Th.dusk(Color(0x73141414)) else Th.dusk(Color(0xA6141414)))
+            .background(if (solid) (if (Th.white) Color.White else Th.focusBg) else if (quiet && !selected) Th.dusk(Color(0x73141414)) else Th.dusk(Color(0xA6141414))).cloth(selected)
             .border(if (selected) 1.5.dp else 1.dp, if (selected) (if (solid) (if (Th.white) Color.White else Th.focusBg) else Th.sel) else Color(0x40FFFFFF), shape)
             .clickable { onClick() }
     ) {

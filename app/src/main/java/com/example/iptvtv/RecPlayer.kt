@@ -913,7 +913,7 @@ private fun RpPill(label: String, req: FocusRequester?, icon: Int = -1, onClick:
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }
             .clip(buttonSh(18.dp))
-            .background(if (f) pillFill() else Th.w(0x22))
+            .background(if (f) pillFill() else Th.w(0x22)).cloth(f, true)
             .then(if (f) Modifier.glassFrame(buttonSh(18.dp), width = 2.dp) else Modifier)
             .clickable { onClick() }
             .padding(horizontal = 16.dp, vertical = 7.dp),
@@ -942,7 +942,7 @@ private fun UpBtn(label: String, fill: Float, req: FocusRequester?, modifier: Mo
             .clip(sh)
             // Choisi : verre nettement plus clair + cadre doré (on voit tout de suite lequel OK va lancer).
             // Pas choisi : gris foncé, un cran plus clair que la carte, avec le fin liseré des tuiles (on voit sa forme).
-            .background(if (f) (if (Th.solidFocus) Th.focusBg else Th.w(0x4D)) else Th.w(0x1F))
+            .background(if (f) (if (Th.solidFocus) Th.focusBg else Th.w(0x4D)) else Th.w(0x1F)).cloth(f, true)
             .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
@@ -970,7 +970,7 @@ private fun RpBtn(kind: Int, label: String, req: FocusRequester? = null, big: Bo
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }
             .clip(Round)
-            .then(if (f) Modifier.background(pillFill()).glassFrame(Round, width = 2.dp) else Modifier.glass(Round))
+            .then(if (f) Modifier.background(pillFill()).cloth(true).glassFrame(Round, width = 2.dp) else Modifier.glass(Round))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {

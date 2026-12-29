@@ -1053,7 +1053,7 @@ fun SportsScreen(
         sections.isEmpty() -> tr("No match today or tomorrow in your competitions.") + " " + tr(if (reAny) "Press OK on Matches to see the re-airings." else "Use the settings button, top right, to choose them.")
         else -> ""
     }
-    val bgTop = Th.header; val bgMid = Th.bgMid; val gold = Th.sel
+    val bgTop = Th.header; val bgMid = Th.bgMid; val gold = Th.bar
     BoxWithConstraints(Modifier.fillMaxSize()
         .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
         .drawWithContent {
@@ -1231,7 +1231,7 @@ fun SportsScreen(
                         }
                         .clickable(remember { MutableInteractionSource() }, null) { custRet = ""; cust = "main" }
                         .size(44.dp, 34.dp).clip(RoundedCornerShape(13.dp))
-                        .background(if (gearF) pillFill() else Th.text.copy(alpha = 0.07f))
+                        .background(if (gearF) pillFill() else Th.text.copy(alpha = 0.07f)).cloth(gearF)
                         .then(if (gearF) Modifier.glassFrame(RoundedCornerShape(13.dp), width = 2.dp) else Modifier.border(1.dp, Th.text.copy(alpha = 0.10f), RoundedCornerShape(13.dp))),
                     contentAlignment = Alignment.Center
                 ) { GearIcon(if (gearF) pillInk() else Th.text.copy(alpha = 0.72f), Modifier.size(18.dp)) }
@@ -1996,7 +1996,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
     // Comme les cartes de l'accueil : le cadre de sélection est autour de la carte (petit espace), jamais dessus ;
     // la barre du match reste au bord du bas de la carte.
     Box(
-        own.width(262.dp).height(132.dp).unlit(f, 0.7f)
+        own.width(262.dp).height(132.dp)
             .focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
             .onPreviewKeyEvent { ev -> okLong(ev, fired, onClick, onLong) }
@@ -2621,7 +2621,7 @@ private fun PlayerRow(on: Boolean, fixedH: androidx.compose.ui.unit.Dp? = null, 
                     androidx.compose.ui.geometry.Offset(size.width - 10.dp.toPx(), size.height - 0.5.dp.toPx()), 1.dp.toPx())
             } else Modifier)
             .padding(bottom = 4.dp).fillMaxWidth()
-            .then(if (on && !Th.art) Modifier.drawBehind {
+            .then(if (on && !Th.atelier) Modifier.drawBehind {
                 for (k in 1..5) {
                     val d = k * 1.3.dp.toPx()
                     drawRoundRect(
@@ -2633,8 +2633,8 @@ private fun PlayerRow(on: Boolean, fixedH: androidx.compose.ui.unit.Dp? = null, 
                     )
                 }
             } else Modifier)
-            .then(if (on && Th.art) Modifier.artRow(RoundedCornerShape(12.dp)) else Modifier.border(2.5.dp, if (on) fc else Color.Transparent, RoundedCornerShape(12.dp))).padding(3.dp)
-            .clip(RoundedCornerShape(9.dp)).background(if (on && !Th.art) Th.wash(fc, 0.14f) else Color.Transparent)
+            .then(if (on && Th.atelier) Modifier.artRow(RoundedCornerShape(12.dp)) else Modifier.border(2.5.dp, if (on) fc else Color.Transparent, RoundedCornerShape(12.dp))).padding(3.dp)
+            .clip(RoundedCornerShape(9.dp)).background(if (on && !Th.atelier) Th.wash(fc, 0.14f) else Color.Transparent)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         content = content
     )

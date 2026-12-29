@@ -223,7 +223,7 @@ private fun PinKey(label: String, req: FocusRequester?, onClick: () -> Unit) {
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }
             .clip(sh)
-            .background(if (f) (if (Th.solidFocus) Th.focusBg else Th.text.copy(alpha = 0.14f)) else Th.text.copy(alpha = 0.05f))
+            .background(if (f) (if (Th.solidFocus) Th.focusBg else Th.text.copy(alpha = 0.14f)) else Th.text.copy(alpha = 0.05f)).cloth(f)
             .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
             .clickable { onClick() },
         contentAlignment = Alignment.Center

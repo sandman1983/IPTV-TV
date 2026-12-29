@@ -36,8 +36,8 @@ import java.util.Locale
 private val PILL get() = RoundedCornerShape(9.dp)
 
 // Fond plein de l'onglet choisi, et couleur du texte posé dessus (sombre sur une couleur claire, blanc sinon).
-fun pillFill(): Color = if (Th.solidFocus) Th.focusBg else Th.sel
-fun pillInk(): Color = if (Th.solidFocus) Th.focusText else if (Th.sel.luminance() > 0.45f) Color(0xFF111418) else Color.White
+fun pillFill(): Color = if (Th.atelier) Color(0xFF9E2416) else if (Th.solidFocus) Th.focusBg else Th.sel
+fun pillInk(): Color = if (Th.atelier) Color(0xFFFFF4DC) else if (Th.solidFocus) Th.focusText else if (Th.sel.luminance() > 0.45f) Color(0xFF111418) else Color.White
 
 // Titre de l'écran avec le jour et l'heure en petit dessous.
 @Composable
@@ -152,7 +152,7 @@ fun PillTab(label: String, selected: Boolean, focused: Boolean, modifier: Modifi
                 }
             }
             .clip(PILL)
-            .background(if (focused) fill else Color.Transparent)
+            .background(if (focused) fill else Color.Transparent).cloth(focused)
             // Sélecteur blanc : même cadre verre fin que la tuile choisie du guide.
             .then(if (focused) Modifier.glassFrame(PILL, width = 2.dp) else Modifier)
             // Pastille plus fine (moins haute).
@@ -215,7 +215,7 @@ fun PillDivider() {
 // Contraste élevé : dégradé acier ; autres thèmes : couleur du thème avec deux reflets clairs. g = 0..1 (fondu).
 fun Modifier.glassFrame(shape: androidx.compose.ui.graphics.Shape, g: Float = 1f, width: androidx.compose.ui.unit.Dp = 3.dp): Modifier =
     if (g <= 0.01f) this
-    else if (Th.art) this.artFrame(shape, g)
+    else if (Th.atelier) this.artFrame(shape, g)
     // Cadre du thème (comme avant) + petit éclat de verre par-dessus, posé sur le cadre (réglage "Selection shine").
     // (sélections rectangulaires seulement : les ronds gardent leur cadre seul)
     else if (Th.shine && shape !== CircleShape && shape !== Round)
@@ -288,7 +288,7 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlint(
 // Éclat du bord des panneaux (comme la barre du match) : vif sur un coin du haut, plus discret sur le coin opposé du bas.
 // mirror = coin haut droit + bas gauche (bandeau d'info : la vignette couvre le coin haut gauche). Suit "Selection shine".
 fun androidx.compose.ui.graphics.drawscope.DrawScope.drawEdgeLight(shape: androidx.compose.ui.graphics.Shape, mirror: Boolean = false) {
-    if (!Th.shine || Th.tinted || Th.art) return     // Neon : traits nets, sans reflets
+    if (!Th.shine || Th.tinted || Th.atelier) return     // Neon : traits nets, sans reflets
     val sw = 1.5.dp.toPx()
     withTransform({ if (mirror) scale(-1f, 1f) }) { drawGlint(shape, 1f, sw, false) }
     withTransform({ if (mirror) scale(1f, -1f) else rotate(180f) }) { drawGlint(shape, 0.55f, sw, false) }
@@ -300,10 +300,10 @@ fun Modifier.edgeLight(shape: androidx.compose.ui.graphics.Shape, mirror: Boolea
 // du thème (blanche en Contraste élevé) au lieu du noir : la carte semble éclairée, avec un flou doux fait par la puce graphique.
 // Comme la pastille choisie du guide. À placer AVANT .clip(shape). Suit le réglage "Selection shine".
 fun Modifier.selGlow(shape: androidx.compose.ui.graphics.Shape, on: Boolean): Modifier =
-    if (Th.beam && !on) this.unlit(false) else if (!on || !Th.shine || Th.atelier) this else this.graphicsLayer {
+    if (!on || !Th.shine || Th.atelier) this else this.graphicsLayer {
         // Halo fin et égal tout autour : seulement l'ombre "ambiante" (la même sur les 4 bords) ; l'ombre "projetée",
         // plus grande en dessous, est désactivée -> aussi fin en bas que sur les côtés.
-        shadowElevation = (if (Th.beam) 12.dp else 5.dp).toPx()
+        shadowElevation = 5.dp.toPx()
         this.shape = shape
         clip = false
         ambientShadowColor = (if (Th.solidFocus) Th.focusBg else Th.sel).copy(alpha = 0.85f)

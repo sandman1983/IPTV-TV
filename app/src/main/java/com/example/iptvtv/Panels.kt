@@ -1313,7 +1313,7 @@ fun PButton(label: String, onClick: () -> Unit, autoFocus: Boolean = false) {
             .background(
                 if (f) (if (two && Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Color(0x22FFFFFF))
                 else if (two) Th.cell else Color.Transparent
-            )
+            ).cloth(f && two, two)
             .then(if (f) (if (two) Modifier.glassFrame(sh, width = 2.dp) else Modifier.border(2.dp, Th.sel, sh)) else Modifier)
             .onFocusChanged { f = it.isFocused }
             .onPreviewKeyEvent { holdGuard(it) }
@@ -3741,7 +3741,7 @@ fun SettingsHub(
             sub = { v -> if (v.isEmpty()) "Same as this device" else "" }
         )
         "display" -> PanelShell("Display", { back() }, actions = { PButton("Done", { back() }) }) {
-            item { PValue("Theme", when (Th.mode) { 7 -> "High Contrast"; 14 -> "Neon"; 15 -> "Atelier"; 16 -> "Spotlight"; else -> "Original" }, { page = "theme" }, autoFocus = true) }
+            item { PValue("Theme", when (Th.mode) { 7 -> "High Contrast"; 14 -> "Neon"; 15 -> "Caravaggio"; else -> "Original" }, { page = "theme" }, autoFocus = true) }
             item { PValue("Language", Lang.ALL.firstOrNull { it.first == Lang.pick }?.let { own(it.second) } ?: "Automatic", { page = "pick_lang" }) }
             item {
                 val shown = RailPrefs.ALL.count { it !in RailPrefs.hidden }
@@ -3836,8 +3836,7 @@ fun SettingsHub(
                 Triple(2, "Original", "Pure black background, theme-coloured selections"),
                 Triple(7, "High Contrast", "Near-black, solid white selections"),
                 Triple(14, "Neon", "Black, straight lines, lime selections"),
-                Triple(15, "Atelier", "Drawn by hand: charcoal, chalk and sanguine"),
-                Triple(16, "Spotlight", "Only light: the rest stays in the shadow")
+                Triple(15, "Caravaggio", "Light out of the dark, white chalk, red cloth")
             )
             PanelShell("Theme", { leave() }, false) {
                 item { PInfo("Move through the themes to preview them live. OK keeps it, Back cancels.") }

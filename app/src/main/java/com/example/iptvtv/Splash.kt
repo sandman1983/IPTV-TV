@@ -34,7 +34,7 @@ object SplashState {
 }
 
 private val SP_BG = Color(0xFF06070B)
-private val SP_GOLD: Color get() = if (Th.tinted || Th.art) Th.sel else Color(0xFFD4AF6A)   // le logo suit le thème
+private val SP_GOLD: Color get() = if (Th.tinted || Th.atelier) Th.sel else Color(0xFFD4AF6A)   // le logo suit le thème
 
 // Ouverture « Lumière » : une ligne de lumière traverse l'écran et s'ouvre en anneau, le losange se met en place, le « play »
 // s'allume, les lettres se rassemblent, puis le logo s'envole en grains d'or et l'accueil apparaît derrière.
@@ -122,7 +122,7 @@ private class SplashView(ctx: android.content.Context) : android.view.SurfaceVie
     }
 
     // ----- Outils -----
-    private val gold = if (Th.tinted) 0xFFC6FF1A.toInt() else if (Th.art) 0xFFF9F2E2.toInt() else 0xFFE6BE62.toInt()
+    private val gold = if (Th.tinted) 0xFFC6FF1A.toInt() else if (Th.atelier) 0xFFF9F2E2.toInt() else 0xFFE6BE62.toInt()
     private val cx = 960f
     private val cy = 446f
     private val rr = 214f
@@ -143,8 +143,8 @@ private class SplashView(ctx: android.content.Context) : android.view.SurfaceVie
     private fun g(a: Float, r: Int, gr: Int, b: Int) =
         // Neon : la même ouverture, en citron vert.
         if (Th.tinted && r > b + 20) android.graphics.Color.argb(a255(a), (r * 0.78f).toInt(), minOf(255f, gr * 1.12f).toInt(), (b * 0.3f).toInt())
-        // Atelier et Projecteur : en lumière blanche, à peine chaude.
-        else if (Th.art && r > b + 20) { val m = maxOf(r, gr, b); android.graphics.Color.argb(a255(a), m, (m * 0.96f).toInt(), (m * 0.87f).toInt()) }
+        // Caravage : en lumière blanche, à peine chaude.
+        else if (Th.atelier && r > b + 20) { val m = maxOf(r, gr, b); android.graphics.Color.argb(a255(a), m, (m * 0.96f).toInt(), (m * 0.87f).toInt()) }
         else android.graphics.Color.argb(a255(a), r, gr, b)
     private val glow = android.graphics.Paint().apply {
         isDither = true

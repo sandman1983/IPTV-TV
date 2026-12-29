@@ -575,11 +575,11 @@ private fun RBtn(label: String, req: FocusRequester?, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val sh = RoundedCornerShape(16.dp)
     val bg = if (f) (if (Th.solidFocus) Th.focusBg else Th.text) else Th.text.copy(alpha = 0.14f)
-    val ink = if (f) (if (Th.solidFocus) Th.focusText else Th.bgBottom.copy(alpha = 1f)) else Th.text
+    val ink = if (f) (if (Th.solidFocus) Th.focusText else if (Th.atelier) pillInk() else Th.bgBottom.copy(alpha = 1f)) else Th.text
     Row(
         Modifier.then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }
-            .clip(sh).background(bg)
+            .clip(sh).background(bg).cloth(f, true)
             .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
             .clickable { onClick() }
             .padding(horizontal = 13.dp, vertical = 5.dp),
@@ -607,7 +607,6 @@ private fun RCard(c: Channel, p: Prog, live: Boolean, dayLabel: String, w: Tripl
     val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.12f else 1f, label = "rcard")
     Column(
         Modifier.width(176.dp).graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
-            .unlit(f)
             .focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
             .cardClick(f) { onClick() }

@@ -157,7 +157,7 @@ private fun VodBtn(selected: Boolean, onClick: () -> Unit) {
     val sh = buttonSh(17.dp)
     Row(
         Modifier.height(34.dp).clip(sh)
-            .then(if (selected) Modifier.background(pillFill()).glassFrame(sh, width = 2.dp) else Modifier.glass(sh, 0f))
+            .then(if (selected) Modifier.background(pillFill()).cloth(true).glassFrame(sh, width = 2.dp) else Modifier.glass(sh, 0f))
             .clickable { onClick() }
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -174,7 +174,7 @@ private fun CtrlCircle(kind: Int, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.size(34.dp).clip(Round)
             // Sélection : pastille du thème + cadre verre (blanc plein en Contraste élevé), comme le reste de l'app.
-            .then(if (selected) Modifier.background(pillFill()).glassFrame(Round, width = 2.dp) else Modifier.glass(Round, 0f))
+            .then(if (selected) Modifier.background(pillFill()).cloth(true).glassFrame(Round, width = 2.dp) else Modifier.glass(Round, 0f))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -462,11 +462,11 @@ private fun GBlock(
             .glassEdge(RoundedCornerShape(9.dp), if (f) 1f else 0f)
             .then(if (live) Modifier.background(Th.wash(G_GOLD, 0.13f)) else Modifier)
             // Trois niveaux de clarté : à venir sombre, en cours moyen, choisi nettement plus clair (pas seulement le cadre doré).
-            .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else if (Th.art) Th.sel.copy(alpha = 0.30f) else Color(0x5CFFFFFF)) else Modifier)
+            .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else if (Th.atelier) Th.sel.copy(alpha = 0.30f) else Color(0x5CFFFFFF)) else Modifier)
             // Tuile choisie : même cadre "verre" que la carte choisie de la liste horizontale (reflet en haut + cadre fin en dégradé).
             .then(if (f) Modifier.background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f), 0.45f to Color.Transparent)) else Modifier)
             .then(
-                if (f && Th.art) Modifier.artFrame(RoundedCornerShape(9.dp))
+                if (f && Th.atelier) Modifier.artFrame(RoundedCornerShape(9.dp))
                 else if (f) Modifier.border(
                     3.dp,
                     Brush.linearGradient(
@@ -2208,11 +2208,11 @@ private fun LabelBtn(kind: Int, label: String, selected: Boolean, onClick: () ->
         Box(
             Modifier.size(34.dp).clip(Round)
                 // Bouton choisi : couleur du thème (doré dans le thème d'origine), blanc seulement en Contraste élevé.
-                .background(if (selected) (if (Th.white) Th.focusBg else if (Th.tinted) Th.focusBg else if (Th.solidFocus) Color(0xFFF2F2F2) else Th.sel) else Th.w(0x33))
+                .background(if (selected) (if (Th.white) Th.focusBg else if (Th.tinted) Th.focusBg else if (Th.solidFocus) Color(0xFFF2F2F2) else Th.sel) else Th.w(0x33)).cloth(selected)
                 .clickable { onClick() },
             contentAlignment = Alignment.Center
         ) {
-            CtrlIcon(kind, if (selected) (if (Th.white) Color.White else Color(0xFF111111)) else Th.w.copy(alpha = 0.85f))
+            CtrlIcon(kind, if (selected) (if (Th.white) Color.White else if (Th.atelier) pillInk() else Color(0xFF111111)) else Th.w.copy(alpha = 0.85f))
         }
         Text(
             trNav(label), color = Th.w.copy(alpha = if (selected) 0.95f else 0f), fontSize = 10.sp, lineHeight = 12.sp,

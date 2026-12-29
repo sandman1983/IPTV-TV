@@ -24,8 +24,8 @@ class CraftTest {
 
     private fun ratio(a: Color, b: Color): Float { val x = a.luminance(); val y = b.luminance(); return (maxOf(x, y) + 0.05f) / (minOf(x, y) + 0.05f) }
 
-    @Test fun `texts and bars are easy to read in both themes`() {
-        for (m in listOf(15, 16)) {
+    @Test fun `texts and bars are easy to read in Caravaggio`() {
+        for (m in listOf(15)) {
             Th.mode = m
             for (bg in listOf(Th.bgBottom, Th.cell, Th.cellLive, Th.panel.copy(alpha = 1f))) {
                 assertTrue("text $m", ratio(Th.text, bg) > 7f)
@@ -34,6 +34,8 @@ class CraftTest {
                 assertTrue("sel $m", ratio(Th.sel, bg) > 7f)
             }
             assertTrue(ratio(Th.focusText, Th.focusBg) > 7f)
+            // Bouton choisi : texte crème sur la partie la plus claire du drap rouge.
+            assertTrue(ratio(pillInk(), Color(0xFFB5301F)) > 4.5f)
         }
     }
 
@@ -43,7 +45,7 @@ class CraftTest {
             assertEquals(Color(0xEB000000), Th.night(0xEB))
             assertEquals(Th.sel, Th.bar)
             assertEquals(Th.sel, Th.selPic)
-            assertTrue(!Th.art)
+            assertTrue(!Th.atelier)
         }
     }
 }

@@ -1893,7 +1893,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         if (shutV.isNotEmpty() && detailStack.any { it.cat in shutV }) { detailStack = emptyList(); VodState.detailKey = ""; afterMenu = true }
     }
     val base = Th.bgBottom
-    Box(Modifier.fillMaxSize().background(base).paper()) {
+    Box(Modifier.fillMaxSize().background(base)) {
         // Grande image du film en haut à droite seulement (style Netflix), fondue vers la gauche et vers le bas.
         Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.68f).fillMaxHeight(0.64f)) {
             if (backdrop.isNotBlank()) {
@@ -1913,6 +1913,8 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
             }
         }
 
+        // Caravage : la lumière passe aussi sur le bord fondu de l'image (sans marche visible).
+        if (Th.atelier) Box(Modifier.fillMaxSize().paper())
         // Page de détail ou recherche ouverte : l'écran dessous n'est pas dessiné (la sélection ne peut pas s'y perdre).
         if (detailStack.isEmpty() && !searchOpen && picker == null) {
         Column(Modifier.fillMaxSize().padding(start = RAIL_W)) {
@@ -2762,7 +2764,7 @@ private fun DetailPage(
     }
     val movieResumable = !ser && part(Watch.get(ctx, vodRecId(v)))
 
-    Box(Modifier.fillMaxSize().background(base).paper()) {
+    Box(Modifier.fillMaxSize().background(base)) {
         // Grande image : vive seulement en haut à droite (comme la page Films), sombre derrière le texte et les boutons.
         val bd = VodPrefs.backOv[vodKey(v)] ?: if (!infoDone) "" else info?.backdrop.orEmpty().ifBlank { VodPrefs.posterOv[vodKey(v)] ?: v.icon }
         Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.74f).fillMaxHeight(0.72f)) {
@@ -2780,6 +2782,8 @@ private fun DetailPage(
             }
         }
 
+        // Caravage : la lumière passe aussi sur le bord fondu de l'image (sans marche visible).
+        if (Th.atelier) Box(Modifier.fillMaxSize().paper())
         val em = epMenu
         if (em != null) {
             val close = { epMenu = null }
@@ -3425,7 +3429,7 @@ private fun DBtn(label: String, icon: String, req: FocusRequester?, onFocused: (
     Row(
         Modifier.fillMaxWidth().then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
-            .clip(sh).background(btnBg(f))
+            .clip(sh).background(btnBg(f)).cloth(f, true)
             .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -3668,7 +3672,7 @@ private fun KeyBtn(label: String, w: androidx.compose.ui.unit.Dp, req: FocusRequ
             .then(if (onLong != null) Modifier.onPreviewKeyEvent { okLong(it, fired, onClick, onLong) } else Modifier)
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
-            .clip(sh).background(if (active) Th.sel else btnBg(f))
+            .clip(sh).background(if (active) Th.sel else btnBg(f)).cloth(f && !active)
             .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
@@ -3703,7 +3707,7 @@ private fun RecentPill(text: String, req: FocusRequester, onClick: () -> Unit, o
         Modifier.onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
             .focusRequester(req)
             .onFocusChanged { f = it.isFocused }
-            .clip(sh).background(btnBg(f))
+            .clip(sh).background(btnBg(f)).cloth(f, true)
             .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -4266,7 +4270,7 @@ private fun HeadPill(label: String, selected: Boolean, globe: Boolean = false, r
         Modifier.padding(horizontal = 2.dp)
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { val was = f; f = it.isFocused; if (it.isFocused != was) onFocus(it.isFocused) }
-            .clip(sh).background(if (f) btnBg(true) else Color.Transparent)
+            .clip(sh).background(if (f) btnBg(true) else Color.Transparent).cloth(f)
             .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
             .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onClick() }
             .padding(start = 11.dp, end = 11.dp, top = 3.dp, bottom = 2.dp),
@@ -4358,7 +4362,7 @@ private fun VBtn(label: String, req: FocusRequester?, onClick: () -> Unit) {
     Row(
         Modifier.then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused }
-            .clip(sh).background(bg)
+            .clip(sh).background(bg).cloth(f, true)
             .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier.glassEdge(sh))
             .clickable { onClick() }
             .padding(horizontal = 13.dp, vertical = 5.dp),
@@ -4668,7 +4672,7 @@ private fun HBtn(label: String, icon: String, req: FocusRequester?, prog: Float 
     Box(
         Modifier.then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
-            .clip(sh).background(btnBg(f))
+            .clip(sh).background(btnBg(f)).cloth(f, true)
             .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
             .clickable { onClick() }
     ) {
@@ -4700,7 +4704,7 @@ private fun IconBtn(label: String, icon: String, req: FocusRequester? = null, ba
     Box(
         Modifier.then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
-            .clip(sh).background(btnBg(f))
+            .clip(sh).background(btnBg(f)).cloth(f, true)
             .then(if (f) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
             .clickable { onClick() }
             .animateContentSize()
