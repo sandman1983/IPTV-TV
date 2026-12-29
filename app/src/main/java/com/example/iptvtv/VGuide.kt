@@ -549,7 +549,7 @@ private fun VColumn(c: Channel, progs: List<Prog>, sel: Int, playing: Boolean, r
     }
     Column(Modifier.width(w).fillMaxHeight().padding(horizontal = 4.dp)) {
         Row(Modifier.fillMaxWidth().height(38.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            if (c.icon.isNotBlank()) EvenLogo(c.icon, c.invert, 92.dp, 27.dp, ax = 0.5f, ay = 0.5f)
+            if (c.icon.isNotBlank()) EvenLogo(c.icon, c.invert, 76.dp, 36.dp, ax = 0.5f, ay = 0.5f)
             else Text(niceName(c.name), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // Chaîne en cours de lecture : les 3 petites barres.
             if (playing) { Spacer(Modifier.width(8.dp)); EqBars() }

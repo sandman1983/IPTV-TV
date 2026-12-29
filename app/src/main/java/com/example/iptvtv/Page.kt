@@ -269,8 +269,8 @@ fun ChannelPage(
                 }
             }
         }
-        // ----- Image du programme (cachée pendant le choix d'une catégorie : la page est décalée) -----
-        if (ch != null && zone != 2) PagePic(ch, shownP, Modifier.align(Alignment.TopEnd).padding(top = 34.dp, end = 40.dp))
+        // ----- Image du programme, en bas à droite : les visages et le logo de la chaîne, en haut, restent libres (cachée pendant le choix d'une catégorie : la page est décalée) -----
+        if (ch != null && zone != 2) PagePic(ch, shownP, Modifier.align(Alignment.BottomEnd).padding(bottom = 24.dp, end = 40.dp))
         dvr?.let { d ->
             DvrMenu(
                 d.first, d.second, recs, remOn, nowMs, onDvr,
@@ -286,14 +286,15 @@ private fun LogoRow(c: Channel, p: Prog?, sel: Boolean, active: Boolean, playing
     val s by androidx.compose.animation.core.animateFloatAsState(if (sel) 1.14f else 1f, androidx.compose.animation.core.tween(140), label = "logoGrow")
     Box(modifier.graphicsLayer { alpha = if (sel) 1f else if (active) 0.80f else 0.55f }) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Box(Modifier.height(30.dp).graphicsLayer { scaleX = s; scaleY = s }, contentAlignment = Alignment.Center) {
-                if (c.icon.isNotBlank()) EvenLogo(c.icon, c.invert, 88.dp, 28.dp, ax = 0.5f, ay = 0.5f)
+            // Place assez haute : un logo carré n'est plus bien plus petit qu'un logo long.
+            Box(Modifier.height(38.dp).graphicsLayer { scaleX = s; scaleY = s }, contentAlignment = Alignment.Center) {
+                if (c.icon.isNotBlank()) EvenLogo(c.icon, c.invert, 72.dp, 38.dp, ax = 0.5f, ay = 0.5f)
                 else Text(
                     niceName(c.name), color = Th.text, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.width(100.dp)
                 )
             }
-            Box(Modifier.padding(top = 5.dp).width(56.dp).height(2.dp).background(if (p != null) Th.text.copy(alpha = 0.22f) else Color.Transparent)) {
+            Box(Modifier.padding(top = 4.dp).width(56.dp).height(2.dp).background(if (p != null) Th.text.copy(alpha = 0.22f) else Color.Transparent)) {
                 if (p != null) Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(Th.bar))
             }
         }
@@ -360,7 +361,7 @@ private fun PagePic(ch: Channel, p: Prog?, modifier: Modifier) {
     val ctx = LocalContext.current
     val pic = p?.icon.orEmpty()
     if (p == null) return
-    Box(modifier.width(280.dp).aspectRatio(16f / 9f).clip(sh).background(Th.cardBg).glassEdge(sh)) {
+    Box(modifier.width(224.dp).aspectRatio(16f / 9f).clip(sh).background(Th.cardBg).glassEdge(sh)) {
         val alt: @Composable () -> Unit = { ArtBg(logo = ch.icon, cat = p.cat, title = p.title) }
         if (pic.isBlank()) alt()
         else {
