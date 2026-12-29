@@ -3814,13 +3814,14 @@ fun SettingsHub(
             top = { ChSelPreview(if (chFoc >= 0) chFoc else chSelMode()) }
         ) {
             // « List with thumbnails » (1) retiré.
-            for (m in listOf(0, 2, 3)) item {
+            for (m in listOf(0, 2, 3, 4)) item {
                 PRadio(
-                    CHSEL_NAMES[m], when (m) { 0 -> "Up next as a list"; 1 -> "Up next with thumbnails"; 2 -> "Programme pictures at the bottom, categories below"; 3 -> "Logos on the left, a full page to read"; else -> "" },
+                    CHSEL_NAMES[m], when (m) { 0 -> "Up next as a list"; 1 -> "Up next with thumbnails"; 2 -> "Programme pictures at the bottom, categories below"; 3 -> "Logos on the left, a full page to read"; 4 -> "A dial of channels, the categories turn inside"; else -> "" },
                     m == chSelMode(),
                     {
                         Th.setStrip(ctx, m == 2)
                         Th.setPage(ctx, m == 3)
+                        Th.setWheel(ctx, m == 4)
                         if (m < 2) Th.setUpList(ctx, m == 0)
                         chFoc = -1
                         page = "display"
@@ -3892,8 +3893,8 @@ fun SettingsHub(
 
 // Présentation de la liste des chaînes : 0 liste, 1 liste avec vignettes, 2 cartes horizontales.
 private val GCH_NAMES = listOf("Logos and names", "Names only", "Logos only")
-private val CHSEL_NAMES = listOf("List", "List with thumbnails", "Horizontal cards", "Reading page")
-private fun chSelMode(): Int = if (Th.page) 3 else if (Th.strip) 2 else 0
+private val CHSEL_NAMES = listOf("List", "List with thumbnails", "Horizontal cards", "Reading page", "Wheel")
+private fun chSelMode(): Int = if (Th.wheel) 4 else if (Th.page) 3 else if (Th.strip) 2 else 0
 
 
 
@@ -3925,6 +3926,36 @@ fun ChSelPreview(m: Int) {
             }
             Row(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (i in 0..5) Box(Modifier.width(30.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (i == 1) line else dim))
+            }
+        } else if (m == 4) {
+            // La roue : le cadran et ses logos à gauche, le titre en face du logo choisi
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Th.night(0xEE), 0.6f to Th.night(0xBB), 1f to Th.night(0x22))))
+            val on = Th.text
+            val live = Th.bar
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val r = size.height * 0.95f
+                val cx = size.width * 0.27f - r
+                val cy = size.height / 2
+                val o = androidx.compose.ui.geometry.Offset(cx - r, cy - r)
+                val sz = androidx.compose.ui.geometry.Size(2 * r, 2 * r)
+                fun st(w: Float) = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                drawCircle(dim, r, androidx.compose.ui.geometry.Offset(cx, cy), style = st(1.dp.toPx()))
+                drawArc(live, -5f, 6f, false, o, sz, style = st(3.dp.toPx()))
+                for (i in -3..3) {
+                    val a = Math.toRadians(i * 11.0)
+                    val rl = r - 22.dp.toPx()
+                    val w = (if (i == 0) 28.dp else 19.dp).toPx()
+                    val h = (if (i == 0) 9.dp else 6.dp).toPx()
+                    val x = cx + rl * kotlin.math.cos(a).toFloat()
+                    val y = cy + rl * kotlin.math.sin(a).toFloat()
+                    drawContext.transform.rotate(i * 11f, androidx.compose.ui.geometry.Offset(x, y))
+                    drawRoundRect(if (i == 0) on else line, androidx.compose.ui.geometry.Offset(x - w / 2, y - h / 2), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+                    drawContext.transform.rotate(-i * 11f, androidx.compose.ui.geometry.Offset(x, y))
+                }
+                val tx = size.width * 0.33f
+                val cr = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
+                drawRoundRect(on, androidx.compose.ui.geometry.Offset(tx, cy - 5.dp.toPx()), androidx.compose.ui.geometry.Size(120.dp.toPx(), 10.dp.toPx()), cr)
+                drawRoundRect(dim, androidx.compose.ui.geometry.Offset(tx, cy + 13.dp.toPx()), androidx.compose.ui.geometry.Size(80.dp.toPx(), 4.dp.toPx()), cr)
             }
         } else if (m == 3) {
             // La page : logos et leur barre à gauche, texte au milieu, image en bas à droite

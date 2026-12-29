@@ -119,6 +119,12 @@ object Th {
         page = on
         ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("chpage", on).apply()
     }
+    // Liste des chaînes « La roue » (cadran, catégories sur une roue intérieure).
+    var wheel by mutableStateOf(false)
+    fun setWheel(ctx: Context, on: Boolean) {
+        wheel = on
+        ctx.getSharedPreferences("iptv_player", 0).edit().putBoolean("chwheel", on).apply()
+    }
     // Réglage Display → "Selection shine" : petit éclat de verre sur les sélections (désactivé = anciens cadres).
     var shine by mutableStateOf(true)
     fun setShine(ctx: Context, on: Boolean) {
@@ -200,6 +206,7 @@ object Th {
         perf = false
         upList = true // « List with thumbnails » retiré : toujours la liste simple
         strip = ctx.getSharedPreferences("iptv_player", 0).getBoolean("strip", false)
+        wheel = ctx.getSharedPreferences("iptv_player", 0).getBoolean("chwheel", false)
         vguide = ctx.getSharedPreferences("iptv_player", 0).getBoolean("vguide", false)
         page = !strip && ctx.getSharedPreferences("iptv_player", 0).getBoolean("chpage", false)
         shine = true  // toujours actif (le réglage a été retiré)

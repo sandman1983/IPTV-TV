@@ -3969,7 +3969,7 @@ fun PlayerScreen(
                 { closePanel() }
             )
         }
-        Appear(panel && Th.page, dx = (-40).dp, modifier = Modifier.fillMaxSize()) {
+        Appear(panel && (Th.page || Th.wheel), dx = if (Th.wheel) (-120).dp else (-40).dp, modifier = Modifier.fillMaxSize()) {
             ChannelPage(
                 if (cfg.merge) pa.map { it.copy(src = "") } else pa,
                 if (cfg.merge) c.copy(src = "") else c, epg, nowMs, cfg.showNums,
@@ -3977,10 +3977,10 @@ fun PlayerScreen(
                 recs, cfg.remOn, onDvr,
                 { onZap(it); panel = false; panelFromMini = false; fromPanel = true }, { editId = it.id }, { editCatP = it },
                 { co -> onCfg(cfg.copy(country = co)) },
-                { closePanel() }
+                { closePanel() }, wheel = Th.wheel
             )
         }
-        Appear(panel && !Th.strip && !Th.page, dx = (-40).dp, modifier = Modifier.fillMaxSize()) {
+        Appear(panel && !Th.strip && !Th.page && !Th.wheel, dx = (-40).dp, modifier = Modifier.fillMaxSize()) {
             CompositionLocalProvider(LocalThemed provides true) { ChannelPanel(
                 if (cfg.merge) pa.map { it.copy(src = "") } else pa, sources,
                 if (cfg.merge) c.copy(src = "") else c, epg, nowMs, focusId, refocus,

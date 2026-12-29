@@ -401,4 +401,6 @@ Right now => Maintenant
 Tonight => Ce soir
 Tomorrow evening => Demain soir
 Started {} ago => Depuis {}
+Wheel => La roue
+A dial of channels, the categories turn inside => Les chaînes sur un cadran, les catégories à l'intérieur
 """

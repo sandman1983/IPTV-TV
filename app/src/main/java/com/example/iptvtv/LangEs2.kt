@@ -631,4 +631,6 @@ Right now => Ahora
 Tonight => Esta noche
 Tomorrow evening => Mañana noche
 Started {} ago => Desde hace {}
+Wheel => La rueda
+A dial of channels, the categories turn inside => Los canales en un dial, las categorías dentro
 """
