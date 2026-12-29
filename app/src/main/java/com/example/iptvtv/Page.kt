@@ -254,7 +254,7 @@ fun ChannelPage(
                 }
                 // Un seul cadre, posé par-dessus : il ne bouge pas, ce sont les logos qui passent.
                 if (selIdx >= 0) {
-                    val sh = RoundedCornerShape(12.dp)
+                    val sh = RoundedCornerShape(12.dp, -4)
                     val g by androidx.compose.animation.core.animateFloatAsState(if (zone == 0) 1f else 0.4f, androidx.compose.animation.core.tween(160), label = "pageFrame")
                     Box(
                         Modifier.offset { androidx.compose.ui.unit.IntOffset(0, (selIdx - top) * rowPx) }.padding(horizontal = 16.dp, vertical = 2.dp)
@@ -291,16 +291,17 @@ fun ChannelPage(
 private fun LogoRow(c: Channel, p: Prog?, sel: Boolean, active: Boolean, playing: Boolean, nowMs: Long, modifier: Modifier) {
     val s by androidx.compose.animation.core.animateFloatAsState(if (sel) 1.14f else 1f, androidx.compose.animation.core.tween(140), label = "logoGrow")
     Box(modifier.graphicsLayer { alpha = if (sel) 1f else if (active) 0.80f else 0.55f }) {
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        // Un peu au-dessus du milieu : la barre reste loin du bas du cadre de sélection (elle le touchait presque).
+        Column(Modifier.fillMaxSize().padding(bottom = 3.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             // Place assez haute : un logo carré n'est plus bien plus petit qu'un logo long.
-            Box(Modifier.height(38.dp).graphicsLayer { scaleX = s; scaleY = s }, contentAlignment = Alignment.Center) {
-                if (c.icon.isNotBlank()) EvenLogo(c.icon, c.invert, 72.dp, 38.dp, ax = 0.5f, ay = 0.5f)
+            Box(Modifier.height(33.dp).graphicsLayer { scaleX = s; scaleY = s }, contentAlignment = Alignment.Center) {
+                if (c.icon.isNotBlank()) EvenLogo(c.icon, c.invert, 72.dp, 34.dp, ax = 0.5f, ay = 0.5f)
                 else Text(
                     niceName(c.name), color = Th.text, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.width(100.dp)
                 )
             }
-            Box(Modifier.padding(top = 4.dp).width(56.dp).height(2.dp).background(if (p != null) Th.text.copy(alpha = 0.22f) else Color.Transparent)) {
+            Box(Modifier.padding(top = 3.dp).width(56.dp).height(2.dp).background(if (p != null) Th.text.copy(alpha = 0.22f) else Color.Transparent)) {
                 if (p != null) Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(Th.bar))
             }
         }

@@ -3927,7 +3927,7 @@ fun ChSelPreview(m: Int) {
                 for (i in 0..5) Box(Modifier.width(30.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (i == 1) line else dim))
             }
         } else if (m == 3) {
-            // La page : logos et leur barre à gauche, texte au milieu, image en haut à droite
+            // La page : logos et leur barre à gauche, texte au milieu, image en bas à droite
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Th.night(0xEE), 0.6f to Th.night(0xCC), 1f to Th.night(0x33))))
             Row(Modifier.fillMaxSize().padding(10.dp)) {
                 Column(Modifier.width(46.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -3945,7 +3945,7 @@ fun ChSelPreview(m: Int) {
                     Spacer(Modifier.weight(1f))
                     for (i in 0..2) Box(Modifier.padding(top = 5.dp).width((110 - i * 12).dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(dim))
                 }
-                Box(Modifier.width(76.dp).height(43.dp).clip(RoundedCornerShape(4.dp)).background(pic))
+                Box(Modifier.align(Alignment.Bottom).width(62.dp).height(35.dp).clip(RoundedCornerShape(4.dp)).background(pic))
             }
         } else {
             // Listes : colonne des chaînes à gauche, détails et "Up next" à droite
