@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 // Un seul mouvement dans toute l'app : une chose se retourne quand on demande à voir son autre face.
-// Cartes horizontales (Haut : les programmes de la chaîne), guide vertical (autre moment), score (but). Rien pendant une touche maintenue.
+// Cartes horizontales (Haut : les programmes de la chaîne) et score (but). Pas dans le guide : essayé, retiré. Rien pendant une touche maintenue.
 
 internal const val TURN_MS = 360         // une carte
 internal const val TURN_STEP = 45        // retard de la suivante

@@ -485,7 +485,7 @@ fun VGuide(
                 if (rows.isEmpty()) Text(tr("Nothing here yet."), color = Th.sub, fontSize = 15.sp, modifier = Modifier.align(Alignment.Center))
                 LazyRow(state = ls, userScrollEnabled = false, modifier = Modifier.width(w * V_COLS).fillMaxHeight()) {
                     itemsIndexed(rows, key = { _, c -> c.id }) { i, c ->
-                        VColumn(moment, (i - col0).coerceIn(0, V_COLS), c, topOf(c), if (i == selIdx) selRest else restOf(c, 0L), if (rootF && zone == Z_GRID && i == selIdx) selRow else -1, c.id == current?.id, recs, nowMs, w, h)
+                        VColumn(c, topOf(c), if (i == selIdx) selRest else restOf(c, 0L), if (rootF && zone == Z_GRID && i == selIdx) selRow else -1, c.id == current?.id, recs, nowMs, w, h)
                     }
                 }
             }
@@ -532,26 +532,15 @@ private object VGuideKeep { var moment = M_NOW; var skip = 0L }
 // Une chaîne : logo (rien derrière), programme du moment avec son image, puis les suivants, chacun sur sa tuile.
 // sel : 0 = l'image, 1, 2… = les lignes, -1 = la sélection est ailleurs.
 @Composable
-private fun VColumn(moment: Int, place: Int, c: Channel, pNow: Prog?, restNow: List<Prog>, sel: Int, playing: Boolean, recs: List<Rec>, nowMs: Long, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp) {
+private fun VColumn(c: Channel, p: Prog?, rest: List<Prog>, sel: Int, playing: Boolean, recs: List<Rec>, nowMs: Long, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp) {
     val ctx = LocalContext.current
     val picW = w - 16.dp
     val picH = picW * 9f / 16f + 4.dp
     val rowH = (h - 38.dp - picH) / (V_ROWS + 1)
-    // Autre moment : l'image se retourne, une colonne après l'autre (Turn.kt), le nouveau moment est au dos ; les textes changent en fondu.
-    val seen = remember { VSeen(moment, pNow, restNow) }
-    val from = remember(moment) { if (seen.moment == moment) null else VSeen(seen.moment, seen.p, seen.rest) }
-    val turn = remember(moment) { androidx.compose.animation.core.Animatable(if (from == null) 1f else 0f) }
-    LaunchedEffect(turn) { if (from != null) turn.animateTo(1f, androidx.compose.animation.core.tween(TURN_MS, delayMillis = place * TURN_STEP, easing = androidx.compose.animation.core.LinearEasing)) }
-    SideEffect { seen.moment = moment; seen.p = pNow; seen.rest = restNow }
-    val half by remember(turn) { derivedStateOf { turn.value > 0.5f } }
-    val turning by remember(turn) { derivedStateOf { turn.value < 1f } }
-    val p = if (half || from == null) pNow else from.p
-    val rest = if (half || from == null) restNow else from.rest
-    // Programme suivant dans le même moment : le haut de la colonne arrive en fondu.
+    // Changement de moment : le haut de la colonne arrive en fondu.
     val fresh = remember { booleanArrayOf(true) }
     val fade = remember(p?.start, p?.title) { androidx.compose.animation.core.Animatable(if (fresh[0]) 1f else 0.15f).also { fresh[0] = false } }
     LaunchedEffect(fade) { fade.animateTo(1f, androidx.compose.animation.core.tween(240)) }
-    fun words() = if (turning) (kotlin.math.abs(turn.value - 0.5f) * 3f).coerceIn(0f, 1f) else fade.value
     // Lignes qui défilent sous l'image : elles glissent d'un cran (touche maintenue : sans glissement, il repartirait de zéro à chaque fois).
     val head = rest.firstOrNull()?.start ?: 0L
     val last = remember { longArrayOf(-1L, 0L, -1L) }
@@ -578,19 +567,26 @@ private fun VColumn(moment: Int, place: Int, c: Channel, pNow: Prog?, restNow: L
                 .background(if (full) Th.focusBg else if (Th.atelier) (if (on) Color(0xFF1B1713) else Color(0xF5000000)) else if (on) Th.w(0x26) else Th.w(0x12))
                 .then(if (on) Modifier.glassFrame(sh, width = 2.5.dp) else if (Th.atelier) Modifier.pencilEdge(sh, 1f) else Modifier)
         ) {
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp).fillMaxWidth().height(picH - 4.dp)) {
-                    if (turning && from != null) VPic(c, from.p, full, nowMs, Modifier.graphicsLayer { turnFace(turn.value, false) })
-                    VPic(c, pNow, full, nowMs, Modifier.graphicsLayer { if (turning) turnFace(turn.value, true) else alpha = fade.value })
+            Column(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }) {
+                Box(Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp).fillMaxWidth().height(picH - 4.dp).clip(RoundedCornerShape(7.dp)).background(Th.cardBg)) {
+                    val alt: @Composable () -> Unit = { ArtBg(logo = c.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty()) }
+                    val pic = p?.icon.orEmpty()
+                    if (pic.isBlank()) alt()
+                    else androidx.compose.runtime.key(pic) {
+                        val rq = remember { coil.request.ImageRequest.Builder(ctx).data(pic).size(320, 180).precision(coil.size.Precision.INEXACT).build() }
+                        ProgPic(rq, Modifier.fillMaxSize()) { alt() }
+                    }
+                    if (p != null && p.start <= nowMs) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(if (full) 4.dp else 3.dp).background(if (full) Th.focusBg else Color(0x66000000)).background(if (full) Color(0x33000000) else Color.Transparent)) {
+                        // Sélection en bloc plein (Neon, Noir et blanc) : barre noire dessus, comme sur les cartes.
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(if (full) Th.focusText else Th.selPic))
+                    }
                 }
-                Box(Modifier.graphicsLayer { alpha = words() }) {
-                    if (p == null) Text(tr("No guide information"), color = if (full) Th.focusSub else Th.sub, fontSize = 13.sp, maxLines = 2, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
-                    else VText(c, p, true, full, recs, nowMs)
-                }
+                if (p == null) Text(tr("No guide information"), color = if (full) Th.focusSub else Th.sub, fontSize = 13.sp, maxLines = 2, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
+                else VText(c, p, true, full, recs, nowMs)
             }
         }
         // ----- La suite -----
-        Column(Modifier.fillMaxWidth().weight(1f).clipToBounds().graphicsLayer { alpha = words() }) {
+        Column(Modifier.fillMaxWidth().weight(1f).clipToBounds().graphicsLayer { alpha = fade.value }) {
             Column(Modifier.graphicsLayer { translationY = move.value * rowH.toPx() }) {
                 rest.forEachIndexed { k, q ->
                     val f = sel == k + 1
@@ -604,28 +600,6 @@ private fun VColumn(moment: Int, place: Int, c: Channel, pNow: Prog?, restNow: L
                     ) { VText(c, q, false, fl, recs, nowMs) }
                 }
             }
-        }
-    }
-}
-
-// Ce que la colonne montrait avant le changement de moment.
-private class VSeen(var moment: Int, var p: Prog?, var rest: List<Prog>)
-
-// L'image d'un programme et son avancement.
-@Composable
-private fun VPic(c: Channel, p: Prog?, full: Boolean, nowMs: Long, modifier: Modifier) {
-    val ctx = LocalContext.current
-    Box(modifier.fillMaxSize().clip(RoundedCornerShape(7.dp)).background(Th.cardBg)) {
-        val alt: @Composable () -> Unit = { ArtBg(logo = c.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty()) }
-        val pic = p?.icon.orEmpty()
-        if (pic.isBlank()) alt()
-        else androidx.compose.runtime.key(pic) {
-            val rq = remember { coil.request.ImageRequest.Builder(ctx).data(pic).size(320, 180).precision(coil.size.Precision.INEXACT).build() }
-            ProgPic(rq, Modifier.fillMaxSize()) { alt() }
-        }
-        if (p != null && p.start <= nowMs) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(if (full) 4.dp else 3.dp).background(if (full) Th.focusBg else Color(0x66000000)).background(if (full) Color(0x33000000) else Color.Transparent)) {
-            // Sélection en bloc plein (Neon, Noir et blanc) : barre noire dessus, comme sur les cartes.
-            Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(if (full) Th.focusText else Th.selPic))
         }
     }
 }
