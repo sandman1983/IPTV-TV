@@ -199,7 +199,7 @@ private fun RecCard(
 @Composable
 private fun SecHead(title: String, sub: String) {
     Row(Modifier.padding(start = 14.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
-        Text(trNav(title).uppercase(), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.pencilUnder())
+        Text(trNav(title).uppercase(), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text(tr(sub), color = Th.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp))
     }
 }

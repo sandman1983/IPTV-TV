@@ -2846,7 +2846,7 @@ fun Home(
                         Column(Modifier.homeFade(baseIdx + ri, ri > 0 && rows[ri - 1].header).then(ownBarScroll(colBar)).heightIn(min = rowH)) {
                             Text(
                                 catName(r.title).uppercase(), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 2.dp).pencilUnder()
+                                modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 2.dp)
                             )
                             CardRow(r.chans, epg, onPlay, { cardMenu(it, false) }, { rowFocus(baseIdx + ri - (if (ri > 0 && rows[ri - 1].header) 1 else 0)) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = rowNums.getOrElse(ri) { -1 }, reqs = rowReqs, ready = rowReady, rowTitle = r.title, colBar = colBar) { c, fo -> pvc.focus(c.id, fo); if (fo) heroFocus(c) }
                         }

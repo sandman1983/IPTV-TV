@@ -261,7 +261,7 @@ fun ChannelPage(
             if (ch != null) Column(Modifier.padding(start = 26.dp, top = 30.dp, bottom = 22.dp).width(410.dp).fillMaxHeight()) {
                 PageText(ch, shownP, if (showNums) numOf[ch.id] ?: 0 else 0, ch.id == current.id && upIdx < 0, nowMs, Modifier.weight(1f))
                 if (ups.isNotEmpty()) {
-                    Text(tr("Up next"), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp).pencilUnder())
+                    Text(tr("Up next"), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
                     Spacer(Modifier.height(4.dp))
                     LazyColumn(state = us, userScrollEnabled = false, modifier = Modifier.fillMaxWidth().height(26.dp * P_UPS)) {
                         itemsIndexed(ups) { i, p -> UpLine(ch, p, i == upIdx, recs, nowMs) }

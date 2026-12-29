@@ -243,14 +243,6 @@ fun Modifier.pencil(): Modifier = if (!Th.atelier) this else
         drawRect(Grain.mask, blendMode = BlendMode.DstIn)
     }
 
-// Caravage : trait de crayon sous un titre.
-fun Modifier.pencilUnder(): Modifier = if (!Th.atelier) this else drawWithCache {
-    val y = size.height + 1.dp.toPx()
-    val r = java.util.Random(size.width.toLong())
-    val p = List(9) { i -> Pair(size.width * i / 8f, y + (r.nextFloat() - 0.5f) * 1.4.dp.toPx() - i * 0.12.dp.toPx()) }.toPath()
-    onDrawBehind { drawPath(p, Color(0xFFC6C1B7), style = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round)) }
-}
-
 // Partie remplie d'une barre d'avancement : ocre dans Caravage.
 fun Modifier.barPaint(c: Color): Modifier = if (Th.atelier && c == Th.bar) background(Grain.ochre) else background(c)
 
