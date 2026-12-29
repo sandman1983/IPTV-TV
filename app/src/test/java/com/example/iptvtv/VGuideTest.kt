@@ -32,22 +32,13 @@ class VGuideTest {
         assertEquals(listOf(0, 2), moments(day + 22 * h, day))
         assertEquals(listOf(0, 1, 2), moments(day + 1 * h, day))
     }
-    @Test fun `every column shows what is on at the reached time`() {
-        assertEquals(2, onAt(l, day + 20 * h + 5 * m))              // début exact : le programme qui commence
-        assertEquals(2, onAt(l, day + 21 * h))                      // toujours à l'antenne
-        assertEquals(6, onAt(l, day + 43 * h + 30 * m))             // trou dans le guide : le suivant
-        assertEquals(-1, onAt(l, day + 60 * h))                     // après la fin du guide
-        assertEquals(1, onAt(listOf(p(10 * h, 12 * h), p(11 * h, 13 * h)), day + 11 * h))   // chevauchement
-        assertEquals(-1, onAt(emptyList(), day))
-    }
-    @Test fun `the moment lights up by itself`() {
-        val now = day + 15 * h
-        assertEquals(M_TONIGHT, momentAt(0L, M_TONIGHT, now, day))
-        assertEquals(M_NOW, momentAt(day + 18 * h, M_NOW, now, day))
-        assertEquals(M_TONIGHT, momentAt(day + 21 * h, M_NOW, now, day))
-        assertEquals(-1, momentAt(day + 33 * h, M_NOW, now, day))
-        assertEquals(M_TOMORROW_NIGHT, momentAt(day + 45 * h, M_NOW, now, day))
-        assertEquals(M_NOW, momentAt(day + 23 * h, M_NOW, day + 22 * h, day))   // « Ce soir » n'est plus proposé
+    @Test fun `what comes next is listed under the picture`() {
+        val s = l.map { it.first }
+        assertEquals(listOf(1, 2, 3, 4), nextRows(s, 0, 0L, 4))
+        assertEquals(listOf(3, 4, 5, 6), nextRows(s, 2, 0L, 4))                     // ce soir : la suite du film
+        assertEquals(listOf(4, 5, 6, 7), nextRows(s, 0, day + 23 * h, 4))           // colonne défilée : l'image reste, la suite avance
+        assertEquals(listOf(7), nextRows(s, 6, 0L, 4))
+        assertEquals(emptyList<Int>(), nextRows(s, -1, 0L, 4))
     }
     @Test fun `short durations`() {
         assertEquals("45 min", vDur(45 * m)); assertEquals("2 h", vDur(2 * h)); assertEquals("1 h 05", vDur(h + 5 * m)); assertEquals("1 h 43", vDur(h + 43 * m))
