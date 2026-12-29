@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -68,9 +69,25 @@ internal fun momentTop(progs: List<LongRange>, moment: Int, now: Long, midnight:
     }
 }
 
-// Droite / Gauche : ligne de la chaîne voisine la plus proche de l'heure gardée ; depuis l'image du haut, on reste sur l'image du haut.
-internal fun nearRow(starts: List<Long>, ref: Long, fromTop: Boolean): Int =
-    if (starts.isEmpty()) -1 else if (fromTop) 0 else starts.indices.minByOrNull { kotlin.math.abs(starts[it] - ref) } ?: 0
+// Programme à l'antenne à l'heure t (index) ; entre deux programmes : le suivant ; après la fin du guide : -1.
+// Horaires qui se chevauchent : le dernier commencé, sinon Bas resterait bloqué dessus.
+internal fun onAt(progs: List<LongRange>, t: Long): Int {
+    val i = progs.indexOfLast { it.first <= t }
+    return if (i >= 0 && progs[i].last > t) i else progs.indexOfFirst { it.first > t }
+}
+
+// Moment allumé en haut quand on a avancé jusqu'à l'heure t (0 : resté sur le moment choisi) ; -1 : aucun (demain en journée…).
+internal fun momentAt(t: Long, base: Int, now: Long, midnight: Long): Int {
+    if (t == 0L) return base
+    val eve = 19 * HOUR + 45 * MIN
+    val m = when {
+        t >= midnight + eve && t < midnight + DAY + 2 * HOUR -> M_TONIGHT
+        t >= midnight + DAY + eve && t < midnight + 2 * DAY + 2 * HOUR -> M_TOMORROW_NIGHT
+        t < midnight + eve -> M_NOW
+        else -> -1
+    }
+    return if (m == M_TONIGHT && m !in moments(now, midnight)) M_NOW else m
+}
 
 private fun midnightOf(t: Long): Long = Calendar.getInstance().run {
     timeInMillis = t; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0); timeInMillis
@@ -116,8 +133,8 @@ private const val Z_BAR = 0
 private const val Z_MOM = 1
 private const val Z_GRID = 2
 
-// Guide vertical : les chaînes côte à côte, leurs programmes de haut en bas (le premier avec son image, ou celui qu'on a choisi).
-// Le programme choisi ouvre son image dans la colonne ; les autres restent sur trois lignes (heure, titre sur deux lignes).
+// Guide vertical : les chaînes côte à côte, leurs programmes de haut en bas (le premier avec son image).
+// La sélection reste en haut, sur l'image : c'est le temps qui avance (Bas), pour toutes les chaînes à la fois.
 // Haut : moments (en cours, ce soir, demain soir) puis catégories ; Gauche sur la première chaîne : menu ; OK : comme la grille ; ≡ / Info : détails.
 @Composable
 fun VGuide(
@@ -162,19 +179,22 @@ fun VGuide(
     val moms = moments(nowMs, midnight)
     var moment by remember { mutableStateOf(if (kept && !switched) VGuideKeep.moment else M_NOW) }
     if (moment !in moms) moment = M_NOW
-    // Colonnes descendues plus bas que le moment choisi : heure du premier programme montré.
-    val moved = remember { mutableStateMapOf<Int, Long>() }
+    // Le temps avance, pas la sélection : heure atteinte avec Bas (0 : le moment choisi). Toutes les colonnes montrent leur programme de cette heure ;
+    // la chaîne choisie tout de suite, les autres (calm) quand on s'arrête.
+    var time by remember { mutableStateOf(if (kept) GuideState.kProg.let { if (it <= System.currentTimeMillis()) 0L else it } else 0L) }
+    var calm by remember { mutableStateOf(time) }
+    LaunchedEffect(time) { if (calm != time) { delay(350); calm = time } }
+    if (time != 0L && time <= nowMs && moment == M_NOW) { time = 0L; calm = 0L }
     fun baseTop(c: Channel): Int = momentTop(progsOf(c).map { it.start..it.stop }, moment, nowMs, midnight)
-    fun topOf(c: Channel): Int = moved[c.id]?.let { s -> progsOf(c).indexOfFirst { it.start >= s }.takeIf { it >= 0 } } ?: baseTop(c)
-    fun shownOf(c: Channel): List<Prog> = topOf(c).let { t -> if (t < 0) emptyList() else progsOf(c).drop(t).take(V_ROWS + 1) }
+    fun topOf(c: Channel, t: Long): Int = if (t == 0L) baseTop(c) else onAt(progsOf(c).map { it.start..it.stop }, t)
+    fun shownOf(c: Channel, t: Long): List<Prog> = topOf(c, t).let { k -> if (k < 0) emptyList() else progsOf(c).drop(k).take(V_ROWS + 1) }
+    val lit = momentAt(time, moment, nowMs, midnight)
 
-    // Chaîne choisie (par son id ; disparue : sa voisine) et programme choisi (par son heure de début ; 0 = celui du haut).
+    // Chaîne choisie (par son id ; disparue : sa voisine) ; son programme est toujours celui du haut, avec l'image.
     var selId by remember {
         val id = if (kept) GuideState.kCh else current?.id
         mutableStateOf(rows.firstOrNull { it.id == id }?.id ?: rows.firstOrNull { it.id == current?.id }?.id ?: rows.firstOrNull()?.id ?: Int.MIN_VALUE)
     }
-    var selAt by remember { mutableStateOf(if (kept) GuideState.kProg else 0L) }
-    val refT = remember { longArrayOf(0L) }      // heure gardée pendant Gauche / Droite
     val prev = remember { arrayOf(rows) }
     var selIdx = rows.indexOfFirst { it.id == selId }
     if (selIdx < 0 && rows.isNotEmpty()) {
@@ -182,21 +202,17 @@ fun VGuide(
         val ids = rows.map { it.id }.toHashSet()
         val nb = if (pi >= 0) (old.drop(pi + 1).firstOrNull { it.id in ids } ?: old.take(pi).lastOrNull { it.id in ids }) else null
         selId = nb?.id ?: rows.first().id
-        selAt = 0L
         selIdx = rows.indexOfFirst { it.id == selId }.coerceAtLeast(0)
     }
     if (selIdx >= 0) prev[0] = rows
     val selCh = rows.getOrNull(selIdx)
-    val selShown = selCh?.let { shownOf(it) }.orEmpty()
-    // Programme fini entre-temps : la ligne qui a pris sa place.
-    val selRow = if (selAt == 0L) 0 else selShown.indexOfFirst { it.start >= selAt }.let { if (it < 0) (selShown.size - 1).coerceAtLeast(0) else it }
-    val selP = selShown.getOrNull(selRow)
+    val selP = selCh?.let { shownOf(it, time) }?.firstOrNull()
 
     DisposableEffect(Unit) {
         onDispose {
             if (!GuideSwitch.on) {
                 GuideState.keep = !played[0]
-                GuideState.kCat = cat; GuideState.kCh = selId; GuideState.kProg = selAt; GuideState.kH = 0
+                GuideState.kCat = cat; GuideState.kCh = selId; GuideState.kProg = time; GuideState.kH = 0
                 GuideState.kIdx = (selIdx - 3).coerceAtLeast(0); GuideState.kOff = 0
                 VGuideKeep.moment = moment
             }
@@ -208,7 +224,7 @@ fun VGuide(
     var zone by remember { mutableStateOf(if (switched) Z_BAR else Z_GRID) }
     var chip by remember { mutableStateOf(if (switched) -1 else 0) }
     fun startOf(c: String): Int = listFor(c).let { l -> if (l.any { it.id == current?.id }) current!!.id else l.firstOrNull()?.id ?: Int.MIN_VALUE }
-    fun openCat(c: String) { if (c != cat) { cat = c; moved.clear(); selId = startOf(c); selAt = 0L } }
+    fun openCat(c: String) { if (c != cat) { cat = c; selId = startOf(c); calm = time } }
     LaunchedEffect(want, cats) { if (want.isNotEmpty() && want in cats) { openCat(want); chip = chips.indexOf(want).coerceAtLeast(0); want = "" } }
     LaunchedEffect(chip, zone) {
         if (zone != Z_BAR) return@LaunchedEffect
@@ -227,8 +243,10 @@ fun VGuide(
         chipBar.run(this, cs, (chip - 2).coerceAtLeast(0))
     }
     var momAt by remember { mutableStateOf(moment) }     // moment sous la sélection (ouvert après la même petite pause)
-    fun openMoment(m: Int) { if (m != moment) { moment = m; moved.clear(); selAt = 0L } }
-    LaunchedEffect(momAt, zone) { if (zone == Z_MOM && momAt != moment) { delay(300); openMoment(momAt) } }
+    var momIn by remember { mutableStateOf(moment) }     // moment où l'on est arrivé : y rester ne change pas l'heure atteinte
+    fun toMoments() { momAt = if (lit in moms) lit else moment; momIn = momAt; zone = Z_MOM }
+    fun openMoment(m: Int) { if (m != momIn) { moment = m; time = 0L; calm = 0L; momIn = m } }
+    LaunchedEffect(momAt, zone) { if (zone == Z_MOM && momAt != momIn) { delay(300); openMoment(momAt) } }
 
     // ----- Colonnes : la chaîne choisie garde toujours une voisine visible de chaque côté -----
     var colPx by remember { mutableStateOf(0) }
@@ -259,15 +277,11 @@ fun VGuide(
             }
         }
     }
-    // Images de la colonne choisie prêtes d'avance : elles s'ouvrent l'une après l'autre.
-    LaunchedEffect(selCh?.id, moment, selCh?.let { moved[it.id] }) {
-        delay(300)
-        PicPrefetch.run(ctx, selShown.mapNotNull { it.icon }.filter { it.isNotBlank() })
-    }
-    // Images prêtes d'avance : colonnes à l'écran, puis les suivantes.
-    LaunchedEffect(col0, moment, rows) {
-        delay(250)
-        PicPrefetch.run(ctx, (rows.drop(col0).take(V_COLS + 3) + rows.take(col0).takeLast(2)).mapNotNull { shownOf(it).firstOrNull()?.icon }.filter { it.isNotBlank() })
+    // Images prêtes d'avance : les suivantes de la chaîne choisie, puis celles des autres colonnes à la même heure.
+    LaunchedEffect(col0, moment, rows, time, selCh?.id) {
+        delay(120)
+        val near = rows.drop(col0).take(V_COLS + 2) + rows.take(col0).takeLast(1)
+        PicPrefetch.run(ctx, ((selCh?.let { shownOf(it, time) }.orEmpty().take(3)) + near.mapNotNull { shownOf(it, time).firstOrNull() }).map { it.icon }.filter { it.isNotBlank() }.distinct())
     }
 
     // ----- Menus, comme la grille -----
@@ -328,33 +342,27 @@ fun VGuide(
         val lh = if (live) hit?.takeIf { it.first == p.start }?.second ?: LiveVod.quick(p, around(c)) else null
         if (lh != null) liveVodFor = Triple(c, p, lh) else play(c)
     }
+    // Droite / Gauche : la chaîne voisine, à la même heure.
     fun side(d: Int) {
         val n = rows.getOrNull(selIdx + d) ?: return
-        val sh = shownOf(n)
-        val r = nearRow(sh.map { it.start }, refT[0].takeIf { it > 0L } ?: selP?.start ?: nowMs, selRow == 0)
+        calm = time
         selId = n.id
-        selAt = if (r <= 0) 0L else sh[r].start
     }
-    fun vert(d: Int) {
+    // Bas : programme suivant de la chaîne (il monte sous le cadre) ; Haut : le précédent, puis les moments.
+    fun vert(d: Int, first: Boolean) {
         val c = selCh ?: return
         val all = progsOf(c)
-        val top = topOf(c)
-        if (d < 0 && (selRow == 0 || selP == null)) {
-            // Colonne descendue : elle remonte ; sinon on passe aux moments (toujours sur le moment ouvert).
-            if (top > baseTop(c) && moved[c.id] != null) {
-                val t = top - 1
-                if (t <= baseTop(c)) moved.remove(c.id) else moved[c.id] = all[t].start
-                selAt = 0L
-                refT[0] = all[t].start
-            } else { momAt = moment; zone = Z_MOM }
+        val top = topOf(c, time)
+        if (d > 0) {
+            val cur = all.getOrNull(top) ?: return
+            time = (all.drop(top + 1).firstOrNull { it.start > cur.start } ?: return).start
             return
         }
-        if (top < 0) return
-        val i = top + selRow + d
-        val p = all.getOrNull(i) ?: return
-        if (selRow + d > V_ROWS) moved[c.id] = all[top + 1].start      // dernière ligne : la colonne avance d'un programme
-        selAt = if (i == topOf(c)) 0L else p.start
-        refT[0] = p.start
+        val base = baseTop(c)
+        if (time == 0L || (top >= 0 && top <= base)) { if (first) toMoments(); return }
+        val at = all.getOrNull(top)?.start ?: Long.MAX_VALUE
+        val i = all.indexOfLast { it.start < at }
+        time = if (i <= base || i < 0) 0L else all[i].start
     }
 
     Box(Modifier.fillMaxSize().background(Th.night(0xE6))) {
@@ -415,12 +423,12 @@ fun VGuide(
                         }
                         k == Key.DirectionDown -> {
                             when (zone) {
-                                Z_GRID -> vert(1)
+                                Z_GRID -> vert(1, true)
                                 Z_MOM -> if (rc == 0) { openMoment(momAt); zone = Z_GRID }
                                 else -> if (rc == 0) {
                                     val c = chips.getOrNull(chip)
                                     if (c != null && c != "#co" && !isLocked(c)) openCat(c)
-                                    momAt = moment; zone = Z_MOM
+                                    toMoments()
                                 }
                             }
                             true
@@ -428,7 +436,7 @@ fun VGuide(
                         k == Key.DirectionUp -> {
                             when (zone) {
                                 // Touche maintenue : on s'arrête en haut de la colonne.
-                                Z_GRID -> if (rc == 0 || selRow > 0) vert(-1)
+                                Z_GRID -> vert(-1, rc == 0)
                                 Z_MOM -> if (rc == 0) toBar()
                                 else -> Unit
                             }
@@ -466,7 +474,7 @@ fun VGuide(
             Row(Modifier.fillMaxWidth().height(28.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 for (m in moms) {
                     val f = rootF && zone == Z_MOM && m == momAt
-                    val on = m == moment
+                    val on = m == lit
                     Box(
                         Modifier.padding(horizontal = 3.dp).clip(RoundedCornerShape(12.dp))
                             .then(if (f) Modifier.background(pillFill()).cloth(true).glassFrame(RoundedCornerShape(12.dp), width = 2.dp) else Modifier)
@@ -488,7 +496,7 @@ fun VGuide(
                 if (rows.isEmpty()) Text(tr("Nothing here yet."), color = Th.sub, fontSize = 15.sp, modifier = Modifier.align(Alignment.Center))
                 LazyRow(state = ls, userScrollEnabled = false, modifier = Modifier.width(w * V_COLS).fillMaxHeight()) {
                     itemsIndexed(rows, key = { _, c -> c.id }) { i, c ->
-                        VColumn(c, shownOf(c), if (rootF && zone == Z_GRID && i == selIdx) selRow else -1, c.id == current?.id, recs, nowMs, w, h)
+                        VColumn(c, shownOf(c, if (i == selIdx) time else calm), i == selIdx, rootF && zone == Z_GRID && i == selIdx, c.id == current?.id, recs, nowMs, w, h)
                     }
                 }
             }
@@ -532,19 +540,27 @@ fun VGuide(
 // Moment ouvert, gardé avec le reste quand on revient de Recherche / Réglages.
 private object VGuideKeep { var moment = M_NOW }
 
-// Une chaîne : logo (rien derrière), puis ses programmes. L'image est ouverte sur le programme choisi (sinon sur le premier) :
-// elle glisse avec la sélection, la hauteur totale ne change pas.
+// Une chaîne : logo (rien derrière), programme du haut avec son image, puis les suivants, chacun sur sa tuile.
+// near : chaîne choisie (ses programmes montent ou descendent d'une ligne) ; les autres changent en fondu. on : cadre de sélection.
 @Composable
-private fun VColumn(c: Channel, progs: List<Prog>, sel: Int, playing: Boolean, recs: List<Rec>, nowMs: Long, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp) {
+private fun VColumn(c: Channel, progs: List<Prog>, near: Boolean, on: Boolean, playing: Boolean, recs: List<Rec>, nowMs: Long, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp) {
+    val ctx = LocalContext.current
     val picW = w - 16.dp
     val picH = picW * 9f / 16f + 4.dp
     val rowH = (h - 38.dp - picH) / (V_ROWS + 1)
-    val target = sel.coerceAtLeast(0).toFloat()
-    val at = remember { androidx.compose.animation.core.Animatable(target) }
-    LaunchedEffect(target) {
-        // Ligne voisine : l'image glisse ; plus loin (arrivée dans la colonne, retour en haut) : directement en place.
-        if (kotlin.math.abs(target - at.value) > 1.6f) at.snapTo(target) else at.animateTo(target, androidx.compose.animation.core.tween(150))
+    val head = progs.firstOrNull()?.start ?: 0L
+    // Changement de programme : décalage de départ choisi tout de suite (sinon une image arrivait déjà en place, puis reculait).
+    // Touche maintenue : pas de glissement, il repartirait de zéro à chaque programme.
+    val last = remember { longArrayOf(-1L, 0L) }
+    val move = remember(head) {
+        val t = System.currentTimeMillis()
+        val quick = t - last[1] < 170L
+        val v = if (last[0] < 0L || last[0] == head || quick) 0f else if (head > last[0]) 1f else -1f
+        last[0] = head; last[1] = t
+        androidx.compose.animation.core.Animatable(v) to near
     }
+    LaunchedEffect(move) { move.first.animateTo(0f, androidx.compose.animation.core.tween(if (move.second) 170 else 320)) }
+    val slides = move.second
     Column(Modifier.width(w).fillMaxHeight().padding(horizontal = 4.dp)) {
         Row(Modifier.fillMaxWidth().height(38.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             if (c.icon.isNotBlank()) EvenLogo(c.icon, c.invert, 76.dp, 36.dp, ax = 0.5f, ay = 0.5f)
@@ -552,68 +568,68 @@ private fun VColumn(c: Channel, progs: List<Prog>, sel: Int, playing: Boolean, r
             // Chaîne en cours de lecture : les 3 petites barres.
             if (playing) { Spacer(Modifier.width(8.dp)); EqBars() }
         }
-        if (progs.isEmpty()) {
-            Box(Modifier.padding(4.dp).width(picW).height(picH - 4.dp).clip(RoundedCornerShape(7.dp)).background(Th.cardBg)) { ArtBg(logo = c.icon, cat = "", title = "") }
-            Text(tr("No guide information"), color = Th.sub, fontSize = 13.sp, maxLines = 2, modifier = Modifier.padding(horizontal = 7.dp))
+        // ----- Programme du haut : la tuile et le cadre ne bougent pas, seul le contenu change -----
+        val full = on && Th.solidFocus
+        val sh = RoundedCornerShape(10.dp)
+        val p = progs.firstOrNull()
+        Box(
+            Modifier.fillMaxWidth().height(rowH + picH).padding(vertical = 1.5.dp).clip(sh)
+                .background(if (full) Th.focusBg else if (on) Th.w(0x26) else Th.w(0x12))
+                .then(if (on) Modifier.glassFrame(sh, width = 2.5.dp) else Modifier)
+        ) {
+            Column(Modifier.fillMaxSize().graphicsLayer {
+                val v = move.first.value
+                if (slides) { translationY = v * 16.dp.toPx(); alpha = 1f - 0.7f * kotlin.math.abs(v) } else { alpha = 1f - 0.85f * kotlin.math.abs(v) }
+            }) {
+                Box(Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp).fillMaxWidth().height(picH - 4.dp).clip(RoundedCornerShape(7.dp)).background(Th.cardBg)) {
+                    val alt: @Composable () -> Unit = { ArtBg(logo = c.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty()) }
+                    val pic = p?.icon.orEmpty()
+                    if (pic.isBlank()) alt()
+                    else androidx.compose.runtime.key(pic) {
+                        val rq = remember { coil.request.ImageRequest.Builder(ctx).data(pic).size(320, 180).precision(coil.size.Precision.INEXACT).build() }
+                        ProgPic(rq, Modifier.fillMaxSize()) { alt() }
+                    }
+                    if (p != null && p.start <= nowMs) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x66000000))) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(Th.selPic))
+                    }
+                }
+                if (p == null) Text(tr("No guide information"), color = if (full) Th.focusSub else Th.sub, fontSize = 13.sp, maxLines = 2, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp))
+                else VText(c, p, true, full, recs, nowMs)
+            }
         }
-        progs.forEachIndexed { k, p ->
-            androidx.compose.runtime.key(p.start) { VProg(c, p, sel == k, k > 0, openPart(k, at.value), recs, nowMs, picW, picH, rowH) }
+        // ----- Les suivants, une tuile claire chacun -----
+        Column(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
+            Column(Modifier.graphicsLayer { val v = move.first.value; if (slides) { translationY = v * rowH.toPx() } else { alpha = 1f - 0.85f * kotlin.math.abs(v) } }) {
+                progs.drop(1).forEach { q ->
+                    Box(Modifier.fillMaxWidth().height(rowH).padding(vertical = 1.5.dp).clip(RoundedCornerShape(8.dp)).background(Th.w(0x12))) { VText(c, q, false, false, recs, nowMs) }
+                }
+            }
         }
     }
 }
 
-// Part d'ouverture de l'image de la ligne k quand l'image est en « at » (entre deux lignes pendant le glissement) : la somme fait toujours 1.
-internal fun openPart(k: Int, at: Float): Float = (1f - kotlin.math.abs(k - at)).coerceIn(0f, 1f)
-
-// Un programme : son image si elle est ouverte, l'heure et le genre, puis le titre sur deux lignes au plus.
+// Heure et durée (le genre manque sur beaucoup de chaînes : il reste dans Info), puis le titre sur deux lignes au plus.
 @Composable
-private fun VProg(
-    c: Channel, p: Prog, on: Boolean, line: Boolean, open: Float, recs: List<Rec>, nowMs: Long,
-    picW: androidx.compose.ui.unit.Dp, picH: androidx.compose.ui.unit.Dp, rowH: androidx.compose.ui.unit.Dp
-) {
-    val ctx = LocalContext.current
-    val full = on && Th.solidFocus
-    val ink = if (full) Th.focusText else Th.text
-    val sub = if (full) Th.focusSub else Th.sub
-    val sh = RoundedCornerShape(9.dp)
-    Box(Modifier.fillMaxWidth().height(rowH + picH * open)) {
-        if (line && !on) Box(Modifier.align(Alignment.TopCenter).padding(horizontal = 6.dp).fillMaxWidth().height(1.dp).background(Th.text.copy(alpha = 0.10f)))
-        Column(
-            Modifier.padding(vertical = 1.5.dp).fillMaxSize().clip(sh)
-                .background(if (full) Th.focusBg else if (on) Th.w(0x22) else Color.Transparent)
-                .then(if (on) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
-        ) {
-            if (open > 0.02f) Box(Modifier.padding(horizontal = 4.dp).fillMaxWidth().height(picH * open).padding(top = 4.dp * open)) {
-                val ps = RoundedCornerShape(7.dp)
-                Box(Modifier.width(picW).fillMaxHeight().clip(ps).background(Th.cardBg).then(if (on) Modifier else Modifier.glassEdge(ps))) {
-                    val alt: @Composable () -> Unit = { ArtBg(logo = c.icon, cat = p.cat, title = p.title) }
-                    if (p.icon.isBlank()) alt()
-                    else {
-                        val rq = remember(p.icon) { coil.request.ImageRequest.Builder(ctx).data(p.icon).size(320, 180).precision(coil.size.Precision.INEXACT).build() }
-                        ProgPic(rq, Modifier.fillMaxSize()) { alt() }
-                    }
-                    if (p.start <= nowMs) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x66000000))) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(Th.selPic))
-                    }
-                }
-            }
-            Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 7.dp), verticalArrangement = Arrangement.Center) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (p.start <= nowMs) tr("Started " + own(barDur(nowMs - p.start)) + " ago") else hm(p.start),
-                        color = if (full) Th.focusText else Th.time, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false
-                    )
-                    Text(
-                        "  " + p.cat.ifBlank { barDur(p.stop - p.start) }, color = sub, fontSize = 11.sp, lineHeight = 14.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
-                    )
-                    val id = "${c.id}_${p.start}"
-                    if (recs.any { it.id == id + "_rec" && (it.state == "scheduled" || it.state == "recording") }) RecMark(c.id, p, Modifier.padding(start = 6.dp), onLight = full)
-                    if (recs.any { it.id == id + "_rem" && it.state == "scheduled" }) UpMark(if (full) Th.focusText else Th.sel, Modifier.padding(start = 6.dp))
-                }
-                // Même graisse choisi ou non : le titre ne change pas de coupe.
-                Text(p.title, color = ink, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
+private fun VText(c: Channel, p: Prog, top: Boolean, full: Boolean, recs: List<Rec>, nowMs: Long) {
+    Column(Modifier.fillMaxWidth().padding(start = 7.dp, end = 7.dp, top = 3.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // Tout en haut, un autre jour (après la nuit) : le jour devant l'heure.
+            val far = top && p.start >= midnightOf(nowMs) + DAY + 5 * HOUR
+            Text(
+                if (p.start <= nowMs) tr("Started " + own(barDur(nowMs - p.start)) + " ago") else if (far) "${dayLabel(p.start, nowMs)} ${hm(p.start)}" else hm(p.start),
+                color = if (full) Th.focusText else Th.time, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false
+            )
+            Text(
+                "  " + barDur(p.stop - p.start), color = if (full) Th.focusSub else Th.sub, fontSize = 11.sp, lineHeight = 14.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+            )
+            val id = "${c.id}_${p.start}"
+            if (recs.any { it.id == id + "_rec" && (it.state == "scheduled" || it.state == "recording") }) RecMark(c.id, p, Modifier.padding(start = 6.dp), onLight = full)
+            if (recs.any { it.id == id + "_rem" && it.state == "scheduled" }) UpMark(if (full) Th.focusText else Th.sel, Modifier.padding(start = 6.dp))
         }
+        Text(
+            p.title, color = if (full) Th.focusText else Th.text, fontSize = 13.sp, lineHeight = 15.sp,
+            fontWeight = if (top) FontWeight.Bold else FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis
+        )
     }
 }
