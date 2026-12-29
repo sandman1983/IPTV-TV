@@ -1121,10 +1121,11 @@ private fun SearchTab(label: String, count: String, sel: Boolean, req: FocusRequ
     var f by remember { mutableStateOf(false) }
     // Passer sur un onglet l'ouvre (comme avant) ; même pastille et soulignement que le Replay et le guide.
     Box(
-        Modifier.padding(horizontal = 2.dp).focusRequester(req)
+        // Marges courtes : « Enregistrements » et son nombre tiennent sur la ligne.
+        Modifier.padding(horizontal = 1.dp).focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
             .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onFocus() }
-    ) { PillTab(tr(label), sel, f, suffix = count, hPad = 13.dp, follows = false) }
+    ) { PillTab(tr(label), sel, f, suffix = count, hPad = 8.dp, follows = false) }
 }
 
 @Composable
@@ -1479,7 +1480,9 @@ fun SearchScreen(
                             }
                         }
                         else -> itemsIndexed(recRes.take(60), key = { _, it -> it.id }) { ix, r ->
-                            val c = chans.firstOrNull { it.id == r.chId }
+                            // Chaîne d'un autre pays (absente de la liste affichée) ou supprimée : nom et logo gardés avec l'enregistrement.
+                            val ch0 = chans.firstOrNull { it.id == r.chId }
+                            val c = if (ch0 == null) Channel(r.chId, r.chName, r.logo, "", "") else if (ch0.icon.isBlank() && r.logo.isNotBlank()) ch0.copy(icon = r.logo) else ch0
                             Box(Modifier.focusRequester(resReq(ix))) {
                             SearchRow(
                                 c, 0, r.title, "${hm(r.start)} – ${hm(r.stop)}  ·  ${tr(r.state)}",

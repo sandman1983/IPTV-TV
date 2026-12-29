@@ -19,8 +19,6 @@ class VGuideTest {
         val now = day + 19 * h
         assertEquals(0, momentTop(l, M_NOW, now, day))
         assertEquals(2, momentTop(l, M_TONIGHT, now, day))          // le film, pas la météo
-        assertEquals(4, momentTop(l, M_NIGHT, now, day))
-        assertEquals(5, momentTop(l, M_TOMORROW, now, day))
         assertEquals(6, momentTop(l, M_TOMORROW_NIGHT, now, day))
     }
     @Test fun `a long programme across the evening is still found and an empty guide is not a crash`() {
@@ -30,9 +28,14 @@ class VGuideTest {
         assertEquals(-1, momentTop(listOf(p(18 * h, 23 * h)), M_TOMORROW_NIGHT, day + 18 * h, day))
     }
     @Test fun `past moments leave the bar`() {
-        assertEquals(listOf(0, 1, 2, 3, 4), moments(day + 10 * h, day))
-        assertEquals(listOf(0, 2, 3, 4), moments(day + 22 * h, day))
-        assertEquals(listOf(0, 1, 3, 4), moments(day + 1 * h, day))
+        assertEquals(listOf(0, 1, 2), moments(day + 10 * h, day))
+        assertEquals(listOf(0, 2), moments(day + 22 * h, day))
+        assertEquals(listOf(0, 1, 2), moments(day + 1 * h, day))
+    }
+    @Test fun `the picture follows the selection and the column keeps its height`() {
+        assertEquals(1f, openPart(3, 3f), 0f)
+        assertEquals(0f, openPart(2, 3f), 0f)
+        for (a in listOf(0f, 0.3f, 1.5f, 4.9f, 5f)) assertEquals(1f, (0..5).map { openPart(it, a) }.sum(), 0.0001f)
     }
     @Test fun `left and right land on the closest time`() {
         assertEquals(1, nearRow(listOf(100L, 200L, 300L), 210L, false))

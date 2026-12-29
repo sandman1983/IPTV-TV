@@ -2,7 +2,6 @@ package com.example.iptvtv
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -44,17 +43,14 @@ import java.util.Calendar
 // ----- Moments de la soirée (purs, testés) -----
 internal const val M_NOW = 0
 internal const val M_TONIGHT = 1
-internal const val M_NIGHT = 2
-internal const val M_TOMORROW = 3
-internal const val M_TOMORROW_NIGHT = 4
+internal const val M_TOMORROW_NIGHT = 2
 private const val MIN = 60_000L
 private const val HOUR = 60 * MIN
 private const val DAY = 24 * HOUR
 
 // Moments proposés, dans l'ordre du temps. midnight : minuit d'aujourd'hui (début du jour).
 internal fun moments(now: Long, midnight: Long): List<Int> = listOfNotNull(
-    M_NOW, M_TONIGHT.takeIf { now < midnight + 21 * HOUR + 30 * MIN },
-    M_NIGHT.takeIf { now > midnight + 5 * HOUR && now < midnight + 23 * HOUR + 45 * MIN }, M_TOMORROW, M_TOMORROW_NIGHT
+    M_NOW, M_TONIGHT.takeIf { now < midnight + 21 * HOUR + 30 * MIN }, M_TOMORROW_NIGHT
 )
 
 // Premier programme montré pour ce moment (index dans la liste, qui commence au programme en cours) ; -1 : rien dans le guide.
@@ -67,8 +63,6 @@ internal fun momentTop(progs: List<LongRange>, moment: Int, now: Long, midnight:
     }
     return when (moment) {
         M_TONIGHT -> evening(midnight)
-        M_NIGHT -> progs.indexOfFirst { it.first >= midnight + 23 * HOUR + 30 * MIN }.let { i -> if (i >= 0) i else progs.indexOfFirst { it.last > midnight + DAY } }
-        M_TOMORROW -> progs.indexOfFirst { it.last > midnight + DAY + 8 * HOUR }
         M_TOMORROW_NIGHT -> evening(midnight + DAY)
         else -> if (progs.isEmpty()) -1 else 0
     }
@@ -117,13 +111,14 @@ fun GuideSwitchIcon(focused: Boolean, modifier: Modifier = Modifier) {
 }
 
 private const val V_COLS = 5       // chaînes à l'écran
-private const val V_ROWS = 5       // programmes sous l'image
+private const val V_ROWS = 5       // programmes en plus de celui qui montre son image
 private const val Z_BAR = 0
 private const val Z_MOM = 1
 private const val Z_GRID = 2
 
-// Guide vertical : les chaînes côte à côte, leurs programmes de haut en bas (le premier avec son image).
-// Haut : moments (en cours, soir, nuit, demain) puis catégories ; Gauche sur la première chaîne : menu ; OK : comme la grille ; ≡ / Info : détails.
+// Guide vertical : les chaînes côte à côte, leurs programmes de haut en bas (le premier avec son image, ou celui qu'on a choisi).
+// Le programme choisi ouvre son image dans la colonne ; les autres restent sur trois lignes (heure, titre sur deux lignes).
+// Haut : moments (en cours, ce soir, demain soir) puis catégories ; Gauche sur la première chaîne : menu ; OK : comme la grille ; ≡ / Info : détails.
 @Composable
 fun VGuide(
     chans: List<Channel>, epg: Epg, current: Channel?, recs: List<Rec>, remOn: Boolean,
@@ -263,6 +258,11 @@ fun VGuide(
                 if (c == 0f) break
             }
         }
+    }
+    // Images de la colonne choisie prêtes d'avance : elles s'ouvrent l'une après l'autre.
+    LaunchedEffect(selCh?.id, moment, selCh?.let { moved[it.id] }) {
+        delay(300)
+        PicPrefetch.run(ctx, selShown.mapNotNull { it.icon }.filter { it.isNotBlank() })
     }
     // Images prêtes d'avance : colonnes à l'écran, puis les suivantes.
     LaunchedEffect(col0, moment, rows) {
@@ -473,7 +473,7 @@ fun VGuide(
                             .padding(horizontal = 13.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            tr(when (m) { M_TONIGHT -> "Tonight"; M_NIGHT -> "Late night"; M_TOMORROW -> "Tomorrow"; M_TOMORROW_NIGHT -> "Tomorrow evening"; else -> "Right now" }),
+                            tr(when (m) { M_TONIGHT -> "Tonight"; M_TOMORROW_NIGHT -> "Tomorrow evening"; else -> "Right now" }),
                             color = if (f) pillInk() else if (on) Th.time else Th.sub, fontSize = 14.sp, lineHeight = 17.sp,
                             fontWeight = if (on || f) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false
                         )
@@ -532,20 +532,18 @@ fun VGuide(
 // Moment ouvert, gardé avec le reste quand on revient de Recherche / Réglages.
 private object VGuideKeep { var moment = M_NOW }
 
-// Une chaîne : logo (rien derrière), programme du haut avec son image, puis les suivants.
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+// Une chaîne : logo (rien derrière), puis ses programmes. L'image est ouverte sur le programme choisi (sinon sur le premier) :
+// elle glisse avec la sélection, la hauteur totale ne change pas.
 @Composable
 private fun VColumn(c: Channel, progs: List<Prog>, sel: Int, playing: Boolean, recs: List<Rec>, nowMs: Long, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp) {
-    val ctx = LocalContext.current
     val picW = w - 16.dp
-    val picH = picW * 9f / 16f
-    val cardH = picH + 64.dp
-    val rowH = (h - 38.dp - cardH) / V_ROWS
-    @Composable
-    fun marks(p: Prog, solid: Boolean) {
-        val id = "${c.id}_${p.start}"
-        if (recs.any { it.id == id + "_rec" && (it.state == "scheduled" || it.state == "recording") }) RecMark(c.id, p, Modifier.padding(start = 6.dp), onLight = solid)
-        if (recs.any { it.id == id + "_rem" && it.state == "scheduled" }) UpMark(if (solid) Th.focusText else Th.sel, Modifier.padding(start = 6.dp))
+    val picH = picW * 9f / 16f + 4.dp
+    val rowH = (h - 38.dp - picH) / (V_ROWS + 1)
+    val target = sel.coerceAtLeast(0).toFloat()
+    val at = remember { androidx.compose.animation.core.Animatable(target) }
+    LaunchedEffect(target) {
+        // Ligne voisine : l'image glisse ; plus loin (arrivée dans la colonne, retour en haut) : directement en place.
+        if (kotlin.math.abs(target - at.value) > 1.6f) at.snapTo(target) else at.animateTo(target, androidx.compose.animation.core.tween(150))
     }
     Column(Modifier.width(w).fillMaxHeight().padding(horizontal = 4.dp)) {
         Row(Modifier.fillMaxWidth().height(38.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -554,81 +552,68 @@ private fun VColumn(c: Channel, progs: List<Prog>, sel: Int, playing: Boolean, r
             // Chaîne en cours de lecture : les 3 petites barres.
             if (playing) { Spacer(Modifier.width(8.dp)); EqBars() }
         }
-        // ----- Programme du haut -----
-        val p = progs.firstOrNull()
-        val on = sel == 0
-        val solid = on && Th.tinted
-        val sh = RoundedCornerShape(10.dp)
-        Box(
-            Modifier.fillMaxWidth().height(cardH).clip(sh)
-                .background(if (solid) Th.focusBg else if (on) Th.wash(if (Th.solidFocus) Th.focusBg else Th.sel, 0.14f) else Color.Transparent)
-                .then(if (on) Modifier.glassFrame(sh, width = 2.5.dp) else Modifier)
-        ) {
-            Column(Modifier.padding(4.dp)) {
-                val ps = RoundedCornerShape(7.dp)
-                Box(Modifier.width(picW).height(picH).clip(ps).background(Th.cardBg).then(if (on) Modifier else Modifier.glassEdge(ps))) {
-                    val alt: @Composable () -> Unit = { ArtBg(logo = c.icon, cat = p?.cat.orEmpty(), title = p?.title.orEmpty()) }
-                    val pic = p?.icon.orEmpty()
-                    if (pic.isBlank()) alt()
-                    else {
-                        val rq = remember(pic) { coil.request.ImageRequest.Builder(ctx).data(pic).size(320, 180).precision(coil.size.Precision.INEXACT).build() }
-                        ProgPic(rq, Modifier.fillMaxSize()) { alt() }
-                    }
-                    if (p != null && p.start <= nowMs) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x66000000))) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(Th.selPic))
-                    }
-                }
-                val ink = if (solid) Th.focusText else Th.text
-                val sub = if (solid) Th.focusSub else Th.sub
-                Column(Modifier.padding(start = 3.dp, end = 3.dp, top = 3.dp)) {
-                    if (p == null) Text(tr("No guide information"), color = sub, fontSize = 13.sp, maxLines = 2)
-                    else {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            val far = p.start - nowMs > 12 * HOUR
-                            Text(
-                                if (p.start <= nowMs) tr("Started " + own(barDur(nowMs - p.start)) + " ago") else if (far) "${dayLabel(p.start, nowMs)} ${hm(p.start)}" else hm(p.start),
-                                color = if (solid) Th.focusText else Th.time, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
-                            )
-                            marks(p, solid)
-                        }
-                        VLine(p.title, ink, 14, FontWeight.Bold, on)
-                        Text(p.cat.ifBlank { barDur(p.stop - p.start) }, color = sub, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
+        if (progs.isEmpty()) {
+            Box(Modifier.padding(4.dp).width(picW).height(picH - 4.dp).clip(RoundedCornerShape(7.dp)).background(Th.cardBg)) { ArtBg(logo = c.icon, cat = "", title = "") }
+            Text(tr("No guide information"), color = Th.sub, fontSize = 13.sp, maxLines = 2, modifier = Modifier.padding(horizontal = 7.dp))
         }
-        // ----- Les suivants -----
-        progs.drop(1).forEachIndexed { k, q ->
-            val f = sel == k + 1
-            val full = f && Th.solidFocus
-            val rs = RoundedCornerShape(9.dp)
-            val ink = if (full) Th.focusText else Th.text
-            Box(Modifier.fillMaxWidth().height(rowH), contentAlignment = Alignment.Center) {
-                if (!f) Box(Modifier.align(Alignment.TopCenter).padding(horizontal = 6.dp).fillMaxWidth().height(1.dp).background(Th.text.copy(alpha = 0.10f)))
-                Row(
-                    Modifier.fillMaxWidth().height(rowH - 4.dp).clip(rs)
-                        .background(if (full) Th.focusBg else if (f) Th.w(0x22) else Color.Transparent)
-                        .then(if (f) Modifier.glassFrame(rs, width = 2.dp) else Modifier)
-                        .padding(horizontal = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(hm(q.start), color = if (full) Th.focusText else Th.time, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.width(42.dp))
-                    Column(Modifier.weight(1f)) {
-                        VLine(q.title, ink, 13, if (f) FontWeight.Bold else FontWeight.Medium, f)
-                        Text(q.cat.ifBlank { barDur(q.stop - q.start) }, color = if (full) Th.focusSub else Th.sub, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    marks(q, full)
-                }
-            }
+        progs.forEachIndexed { k, p ->
+            androidx.compose.runtime.key(p.start) { VProg(c, p, sel == k, k > 0, openPart(k, at.value), recs, nowMs, picW, picH, rowH) }
         }
     }
 }
 
-// Titre sur une ligne ; choisi, s'il est trop long, il défile lentement une seule fois.
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+// Part d'ouverture de l'image de la ligne k quand l'image est en « at » (entre deux lignes pendant le glissement) : la somme fait toujours 1.
+internal fun openPart(k: Int, at: Float): Float = (1f - kotlin.math.abs(k - at)).coerceIn(0f, 1f)
+
+// Un programme : son image si elle est ouverte, l'heure et le genre, puis le titre sur deux lignes au plus.
 @Composable
-private fun VLine(t: String, col: Color, size: Int, weight: FontWeight, on: Boolean) {
-    if (on) Text(t, color = col, fontSize = size.sp, lineHeight = (size + 3).sp, fontWeight = weight, maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee(iterations = 1, initialDelayMillis = 1200, velocity = 30.dp))
-    else Text(t, color = col, fontSize = size.sp, lineHeight = (size + 3).sp, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun VProg(
+    c: Channel, p: Prog, on: Boolean, line: Boolean, open: Float, recs: List<Rec>, nowMs: Long,
+    picW: androidx.compose.ui.unit.Dp, picH: androidx.compose.ui.unit.Dp, rowH: androidx.compose.ui.unit.Dp
+) {
+    val ctx = LocalContext.current
+    val full = on && Th.solidFocus
+    val ink = if (full) Th.focusText else Th.text
+    val sub = if (full) Th.focusSub else Th.sub
+    val sh = RoundedCornerShape(9.dp)
+    Box(Modifier.fillMaxWidth().height(rowH + picH * open)) {
+        if (line && !on) Box(Modifier.align(Alignment.TopCenter).padding(horizontal = 6.dp).fillMaxWidth().height(1.dp).background(Th.text.copy(alpha = 0.10f)))
+        Column(
+            Modifier.padding(vertical = 1.5.dp).fillMaxSize().clip(sh)
+                .background(if (full) Th.focusBg else if (on) Th.w(0x22) else Color.Transparent)
+                .then(if (on) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
+        ) {
+            if (open > 0.02f) Box(Modifier.padding(horizontal = 4.dp).fillMaxWidth().height(picH * open).padding(top = 4.dp * open)) {
+                val ps = RoundedCornerShape(7.dp)
+                Box(Modifier.width(picW).fillMaxHeight().clip(ps).background(Th.cardBg).then(if (on) Modifier else Modifier.glassEdge(ps))) {
+                    val alt: @Composable () -> Unit = { ArtBg(logo = c.icon, cat = p.cat, title = p.title) }
+                    if (p.icon.isBlank()) alt()
+                    else {
+                        val rq = remember(p.icon) { coil.request.ImageRequest.Builder(ctx).data(p.icon).size(320, 180).precision(coil.size.Precision.INEXACT).build() }
+                        ProgPic(rq, Modifier.fillMaxSize()) { alt() }
+                    }
+                    if (p.start <= nowMs) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x66000000))) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(Th.selPic))
+                    }
+                }
+            }
+            Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 7.dp), verticalArrangement = Arrangement.Center) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (p.start <= nowMs) tr("Started " + own(barDur(nowMs - p.start)) + " ago") else hm(p.start),
+                        color = if (full) Th.focusText else Th.time, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false
+                    )
+                    Text(
+                        "  " + p.cat.ifBlank { barDur(p.stop - p.start) }, color = sub, fontSize = 11.sp, lineHeight = 14.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                    )
+                    val id = "${c.id}_${p.start}"
+                    if (recs.any { it.id == id + "_rec" && (it.state == "scheduled" || it.state == "recording") }) RecMark(c.id, p, Modifier.padding(start = 6.dp), onLight = full)
+                    if (recs.any { it.id == id + "_rem" && it.state == "scheduled" }) UpMark(if (full) Th.focusText else Th.sel, Modifier.padding(start = 6.dp))
+                }
+                // Même graisse choisi ou non : le titre ne change pas de coupe.
+                Text(p.title, color = ink, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
 }

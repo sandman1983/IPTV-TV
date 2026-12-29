@@ -399,7 +399,6 @@ Reading page => La page
 Logos on the left, a full page to read => Logos à gauche, une page entière à lire
 Right now => Maintenant
 Tonight => Ce soir
-Late night => Cette nuit
 Tomorrow evening => Demain soir
 Started {} ago => Depuis {}
 """
