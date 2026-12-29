@@ -631,6 +631,6 @@ Right now => Ahora
 Tonight => Esta noche
 Tomorrow evening => Mañana noche
 Started {} ago => Desde hace {}
-Wheel => La rueda
-A dial of channels, the categories turn inside => Los canales en un dial, las categorías dentro
+Covers => Las carátulas
+Small covers in 3D, Up flips them to the evening => Imágenes en relieve, Arriba: la noche
 """

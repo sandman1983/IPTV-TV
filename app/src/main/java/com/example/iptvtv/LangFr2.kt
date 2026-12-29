@@ -401,6 +401,6 @@ Right now => Maintenant
 Tonight => Ce soir
 Tomorrow evening => Demain soir
 Started {} ago => Depuis {}
-Wheel => La roue
-A dial of channels, the categories turn inside => Les chaînes sur un cadran, les catégories à l'intérieur
+Covers => Les pochettes
+Small covers in 3D, Up flips them to the evening => Petites images en relief, Haut : la soirée
 """

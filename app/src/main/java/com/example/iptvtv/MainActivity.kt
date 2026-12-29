@@ -3958,8 +3958,19 @@ fun PlayerScreen(
             }
         }
         // Listes des chaînes : la liste verticale glisse depuis la gauche, les cartes montent du bas.
-        Appear(panel && Th.strip, dy = 40.dp, modifier = Modifier.fillMaxSize()) {
+        Appear(panel && (Th.strip || Th.covers), dy = 40.dp, modifier = Modifier.fillMaxSize()) {
             ChannelStrip(
+                if (cfg.merge) pa.map { it.copy(src = "") } else pa,
+                if (cfg.merge) c.copy(src = "") else c, epg, nowMs, cfg.showNums,
+                cfg, cfg.country, editId != null || editCatP != null,
+                recs, cfg.remOn, onDvr,
+                { onZap(it); panel = false; panelFromMini = false; fromPanel = true }, { editId = it.id }, { editCatP = it },
+                { co -> onCfg(cfg.copy(country = co)) },
+                { closePanel() }, covers = Th.covers
+            )
+        }
+        Appear(panel && Th.page, dx = (-40).dp, modifier = Modifier.fillMaxSize()) {
+            ChannelPage(
                 if (cfg.merge) pa.map { it.copy(src = "") } else pa,
                 if (cfg.merge) c.copy(src = "") else c, epg, nowMs, cfg.showNums,
                 cfg, cfg.country, editId != null || editCatP != null,
@@ -3969,18 +3980,7 @@ fun PlayerScreen(
                 { closePanel() }
             )
         }
-        Appear(panel && (Th.page || Th.wheel), dx = if (Th.wheel) (-120).dp else (-40).dp, modifier = Modifier.fillMaxSize()) {
-            ChannelPage(
-                if (cfg.merge) pa.map { it.copy(src = "") } else pa,
-                if (cfg.merge) c.copy(src = "") else c, epg, nowMs, cfg.showNums,
-                cfg, cfg.country, editId != null || editCatP != null,
-                recs, cfg.remOn, onDvr,
-                { onZap(it); panel = false; panelFromMini = false; fromPanel = true }, { editId = it.id }, { editCatP = it },
-                { co -> onCfg(cfg.copy(country = co)) },
-                { closePanel() }, wheel = Th.wheel
-            )
-        }
-        Appear(panel && !Th.strip && !Th.page && !Th.wheel, dx = (-40).dp, modifier = Modifier.fillMaxSize()) {
+        Appear(panel && !Th.strip && !Th.page && !Th.covers, dx = (-40).dp, modifier = Modifier.fillMaxSize()) {
             CompositionLocalProvider(LocalThemed provides true) { ChannelPanel(
                 if (cfg.merge) pa.map { it.copy(src = "") } else pa, sources,
                 if (cfg.merge) c.copy(src = "") else c, epg, nowMs, focusId, refocus,

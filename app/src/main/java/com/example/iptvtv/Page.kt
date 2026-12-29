@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 
 private const val P_ROWS = 9        // logos à l'écran
 private const val P_CATS = 10       // catégories à l'écran
-internal const val P_UPS = 5         // lignes de « À suivre »
+private const val P_UPS = 5         // lignes de « À suivre »
 private val P_COL = 150.dp
 private val P_CATW = 214.dp
 
@@ -50,8 +50,7 @@ fun ChannelPage(
     cfgG: Cfg, country: String, editing: Boolean,
     recs: List<Rec>, remOn: Boolean, onDvr: (Channel, Prog, String) -> Unit,
     onPick: (Channel) -> Unit, onEdit: (Channel) -> Unit, onEditCat: (String) -> Unit,
-    onCountry: (String) -> Unit, onClose: () -> Unit,
-    wheel: Boolean = false      // même liste, mêmes touches, dessinée en roue (Wheel.kt)
+    onCountry: (String) -> Unit, onClose: () -> Unit
 ) {
     DarkZone()
     // Pays : appliqué en sortant (comme les autres listes).
@@ -109,13 +108,11 @@ fun ChannelPage(
     var dvr by remember { mutableStateOf<Pair<Channel, Prog>?>(null) }
     val pfCtx = LocalContext.current
     LaunchedEffect(upIdx, pageId) {
-        if (wheel) return@LaunchedEffect        // la roue n'a pas d'image
         delay(200)
         warmPics(pfCtx, ups.drop(upIdx + 1).take(3).map { it.icon })
     }
     // Images des chaînes voisines prêtes d'avance, à leur vraie taille : Haut / Bas les montre tout de suite.
     LaunchedEffect(selId, list, nowMs / 60_000L) {
-        if (wheel) return@LaunchedEffect
         delay(40)
         warmPics(pfCtx, listOf(1, -1, 2, -2, 3, -3).mapNotNull { d -> list.getOrNull(selIdx + d)?.let { epg.now(it.epgId)?.icon } })
     }
@@ -139,10 +136,10 @@ fun ChannelPage(
 
     val top = pageTop(selIdx.coerceAtLeast(0), list.size, P_ROWS, 4)
     val ls = rememberLazyListState(initialFirstVisibleItemIndex = top)
-    LaunchedEffect(top, list) { if (!wheel) if (ls.firstVisibleItemIndex != top || ls.firstVisibleItemScrollOffset != 0) ls.scrollToItem(top) }
+    LaunchedEffect(top, list) { if (ls.firstVisibleItemIndex != top || ls.firstVisibleItemScrollOffset != 0) ls.scrollToItem(top) }
     val catTop = pageTop(chipIdx, chips.size, P_CATS, 4)
     val cs = rememberLazyListState()
-    LaunchedEffect(catTop, zone) { if (zone == 2 && !wheel) cs.scrollToItem(catTop) }
+    LaunchedEffect(catTop, zone) { if (zone == 2) cs.scrollToItem(catTop) }
     val us = rememberLazyListState()
     LaunchedEffect(upIdx, ch?.id) {
         if (upIdx <= 0) us.scrollToItem(0)
@@ -237,10 +234,6 @@ fun ChannelPage(
             }
         }.focusRequester(rootFr).focusable()
     ) {
-        if (wheel) ChannelWheel(
-            list, selIdx, current.id, epg, nowMs, zone, chips, chipIdx, cat, selCo,
-            ch, shownP, if (showNums && ch != null) numOf[ch.id] ?: 0 else 0, zone == 1 || pageId == selId, ups, upIdx, us, recs
-        ) else {
         // Sombre à gauche pour lire, la vidéo apparaît à droite.
         val base = if (Th.deep) Th.veil else Th.bgBottom
         val vk = if (Th.deep) 0.86f else 1f
@@ -284,7 +277,6 @@ fun ChannelPage(
         }
         // ----- Image du programme, en bas à droite : les visages et le logo de la chaîne, en haut, restent libres (cachée pendant le choix d'une catégorie : la page est décalée) -----
         if (ch != null && zone != 2) PagePic(ch, shownP, Modifier.align(Alignment.BottomEnd).padding(bottom = 24.dp, end = 40.dp))
-        }
         dvr?.let { d ->
             DvrMenu(
                 d.first, d.second, recs, remOn, nowMs, onDvr,
@@ -348,7 +340,7 @@ private fun PageText(ch: Channel, p: Prog?, num: Int, playing: Boolean, nowMs: L
 
 // Une ligne de « À suivre ».
 @Composable
-internal fun UpLine(ch: Channel, p: Prog, on: Boolean, recs: List<Rec>, nowMs: Long) {
+private fun UpLine(ch: Channel, p: Prog, on: Boolean, recs: List<Rec>, nowMs: Long) {
     val solid = on && Th.solidFocus
     val sh = RoundedCornerShape(7.dp)
     Row(

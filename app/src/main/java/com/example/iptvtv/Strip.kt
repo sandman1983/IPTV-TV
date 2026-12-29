@@ -58,7 +58,8 @@ fun ChannelStrip(
     cfgG: Cfg, country: String, editing: Boolean,
     recs: List<Rec>, remOn: Boolean, onDvr: (Channel, Prog, String) -> Unit,
     onPick: (Channel) -> Unit, onEdit: (Channel) -> Unit, onEditCat: (String) -> Unit,
-    onCountry: (String) -> Unit, onClose: () -> Unit
+    onCountry: (String) -> Unit, onClose: () -> Unit,
+    covers: Boolean = false     // même liste, mêmes touches, dessinée en pochettes (Covers.kt)
 ) {
     DarkZone()
     // Pays : appliqué en sortant (comme la liste des chaînes).
@@ -325,6 +326,10 @@ fun ChannelStrip(
             }
         }.focusRequester(rootFr).focusable()
     ) {
+        if (covers) ChannelCovers(
+            list, selIdx, current.id, epg, nowMs, upCh, upP ?: upCh?.let { epg.now(it.epgId) }, upAt != null || heroId == selId,
+            shown[0], upP != null, chips, chipIdx, inCats, cat, selCo, cs, recs
+        ) else {
         // Fondu comme le Replay : l'écran s'assombrit à gauche et en bas pour lire les infos ; la vidéo reste visible en haut à droite.
         val base = if (Th.deep) Th.veil else Th.bgBottom
         val vk = if (Th.deep) 0.72f else 1f      // Neon : voile sombre et léger
@@ -441,6 +446,7 @@ fun ChannelStrip(
                 }
             }
         }
+        }
         dvr?.let { d ->
             DvrMenu(
                 d.first, d.second, recs, remOn, nowMs, onDvr,
@@ -486,7 +492,7 @@ internal fun rollStep(left: Float, k: Float): Float {
     return kotlin.math.sign(left) * (a * k).coerceAtLeast(1f).coerceAtMost(a)
 }
 
-private class ProgLine(val ch: Channel, val progs: List<Prog>, val idx: Int)
+internal class ProgLine(val ch: Channel, val progs: List<Prog>, val idx: Int)
 
 // Petite ligne au-dessus des cartes : « ^ Next 22:30 titre » ; dans les programmes d'une chaîne : « v » et son nom.
 @Composable
