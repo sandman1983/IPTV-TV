@@ -7,28 +7,27 @@ import androidx.compose.runtime.setValue
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
-// Langue de l'app : celle de l'appareil (Automatic), ou une langue choisie dans Settings > Display.
+// Langue de l'app : à la toute première ouverture, celle de l'appareil si l'app la connaît (sinon l'anglais) ; ensuite, seulement celle
+// choisie dans Settings > Display. (« Automatic » retiré de la liste : il promettait plus que trois langues.)
 // Le code garde partout les textes anglais (la mémoire de la sélection s'appuie dessus) : on traduit seulement à l'affichage.
 // Un texte absent du dictionnaire reste en anglais.
 object Lang {
     // Langues proposées, chacune écrite dans sa propre langue.
     val ALL = listOf("en" to "English", "fr" to "Français", "es" to "Español")
-    var pick by mutableStateOf("")      // "" = comme l'appareil
-        private set
     var code by mutableStateOf("en")
         private set
     val loc: Locale get() = when (code) { "fr" -> Locale.FRENCH; "es" -> Locale("es", "ES"); else -> Locale.ENGLISH }
 
-    fun load(c: Context) = apply(PlayerPrefs.str(c, "lang", ""))
+    fun load(c: Context) {
+        val v = PlayerPrefs.str(c, "lang", "")
+        if (v.isEmpty()) set(c, known(device())) else apply(v)
+    }
     fun set(c: Context, v: String) {
         PlayerPrefs.sp(c).edit().putString("lang", v).apply()
         apply(v)
     }
-    private fun apply(v: String) {
-        pick = v
-        val want = v.ifEmpty { device() }
-        code = if (ALL.any { it.first == want }) want else "en"
-    }
+    internal fun known(v: String): String = if (ALL.any { it.first == v }) v else "en"
+    private fun apply(v: String) { code = known(v) }
     @Suppress("DEPRECATION")
     private fun device(): String = try {
         val k = android.content.res.Resources.getSystem().configuration

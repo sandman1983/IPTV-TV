@@ -3738,13 +3738,12 @@ fun SettingsHub(
         }
         // Langue : celle de l'appareil, ou une langue choisie (chacune écrite dans sa langue).
         "pick_lang" -> PickList(
-            "Language", listOf("" to "Automatic") + Lang.ALL.map { it.first to own(it.second) }, Lang.pick,
-            { v -> Lang.set(ctx, v); page = "display" }, { page = "display" },
-            sub = { v -> if (v.isEmpty()) "Same as this device" else "" }
+            "Language", Lang.ALL.map { it.first to own(it.second) }, Lang.code,
+            { v -> Lang.set(ctx, v); page = "display" }, { page = "display" }
         )
         "display" -> PanelShell("Display", { back() }, actions = { PButton("Done", { back() }) }) {
             item { PValue("Theme", when (Th.mode) { 7 -> "High Contrast"; 14 -> "Neon"; 15 -> "Caravaggio"; else -> "Original" }, { page = "theme" }, autoFocus = true) }
-            item { PValue("Language", Lang.ALL.firstOrNull { it.first == Lang.pick }?.let { own(it.second) } ?: "Automatic", { page = "pick_lang" }) }
+            item { PValue("Language", own(Lang.ALL.first { it.first == Lang.code }.second), { page = "pick_lang" }) }
             item {
                 val shown = RailPrefs.ALL.count { it !in RailPrefs.hidden }
                 PValue("Left menu", "$shown of ${RailPrefs.ALL.size} pages", { moving = ""; page = "menus" })
