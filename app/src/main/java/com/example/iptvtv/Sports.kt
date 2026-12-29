@@ -715,6 +715,12 @@ private fun isLive(f: Fixture, now: Long): Boolean = !isGone(f, now) && (
     f.status == "IN_PLAY" || f.status == "PAUSED" || f.status == "LIVE" ||
         ((f.status == "SCHEDULED" || f.status == "TIMED") && now >= f.kick && now < f.kick + 115 * 60000L))
 
+// Minute du match : à la craie ocre dans Caravage (« Mi-temps » reste écrit normalement).
+@Composable
+private fun MinuteTxt(t: String, c: Color, size: androidx.compose.ui.unit.TextUnit, w: FontWeight) {
+    if (Th.atelier && chalkable(t)) ChalkNum(t, (size.value * 0.85f).dp, ochre = true)
+    else Text(tr(t), color = c, fontSize = size, fontWeight = w, maxLines = 1)
+}
 // Minute réelle donnée par le service ; à défaut, estimation sans la mi-temps (≈).
 private fun minuteLabel(f: Fixture, now: Long): String {
     if (f.status == "PAUSED") return "Half-time"
@@ -1639,7 +1645,8 @@ private fun TeamLine(t: Team, col: Color, size: androidx.compose.ui.unit.TextUni
         Text(t.short, color = col, fontSize = size, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (score != null) {
             Box(Modifier.width(30.dp), contentAlignment = Alignment.CenterEnd) {
-                Text(score.toString(), color = scoreCol, fontSize = size, fontWeight = if (scoreCol == col) FontWeight.ExtraBold else FontWeight.Bold)
+                if (Th.atelier) ChalkNum(score.toString(), (size.value * 0.80f).dp, c = scoreCol)
+                else Text(score.toString(), color = scoreCol, fontSize = size, fontWeight = if (scoreCol == col) FontWeight.ExtraBold else FontWeight.Bold)
             }
         }
     }
@@ -1693,7 +1700,7 @@ private fun MatchInfo(m: Match, live: Boolean, now: Long, ch: Channel?, cfg: Cfg
                 if (fx.emblem.isNotBlank()) { LeagueLogo(fx.emblem, 15.dp); Spacer(Modifier.width(6.dp)) }
                 Text(tr(fx.comp), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Spacer(Modifier.width(8.dp))
-                if (live) { LiveDot(7.dp); Spacer(Modifier.width(5.dp)); Text(tr(minuteLabel(fx, now)), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                if (live) { LiveDot(7.dp); Spacer(Modifier.width(5.dp)); MinuteTxt(minuteLabel(fx, now), Th.text, 13.sp, FontWeight.Bold) }
                 // Rediffusion : « FT · played today » ; à venir : l'heure du coup d'envoi.
                 else Text(if (reair) tr("FT") + " \u00b7 " + tr("played") + " ${whenPlayed(fx.kick, now)}" else whenLabel(fx.kick, now), color = Th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
@@ -1958,7 +1965,8 @@ private fun GlassTeam(t: Team, score: Int?, scorers: String) {
             Text(t.short, color = Th.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (scorers.isNotEmpty()) Text("\u26BD  $scorers", color = Th.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (score != null) Text(score.toString(), color = Th.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 10.dp))
+        if (score != null && Th.atelier) ChalkNum(score.toString(), 24.dp, Modifier.padding(start = 10.dp))
+        else if (score != null) Text(score.toString(), color = Th.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 10.dp))
     }
 }
 
@@ -2019,12 +2027,16 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
             if (fx.emblem.isNotBlank()) { LeagueLogo(fx.emblem, 15.dp); Spacer(Modifier.width(5.dp)) }
             Text((if (fav) "\u2605 " else "") + tr(fx.comp), color = sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             // Enregistrement prévu ou en cours.
-            if (rec) { Text("\u25CF REC", color = Color(0xFFFF6B6B), fontSize = 11.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.width(8.dp)) }
+            if (rec && Th.atelier) RecTag(Modifier.padding(end = 8.dp))
+            else if (rec) { Text("\u25CF REC", color = Color(0xFFFF6B6B), fontSize = 11.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.width(8.dp)) }
             if (liveRow) {
+                Row(Modifier.redPencil(), verticalAlignment = Alignment.CenterVertically) {
                 LiveDot(7.dp)
                 Spacer(Modifier.width(5.dp))
                 Text(tr("LIVE"), color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
             }
+            else if (rem && !reair && Th.atelier) UpMark(Th.sel)
             else if (reair) Text((if (rem) "\u23F0 " else "") + tr("FT"), color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             else if (rem) Text("\u23F0", color = fg, fontSize = 13.sp)
         }
@@ -2058,7 +2070,8 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
                 Text(tr("On air now"), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                 Text(" \u00b7 " + tr("kick-off " + hm(fx.kick)), color = fg, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             } else
-            Text(if (liveRow) tr(minuteLabel(fx, now)) else whenLabel(fx.kick, now),
+            if (liveRow && Th.atelier) Box(Modifier.weight(1f)) { MinuteTxt(minuteLabel(fx, now), sub, 12.sp, FontWeight.Normal) }
+            else Text(if (liveRow) tr(minuteLabel(fx, now)) else whenLabel(fx.kick, now),
                 color = sub, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
             Text(if (none) tr("Not on your channels") else if (m.chans.size == 1) niceName(m.chans[0].first.name) else tr("${m.chans.size} channels"),
                 color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2492,7 +2505,7 @@ fun MatchPlayer(exo: androidx.media3.exoplayer.ExoPlayer, cur: Channel, all: Lis
                             if (x.fx.emblem.isNotBlank()) { LeagueLogo(x.fx.emblem, 13.dp); Spacer(Modifier.width(5.dp)) }
                             Text((if (fav(x)) "\u2605 " else "") + tr(x.fx.comp), color = Th.w.copy(alpha = 0.6f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             if (x.key == m?.key) Text("\u25B6 ", color = Th.w.copy(alpha = 0.8f), fontSize = 11.sp)
-                            if (xl) { LiveDot(6.dp); Spacer(Modifier.width(4.dp)); Text(tr(minuteLabel(x.fx, clock)), color = Th.w, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                            if (xl) { LiveDot(6.dp); Spacer(Modifier.width(4.dp)); MinuteTxt(minuteLabel(x.fx, clock), Th.w, 11.sp, FontWeight.Bold) }
                             else if (isRe) Text(tr("FT"), color = Th.w, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.height(2.dp))
@@ -2762,9 +2775,15 @@ private fun MatchTile(fx: Fixture, live: Boolean, now: Long, goals: List<Goal>, 
             ) {
                 if (hide || !played || wait) Text(if (hide) tr("FT") else if (played) "\u2013" else "vs", color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                 else Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (Th.atelier) {
+                        ChalkNum("${fx.sh ?: 0}", 28.dp)
+                        ChalkNum("-", 24.dp, Modifier.padding(horizontal = 9.dp), c = Color.White.copy(alpha = 0.55f))
+                        ChalkNum("${fx.sa ?: 0}", 28.dp)
+                    } else {
                     Text("${fx.sh ?: 0}", color = Th.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
                     Text("  /  ", color = Th.w.copy(alpha = 0.35f), fontSize = 22.sp)
                     Text("${fx.sa ?: 0}", color = Th.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                    }
                 }
             }
             // Équipe à l'extérieur : écusson, nom.

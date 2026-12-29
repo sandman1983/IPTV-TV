@@ -403,14 +403,14 @@ private fun GCountry(label: String, onClick: () -> Unit) {
 // Icône replay sur une image : petit disque sombre, lisible même sur une vignette claire.
 @Composable
 fun ReplayBadge(modifier: Modifier = Modifier) {
-    Box(modifier.size(20.dp).clip(Round).background(Color(0xA6000000)), contentAlignment = Alignment.Center) {
+    Box(modifier.size(20.dp).clip(Round).background(Color(0xA6000000)).then(if (Th.atelier) Modifier.artRest(Round) else Modifier), contentAlignment = Alignment.Center) {
         ReplayIcon(Th.selPic, 11.dp)
     }
 }
 
 @Composable
 fun ReplayIcon(col: Color, s: Dp, modifier: Modifier = Modifier) {
-    androidx.compose.foundation.Canvas(modifier.size(s)) {
+    androidx.compose.foundation.Canvas(modifier.size(s).pencil()) {
         val sw = size.minDimension * 0.15f
         val r = size.minDimension / 2f - sw
         val c = center
@@ -1999,7 +1999,7 @@ private fun LightBlock(p: Prog?, x: Dp, w: Dp, nowMs: Long, mark: String, scroll
     val past = p != null && p.stop <= nowMs
     Box(
         Modifier.offset(x = x).width(w).fillMaxHeight().padding(horizontal = 3.dp, vertical = 4.dp)
-            .then(if (Th.atelier) Modifier.artTile(RoundedCornerShape(9.dp, tileSeed(p)), live, false, lite = true) else Modifier
+            .then(if (Th.atelier) Modifier.artTile(RoundedCornerShape(9.dp, tileSeed(p)), live, false) else Modifier
             .clip(RoundedCornerShape(9.dp))
             .background(if (live) Th.cellLive.copy(alpha = 0.97f) else (if (Th.white) Color(0xFFDDE1E7) else Th.cell).copy(alpha = 0.96f))
             .glassEdge(RoundedCornerShape(9.dp), 0f)

@@ -40,4 +40,9 @@ class HandTest {
         Th.mode = 15
         assertTrue(RoundedCornerShape(androidx.compose.ui.unit.Dp(9f), 3) is HandShape && Round is HandShape)
     }
+    @Test fun `scores and minutes can be written in chalk`() {
+        for (s in listOf("0", "10", "67'", "45'+2'", "90+4'")) assertTrue(s, chalkable(s))
+        for (s in listOf("", "Half-time", "HT")) assertTrue(s, !chalkable(s))
+        assertEquals(('0'..'9').toSet(), DIGITS.keys.filter { it.isDigit() }.toSet())
+    }
 }

@@ -35,7 +35,9 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 
 // Thème « Caravage » (Th.atelier) : noir chaud, lumière venue d'un coin, craie autour de ce qui est choisi, drap rouge sur les boutons.
 // Tout son dessin est ici ; les autres thèmes n'entrent jamais dans ces fonctions.
@@ -151,8 +153,9 @@ private fun Modifier.chalk(shape: Shape, g: Float, inset: Dp, width: Dp): Modifi
         val hs = shape as? HandShape
         val hand = hs?.points(size, density)
         val seed = hs?.seed ?: 0
-        val main = if (hand != null) hand.inward(i).handStroke(seed, 1.6.dp.toPx()).toPath() else handRect(size.width, size.height, i, r, 0.55.dp.toPx(), step).toPath()
-        val thin = if (hand != null) hand.inward(i + 0.5.dp.toPx()).shaky(seed, 0.9.dp.toPx()).toPath() else handRect(size.width, size.height, i + 0.6.dp.toPx(), r, 0.9.dp.toPx(), step * 1.3f, 0.3f).toPath()
+        // Le trait se referme pile sur son départ (il le dépassait : deux lignes l'une sur l'autre à la jonction).
+        val main = if (hand != null) closedPath(hand.inward(i)) else handRect(size.width, size.height, i, r, 0.55.dp.toPx(), step, 0f).toPath()
+        val thin = if (hand != null) closedPath(hand.inward(i + 0.4.dp.toPx()).shaky(seed, 0.6.dp.toPx())) else handRect(size.width, size.height, i + 0.6.dp.toPx(), r, 0.9.dp.toPx(), step * 1.3f, 0.3f).toPath()
         onDrawWithContent {
             drawContent()
             val full = p.value >= 0.999f
@@ -188,43 +191,39 @@ private fun List<Pair<Float, Float>>.shaky(seed: Int, d: Float): List<Pair<Float
     return map { Pair(it.first + (q.nextFloat() * 2f - 1f) * d, it.second + (q.nextFloat() * 2f - 1f) * d) }
 }
 
-// Caravage : contour au crayon des cases et des cartes au repos, sur la même forme que leur fond ; il repasse un peu sur son départ,
-// et une ligne plus légère cherche la forme sur une partie du tour.
-// lite : un seul passage (tuiles du guide pendant l'appui maintenu).
-fun Modifier.pencilEdge(shape: Shape, a: Float, lite: Boolean = false): Modifier = if (a <= 0.01f) this else drawWithCache {
+// Caravage : contour au crayon des cases et des cartes au repos, sur la même forme que leur fond. Un seul trait, qui se referme
+// exactement sur son départ. c : couleur du crayon ; w : épaisseur (sinon selon la taille).
+fun Modifier.pencilEdge(shape: Shape, a: Float, c: Color = PENCIL, w: Dp = 0.dp): Modifier = if (a <= 0.01f) this else drawWithCache {
     val m = size.minDimension
-    val sw = (if (m > 90.dp.toPx()) 1.6.dp else if (m < 24.dp.toPx()) 1.1.dp else 1.3.dp).toPx()
+    val sw = (if (w > 0.dp) w else if (m > 90.dp.toPx()) 1.6.dp else if (m < 24.dp.toPx()) 1.1.dp else 1.3.dp).toPx()
     val hs = shape as? HandShape
-    val hand = hs?.points(size, density)
-    val seed = hs?.seed ?: 0
-    val p: Path; var second: Path? = null
-    if (hand != null) {
-        val l = hand.inward(sw * 0.55f)
-        p = l.handStroke(seed, if (m < 24.dp.toPx()) 0.8.dp.toPx() else 1.8.dp.toPx()).toPath()
-        if (!lite && m >= 24.dp.toPx() && l.size > 8) {
-            val k = (seed * 5 + 3) % l.size
-            second = (l.drop(k) + l.take(k)).take(l.size * 3 / 5).inward0(0.7.dp.toPx()).shaky(seed, 0.8.dp.toPx()).toPath()
-        }
-    } else p = handRect(size.width, size.height, sw * 0.5f, shape.corner(size, this), 0.38.dp.toPx(), 15.dp.toPx(), 0.02f).toPath()
+    val p = if (hs != null) closedPath(hs.points(size, density).inward(sw * 0.55f)) else roughOutline(shape, sw)
     onDrawWithContent {
         drawContent()
-        drawPath(p, PENCIL, alpha = 0.80f * a, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        second?.let { drawPath(it, PENCIL, alpha = 0.42f * a, style = Stroke(sw * 0.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+        drawPath(p, c, alpha = 0.80f * a * c.alpha, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
+}
+// Forme particulière (tuiles en biais du bandeau d'un match) : son vrai contour, suivi d'une main un peu hésitante.
+private fun androidx.compose.ui.draw.CacheDrawScope.roughOutline(shape: Shape, sw: Float): Path {
+    val src = when (val o = shape.createOutline(size, layoutDirection, this)) {
+        is Outline.Generic -> o.path
+        is Outline.Rounded -> Path().apply { addRoundRect(o.roundRect) }
+        is Outline.Rectangle -> Path().apply { addRect(o.rect) }
+    }
+    val pm = PathMeasure().apply { setPath(src, false) }
+    if (pm.length < 8f) return src
+    val n = (pm.length / 3.dp.toPx()).toInt().coerceIn(16, 400)
+    return closedPath(List(n) { i ->
+        val d = pm.length * i / n
+        val p = pm.getPosition(d); val t = pm.getTangent(d)
+        val o = sw * 0.5f + (0.6f * Math.sin(d / 23.dp.toPx() + 1.0).toFloat() + 0.4f * Math.sin(d / 9.dp.toPx() + 2.0).toFloat()) * 0.4.dp.toPx()
+        Pair(p.x - t.y * o, p.y + t.x * o)
+    })
 }
 private val PENCIL = Color(0xFFA98F6A)
-// Rentrée d'une ligne ouverte (les deux bouts restent en place).
-private fun List<Pair<Float, Float>>.inward0(d: Float): List<Pair<Float, Float>> = mapIndexed { i, p ->
-    if (i == 0 || i == size - 1) p else {
-        val tx = this[i + 1].first - this[i - 1].first; val ty = this[i + 1].second - this[i - 1].second
-        val l = Math.hypot(tx.toDouble(), ty.toDouble()).toFloat().coerceAtLeast(0.001f)
-        Pair(p.first - ty / l * d, p.second + tx / l * d)
-    }
-}
-
 // Tuile du guide : fond et trait dessinés d'un coup, sans découpe (une cinquantaine à l'écran). live : en cours ; f : choisie.
-fun Modifier.artTile(shape: Shape, live: Boolean, f: Boolean, lite: Boolean = false): Modifier =
-    background(if (f) Color(0xFF4A2F1C) else if (live) Color(0xF535220F) else Color(0xF51D120B), shape).then(if (f) Modifier.artFrame(shape) else Modifier.pencilEdge(shape, 1f, lite))
+fun Modifier.artTile(shape: Shape, live: Boolean, f: Boolean): Modifier =
+    background(if (f) Color(0xFF4A2F1C) else if (live) Color(0xF535220F) else Color(0xF51D120B), shape).then(if (f) Modifier.artFrame(shape) else Modifier.pencilEdge(shape, 1f))
 
 // Trait de séparation (1 dp d'épaisseur dans les autres thèmes) : tiré à main levée dans Caravage, debout ou couché.
 fun Modifier.rule(c: Color): Modifier = if (!Th.atelier) background(c) else drawWithCache {
@@ -280,7 +279,7 @@ fun Modifier.artRest(shape: Shape): Modifier = if (!Th.atelier) this else cloth(
 
 // Fin liseré d'un panneau ou d'une image : crayon dans Caravage, le même qu'avant ailleurs.
 fun Modifier.softEdge(shape: Shape, c: Color, w: Dp = 1.dp): Modifier =
-    if (!Th.atelier) border(w, c, shape) else if (c.alpha < 0.02f) this else if (w >= 2.dp) artFrame(shape) else pencilEdge(shape, 1f)
+    if (!Th.atelier) border(w, c, shape) else if (c.alpha < 0.02f) this else if (w >= 2.dp) artFrame(shape) else pencilEdge(shape, 1f, if (c.alpha > 0.9f) c else PENCIL)
 
 // Caravage : barre d'avancement des lecteurs. Un trait de crayon sur toute la largeur, la partie vue à la craie ocre,
 // et un anneau de craie à la position (plein quand la barre a la sélection). upTo : fin du direct (derrière lui en replay).
@@ -306,4 +305,76 @@ fun HandLine(f: Float, modifier: Modifier, ring: Boolean = true, hot: Boolean = 
             }
         }
     })
+}
+
+// ----- Chiffres à la craie (score et minute d'un match) -----
+// Chaque chiffre est un ou deux traits, dans une case de 1 sur 1,6, tracés dans l'ordre où une main les écrit.
+internal val DIGITS: Map<Char, List<String>> = mapOf(
+    '0' to listOf("M.52 0 C.12 -.02 0 .48 0 .8 C0 1.22 .15 1.6 .5 1.6 C.9 1.6 1 1.15 1 .8 C1 .4 .9 .02 .42 .05"),
+    '1' to listOf("M.18 .36 L.6 0 L.57 1.6"),
+    '2' to listOf("M.05 .4 C.1 -.02 .95 -.1 .95 .42 C.95 .8 .3 1.1 .02 1.58 L1 1.54"),
+    '3' to listOf("M.08 .2 C.4 -.15 .95 .05 .88 .42 C.82 .7 .5 .75 .35 .75 C.7 .72 1 .95 .95 1.2 C.88 1.65 .3 1.7 .02 1.38"),
+    '4' to listOf("M.7 0 L.02 1.1 L1 1.05", "M.74 .6 L.7 1.6"),
+    '5' to listOf("M.92 .02 L.2 .05 L.12 .7 C.5 .5 .98 .7 .95 1.12 C.92 1.6 .35 1.72 .05 1.42"),
+    '6' to listOf("M.85 .05 C.35 .15 .02 .8 .05 1.15 C.1 1.7 .95 1.7 .95 1.15 C.95 .7 .3 .65 .07 1.1"),
+    '7' to listOf("M.03 .05 L.97 .02 C.7 .5 .45 1 .4 1.6"),
+    '8' to listOf("M.8 .2 C.5 -.15 .1 .05 .15 .4 C.2 .75 .9 .75 .95 1.18 C.95 1.7 .05 1.7 .05 1.2 C.05 .8 .85 .75 .85 .35 C.84 .2 .8 .15 .75 .12"),
+    '9' to listOf("M.93 .45 C.7 .95 .05 .85 .07 .42 C.1 -.1 .9 -.1 .93 .42 C.95 .9 .85 1.3 .6 1.6"),
+    '\'' to listOf("M.3 0 L.15 .4"),
+    '-' to listOf("M0 .85 L.85 .8"),
+    '+' to listOf("M0 .85 L.8 .82", "M.42 .45 L.4 1.25")
+)
+// Largeur d'un signe, espace compris (pour une hauteur de 1,6).
+internal fun digitW(c: Char): Float = (when (c) { '1' -> 0.75f; '\'' -> 0.45f; '-', '+' -> 0.85f; else -> 1f }) + 0.42f
+// Seulement si tout peut s'écrire à la craie (« 67' », « 45'+2' ») ; « Mi-temps » reste un texte.
+internal fun chalkable(t: String): Boolean = t.isNotEmpty() && t.all { it in DIGITS }
+
+// Un nombre à la craie. S'il change pendant qu'on regarde (but marqué), le nouveau se trace sous les yeux ; à l'ouverture il est déjà là.
+@androidx.compose.runtime.Composable
+fun ChalkNum(t: String, h: Dp, modifier: Modifier = Modifier, ochre: Boolean = false, c: Color = Color(0xFFFBF1DA)) {
+    val seen = remember { arrayOf(t) }
+    val p = remember(t) { Animatable(if (seen[0] == t) 1f else 0f) }
+    LaunchedEffect(t) { seen[0] = t; if (p.value < 1f) p.animateTo(1f, tween(900, delayMillis = 150, easing = LinearOutSlowInEasing)) }
+    val meter = remember { PathMeasure() }
+    val part = remember { Path() }
+    val w = h * ((t.fold(0f) { s, ch -> s + digitW(ch) } - 0.42f) / 1.6f)
+    androidx.compose.foundation.layout.Box(modifier.then(Modifier.sizeOf(w + h * 0.12f, h * 1.12f)).drawWithCache {
+        val k = h.toPx() / 1.6f
+        val o0 = h.toPx() * 0.06f
+        val sw = (h.toPx() * 0.105f).coerceAtLeast(1.5.dp.toPx())
+        val lines = ArrayList<Path>()
+        var x = o0
+        for (ch in t) {
+            for (d in DIGITS[ch].orEmpty()) lines.add(Path().also { q ->
+                q.addPath(androidx.compose.ui.graphics.vector.PathParser().parsePathString(d).toPath())
+                q.transform(androidx.compose.ui.graphics.Matrix().apply { translate(x, o0); scale(k, k) })
+            })
+            x += digitW(ch) * k
+        }
+        // Petits chiffres : couleur pleine (le grain de la craie les rendrait difficiles à lire).
+        val brush: Brush = if (h < 15.dp) androidx.compose.ui.graphics.SolidColor(if (ochre) Color(0xFFE0A83C) else Color(0xFFFBF1DA)) else if (ochre) Grain.ochre else Grain.chalk
+        val st = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        onDrawBehind {
+            val a = p.value * lines.size
+            lines.forEachIndexed { i, l ->
+                val f = (a - i).coerceIn(0f, 1f)
+                if (f >= 0.999f) drawPath(l, brush, alpha = c.alpha, style = st)
+                else if (f > 0.01f) { meter.setPath(l, false); part.reset(); meter.getSegment(0f, meter.length * f, part, true); drawPath(part, brush, alpha = c.alpha, style = st) }
+            }
+        }
+    })
+}
+private fun Modifier.sizeOf(w: Dp, h: Dp): Modifier = layout { m, _ ->
+    val a = w.roundToPx(); val b = h.roundToPx()
+    val pl = m.measure(androidx.compose.ui.unit.Constraints.fixed(a, b))
+    layout(a, b) { pl.place(0, 0) }
+}
+
+// « En direct » : le mot, entouré d'un coup de crayon rouge (Caravage).
+fun Modifier.redPencil(): Modifier = if (!Th.atelier) this else
+    pencilEdge(HandShape(5f, 0, 3), 1f, Color(0xFFE05A44), 1.4.dp).pad(6.dp, 1.dp)
+private fun Modifier.pad(h: Dp, v: Dp): Modifier = layout { m, c ->
+    val x = h.roundToPx(); val y = v.roundToPx()
+    val pl = m.measure(c.copy(minWidth = 0, minHeight = 0).offset(-2 * x, -2 * y))
+    layout(pl.width + 2 * x, pl.height + 2 * y) { pl.place(x, y) }
 }

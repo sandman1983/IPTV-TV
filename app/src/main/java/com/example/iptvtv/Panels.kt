@@ -431,11 +431,12 @@ fun RecTag(modifier: Modifier = Modifier) {
     val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "rec")
     val a = tr.animateFloat(1f, 0.2f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1200), androidx.compose.animation.core.RepeatMode.Reverse), label = "recA")
     Row(
-        modifier.clip(buttonSh(5.dp)).background(Color(0xFFC4302B)).padding(horizontal = 6.dp, vertical = 1.dp),
+        // Caravage : crayon rouge sur fond sombre ; ailleurs, pastille rouge.
+        modifier.clip(buttonSh(5.dp)).then(if (Th.atelier) Modifier.background(Color(0xF0170D08)).pencilEdge(buttonSh(5.dp), 1f, Color(0xFFE05A44), 1.4.dp) else Modifier.background(Color(0xFFC4302B))).padding(horizontal = 6.dp, vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Lu au dessin seulement : rien d'autre n'est refait à chaque image.
-        Box(Modifier.size(5.dp).graphicsLayer { alpha = a.value }.clip(Round).background(Color.White))
+        Box(Modifier.size(5.dp).graphicsLayer { alpha = a.value }.clip(Round).background(if (Th.atelier) Color(0xFFFF6A52) else Color.White))
         Spacer(Modifier.width(4.dp))
         Text("REC", color = Color.White, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
@@ -444,7 +445,8 @@ fun RecTag(modifier: Modifier = Modifier) {
 // Enregistrement programmé (pas commencé). onLight : posé sur une ligne choisie claire.
 @Composable
 fun RecRing(modifier: Modifier = Modifier, onLight: Boolean = false) {
-    Box(modifier.size(10.dp).softEdge(Round, if (onLight || Th.white) Color(0xFFC4302B) else Color(0xFFFF6A64), 2.dp))
+    val c = if (onLight || Th.white) Color(0xFFC4302B) else Color(0xFFFF6A64)
+    Box(modifier.size(10.dp).then(if (Th.atelier) Modifier.pencilEdge(Round, 1f, c, 2.dp) else Modifier.border(2.dp, c, Round)))
 }
 // L'un ou l'autre, selon que cette chaîne enregistre ce programme en ce moment.
 @Composable

@@ -128,7 +128,7 @@ fun GuideSwitchIcon(focused: Boolean, modifier: Modifier = Modifier) {
 }
 
 private const val V_COLS = 5       // chaînes à l'écran
-private const val V_ROWS = 5       // programmes en plus de celui qui montre son image
+private const val V_ROWS = 4       // programmes en plus de celui qui montre son image (cinq : les titres sur deux lignes touchaient les bords)
 private const val Z_BAR = 0
 private const val Z_MOM = 1
 private const val Z_GRID = 2
@@ -608,19 +608,22 @@ private fun VColumn(c: Channel, progs: List<Prog>, near: Boolean, on: Boolean, p
     }
 }
 
+// Durée courte : « 1 h 43 » (avec « min » au bout, elle était coupée à côté de « Depuis 1 h 29 »).
+internal fun vDur(ms: Long): String { val m = (ms / 60000L).coerceAtLeast(0L); return if (m < 60) "$m min" else if (m % 60 == 0L) "${m / 60} h" else "${m / 60} h ${"%02d".format(m % 60)}" }
+
 // Heure et durée (le genre manque sur beaucoup de chaînes : il reste dans Info), puis le titre sur deux lignes au plus.
 @Composable
 private fun VText(c: Channel, p: Prog, top: Boolean, full: Boolean, recs: List<Rec>, nowMs: Long) {
-    Column(Modifier.fillMaxWidth().padding(start = 7.dp, end = 7.dp, top = 3.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 9.dp, end = 9.dp, top = if (top) 5.dp else 7.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Tout en haut, un autre jour (après la nuit) : le jour devant l'heure.
             val far = top && p.start >= midnightOf(nowMs) + DAY + 5 * HOUR
             Text(
-                if (p.start <= nowMs) tr("Started " + own(barDur(nowMs - p.start)) + " ago") else if (far) "${dayLabel(p.start, nowMs)} ${hm(p.start)}" else hm(p.start),
+                if (p.start <= nowMs) tr("Started " + own(vDur(nowMs - p.start)) + " ago") else if (far) "${dayLabel(p.start, nowMs)} ${hm(p.start)}" else hm(p.start),
                 color = if (full) Th.focusText else Th.time, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false
             )
             Text(
-                "  " + barDur(p.stop - p.start), color = if (full) Th.focusSub else Th.sub, fontSize = 11.sp, lineHeight = 14.sp,
+                "  " + vDur(p.stop - p.start), color = if (full) Th.focusSub else Th.sub, fontSize = 11.sp, lineHeight = 14.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
             )
             val id = "${c.id}_${p.start}"

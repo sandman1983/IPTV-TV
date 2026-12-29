@@ -72,23 +72,6 @@ internal fun List<Pair<Float, Float>>.inward(d: Float): List<Pair<Float, Float>>
     Pair(this[i].first - ty / l * d, this[i].second + tx / l * d)
 }
 
-// Le crayon : il part d'un endroit au hasard, fait le tour et repasse un peu sur son départ sans tomber juste dessus.
-internal fun List<Pair<Float, Float>>.handStroke(seed: Int, off: Float): List<Pair<Float, Float>> {
-    if (size < 6) return this
-    val q = java.util.Random(seed * 31L + 7L); q.nextFloat()
-    val k = q.nextInt(size / 2)
-    val o = drop(k) + take(k)
-    val back = o.take(4).inwardOpen(off)
-    return o + back
-}
-private fun List<Pair<Float, Float>>.inwardOpen(d: Float): List<Pair<Float, Float>> = mapIndexed { i, p ->
-    val a = this[maxOf(0, i - 1)]; val b = this[minOf(size - 1, i + 1)]
-    val tx = b.first - a.first; val ty = b.second - a.second
-    val l = Math.hypot(tx.toDouble(), ty.toDouble()).toFloat().coerceAtLeast(0.001f)
-    val g = d * i / (size - 1)
-    Pair(p.first - ty / l * g, p.second + tx / l * g)
-}
-
 internal fun closedPath(p: List<Pair<Float, Float>>): Path = Path().also { o ->
     if (p.size < 3) return@also
     val n = p.size

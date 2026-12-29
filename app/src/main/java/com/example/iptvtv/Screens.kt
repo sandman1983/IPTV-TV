@@ -1530,7 +1530,7 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.bell(col: Color, sw: Float)
 // Rappel prévu pour ce programme : petite cloche, sans mot ni cadre (le mot coupait l'heure sur les cartes).
 @Composable
 fun UpMark(c: Color, modifier: Modifier = Modifier) {
-    androidx.compose.foundation.Canvas(modifier.size(14.dp)) { bell(c, 1.6.dp.toPx()) }
+    androidx.compose.foundation.Canvas(modifier.size(14.dp).pencil()) { bell(c, 1.6.dp.toPx()) }
 }
 
 // "Today", "Tomorrow" ou "Mon 30 Nov" pour une heure donnée.

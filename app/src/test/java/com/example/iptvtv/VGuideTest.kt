@@ -49,4 +49,7 @@ class VGuideTest {
         assertEquals(M_TOMORROW_NIGHT, momentAt(day + 45 * h, M_NOW, now, day))
         assertEquals(M_NOW, momentAt(day + 23 * h, M_NOW, day + 22 * h, day))   // « Ce soir » n'est plus proposé
     }
+    @Test fun `short durations`() {
+        assertEquals("45 min", vDur(45 * m)); assertEquals("2 h", vDur(2 * h)); assertEquals("1 h 05", vDur(h + 5 * m)); assertEquals("1 h 43", vDur(h + 43 * m))
+    }
 }
