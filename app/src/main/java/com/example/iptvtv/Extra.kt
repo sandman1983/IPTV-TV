@@ -136,6 +136,7 @@ private fun RecCard(
         Modifier.width(w)
             .zIndex(if (f) 1f else 0f)
             .graphicsLayer { scaleX = scale; scaleY = scale }
+            .unlit(f)
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused; onFocus(it.isFocused) }
             .onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
@@ -143,7 +144,7 @@ private fun RecCard(
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                .border(3.dp, if (f) Th.sel else Color.Transparent, RoundedCornerShape(12.dp)).padding(3.dp)
+                .then(if (f && Th.art) Modifier.artCard(RoundedCornerShape(12.dp), inset = 0.6.dp) else Modifier.border(3.dp, if (f) Th.sel else Color.Transparent, RoundedCornerShape(12.dp))).padding(3.dp)
         ) {
             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(9.dp))) {
                 Thumb(ch, thumb, r.title, Modifier.fillMaxSize())
@@ -199,7 +200,7 @@ private fun RecCard(
 @Composable
 private fun SecHead(title: String, sub: String) {
     Row(Modifier.padding(start = 14.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
-        Text(trNav(title).uppercase(), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(trNav(title).uppercase(), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.pencilUnder())
         Text(tr(sub), color = Th.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp))
     }
 }

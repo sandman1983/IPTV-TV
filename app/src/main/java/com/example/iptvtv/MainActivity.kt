@@ -69,6 +69,7 @@ import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.zIndex
 import androidx.compose.animation.core.Animatable
@@ -2731,6 +2732,11 @@ fun Home(
                 topLeft = androidx.compose.ui.geometry.Offset(x0, 0f), size = androidx.compose.ui.geometry.Size(size.width - x0, vh)
             )
         })
+        if (Th.atelier) Box(Modifier.fillMaxSize().drawWithContent {
+            // Papier partout sauf sur la fenêtre vidéo.
+            val vw = if (HeroAnim.shown) size.width * HERO_W else size.width
+            clipRect(size.width - vw, 0f, size.width, vw * 9f / 16f, clipOp = androidx.compose.ui.graphics.ClipOp.Difference) { this@drawWithContent.drawContent() }
+        }.paper())
         // Menu vertical à gauche : le contenu commence après lui.
         // Haut de l'accueil : les infos de la carte choisie (comme Netflix / Google TV), après un court arrêt ;
         // à l'ouverture, la chaîne en cours. La chaîne en lecture reste rappelée par une ligne grise au-dessus des rangées.
@@ -2846,7 +2852,7 @@ fun Home(
                         Column(Modifier.homeFade(baseIdx + ri, ri > 0 && rows[ri - 1].header).then(ownBarScroll(colBar)).heightIn(min = rowH)) {
                             Text(
                                 catName(r.title).uppercase(), color = Th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 2.dp)
+                                modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 2.dp).pencilUnder()
                             )
                             CardRow(r.chans, epg, onPlay, { cardMenu(it, false) }, { rowFocus(baseIdx + ri - (if (ri > 0 && rows[ri - 1].header) 1 else 0)) }, pvc.player, pvc.pvId, pvc.ready, rowIdx = rowNums.getOrElse(ri) { -1 }, reqs = rowReqs, ready = rowReady, rowTitle = r.title, colBar = colBar) { c, fo -> pvc.focus(c.id, fo); if (fo) heroFocus(c) }
                         }
@@ -3132,6 +3138,7 @@ fun ChannelCard(
         own.width(176.dp)
             .zIndex(if (f) 1f else 0f)
             .graphicsLayer { scaleX = scale; scaleY = scale }
+            .unlit(f)
             .then(if (req != null) Modifier.focusRequester(req) else Modifier)
             .onFocusChanged { f = it.isFocused; onFocusState(it.isFocused); if (it.isFocused) onFocus() }
             .onPreviewKeyEvent { okLong(it, fired, onClick, onLong) }
@@ -3141,8 +3148,9 @@ fun ChannelCard(
             // Comme la carte de la liste horizontale : image 16:9 entière (166 x 93,4 dp, rien de coupé), puis la barre dessous (4 dp) ;
             // 5 dp tout autour pour le cadre de sélection.
             Modifier.fillMaxWidth().height(166.dp * 9f / 16f + 14.dp)
+                .then(if (Th.art && f) Modifier.artCard(outer) else Modifier)
                 .drawBehind {
-                    if (fa > 0.01f) {
+                    if (fa > 0.01f && !Th.art) {
                         val r = 12.dp.toPx()
                         // Lueur douce à l'extérieur du cadre
                         for (k in 1..5) {
@@ -3198,7 +3206,7 @@ fun ChannelCard(
                 }
                 }
                 if (p != null) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Th.w(0x33))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, System.currentTimeMillis())).background(Th.sel))
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, System.currentTimeMillis())).barPaint(Th.bar))
                 }
             }
         }
@@ -3895,7 +3903,7 @@ fun PlayerScreen(
                             Modifier.padding(bottom = 4.dp).fillMaxWidth()
                                 .drawBehind {
                                     // Légère lueur autour du cadre de sélection (couleur du thème).
-                                    if (sel) for (k in 1..5) {
+                                    if (sel && !Th.art) for (k in 1..5) {
                                         val d = k * 1.3.dp.toPx()
                                         drawRoundRect(
                                             fc.copy(alpha = 0.16f * (1f - k / 6f)),
@@ -3906,8 +3914,8 @@ fun PlayerScreen(
                                         )
                                     }
                                 }
-                                .border(2.5.dp, if (sel) fc else Color.Transparent, RoundedCornerShape(12.dp)).padding(3.dp)
-                                .clip(RoundedCornerShape(9.dp)).background(if (sel) Th.wash(fc, 0.14f) else Color.Transparent)
+                                .then(if (sel && Th.art) Modifier.artRow(RoundedCornerShape(12.dp)) else Modifier.border(2.5.dp, if (sel) fc else Color.Transparent, RoundedCornerShape(12.dp))).padding(3.dp)
+                                .clip(RoundedCornerShape(9.dp)).background(if (sel && !Th.art) Th.wash(fc, 0.14f) else Color.Transparent)
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -143,7 +143,8 @@ fun FocusRow(
             // Listes en verre, ligne choisie : comme la liste « Recent » — cadre plein de la couleur du thème (blanc en
             // High Contrast) avec une légère lueur, petit espace (3 dp) puis l'intérieur sombre légèrement teinté.
             // Dessiné avant le clip : la lueur déborde autour de la ligne.
-            .then(if (glass && f) Modifier.drawBehind {
+            .unlit(f, 0.74f)
+            .then(if (glass && f && Th.art) Modifier.artRow(RoundedCornerShape(tileCorner)) else if (glass && f) Modifier.drawBehind {
                 val fc = if (Th.solidFocus) Th.focusBg else Th.sel
                 val r = tileCorner.toPx() + 3.dp.toPx()
                 for (k in 1..5) {
@@ -211,7 +212,7 @@ fun Bar(frac: Float, modifier: Modifier = Modifier, h: androidx.compose.ui.unit.
             .background(if (Th.white && (foc || pic)) Color(0x66FFFFFF) else if (foc || Th.light) Color(0x33000000) else Color(0x33FFFFFF))
     ) {
         // Contraste élevé : sur une ligne sélectionnée (blanche), la barre passe en sombre.
-        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(if (foc && Th.solidFocus) Th.focusText else if (pic) Th.selPic else Th.sel))
+        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().barPaint(if (foc && Th.solidFocus) Th.focusText else if (pic) Th.selPic else Th.bar))
     }
 }
 

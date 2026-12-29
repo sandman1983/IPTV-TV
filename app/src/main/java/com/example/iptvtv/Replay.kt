@@ -521,7 +521,7 @@ fun ReplayScreen(
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp).height(13.dp)) {
                         Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Th.text.copy(alpha = 0.15f)))
-                        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Th.sel))
+                        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Th.bar))
                         Box(Modifier.align(Alignment.CenterStart).offset(x = (maxWidth - 13.dp) * frac).size(13.dp).clip(Round).background(Th.sel))
                     }
                 }
@@ -607,6 +607,7 @@ private fun RCard(c: Channel, p: Prog, live: Boolean, dayLabel: String, w: Tripl
     val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.12f else 1f, label = "rcard")
     Column(
         Modifier.width(176.dp).graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
+            .unlit(f)
             .focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
             .cardClick(f) { onClick() }

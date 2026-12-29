@@ -393,4 +393,8 @@ When a channel stops working => Quand une chaîne ne marche plus
 Switched to {} => Version utilisée : {}
 No other version works => Aucune autre version ne marche
 The device was off or Elite TV could not start => L'appareil était éteint ou Elite TV n'a pas pu démarrer
+Atelier => Atelier
+Spotlight => Projecteur
+Drawn by hand: charcoal, chalk and sanguine => Dessiné à la main : fusain, craie, sanguine
+Only light: the rest stays in the shadow => Seulement de la lumière, le reste dans l'ombre
 """

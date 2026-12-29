@@ -1996,7 +1996,7 @@ private fun MatchCard(m: Match, liveRow: Boolean, now: Long, rem: Boolean, rec: 
     // Comme les cartes de l'accueil : le cadre de sélection est autour de la carte (petit espace), jamais dessus ;
     // la barre du match reste au bord du bas de la carte.
     Box(
-        own.width(262.dp).height(132.dp)
+        own.width(262.dp).height(132.dp).unlit(f, 0.7f)
             .focusRequester(req)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
             .onPreviewKeyEvent { ev -> okLong(ev, fired, onClick, onLong) }
@@ -2621,7 +2621,7 @@ private fun PlayerRow(on: Boolean, fixedH: androidx.compose.ui.unit.Dp? = null, 
                     androidx.compose.ui.geometry.Offset(size.width - 10.dp.toPx(), size.height - 0.5.dp.toPx()), 1.dp.toPx())
             } else Modifier)
             .padding(bottom = 4.dp).fillMaxWidth()
-            .then(if (on) Modifier.drawBehind {
+            .then(if (on && !Th.art) Modifier.drawBehind {
                 for (k in 1..5) {
                     val d = k * 1.3.dp.toPx()
                     drawRoundRect(
@@ -2633,8 +2633,8 @@ private fun PlayerRow(on: Boolean, fixedH: androidx.compose.ui.unit.Dp? = null, 
                     )
                 }
             } else Modifier)
-            .border(2.5.dp, if (on) fc else Color.Transparent, RoundedCornerShape(12.dp)).padding(3.dp)
-            .clip(RoundedCornerShape(9.dp)).background(if (on) Th.wash(fc, 0.14f) else Color.Transparent)
+            .then(if (on && Th.art) Modifier.artRow(RoundedCornerShape(12.dp)) else Modifier.border(2.5.dp, if (on) fc else Color.Transparent, RoundedCornerShape(12.dp))).padding(3.dp)
+            .clip(RoundedCornerShape(9.dp)).background(if (on && !Th.art) Th.wash(fc, 0.14f) else Color.Transparent)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         content = content
     )

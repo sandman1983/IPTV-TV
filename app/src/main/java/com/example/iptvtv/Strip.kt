@@ -633,6 +633,7 @@ private val STRIP_TOP = 14.dp
 private fun StripFrame(a: Float, modifier: Modifier) {
     // Même sélection que la liste « Recent » : cadre plein de la couleur du thème (blanc en High Contrast), détaché de la carte
     // par un petit espace (3 dp), avec une légère lueur autour.
+    if (Th.art) { Box(if (a > 0.01f) modifier.artCard(RoundedCornerShape(12.dp), a, inset = (-3.5).dp) else modifier); return }
     val fc = if (Th.solidFocus) Th.focusBg else Th.sel
     Box(
         modifier.drawBehind {
@@ -679,6 +680,7 @@ private fun StripTile(ch: Channel, p: Prog?, num: Int, showNums: Boolean, focuse
     // Plus d'élévation : toutes les cartes au même niveau, même hauteur. Le cadre est dessiné à part (StripFrame) et glisse.
     Column(
         modifier.width(STRIP_W)
+            .unlit(chosen, 0.68f)
             .clip(shape)
             // Fond plus opaque : le texte reste net même sur une image claire ; la carte choisie est plus claire, teintée de la couleur du thème.
             // Effet "verre" aux couleurs du thème : fond en dégradé diagonal (plus clair en haut à gauche, légère teinte

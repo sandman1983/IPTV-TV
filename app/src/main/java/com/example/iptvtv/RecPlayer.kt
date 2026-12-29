@@ -951,7 +951,7 @@ private fun UpBtn(label: String, fill: Float, req: FocusRequester?, modifier: Mo
         if (fill >= 0f) Box(
             Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 5.dp).fillMaxWidth().height(3.dp)
                 .clip(RoundedCornerShape(2.dp)).background(Th.w.copy(alpha = 0.18f))
-        ) { Box(Modifier.fillMaxHeight().fillMaxWidth(fill).background(Th.sel)) }
+        ) { Box(Modifier.fillMaxHeight().fillMaxWidth(fill).background(Th.bar)) }
         Text(tr(label), color = if (f && Th.solidFocus) Th.focusText else if (f) Th.w else Th.text.copy(alpha = 0.6f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
     }
 }

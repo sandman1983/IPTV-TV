@@ -190,7 +190,7 @@ fun SideRail(active: String, countryName: String? = null, onCountry: (() -> Unit
         if (dim > 0.01f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f * dim)))
         Column(
             Modifier.fillMaxHeight().width(w)
-                .background(if (open) Th.header else Th.headerP)
+                .background(if (open) Th.header else Th.headerP).paper()
                 .onFocusChanged { foc = it.hasFocus; RailNav.hasFocus = it.hasFocus; if (!it.hasFocus) RailNav.returning = false }
                 // En entrant dans le menu : la sélection va sur l'écran en cours (Accueil sur l'accueil), pas sur l'élément le plus proche ;
                 // au retour de Recherche / Réglages / Multiview : sur leur icône (sinon cette règle renvoyait la sélection sur Accueil).
@@ -248,7 +248,7 @@ private fun RailRow(item: RailItem, active: Boolean, open: Boolean, req: FocusRe
     Box(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
         // Page en cours : petit trait à gauche
         // Page en cours : seulement ce petit trait (pas de fond).
-        if (active && !f) Box(Modifier.align(Alignment.CenterStart).offset(x = (-14).dp).width(4.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(Th.sel))
+        if (active && !f) Box(Modifier.align(Alignment.CenterStart).offset(x = (-14).dp).width(4.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(Th.sel).pencil())
         Row(
             Modifier.fillMaxWidth().height(rowH).clip(RoundedCornerShape(11.dp))
                 .background(if (solid) Th.focusBg else if (f) Th.selTint else Color.Transparent)
@@ -260,7 +260,7 @@ private fun RailRow(item: RailItem, active: Boolean, open: Boolean, req: FocusRe
                 .padding(start = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { RailGlyph(item.glyph, col) }
+            Box(Modifier.size(22.dp).pencil(), contentAlignment = Alignment.Center) { RailGlyph(item.glyph, col) }
             if (open) Text(
                 tr(item.label), color = if (solid) Th.focusText else if (f) Th.text else Th.sub,
                 fontSize = 15.sp, fontWeight = if (f) FontWeight.Bold else FontWeight.Normal,

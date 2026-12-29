@@ -1893,7 +1893,7 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
         if (shutV.isNotEmpty() && detailStack.any { it.cat in shutV }) { detailStack = emptyList(); VodState.detailKey = ""; afterMenu = true }
     }
     val base = Th.bgBottom
-    Box(Modifier.fillMaxSize().background(base)) {
+    Box(Modifier.fillMaxSize().background(base).paper()) {
         // Grande image du film en haut à droite seulement (style Netflix), fondue vers la gauche et vers le bas.
         Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.68f).fillMaxHeight(0.64f)) {
             if (backdrop.isNotBlank()) {
@@ -2762,7 +2762,7 @@ private fun DetailPage(
     }
     val movieResumable = !ser && part(Watch.get(ctx, vodRecId(v)))
 
-    Box(Modifier.fillMaxSize().background(base)) {
+    Box(Modifier.fillMaxSize().background(base).paper()) {
         // Grande image : vive seulement en haut à droite (comme la page Films), sombre derrière le texte et les boutons.
         val bd = VodPrefs.backOv[vodKey(v)] ?: if (!infoDone) "" else info?.backdrop.orEmpty().ifBlank { VodPrefs.posterOv[vodKey(v)] ?: v.icon }
         Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.74f).fillMaxHeight(0.72f)) {
@@ -3875,7 +3875,7 @@ private fun SearchPage(
         return
     }
 
-    Box(Modifier.fillMaxSize().background(base)) {
+    Box(Modifier.fillMaxSize().background(base).paper()) {
         // Écoute : un micro doré dans un cercle de verre qui grandit avec la voix (comme Google TV / YouTube),
         // au milieu des résultats assombris. Retour = annuler.
         if (listening) {
@@ -4204,7 +4204,7 @@ private fun ImagePicker(v: Vod, type: String, src: Source?, onClose: () -> Unit)
     }
     val first = remember { FocusRequester() }
     LaunchedEffect(imgs != null) { if (imgs != null) { delay(120); try { first.requestFocus() } catch (e: Exception) { } } }
-    Box(Modifier.fillMaxSize().background(base)) {
+    Box(Modifier.fillMaxSize().background(base).paper()) {
         Column(Modifier.fillMaxSize().padding(start = 48.dp, top = 22.dp, end = 32.dp)) {
             Text(tr(if (poster) "Choose a poster" else "Choose a background"), color = Th.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
             Text(v.title, color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp, bottom = 14.dp))
@@ -4525,7 +4525,7 @@ private fun VodSideCard(img: String, title: String, sub: String) {
 @Composable
 fun VMenuIcon(kind: String, f: Boolean) {
     val col = if (f) (if (Th.solidFocus) Th.focusText else Th.text) else Th.text.copy(alpha = 0.85f)
-    androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
+    androidx.compose.foundation.Canvas(Modifier.size(20.dp).pencil()) {
         val w = size.width
         val sw = 1.8.dp.toPx()
         val st = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
@@ -4685,7 +4685,7 @@ private fun HBtn(label: String, icon: String, req: FocusRequester?, prog: Float 
         // Progression : une fine barre DANS la pastille, au-dessus du bord arrondi (sinon cachée par les coins et le cadre).
         if (prog >= 0f) Box(Modifier.matchParentSize().padding(start = 20.dp, end = 20.dp, bottom = 5.dp)) {
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Th.text.copy(alpha = 0.18f))) {
-                Box(Modifier.fillMaxWidth(prog.coerceIn(0.03f, 1f)).fillMaxHeight().background(Th.sel))
+                Box(Modifier.fillMaxWidth(prog.coerceIn(0.03f, 1f)).fillMaxHeight().background(Th.bar))
             }
         }
     }
@@ -4807,7 +4807,7 @@ private fun PersonPage(p: CastP, kind: String, films: List<Vod>, hidden: Map<Str
     val credits = pi?.credits.orEmpty().take(80)
     val byId = remember(matched) { matched.associate { (if (it.first.tv) "t" else "m") + it.first.id to it.second } }
 
-    Box(Modifier.fillMaxSize().background(base)) {
+    Box(Modifier.fillMaxSize().background(base).paper()) {
         androidx.compose.foundation.lazy.LazyColumn(state = ls, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 200.dp)) {
             item(key = "head") {
                 Row(Modifier.fillMaxWidth().padding(start = 48.dp, top = 26.dp, end = 90.dp)) {

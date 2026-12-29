@@ -462,11 +462,12 @@ private fun GBlock(
             .glassEdge(RoundedCornerShape(9.dp), if (f) 1f else 0f)
             .then(if (live) Modifier.background(Th.wash(G_GOLD, 0.13f)) else Modifier)
             // Trois niveaux de clarté : à venir sombre, en cours moyen, choisi nettement plus clair (pas seulement le cadre doré).
-            .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else Color(0x5CFFFFFF)) else Modifier)
+            .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else if (Th.art) Th.sel.copy(alpha = 0.30f) else Color(0x5CFFFFFF)) else Modifier)
             // Tuile choisie : même cadre "verre" que la carte choisie de la liste horizontale (reflet en haut + cadre fin en dégradé).
             .then(if (f) Modifier.background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f), 0.45f to Color.Transparent)) else Modifier)
             .then(
-                if (f) Modifier.border(
+                if (f && Th.art) Modifier.artFrame(RoundedCornerShape(9.dp))
+                else if (f) Modifier.border(
                     3.dp,
                     Brush.linearGradient(
                         if (Th.solidFocus) Th.rim
@@ -1860,7 +1861,7 @@ fun ProgTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsPos: Lo
         Box(Modifier.fillMaxSize().clip(sh).background(Th.w(0x33)))
         // Replay : partie encore disponible jusqu'au direct (plus claire), puis la position (vive).
         if (behind) Box(Modifier.width(w * fLive).fillMaxHeight().clip(sh).background(Th.text.copy(alpha = 0.35f)))
-        Box(Modifier.width(w * fPos).fillMaxHeight().clip(sh).background(Th.sel))
+        Box(Modifier.width(w * fPos).fillMaxHeight().clip(sh).background(Th.bar))
         if (behind) {
             Box(Modifier.align(Alignment.CenterStart).offset(x = w * fLive - 1.5.dp).requiredSize(3.dp, 13.dp).background(Color(0xFFE5484D)))
             Box(Modifier.align(Alignment.CenterStart).offset(x = w * fPos - 6.5.dp).requiredSize(13.dp).clip(Round).background(Th.w))
@@ -2144,7 +2145,7 @@ private fun PbTimeline(start: Long, stop: Long, nowMs: Long, canTs: Boolean, tsP
                 val sh = RoundedCornerShape(2.dp)
                 Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(4.dp).clip(sh).background(Th.w(0x33)))
                 if (behind) Box(Modifier.align(Alignment.CenterStart).width(w * fLive).height(4.dp).clip(sh).background(Th.text.copy(alpha = 0.35f)))
-                Box(Modifier.align(Alignment.CenterStart).width(w * fPos).height(4.dp).clip(sh).background(Th.sel))
+                Box(Modifier.align(Alignment.CenterStart).width(w * fPos).height(4.dp).clip(sh).background(Th.bar))
                 if (start <= nowMs && nowMs < stop) Box(
                     Modifier.align(Alignment.CenterStart).offset(x = (w * fPos - 6.dp).coerceIn(0.dp, w - 12.dp)).size(12.dp).clip(Round)
                         .background(Th.sel).border(2.dp, Th.edge(0.85f), Round)

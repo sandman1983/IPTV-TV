@@ -148,7 +148,7 @@ object Th {
     // Couleur de texte claire écrite pour un fond noir : assombrie dans White (encre si elle était presque blanche, gris sinon).
     fun dark(c: Color): Color = if (!white) c else if (c.red > 0.82f) INK else sub
     // Barre ou icône dorée posée sur une image ou un petit rond sombre : l'ambre foncé de White s'y verrait mal.
-    val selPic: Color get() = if (white) Color(0xFFE8BC5A) else sel
+    val selPic: Color get() = if (white) Color(0xFFE8BC5A) else bar
     val err: Color get() = if (white) Color(0xFFB3261E) else Color(0xFFFFB4A9)
     // Texte posé sur la sélection pleine, et sur la couleur d'accent.
     val onFocus: Color get() = if (white) Color.White else Color(0xFF0E1116)
@@ -158,9 +158,16 @@ object Th {
     // Pastille du focus presque blanche (High Contrast) : un logo blanc posé dessus reçoit un contour ou devient sombre.
     val paleFocus: Boolean get() = eff == 7 || tinted
     // Fond des tuiles flottantes et des voiles posés sur la vidéo : noir. a = opacité, de 0 à 255.
-    fun night(a: Int): Color = Color(a shl 24)
+    // (Atelier : fusain foncé.)
+    fun night(a: Int): Color = Color((a shl 24) or (if (atelier) 0x1A1815 else 0))
     // Thème Neon. (Les réglages « if (Th.tinted) » de l'app : fondus courts et légers, sélections en bloc plein.)
     val tinted: Boolean get() = eff == 14
+    // Atelier (dessiné à la main) et Projecteur (lumière) : voir Craft.kt.
+    val atelier: Boolean get() = eff == 15
+    val beam: Boolean get() = eff == 16
+    val art: Boolean get() = atelier || beam
+    // Partie remplie des barres d'avancement : la couleur de la sélection ; sanguine dans Atelier.
+    val bar: Color get() = if (atelier) barFill else sel
     // Voile posé sur la vidéo.
     val veil: Color get() = Color.Black
     // Voile léger de la couleur choisie sur une carte.
@@ -188,6 +195,8 @@ object Th {
             // Deux thèmes : Original (ex-Black) et High Contrast. Les anciens choix (Dark, Midnight Teal…) reviennent à Original.
             "contrast" -> 7
             "neon" -> 14
+            "atelier" -> 15
+            "projecteur" -> 16
             // Electric, Sunset, Midnight Sapphire, Midnight Ruby, Frost, Cinema et Nebula retirés : reviennent à Original.
             else -> 2
         }
@@ -196,7 +205,7 @@ object Th {
     fun set(ctx: Context, m: Int) {
         mode = m
         ctx.getSharedPreferences("iptv_player", 0).edit()
-            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; 14 -> "neon"; 10 -> "aurora"; else -> "dark" }).apply()
+            .putString("theme", when (m) { 1 -> "light"; 2 -> "black"; 3 -> "slate"; 4 -> "sky"; 5 -> "teal"; 6 -> "amber"; 7 -> "contrast"; 14 -> "neon"; 15 -> "atelier"; 16 -> "projecteur"; 10 -> "aurora"; else -> "dark" }).apply()
     }
 
     // 5 = Midnight Teal, 6 = Amber Noir : couleurs dans TEAL / AMBER ci-dessous (sinon reprend Slate / Black).
@@ -370,6 +379,92 @@ object Th {
         "lime" to 0xFFC6FF1AL,
         "nowLine" to 0xFFC6FF1AL
     )
+    // Atelier (29/12) : papier fusain, craie blanche (sélection), sanguine (heures et avancement). Dessin dans Craft.kt.
+    private val ATELIER: Map<String, Long> = mapOf(
+        "text" to 0xFFF7F3EAL,
+        "sub" to 0xFFB9B2A6L,
+        "accent" to 0xFFF7F3EAL,
+        "accentSoft" to 0xFFEFC2A6L,
+        "focusBg" to 0xFFF7F3EAL,
+        "focusText" to 0xFF1C1A17L,
+        "focusSub" to 0xFF57524AL,
+        "tile" to 0xF02B2825L,
+        "tileCur" to 0xFF4A3B32L,
+        "panel" to 0xF7211F1CL,
+        "panel2" to 0xF7252320L,
+        "panel3" to 0xF71E1C19L,
+        "scrim" to 0xB3161412L,
+        "header" to 0xFF1F1D1AL,
+        "headerBox" to 0xFF2E2B27L,
+        "bgBottom" to 0xFF24221FL,
+        "bgMid" to 0xF224221FL,
+        "gradTop" to 0x99161412L,
+        "gradMid" to 0x66161412L,
+        "barTrack" to 0x40F7F3EAL,
+        "barFill" to 0xFFE08A5FL,
+        "selTint" to 0x24F7F3EAL,
+        "selLine" to 0x66F7F3EAL,
+        "sel" to 0xFFF7F3EAL,
+        "cardBg" to 0xFF2B2825L,
+        "iconBg" to 0xFF35312CL,
+        "desc" to 0xFFE9E4DAL,
+        "time" to 0xFFE08A5FL,
+        "gold" to 0xFFEFC2A6L,
+        "goldSoft" to 0xFFDDB59DL,
+        "popup" to 0xF5211F1CL,
+        "cell" to 0xFF2B2825L,
+        "cellLive" to 0xFF3D3732L,
+        "chip" to 0xFF2E2B27L,
+        "guideBg" to 0xE61E1C19L,
+        "logoA" to 0xFF403B35L,
+        "logoB" to 0xFF2B2825L,
+        "divider" to 0xFF4A453EL,
+        "ovMid" to 0xE61A1815L,
+        "ovEnd" to 0xFF1A1815L,
+        "ovTop" to 0xEE1A1815L,
+        "mvCell" to 0xFF1C1A17L,
+        "lime" to 0xFFE08A5FL,
+        "nowLine" to 0xFFE08A5FL
+    )
+    // Projecteur (29/12) : noir, lumière chaude sur ce qui est choisi, le reste dans l'ombre. Dessin dans Craft.kt.
+    private val BEAM: Map<String, Long> = mapOf(
+        "text" to 0xFFFFFAF0L,
+        "sub" to 0xFFA9A49BL,
+        "accent" to 0xFFFFF1D6L,
+        "accentSoft" to 0xFFFFF1D6L,
+        "focusBg" to 0xFFFFF1D6L,
+        "focusText" to 0xFF14110BL,
+        "focusSub" to 0xFF57503FL,
+        "tile" to 0xF00D0D0CL,
+        "tileCur" to 0xFF2A2720L,
+        "panel" to 0xF7050505L,
+        "panel2" to 0xF70A0A09L,
+        "panel3" to 0xF7070706L,
+        "header" to 0xFF050505L,
+        "headerBox" to 0xFF141311L,
+        "bgBottom" to 0xFF050505L,
+        "bgMid" to 0xF2050505L,
+        "barTrack" to 0x33FFF1D6L,
+        "barFill" to 0xFFFFF1D6L,
+        "selTint" to 0x29FFF1D6L,
+        "selLine" to 0x66FFF1D6L,
+        "sel" to 0xFFFFF1D6L,
+        "cardBg" to 0xFF0F0F0EL,
+        "iconBg" to 0xFF1A1917L,
+        "desc" to 0xFFD8D3C9L,
+        "time" to 0xFFFFF1D6L,
+        "gold" to 0xFFFFF1D6L,
+        "goldSoft" to 0xFFD9CFBBL,
+        "popup" to 0xF5080807L,
+        "cell" to 0xFF0E0E0DL,
+        "cellLive" to 0xFF24221EL,
+        "chip" to 0xFF151412L,
+        "guideBg" to 0xE6050505L,
+        "divider" to 0xFF2A2825L,
+        "mvCell" to 0xFF080807L,
+        "lime" to 0xFFFFF1D6L,
+        "nowLine" to 0xFFFFF1D6L
+    )
     // Aurora : presque noir violacé, sélection lavande, barres cyan.
     private val AURORA: Map<String, Long> = mapOf(
         "text" to 0xFFF3F1FAL,
@@ -416,6 +511,8 @@ object Th {
             6 -> AMBER[name]?.let { Color(it) } ?: Color(black)
             7 -> CONTRAST[name]?.let { Color(it) } ?: Color(dark)
             14 -> NEON[name]?.let { Color(it) } ?: Color(black)
+            15 -> ATELIER[name]?.let { Color(it) } ?: Color(black)
+            16 -> BEAM[name]?.let { Color(it) } ?: Color(black)
             10 -> AURORA[name]?.let { Color(it) } ?: Color(black)
             else -> pick(dark, light, black, slate, sky)
         }
@@ -608,6 +705,7 @@ fun androidx.compose.ui.Modifier.glass(shape: androidx.compose.ui.graphics.Shape
 // Seulement le fin liseré clair du style "verre" (sans le dégradé du fond).
 fun androidx.compose.ui.Modifier.glassEdge(shape: androidx.compose.ui.graphics.Shape, f: Float = 0f): androidx.compose.ui.Modifier =
     if (Th.tinted) this.border(1.dp, Color.White.copy(alpha = 0.26f * (1f - f)), shape)     // Neon : contour fin et net
+    else if (Th.atelier) this.pencilEdge(shape, 1f - f)
     else this.border(
         1.dp,
         androidx.compose.ui.graphics.Brush.linearGradient(
