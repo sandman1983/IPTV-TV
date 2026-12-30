@@ -185,6 +185,23 @@ def programme(cid, p, d):
     return e
 
 
+def number_line(e):
+    """Season and episode at the start of the episode line, "T8 E3 · Name": apps often skip <episode-num>."""
+    m = re.fullmatch(r"(\d+)\.(\d+)\.", e.findtext("episode-num") or "")
+    sub = e.find("sub-title")
+    old = (sub.text or "") if sub is not None else ""
+    # A year as the season (sport: 2026) means nothing on screen.
+    if not m or int(m[1]) >= 1000 or re.match(r"T\d+ E\d+\b", old):
+        return
+    ep = int(m[2]) + 1
+    # "Ep.3 Name" and "Episodio 92" already say the number.
+    name = re.sub(rf"^(?:Ep\.?|Episodio)\s?0*{ep}(?!\d)[\s:.·-]*", "", old, flags=re.I).strip()
+    if sub is None:
+        sub = ET.Element("sub-title", lang="es")
+        e.insert(list(e).index(e.find("title")) + 1, sub)
+    sub.text = f"T{int(m[1]) + 1} E{ep}" + (f" · {name}" if name else "")
+
+
 def main(out, previous=None):
     chans = []
     for line in open(os.path.join(HERE, "channels.txt"), encoding="utf-8"):
@@ -279,6 +296,7 @@ def main(out, previous=None):
         ET.SubElement(c, "display-name", lang="es").text = cid.rsplit(".", 1)[0]
     order = {cid: n for n, (_, cid) in enumerate(chans)}
     for k in sorted(keep, key=lambda k: (order.get(k[0], 999), k[1])):
+        number_line(keep[k])
         tv.append(keep[k])
     data = ET.tostring(tv, encoding="utf-8", xml_declaration=True)
     with gzip.open(out, "wb", 9) as f:
