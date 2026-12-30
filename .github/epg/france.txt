@@ -9,7 +9,6 @@ blue:28 | Arte.Français.fbs
 blue:57 | CANAL+.fbs
 blue:635 | TV5.MONDE.EUROPE.fbs
 blue:3 | 2M.Maroc.fbs
-sfr:769 | Al.Aoula.International.fbs
 telenet:launehd | La.Une.HD.fbs
 telenet:ladeuxhd | Tipik.fbs
 telenet:rtltvihd | RTL.TVI.HD.fbs
