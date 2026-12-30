@@ -286,11 +286,7 @@ fun ChannelPage(
                     Text(tr("Up next"), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
                     Spacer(Modifier.height(4.dp))
                     LazyColumn(state = us, userScrollEnabled = false, modifier = Modifier.fillMaxWidth().height(P_LINE * P_UPS)) {
-                        itemsIndexed(ups) { i, p ->
-                            // Même titre juste avant ou juste après (plusieurs épisodes à la suite) : l'épisode est écrit après le titre.
-                            val before = if (i > 0) ups[i - 1].title else epg.now(ch.epgId)?.title
-                            UpLine(ch, p, i == upIdx, recs, before == p.title || ups.getOrNull(i + 1)?.title == p.title)
-                        }
+                        itemsIndexed(ups) { i, p -> UpLine(ch, p, i == upIdx, recs) }
                     }
                 }
             }
@@ -367,9 +363,9 @@ private fun PageText(ch: Channel, p: Prog?, num: Int, playing: Boolean, nowMs: L
     }
 }
 
-// Une ligne de « À suivre ».
+// Une ligne de « À suivre » : heure, titre, durée. L'épisode est dit en haut de la page dès qu'on est sur la ligne.
 @Composable
-private fun UpLine(ch: Channel, p: Prog, on: Boolean, recs: List<Rec>, withEp: Boolean) {
+private fun UpLine(ch: Channel, p: Prog, on: Boolean, recs: List<Rec>) {
     val solid = on && Th.solidFocus
     val sh = RoundedCornerShape(7.dp)
     Row(
@@ -381,16 +377,11 @@ private fun UpLine(ch: Channel, p: Prog, on: Boolean, recs: List<Rec>, withEp: B
     ) {
         // Autre jour : dit en haut de la page dès qu'on est sur la ligne (ici, le mot flottait seul à droite).
         Text(hm(p.start), color = if (solid) Th.focusText else Th.time, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.width(48.dp))
-        val epTxt = remember(p, withEp) { if (withEp) pageEp(p.sub, p.desc).toList().filter { it.isNotBlank() }.joinToString(" · ") else "" }
-        val soft = if (solid) Th.focusSub else Th.sub
-        Text(androidx.compose.ui.text.buildAnnotatedString {
-            append(p.title)
-            if (epTxt.isNotEmpty()) { pushStyle(androidx.compose.ui.text.SpanStyle(color = soft)); append("  ·  $epTxt"); pop() }
-        }, color = if (solid) Th.focusText else Th.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(p.title, color = if (solid) Th.focusText else Th.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         val id = "${ch.id}_${p.start}"
         if (recs.any { it.id == id + "_rec" && (it.state == "scheduled" || it.state == "recording") }) RecMark(ch.id, p, Modifier.padding(start = 6.dp), onLight = solid)
         if (recs.any { it.id == id + "_rem" && it.state == "scheduled" }) UpMark(if (solid) Th.focusText else Th.sel, Modifier.padding(start = 6.dp))
-        if (p.stop > p.start) Text(pageDur(p.stop - p.start), color = soft, fontSize = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 10.dp))
+        if (p.stop > p.start) Text(pageDur(p.stop - p.start), color = if (solid) Th.focusSub else Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 10.dp))
     }
 }
 
