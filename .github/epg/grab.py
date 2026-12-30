@@ -90,12 +90,12 @@ def web_detail(p):
     n = re.search(r"[?&]id=(\d+)", p["Web"])
     for name in ([f"M{p['Sid']}F{n[1]}", f"F{n[1]}"] if n else []):
         try:
-            with urllib.request.urlopen(urllib.request.Request(PIC.format(name), headers=HEAD, method="HEAD"), timeout=20) as r:
-                if r.headers.get("Content-Type", "").startswith("image/"):
+            with urllib.request.urlopen(urllib.request.Request(PIC.format(name), headers={**HEAD, "Accept": "image/*"}), timeout=20) as r:
+                if r.read(3) == b"\xff\xd8\xff" or r.headers.get("Content-Type", "").startswith("image/"):
                     d["Imagenes"] = [{"id": "watch2tgr-end", "uri": PIC.format(name)}]
                     break
-        except Exception:
-            pass
+        except Exception as e:
+            d["Error"] = f"{name}: {e}"
     return d
 
 
@@ -174,7 +174,7 @@ def main(out, previous=None):
         keep, ask, pages = {}, {}, {}
         for k, p in rows.items():
             o = old.get(k[0], {}).get(k[1])
-            if fresh and o is not None and o.findtext("desc") and o.findtext("title") == clean(p.get("Titulo")) and o.get("stop") == stamp(p["FechaHoraFin"]):
+            if fresh and o is not None and o.findtext("desc") and ("Web" not in p or o.find("icon") is not None) and o.findtext("title") == clean(p.get("Titulo")) and o.get("stop") == stamp(p["FechaHoraFin"]):
                 keep[k] = o
             elif p.get("Ficha"):
                 ask[p["Ficha"]] = None
@@ -185,6 +185,8 @@ def main(out, previous=None):
             ask[u] = d if isinstance(d, dict) else None
         for u, d in zip(list(pages), pool.map(web_detail, list(pages.values()))):
             ask[u] = d
+        bad = [d["Error"] for d in map(ask.get, pages) if "Error" in d and "Imagenes" not in d]
+        print(f"website programmes without fanart: {len(bad)}", bad[:5], flush=True)
     for k, p in rows.items():
         if k not in keep:
             keep[k] = programme(k[0], p, ask.get((p["Sid"], p["Web"]) if "Web" in p else p.get("Ficha")))
