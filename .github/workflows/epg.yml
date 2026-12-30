@@ -3,7 +3,7 @@ name: EPG Movistar
 on:
   schedule:
     # Late morning (UTC): some channels publish their day only then.
-    - cron: "37 10 * * *"
+    - cron: "0 10 * * *"
   workflow_dispatch:
 permissions:
   contents: write
