@@ -9,6 +9,7 @@ import concurrent.futures as cf, datetime as dt, gzip, json, os, re, sys, time, 
 import xml.etree.ElementTree as ET
 
 DAYS = 3
+NAME = "Elite TV guide 2"      # change it when the content of a programme changes: the previous guide is then read again in full
 WORKERS = 6
 HERE = os.path.dirname(os.path.abspath(__file__))
 API = "https://ottcache.dof6.com/movistarplus/webplayer/OTT/epg?from={}T00:00:00&span=1&channel={}&version=8&mdrm=true&tlsstream=true&demarcation=18"
@@ -60,7 +61,8 @@ def programme(cid, p, d):
     sub = clean(d.get("TituloEpisodio") or p.get("TituloEpisodio")).strip('"')
     add("title", title, lang="es")
     add("sub-title", "" if sub.lower() == title.lower() else sub, lang="es")
-    add("desc", clean(d.get("Descripcion") or d.get("Sinopsis") or p.get("Resena")), lang="es")
+    # "Sinopsis" is the story only; "Descripcion" often talks about the cast, the director and the production.
+    add("desc", clean(d.get("Sinopsis") or d.get("Descripcion") or p.get("Resena")), lang="es")
     if re.fullmatch(r"\d{4}", clean(d.get("Anno"))):
         add("date", clean(d.get("Anno")))
     add("category", clean(p.get("GeneroComAntena")), lang="es")
@@ -79,10 +81,12 @@ def main(out, previous=None):
             sid, cid = (x.strip() for x in line.split("|", 1))
             chans.append((sid, cid))
     today = dt.datetime.now(dt.timezone.utc).date()
-    old = {}
+    old, fresh = {}, False
     if previous and os.path.exists(previous):
         try:
-            for e in ET.parse(gzip.open(previous)).getroot().iter("programme"):
+            root = ET.parse(gzip.open(previous)).getroot()
+            fresh = root.get("generator-info-name") == NAME
+            for e in root.iter("programme"):
                 old.setdefault(e.get("channel"), {})[e.get("start")] = e
         except Exception as x:
             print("previous guide ignored:", x)
@@ -103,7 +107,7 @@ def main(out, previous=None):
         keep, ask = {}, {}
         for k, p in rows.items():
             o = old.get(k[0], {}).get(k[1])
-            if o is not None and o.findtext("desc") and o.findtext("title") == clean(p.get("Titulo")) and o.get("stop") == stamp(p["FechaHoraFin"]):
+            if fresh and o is not None and o.findtext("desc") and o.findtext("title") == clean(p.get("Titulo")) and o.get("stop") == stamp(p["FechaHoraFin"]):
                 keep[k] = o
             elif p.get("Ficha"):
                 ask[p["Ficha"]] = None
@@ -128,7 +132,7 @@ def main(out, previous=None):
     if len(missed) > len(chans) / 2 or len(filled) < len(chans) * 0.5:
         sys.exit("Guide too small: the previous one stays in place.")
 
-    tv = ET.Element("tv", {"generator-info-name": "Elite TV guide"})
+    tv = ET.Element("tv", {"generator-info-name": NAME})
     for sid, cid in chans:
         c = ET.SubElement(tv, "channel", id=cid)
         ET.SubElement(c, "display-name", lang="es").text = cid.rsplit(".", 1)[0]
