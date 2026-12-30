@@ -13,4 +13,17 @@ class PageTest {
         assertEquals(0, pageTop(3, 4, 9, 4))        // peu de chaînes : rien ne défile
         assertEquals(0, pageTop(0, 0, 9, 4))
     }
+    @Test fun `episode line is split and never repeats the description`() {
+        assertEquals("" to "Episodio 917", pageEp("Episodio 917", "Magacine de naturaleza."))
+        assertEquals("T7 E23" to "La disolución del gorila", pageEp("T7 E23 · La disolución del gorila", "Texto"))
+        assertEquals("T7 E23" to "", pageEp("T7 E23", ""))
+        assertEquals("" to "", pageEp("", "Texto"))
+        assertEquals("" to "", pageEp("Texto", "Texto"))
+        assertEquals("" to "", pageEp("x".repeat(80), ""))      // un résumé à la place de l'épisode
+    }
+    @Test fun `short durations`() {
+        assertEquals("5 min", pageDur(5 * 60000L))
+        assertEquals("1h", pageDur(60 * 60000L))
+        assertEquals("1h 30", pageDur(90 * 60000L))
+    }
 }

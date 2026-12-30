@@ -42,6 +42,20 @@ private val P_CATW = 214.dp
 // Première ligne affichée : la sélection reste sur la même ligne (keep) et la liste défile ; elle ne va au bord qu'aux deux bouts.
 internal fun pageTop(sel: Int, size: Int, rows: Int, keep: Int): Int = (sel - keep).coerceIn(0, (size - rows).coerceAtLeast(0))
 
+// Ligne du dessous d'un programme : « T7 E23 » d'un côté, le nom de l'épisode de l'autre.
+// Rien si c'est déjà la description (certains guides mettent leur résumé là : il reste à la place de la description).
+internal fun pageEp(sub: String, desc: String): Pair<String, String> {
+    val s = sub.trim()
+    val m = EP_LINE_RX.find(s)
+    val name = if (m == null) s else s.substring(m.range.last + 1).removePrefix(" · ").trim()
+    return (m?.value ?: "") to (if (name == desc.trim() || (desc.isBlank() && name.length > 60)) "" else name)
+}
+// « 55 min », « 1h 30 » : comme dans la liste verticale.
+internal fun pageDur(ms: Long): String {
+    val m = (ms / 60000L).coerceAtLeast(0L)
+    return if (m < 60) "$m min" else "${m / 60}h" + (if (m % 60 > 0) " ${m % 60}" else "")
+}
+
 // Liste des chaînes « La page » : à gauche les logos seuls avec leur petite barre d'avancement, à droite une page à lire
 // (titre, horaire, description entière, image, suite de la soirée). La vidéo reste visible en bas à droite.
 // Haut / bas : chaînes ; Droite : « À suivre » (la page suit le programme choisi, OK : rappel / enregistrement) ; Gauche : catégories ;
@@ -272,7 +286,11 @@ fun ChannelPage(
                     Text(tr("Up next"), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
                     Spacer(Modifier.height(4.dp))
                     LazyColumn(state = us, userScrollEnabled = false, modifier = Modifier.fillMaxWidth().height(P_LINE * P_UPS)) {
-                        itemsIndexed(ups) { i, p -> UpLine(ch, p, i == upIdx, recs, nowMs) }
+                        itemsIndexed(ups) { i, p ->
+                            // Même titre juste avant ou juste après (plusieurs épisodes à la suite) : l'épisode est écrit après le titre.
+                            val before = if (i > 0) ups[i - 1].title else epg.now(ch.epgId)?.title
+                            UpLine(ch, p, i == upIdx, recs, before == p.title || ups.getOrNull(i + 1)?.title == p.title)
+                        }
                     }
                 }
             }
@@ -327,7 +345,7 @@ private fun PageText(ch: Channel, p: Prog?, num: Int, playing: Boolean, nowMs: L
         )
         if (p == null) return@Column
         if (p.start > nowMs) Text(
-            "${dayLabel(p.start, nowMs)}  ·  ${hm(p.start)} – ${hm(p.stop)}", color = Th.time, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            "${dayLabel(p.start, nowMs)}  ·  ${hm(p.start)} – ${hm(p.stop)}" + (if (p.stop > p.start) "  ·  " + pageDur(p.stop - p.start) else ""), color = Th.time, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 4.dp)
         )
         else Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -335,14 +353,23 @@ private fun PageText(ch: Channel, p: Prog?, num: Int, playing: Boolean, nowMs: L
             Bar(fracOf(p, nowMs), Modifier.width(130.dp).padding(horizontal = 12.dp), 4.dp)
             Text("+" + barDur(p.stop - nowMs), color = Th.sub, fontSize = 14.sp, maxLines = 1, softWrap = false)
         }
-        val d = remember(p.desc, p.sub) { dropCredits(p.desc).ifBlank { p.sub } }
+        // Épisode, puis saison et catégorie : seulement s'ils existent (aucune ligne vide).
+        val text = remember(p.desc) { dropCredits(p.desc) }
+        val (tag, ep) = remember(p.sub, text) { pageEp(p.sub, text) }
+        if (ep.isNotBlank()) Text(
+            ep, color = Th.warm(Th.dark(Color(0xFFFFE9A8))), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 5.dp)
+        )
+        val kind = listOf(tag, p.cat).filter { it.isNotBlank() }.joinToString("  ·  ")
+        if (kind.isNotBlank()) Text(kind, color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+        val d = text.ifBlank { if (ep.isBlank() && tag != p.sub.trim()) p.sub else "" }
         if (d.isNotBlank()) AutoScrollText(d, Modifier.padding(top = 12.dp).fillMaxWidth().weight(1f), 15.sp, 22.sp)
     }
 }
 
 // Une ligne de « À suivre ».
 @Composable
-private fun UpLine(ch: Channel, p: Prog, on: Boolean, recs: List<Rec>, nowMs: Long) {
+private fun UpLine(ch: Channel, p: Prog, on: Boolean, recs: List<Rec>, withEp: Boolean) {
     val solid = on && Th.solidFocus
     val sh = RoundedCornerShape(7.dp)
     Row(
@@ -354,10 +381,16 @@ private fun UpLine(ch: Channel, p: Prog, on: Boolean, recs: List<Rec>, nowMs: Lo
     ) {
         // Autre jour : dit en haut de la page dès qu'on est sur la ligne (ici, le mot flottait seul à droite).
         Text(hm(p.start), color = if (solid) Th.focusText else Th.time, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.width(48.dp))
-        Text(p.title, color = if (solid) Th.focusText else Th.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        val epTxt = remember(p, withEp) { if (withEp) pageEp(p.sub, p.desc).toList().filter { it.isNotBlank() }.joinToString(" · ") else "" }
+        val soft = if (solid) Th.focusSub else Th.sub
+        Text(androidx.compose.ui.text.buildAnnotatedString {
+            append(p.title)
+            if (epTxt.isNotEmpty()) { pushStyle(androidx.compose.ui.text.SpanStyle(color = soft)); append("  ·  $epTxt"); pop() }
+        }, color = if (solid) Th.focusText else Th.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         val id = "${ch.id}_${p.start}"
         if (recs.any { it.id == id + "_rec" && (it.state == "scheduled" || it.state == "recording") }) RecMark(ch.id, p, Modifier.padding(start = 6.dp), onLight = solid)
         if (recs.any { it.id == id + "_rem" && it.state == "scheduled" }) UpMark(if (solid) Th.focusText else Th.sel, Modifier.padding(start = 6.dp))
+        if (p.stop > p.start) Text(pageDur(p.stop - p.start), color = soft, fontSize = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 10.dp))
     }
 }
 

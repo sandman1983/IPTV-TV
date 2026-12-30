@@ -1585,7 +1585,7 @@ fun searchNorm(s: String): String =
     ACCENTS.replace(java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD), "")
 
 // Début de ligne "T1" ou "T3 E73" (épisode ajouté par la lecture du guide).
-private val EP_LINE_RX = Regex("^T\\d{1,4}(?: E\\d{1,5})?(?= · |$)")
+internal val EP_LINE_RX = Regex("^T\\d{1,4}(?: E\\d{1,5})?(?= · |$)")
 
 // Petit nombre atténué à droite d'une catégorie (sombre sur la ligne blanche choisie en Contraste élevé).
 @Composable
