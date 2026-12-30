@@ -278,7 +278,7 @@ fun ChannelPage(
             }
         }
         // ----- Image du programme, en bas à droite : les visages et le logo de la chaîne, en haut, restent libres (cachée pendant le choix d'une catégorie : la page est décalée) -----
-        if (ch != null && zone != 2) PagePic(ch, shownP, Modifier.align(Alignment.BottomEnd).padding(bottom = P_FOOT + 1.dp, end = 40.dp))
+        if (ch != null && zone != 2) PagePic(ch, shownP, Modifier.align(Alignment.BottomEnd).padding(bottom = P_FOOT + 1.dp, end = P_FOOT + 1.dp))
         dvr?.let { d ->
             DvrMenu(
                 d.first, d.second, recs, remOn, nowMs, onDvr,

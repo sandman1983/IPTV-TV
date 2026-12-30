@@ -743,6 +743,34 @@ private object VodLists {
 
 // ---- Page de détail : distribution, titres similaires, images des épisodes (TMDB, gardés en mémoire) ----
 class CastP(val name: String, val role: String, val eps: Int, val photo: String, val pid: String = "", val crew: Boolean = false)
+// Épisode dont le titre ouvre la description du guide (« Le retour. Paul rentre… », « "Le retour" - … »).
+// Le titre doit s'arrêter net (ponctuation, guillemet, ligne) ; sans ponctuation, il faut plusieurs mots puis une majuscule.
+// Deux épisodes du même titre, ou aucun : null (mieux vaut la page normale qu'un mauvais épisode).
+internal fun <T> epAtStart(desc: String, series: String, eps: List<Pair<T, String>>): T? {
+    val quotes = "\"«»“”„'‘’"
+    fun lead(x: String) = x.trimStart { it.isWhitespace() || it in quotes || it in ".:;,-–—|·•" }
+    var d = lead(desc)
+    LiveVod.leadTag(d)?.let { d = lead(d.drop(it)) }
+    val starts = ArrayList<String>().apply {
+        add(d)
+        if (series.length >= 2 && d.startsWith(series, ignoreCase = true) && d.length > series.length && !d[series.length].isLetterOrDigit()) add(0, lead(d.drop(series.length)))
+    }
+    val names = HashMap<String, HashSet<T>>()
+    for ((e, n) in eps) { val k = vnorm(n); if (k.length >= 3) names.getOrPut(k) { HashSet() }.add(e) }
+    for (t in starts) for (i in minOf(140, t.length) downTo 2) {
+        val c = t.getOrNull(i)
+        val next = t.getOrNull(i + 1)
+        val words = t.take(i).trim().split(' ').size
+        val ends = c == null || c == '\n' || c in ".:;!?…|–—·•" || c in "\"»”" || (c == '(' && words >= 2) ||
+            (c == '-' && t[i - 1] == ' ') || t[i - 1] in "!?…" ||
+            (c == ' ' && next != null && (next.isUpperCase() || next in "«“\"") && words >= 2 && i >= 10)
+        if (!ends) continue
+        val hit = names[vnormRaw(t.take(i))] ?: continue
+        return hit.singleOrNull()
+    }
+    return null
+}
+
 class EpMeta(val still: String, val air: String, val plot: String, val name: String, val runtime: Int)
 
 // Épisodes doubles coupés en deux par le fournisseur (ex. Friends S6 : 25 fichiers, 23 épisodes TMDB) :
@@ -953,6 +981,20 @@ private object VodTmdb {
         }
         // Rien reçu (coupure) : pas gardé en mémoire, la prochaine ouverture redemande.
         if (ok) synchronized(simC) { simC[k] = out }
+        out
+    }
+
+    // Titres des épisodes d'une saison dans une autre langue (celle du guide de la chaîne) : numéro -> titre.
+    private val nameC = HashMap<String, Map<Int, String>>()
+    suspend fun names(c: android.content.Context, id: String, n: Int, lang: String): Map<Int, String> = withContext(Dispatchers.IO) {
+        val k = "$id:$n:$lang"
+        synchronized(nameC) { nameC[k] }?.let { return@withContext it }
+        val key = Tmdb.key(c)
+        if (key.isBlank() || id.isBlank()) return@withContext emptyMap()
+        val a = try { VodData.tmdbGet(key, "tv/$id/season/$n?language=$lang")?.optJSONArray("episodes") } catch (e: Exception) { null } ?: return@withContext emptyMap()
+        val out = HashMap<Int, String>()
+        for (i in 0 until a.length()) a.optJSONObject(i)?.let { o -> out[o.optInt("episode_number")] = o.optString("name") }
+        synchronized(nameC) { nameC[k] = out }
         out
     }
 
@@ -2678,6 +2720,36 @@ private fun DetailPage(
                     ?: m.entries.firstOrNull { val x = vnorm(it.value.name); x.length >= 4 && (x.contains(want) || want.contains(x)) }?.key
                 if (n != null) { found = eps.firstOrNull { it.season == sn && it.num == n }; if (found != null) break }
             }
+        }
+        // 3) Titre au début de la description, ou sous-titre dans la langue de la chaîne : titres du fournisseur, puis TMDB (anglais, français, espagnol).
+        if (found == null && (h.desc.isNotEmpty() || h.name.length >= 3)) {
+            val want = vnorm(h.name)
+            fun pick(l: List<Pair<String, String>>): Ep? {
+                val id = l.filter { want.length >= 3 && vnorm(it.second) == want }.map { it.first }.distinct().singleOrNull() ?: epAtStart(h.desc, v.title, l)
+                return eps.firstOrNull { it.id == id }
+            }
+            found = pick(eps.map { it.id to epTitle(v.title, it) })
+            if (found == null && tid.isNotBlank()) {
+                val base = HashMap<Int, Map<Int, EpMeta>>()
+                for (part in seasons.chunked(4)) kotlinx.coroutines.coroutineScope {
+                    part.map { sn -> async { sn to (meta[sn] ?: VodTmdb.season(ctx, tid, sn)) } }.forEach { val (sn, m) = it.await(); base[sn] = m }
+                }
+                for (lang in listOf("", "fr-FR", "es-ES")) {
+                    val l = ArrayList<Pair<String, String>>()
+                    for (part in seasons.chunked(4)) kotlinx.coroutines.coroutineScope {
+                        part.map { sn -> async { sn to (if (lang.isEmpty()) emptyMap() else VodTmdb.names(ctx, tid, sn, lang)) } }.forEach {
+                            val (sn, nm) = it.await()
+                            val m = base[sn].orEmpty().mapValues { (n, x) -> if (lang.isEmpty()) x else EpMeta(x.still, x.air, x.plot, nm[n].orEmpty(), x.runtime) }
+                            // Un épisode en plusieurs fichiers (versions) : le premier compte.
+                            for ((n, x) in alignSeason(dd.eps[sn].orEmpty(), m)) eps.firstOrNull { it.season == sn && it.num == n }?.let { l.add(it.id to x.name) }
+                        }
+                    }
+                    found = pick(l)
+                    if (found != null) break
+                }
+            }
+            // La sélection est déjà dans les épisodes : on ne la déplace plus.
+            if (deep) return@LaunchedEffect
         }
         if (found != null) hintEp = found.id
     }
@@ -5186,13 +5258,15 @@ object LiveVod {
     // Ouvre la page du titre dans Films / Séries.
     // Épisode indiqué par le guide (numéros de saison / d'épisode, ou titre de l'épisode) : la page de la série
     // s'ouvre avec la sélection sur cet épisode (bouton principal « Play / Resume » dessus). Rien trouvé : page normale.
-    data class EpHint(val season: Int, val ep: Int, val name: String)
+    data class EpHint(val season: Int, val ep: Int, val name: String, val desc: String = "")
     var epHint: EpHint? = null
     private val RX_SE = listOf(
         Regex("(?i)\\b[ST](\\d{1,3})\\s*[·.:-]?\\s*E(?:p(?:isode)?)?\\.?\\s*(\\d{1,4})\\b"),
         Regex("(?i)\\b(\\d{1,2})x(\\d{1,3})\\b"),
         Regex("(?i)\\b(?:saison|season|temporada|stagione|staffel)\\s*(\\d{1,3})\\W+(?:[ée]pisod[eio]o?|episode|episodio|folge|cap[ií]tulo)\\s*(\\d{1,4})\\b")
     )
+    // Longueur du repère « S3 E7 » s'il ouvre le texte.
+    fun leadTag(d: String): Int? = RX_SE.firstNotNullOfOrNull { rx -> rx.find(d)?.takeIf { it.range.first == 0 }?.let { it.range.last + 1 } }
     fun hintOf(p: Prog?): EpHint? {
         if (p == null) return null
         var s = 0; var e = 0
@@ -5204,8 +5278,10 @@ object LiveVod {
         var name = p.sub.lineSequence().firstOrNull().orEmpty()
         for (rx in RX_SE) name = rx.replace(name, "")
         name = name.trim(' ', '·', '-', ':', '.', ',', '|').trim()
-        if (s <= 0 && name.length < 3) return null
-        return EpHint(s, e, name)
+        // Beaucoup de chaînes écrivent le titre de l'épisode au début de la description : gardée pour l'y chercher.
+        val desc = dropCredits(p.desc).trim().take(400)
+        if (s <= 0 && name.length < 3 && desc.isEmpty()) return null
+        return EpHint(s, e, name, desc)
     }
     fun open(h: LiveHit) {
         VodState.kind = if (h.kind == "series") "series" else "movie"
