@@ -10,11 +10,13 @@ from zoneinfo import ZoneInfo
 import xml.etree.ElementTree as ET
 
 DAYS = 3
-NAME = "Elite TV guide 2"      # change it when the content of a programme changes: the previous guide is then read again in full
-WORKERS = 6
+NAME = "Elite TV guide 3"      # change it when the content of a programme changes: the previous guide is then read again in full
+WORKERS = 8
 HERE = os.path.dirname(os.path.abspath(__file__))
 API = "https://ottcache.dof6.com/movistarplus/webplayer/OTT/epg?from={}T00:00:00&span=1&channel={}&version=8&mdrm=true&tlsstream=true&demarcation=18"
 WEB = "https://www.movistarplus.es/programacion-tv/{}/{}"
+FILE = "https://www.movistarplus.es/ficha?tipo=E&id={}"
+SMALL = "https://www.movistarplus.es/recorte/n/galeria/{}"
 PIC = "https://estatico.emisiondof6.com/recorte/n/vegend/{}.jpg"
 MADRID = ZoneInfo("Europe/Madrid")
 HEAD = {
@@ -81,12 +83,70 @@ def web_day(sid, day):
     return out
 
 
+def raw(url):
+    """The beginning of a picture, or nothing."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={**HEAD, "Accept": "image/*"}), timeout=20) as r:
+            return r.read(200000) if r.headers.get("Content-Type", "").startswith("image/") else b""
+    except Exception:
+        return b""
+
+
+def size(b):
+    """Width and height of a JPEG, PNG or WebP."""
+    if b[:8] == b"\x89PNG\r\n\x1a\n":
+        return int.from_bytes(b[16:20], "big"), int.from_bytes(b[20:24], "big")
+    if b[:4] == b"RIFF" and b[8:12] == b"WEBP":
+        if b[12:16] == b"VP8 ":
+            return int.from_bytes(b[26:28], "little") & 0x3FFF, int.from_bytes(b[28:30], "little") & 0x3FFF
+        if b[12:16] == b"VP8L":
+            v = int.from_bytes(b[21:25], "little")
+            return (v & 0x3FFF) + 1, (v >> 14 & 0x3FFF) + 1
+        if b[12:16] == b"VP8X":
+            return int.from_bytes(b[24:27], "little") + 1, int.from_bytes(b[27:30], "little") + 1
+    i = 2
+    while b[:2] == b"\xff\xd8" and i + 9 < len(b):
+        if b[i] != 0xFF:
+            i += 1
+        elif b[i + 1] == 0xFF:
+            i += 1
+        elif 0xC0 <= b[i + 1] <= 0xCF and b[i + 1] not in (0xC4, 0xC8, 0xCC):
+            return int.from_bytes(b[i + 7:i + 9], "big"), int.from_bytes(b[i + 5:i + 7], "big")
+        else:
+            i += 2 + int.from_bytes(b[i + 2:i + 4], "big")
+    return 0, 0
+
+
+def episode_picture(page):
+    """The episode's own landscape photo from its page, else the season's picture, else nothing."""
+    page = page or ""
+    # "F123" = a photo of its own; "MNEOXF123" = the channel's general picture for the series.
+    for name in list(dict.fromkeys(re.findall(r"/recorte/n/galeria/(F\d+)\b", page)))[:5]:
+        w, h = size(raw(SMALL.format(name)))
+        if h and w / h >= 1.3 and raw(PIC.format(name)):
+            return PIC.format(name), "episode"
+    m = re.search(r"/recorte/n/fanartweb/(F\d+)\b", page)
+    if m and raw(PIC.format(m[1])):
+        return PIC.format(m[1]), "season"
+    return "", ""
+
+
+def is_series(p):
+    if "Web" in p:
+        return bool(re.search(r"\(T\d|\bEp\.\s?\d|\bEpisodio \d", p["Titulo"]))
+    return bool(p.get("TituloEpisodio") and re.match(r"\(T\d", clean(p.get("Temporada"))) and p.get("Id"))
+
+
 def web_detail(p):
     page = get(p["Web"], 2, True) if p["Web"] else None
     d = {}
     m = re.search(r'class="[^"]*\bshow-content\b.*?class="[^"]*\btext\b[^"]*"[^>]*>.*?<p[^>]*>(.*?)</p>', page or "", re.S)
     if m:
         d["Sinopsis"] = words(m[1])
+    if is_series(p):
+        pic, kind = episode_picture(page)
+        if pic:
+            return {**d, "Picture": pic, "Kind": kind}
     n = re.search(r"[?&]id=(\d+)", p["Web"])
     for name in ([f"M{p['Sid']}F{n[1]}", f"F{n[1]}"] if n else []):
         try:
@@ -117,7 +177,7 @@ def programme(cid, p, d):
     if re.fullmatch(r"\d{4}", clean(d.get("Anno"))):
         add("date", clean(d.get("Anno")))
     add("category", clean(p.get("GeneroComAntena")), lang="es")
-    pic = fanart(d, p)
+    pic = d.get("Picture") or fanart(d, p)
     if pic:
         ET.SubElement(e, "icon", src=pic)
     if season and number.isdigit() and int(season[1]) and int(number):
@@ -185,11 +245,19 @@ def main(out, previous=None):
             ask[u] = d if isinstance(d, dict) else None
         for u, d in zip(list(pages), pool.map(web_detail, list(pages.values()))):
             ask[u] = d
-        bad = [d["Error"] for d in map(ask.get, pages) if "Error" in d and "Imagenes" not in d]
+        # Series: the picture of the episode, read once per episode.
+        eps = {p["Id"]: None for k, p in rows.items() if k not in keep and "Web" not in p and is_series(p)}
+        for i, x in zip(list(eps), pool.map(lambda i: episode_picture(get(FILE.format(i), 2, True)), list(eps))):
+            eps[i] = x
+        kinds = [x[1] for x in eps.values()] + [ask[u].get("Kind", "") for u in pages if is_series(pages[u])]
+        print(f"episodes: {len(kinds)}, own photo {kinds.count('episode')}, season picture {kinds.count('season')}, unchanged {kinds.count('')}", flush=True)
+        bad = [d["Error"] for d in map(ask.get, pages) if "Error" in d and "Imagenes" not in d and "Picture" not in d]
         print(f"website programmes without fanart: {len(bad)}", bad[:5], flush=True)
     for k, p in rows.items():
         if k not in keep:
-            keep[k] = programme(k[0], p, ask.get((p["Sid"], p["Web"]) if "Web" in p else p.get("Ficha")))
+            d = ask.get((p["Sid"], p["Web"]) if "Web" in p else p.get("Ficha"))
+            pic = (eps.get(p.get("Id")) or ("",))[0]
+            keep[k] = programme(k[0], p, {**(d or {}), "Picture": pic} if pic else d)
     # A channel that did not answer keeps what the previous guide had for it.
     cut = (today - dt.timedelta(1)).strftime("%Y%m%d")
     for cid in missed:
