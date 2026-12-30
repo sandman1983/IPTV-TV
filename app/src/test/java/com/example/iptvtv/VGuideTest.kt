@@ -25,23 +25,33 @@ class VGuideTest {
         assertEquals(-1, momentTop(emptyList(), M_TONIGHT, day, day))
         assertEquals(-1, momentTop(listOf(p(18 * h, 23 * h)), M_TOMORROW_NIGHT, day + 18 * h, day))
     }
-    @Test fun `three rows, what is on, what follows, and the evening`() {
-        val now = day + 19 * h
-        assertEquals(listOf(0, 1, 2), (0..2).map { rowTop(l, it, now, day) })
-        // 17 h : rien encore à l'antenne dans ce guide, la suite est le journal
-        assertEquals(-1, rowTop(l, R_NOW, day + 17 * h, day))
-        assertEquals(0, rowTop(l, R_NEXT, day + 17 * h, day))
-        assertEquals(listOf(-1, -1, -1), (0..2).map { rowTop(emptyList(), it, now, day) })
+    @Test fun `the evening waits on the last line until its turn`() {
+        // 12 programmes, la soirée est le 8e ; quatre lignes sous l'image
+        assertEquals(listOf(1, 2, 3, 8), starRows(12, 1, 8, 4))
+        assertEquals(listOf(4, 5, 6, 8), starRows(12, 4, 8, 4))
+        assertEquals(listOf(5, 6, 7, 8), starRows(12, 5, 8, 4))
+        assertEquals(listOf(6, 7, 8, 9), starRows(12, 6, 8, 4))         // passée : elle défile avec les autres
+        assertEquals(listOf(1, 2, 3, 4), starRows(12, 1, -1, 4))        // pas de soirée dans le guide
+        assertEquals(listOf(1, 2, 3, 4), starRows(12, 1, 0, 4))         // déjà à l'antenne
+        assertEquals(listOf(1, 2), starRows(3, 1, 2, 4))
+        assertEquals(emptyList<Int>(), starRows(1, -1, -1, 4))
     }
-    @Test fun `once the evening is on, the third row is tomorrow's`() {
+    @Test fun `going down shows every programme once, in order`() {
+        var w = 1
+        for (t in 2..11) {
+            val nw = starFirst(12, w, 8, 4, t)
+            assert(t in starRows(12, nw, 8, 4) && nw - w in 0..1) { "$t: $w -> $nw" }
+            w = nw
+        }
+        assertEquals(6, starFirst(12, 1, 8, 4, 9))                      // depuis la soirée en attente : la suite de la nuit
+    }
+    @Test fun `once the evening is on, the star is on tomorrow's`() {
         assertEquals(M_TONIGHT, primeMoment(day + 20 * h + 59 * m, day))
         assertEquals(M_TOMORROW_NIGHT, primeMoment(day + 21 * h, day))
         assertEquals(M_TOMORROW_NIGHT, primeMoment(day + 23 * h + 59 * m, day))
         assertEquals(M_TONIGHT, primeMoment(day + 1 * h, day))           // après minuit : la soirée du jour qui vient
-        // 21 h : le film est en cours, la série suit, puis demain soir
         val live = l.filter { it.last > day + 21 * h }
-        assertEquals(listOf(0, 1), (0..1).map { rowTop(live, it, day + 21 * h, day) })
-        assertEquals(l[6], live[rowTop(live, R_PRIME, day + 21 * h, day)])
+        assertEquals(l[6], live[momentTop(live, primeMoment(day + 21 * h, day), day + 21 * h, day)])
     }
     @Test fun `short durations`() {
         assertEquals("45 min", vDur(45 * m)); assertEquals("2 h", vDur(2 * h)); assertEquals("1 h 05", vDur(h + 5 * m)); assertEquals("1 h 43", vDur(h + 43 * m))
