@@ -122,6 +122,7 @@ private const val V_COLS = 5       // chaînes à l'écran
 private val V_LOGO = 34.dp        // hauteur des logos, en tête des colonnes
 private val V_SIDE = 22.dp        // noms des rangées, écrits sur le côté
 private val V_GAP = 6.dp
+private const val V_DIM = 0.18f    // images des rangées « ensuite » et « soirée » : un peu moins de lumière que « en cours »
 private const val Z_BAR = 0
 private const val Z_GRID = 2
 
@@ -509,12 +510,12 @@ private fun RowName(t: String, on: Boolean, k: Int, h: androidx.compose.ui.unit.
     Box(
         Modifier.fillMaxWidth().height(h).padding(vertical = 1.5.dp).then(
             if (Th.atelier) Modifier.artTile(sh, false, on)
-            else Modifier.clip(sh).background(if (on) pillFill() else Th.w(0x0D))
+            else Modifier.clip(sh).background(if (on) pillFill() else if (k == R_NOW) Th.w(0x26) else Th.w(0x0D))
         ),
         contentAlignment = Alignment.Center
     ) {
         Text(
-            t.uppercase(Lang.loc), color = if (on) (if (Th.atelier) Th.text else pillInk()) else Th.sub, fontSize = 12.sp, lineHeight = 14.sp, letterSpacing = 1.2.sp,
+            t.uppercase(Lang.loc), color = if (on) (if (Th.atelier) Th.text else pillInk()) else if (k == R_NOW) Th.text else Th.sub, fontSize = 12.sp, lineHeight = 14.sp, letterSpacing = 1.2.sp,
             fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             modifier = Modifier.requiredWidth(h).rotate(-90f)
         )
@@ -545,12 +546,15 @@ private fun VCell(c: Channel, p: Prog?, row: Int, on: Boolean, recs: List<Rec>, 
     val fresh = remember { booleanArrayOf(true) }
     val fade = remember(p?.start, p?.title) { androidx.compose.animation.core.Animatable(if (fresh[0]) 1f else 0.15f).also { fresh[0] = false } }
     LaunchedEffect(fade) { fade.animateTo(1f, androidx.compose.animation.core.tween(240)) }
+    // « En cours » est en pleine lumière, le reste un peu en retrait ; la sélection retrouve toute la sienne, où qu'elle soit.
+    // Par la lumière et non par une couleur : un bloc coloré se lirait comme la sélection.
+    val lit = androidx.compose.animation.core.animateFloatAsState(if (on || row == R_NOW) 1f else 0f, androidx.compose.animation.core.tween(140), label = "vcellLit")
     val full = on && Th.solidFocus
     val sh = RoundedCornerShape(10.dp, (c.id + row * 7) and 0xFFF)
     Box(
         Modifier.fillMaxWidth().height(cellH).padding(vertical = 1.5.dp).clip(sh)
-            .background(if (full) Th.focusBg else if (Th.atelier) (if (on) Color(0xFF1B1713) else Color(0xF5000000)) else if (on) Th.w(0x26) else Th.w(0x12))
-            .then(if (on) Modifier.glassFrame(sh, width = 2.5.dp) else if (Th.atelier) Modifier.pencilEdge(sh, 1f) else Modifier)
+            .background(if (full) Th.focusBg else if (Th.atelier) (if (on) Color(0xFF1B1713) else Color(0xF5000000)) else if (on) Th.w(0x2B) else if (row == R_NOW) Th.w(0x20) else Th.w(0x0D))
+            .then(if (on) Modifier.glassFrame(sh, width = 2.5.dp) else if (Th.atelier) Modifier.pencilEdge(sh, if (row == R_NOW) 1f else 0.6f) else Modifier)
     ) {
         Column(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }) {
             Box(Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp).fillMaxWidth().height(picH - 4.dp).clip(RoundedCornerShape(7.dp)).background(Th.cardBg)) {
@@ -561,13 +565,14 @@ private fun VCell(c: Channel, p: Prog?, row: Int, on: Boolean, recs: List<Rec>, 
                     val rq = remember { coil.request.ImageRequest.Builder(ctx).data(pic).size(320, 180).precision(coil.size.Precision.INEXACT).build() }
                     ProgPic(rq, Modifier.fillMaxSize()) { alt() }
                 }
+                if (row != R_NOW) Box(Modifier.fillMaxSize().graphicsLayer { alpha = V_DIM * (1f - lit.value) }.background(Color.Black))
                 if (p != null && p.start <= nowMs) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(if (full) 4.dp else 3.dp).background(if (full) Th.focusBg else Color(0x66000000)).background(if (full) Color(0x33000000) else Color.Transparent)) {
                     // Sélection en bloc plein (Neon, Noir et blanc) : barre noire dessus, comme sur les cartes.
                     Box(Modifier.fillMaxHeight().fillMaxWidth(fracOf(p, nowMs)).background(if (full) Th.focusText else Th.selPic))
                 }
             }
             if (p == null) Text(tr("No guide information"), color = if (full) Th.focusSub else Th.sub, fontSize = 13.sp, maxLines = 2, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
-            else VText(c, p, row, full, recs, nowMs)
+            else Box(Modifier.graphicsLayer { alpha = 0.84f + 0.16f * lit.value }) { VText(c, p, row, full, recs, nowMs) }
         }
     }
 }
