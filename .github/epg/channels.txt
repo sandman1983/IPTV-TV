@@ -91,3 +91,24 @@ DAZNL2 | DAZN LaLiga 2 HD.es
 M2SD | DAZN 2 HD.es
 DAZN3 | DAZN 3 HD.es
 DAZN4 | DAZN 4 HD.es
+SEPTIM | La Séptima.es
+MNAVID | M+ PopUp.es
+MTHRI | M+ Thriller.es
+IBERAL | Iberalia TV.es
+TELMAD | Telemadrid.es
+GOL | Replay.es
+MBALC4 | M+ Baloncesto 4.es
+MBALC5 | M+ Baloncesto 5.es
+MLIGUH | M+ LaLiga HDR.es
+ESP3 | Esport3 Catalunya.es
+ETB1 | etb1.es
+ETB2 | etb2.es
+OTRA | La Otra.es
+CANAR | TV Canaria.es
+TVGAL | Televisión.de.Galicia.es
+IB3 | IB3 TV Illes Balears.es
+ARAGTV | Aragón TV.es
+EXTRE | Canal Extremadura.es
+CASMAN | CMM TV.es
+7TVMUR | La 7 Murcia.es
+APUNT | À Punt.es

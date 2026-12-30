@@ -2,7 +2,8 @@ name: EPG Movistar
 # Spanish guide, once a day, on the separate "epg" branch. Nothing to do with the app build.
 on:
   schedule:
-    - cron: "17 4 * * *"
+    # Late morning (UTC): some channels publish their day only then.
+    - cron: "37 10 * * *"
   workflow_dispatch:
 permissions:
   contents: write

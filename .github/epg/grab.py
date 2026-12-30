@@ -5,7 +5,8 @@ grab.py OUT.xml.gz [PREVIOUS.xml.gz]
 Programmes already in PREVIOUS are reused, so each day only new ones are asked for.
 If Movistar refuses or the guide looks too small, the script fails and writes nothing.
 """
-import concurrent.futures as cf, datetime as dt, gzip, json, os, re, sys, time, urllib.parse, urllib.request
+import concurrent.futures as cf, datetime as dt, gzip, html, json, os, re, sys, time, urllib.parse, urllib.request
+from zoneinfo import ZoneInfo
 import xml.etree.ElementTree as ET
 
 DAYS = 3
@@ -13,6 +14,9 @@ NAME = "Elite TV guide 2"      # change it when the content of a programme chang
 WORKERS = 6
 HERE = os.path.dirname(os.path.abspath(__file__))
 API = "https://ottcache.dof6.com/movistarplus/webplayer/OTT/epg?from={}T00:00:00&span=1&channel={}&version=8&mdrm=true&tlsstream=true&demarcation=18"
+WEB = "https://www.movistarplus.es/programacion-tv/{}/{}"
+PIC = "https://estatico.emisiondof6.com/recorte/n/vegend/{}.jpg"
+MADRID = ZoneInfo("Europe/Madrid")
 HEAD = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     "Accept": "application/json,*/*;q=0.8", "Accept-Language": "es-ES,es;q=0.9", "Referer": "https://www.movistarplus.es/programacion-tv",
@@ -20,11 +24,12 @@ HEAD = {
 BAD = re.compile("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
 
-def get(url, tries=3):
+def get(url, tries=3, text=False):
     for n in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=HEAD), timeout=30) as r:
-                return json.loads(r.read().decode("utf-8"))
+                body = r.read().decode("utf-8", "replace")
+                return body if text else json.loads(body)
         except Exception as e:
             if n == tries - 1:
                 print(f"failed: {url.split('?')[0]} {url.split('channel=')[-1].split('&')[0]}: {e}", flush=True)
@@ -46,6 +51,52 @@ def fanart(*sources):
 
 def stamp(ms):
     return dt.datetime.fromtimestamp(int(ms) / 1000, dt.timezone.utc).strftime("%Y%m%d%H%M%S +0000")
+
+
+def words(s):
+    return clean(html.unescape(re.sub(r"<[^>]+>", " ", s or "")))
+
+
+def web_day(sid, day):
+    """Channels that only the website has (Telemadrid, Iberalia...): one day of its programme page. None = no answer."""
+    page = get(WEB.format(urllib.parse.quote(sid.lower(), safe="+"), day), 2, True)
+    if page is None:
+        return None
+    out, when, last = [], day, -1
+    for b in re.split(r'<div[^>]*\bid="ele-', page)[1:]:
+        t = re.search(r'<li[^>]*class="[^"]*\btime\b[^"]*"[^>]*>(.*?)</li>', b, re.S)
+        n = re.search(r'<li[^>]*class="[^"]*\btitle\b[^"]*"[^>]*>(.*?)</li>', b, re.S)
+        g = re.search(r'<li[^>]*class="[^"]*\bgenre\b[^"]*"[^>]*>(.*?)</li>', b, re.S)
+        a = re.search(r'href="([^"]*ficha\?[^"]*)"', b)
+        m = re.fullmatch(r"(\d{1,2}):(\d\d)", words(t and t[1]))
+        if not m or not n or not words(n[1]):
+            continue
+        mins = int(m[1]) * 60 + int(m[2])
+        if mins < last:                     # past midnight
+            when += dt.timedelta(1)
+        last = mins
+        start = dt.datetime(when.year, when.month, when.day, int(m[1]), int(m[2]), tzinfo=MADRID)
+        out.append({"FechaHoraInicio": str(int(start.timestamp() * 1000)), "Titulo": words(n[1]), "GeneroComAntena": words(g and g[1]).capitalize(),
+                    "Web": html.unescape(a[1]) if a else "", "Sid": sid.upper()})
+    return out
+
+
+def web_detail(p):
+    page = get(p["Web"], 2, True) if p["Web"] else None
+    d = {}
+    m = re.search(r'class="[^"]*\bshow-content\b.*?class="[^"]*\btext\b[^"]*"[^>]*>.*?<p[^>]*>(.*?)</p>', page or "", re.S)
+    if m:
+        d["Sinopsis"] = words(m[1])
+    n = re.search(r"[?&]id=(\d+)", p["Web"])
+    for name in ([f"M{p['Sid']}F{n[1]}", f"F{n[1]}"] if n else []):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(PIC.format(name), headers=HEAD, method="HEAD"), timeout=20) as r:
+                if r.headers.get("Content-Type", "").startswith("image/"):
+                    d["Imagenes"] = [{"id": "watch2tgr-end", "uri": PIC.format(name)}]
+                    break
+        except Exception:
+            pass
+    return d
 
 
 def programme(cid, p, d):
@@ -104,19 +155,39 @@ def main(out, previous=None):
                 if isinstance(p, dict) and str(p.get("FechaHoraInicio", "")).isdigit() and str(p.get("FechaHoraFin", "")).isdigit() \
                         and (p.get("Canal") or {}).get("CodCadenaTv", sid).upper() == sid.upper():
                     rows[(cid, stamp(p["FechaHoraInicio"]))] = p
-        keep, ask = {}, {}
+        # Nothing from the main source for a channel: read the website instead.
+        have = {k[0] for k in rows}
+        jobs = [(cid, d, pool.submit(web_day, sid, today + dt.timedelta(d))) for sid, cid in chans if cid not in have and cid not in missed for d in range(DAYS)]
+        web = {}
+        for cid, _, j in jobs:
+            got = j.result()
+            if got is None:
+                missed.add(cid)
+            for p in got or []:
+                web.setdefault(cid, {})[int(p["FechaHoraInicio"])] = p
+        for cid, l in web.items():
+            t = sorted(l)
+            for a, b in zip(t, t[1:] + [t[-1] + 3600000]):
+                l[a]["FechaHoraFin"] = str(min(b, a + 6 * 3600000))
+                rows[(cid, stamp(a))] = l[a]
+        print(f"from the website: {', '.join(web) or 'none'}", flush=True)
+        keep, ask, pages = {}, {}, {}
         for k, p in rows.items():
             o = old.get(k[0], {}).get(k[1])
             if fresh and o is not None and o.findtext("desc") and o.findtext("title") == clean(p.get("Titulo")) and o.get("stop") == stamp(p["FechaHoraFin"]):
                 keep[k] = o
             elif p.get("Ficha"):
                 ask[p["Ficha"]] = None
-        print(f"{len(rows)} programmes, {len(keep)} already known, {len(ask)} details to read", flush=True)
+            elif "Web" in p:
+                pages[(p["Sid"], p["Web"])] = p
+        print(f"{len(rows)} programmes, {len(keep)} already known, {len(ask) + len(pages)} details to read", flush=True)
         for u, d in zip(list(ask), pool.map(lambda u: get(u, 2), list(ask))):
             ask[u] = d if isinstance(d, dict) else None
+        for u, d in zip(list(pages), pool.map(web_detail, list(pages.values()))):
+            ask[u] = d
     for k, p in rows.items():
         if k not in keep:
-            keep[k] = programme(k[0], p, ask.get(p.get("Ficha")))
+            keep[k] = programme(k[0], p, ask.get((p["Sid"], p["Web"]) if "Web" in p else p.get("Ficha")))
     # A channel that did not answer keeps what the previous guide had for it.
     cut = (today - dt.timedelta(1)).strftime("%Y%m%d")
     for cid in missed:
