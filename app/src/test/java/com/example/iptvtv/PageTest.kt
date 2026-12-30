@@ -21,6 +21,16 @@ class PageTest {
         assertEquals("" to "", pageEp("Texto", "Texto"))
         assertEquals("" to "", pageEp("x".repeat(80), ""))      // un résumé à la place de l'épisode
     }
+    @Test fun `yellow line has the number in front of the name`() {
+        assertEquals("T8 E3 · El regreso", epLine("T8 E3 · El regreso", "Texto"))
+        assertEquals("T8 E3", epLine("T8 E3", "Texto"))
+        assertEquals("El regreso", epLine("El regreso", "Texto"))
+        assertEquals("", epLine("", "Texto"))
+        assertEquals("", epLine("Texto", "Texto"))
+        assertEquals("T8 E3 · El regreso", epLine("T8 E3 · T8 E3 · El regreso", "Texto"))   // écrit deux fois par le guide
+        assertEquals("T8 E3", epLine("T8 E3 · T8 E3", "Texto"))
+        assertEquals("T8 E3", epLine("T8 E3 · Texto", "Texto"))
+    }
     @Test fun `short durations`() {
         assertEquals("5 min", pageDur(5 * 60000L))
         assertEquals("1h", pageDur(60 * 60000L))

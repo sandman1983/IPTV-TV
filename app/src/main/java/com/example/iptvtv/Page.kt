@@ -47,9 +47,13 @@ internal fun pageTop(sel: Int, size: Int, rows: Int, keep: Int): Int = (sel - ke
 internal fun pageEp(sub: String, desc: String): Pair<String, String> {
     val s = sub.trim()
     val m = EP_LINE_RX.find(s)
-    val name = if (m == null) s else s.substring(m.range.last + 1).removePrefix(" · ").trim()
+    var name = if (m == null) s else s.substring(m.range.last + 1).removePrefix(" · ").trim()
+    // Numéro écrit deux fois par le guide (dans le titre et devant le nom de l'épisode) : une seule fois ici.
+    if (m != null && (name == m.value || name.startsWith(m.value + " · "))) name = name.removePrefix(m.value).removePrefix(" · ").trim()
     return (m?.value ?: "") to (if (name == desc.trim() || (desc.isBlank() && name.length > 60)) "" else name)
 }
+// Ligne jaune, la même partout : « T8 E3 · Nom », « T8 E3 » ou « Nom » ; vide : pas d'épisode.
+internal fun epLine(sub: String, desc: String): String = pageEp(sub, desc).toList().filter { it.isNotBlank() }.joinToString(" · ")
 // « 55 min », « 1h 30 » : comme dans la liste verticale.
 internal fun pageDur(ms: Long): String {
     val m = (ms / 60000L).coerceAtLeast(0L)
@@ -349,16 +353,15 @@ private fun PageText(ch: Channel, p: Prog?, num: Int, playing: Boolean, nowMs: L
             Bar(fracOf(p, nowMs), Modifier.width(130.dp).padding(horizontal = 12.dp), 4.dp)
             Text("+" + barDur(p.stop - nowMs), color = Th.sub, fontSize = 14.sp, maxLines = 1, softWrap = false)
         }
-        // Épisode, puis saison et catégorie : seulement s'ils existent (aucune ligne vide).
+        // Saison, épisode et son nom, puis la catégorie : seulement s'ils existent (aucune ligne vide).
         val text = remember(p.desc) { dropCredits(p.desc) }
-        val (tag, ep) = remember(p.sub, text) { pageEp(p.sub, text) }
+        val ep = remember(p.sub, text) { epLine(p.sub, text) }
         if (ep.isNotBlank()) Text(
             ep, color = Th.warm(Th.dark(Color(0xFFFFE9A8))), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 5.dp)
         )
-        val kind = listOf(tag, p.cat).filter { it.isNotBlank() }.joinToString("  ·  ")
-        if (kind.isNotBlank()) Text(kind, color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
-        val d = text.ifBlank { if (ep.isBlank() && tag != p.sub.trim()) p.sub else "" }
+        if (p.cat.isNotBlank()) Text(p.cat, color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+        val d = text.ifBlank { if (ep.isBlank()) p.sub else "" }
         if (d.isNotBlank()) AutoScrollText(d, Modifier.padding(top = 12.dp).fillMaxWidth().weight(1f), 15.sp, 22.sp)
     }
 }

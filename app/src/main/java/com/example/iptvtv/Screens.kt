@@ -921,6 +921,7 @@ fun ChannelPanel(
                 if (shownP == null) {
                     Text(tr("No guide information"), color = GRAY, fontSize = 16.sp)
                 } else {
+                    val epTxt = remember(shownP) { epLine(shownP.sub, shownP.desc) }
                     Column(Modifier.fillMaxSize()) {
                         Row(Modifier.fillMaxWidth()) {
                             Column(Modifier.weight(1f)) {
@@ -953,14 +954,11 @@ fun ChannelPanel(
                                         )
                                     }
                                 }
-                                // Saison/épisode ("T1 E5") placés au début de la ligne du genre : la description garde toute la place.
-                                val epM = EP_LINE_RX.find(shownP.sub)
-                                val epTxt = epM?.value ?: ""
-                                val subRest = if (epM == null) shownP.sub else shownP.sub.substring(epM.range.last + 1).removePrefix(" · ").trim()
-                                if (subRest.isNotBlank() && subRest != shownP.desc) {
-                                    Text(subRest, color = Th.warm(Th.dark(Color(0xFFFFE9A8))), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                // Saison, épisode et son nom sur la ligne jaune (comme « La page ») ; la catégorie, seule, sur la ligne grise.
+                                if (epTxt.isNotBlank()) {
+                                    Text(epTxt, color = Th.warm(Th.dark(Color(0xFFFFE9A8))), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
-                                val genreLine = listOf(epTxt, shownP.cat).filter { it.isNotBlank() }.joinToString("  ·  ")
+                                val genreLine = shownP.cat
                                 if (genreLine.isNotBlank()) {
                                     Text(genreLine, color = GRAY, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
                                 }
@@ -970,7 +968,7 @@ fun ChannelPanel(
                             }
                         }
                         AutoScrollText(
-                            shownP.desc.ifBlank { shownP.sub },
+                            shownP.desc.ifBlank { if (epTxt.isBlank()) shownP.sub else "" },
                             Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp, bottom = if (Th.upList) 18.dp else 8.dp),
                             speed = 4.5f
                         )

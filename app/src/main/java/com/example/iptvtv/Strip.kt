@@ -627,7 +627,14 @@ private fun StripHero(ch: Channel, p: Prog?, playing: Boolean, nowMs: Long, comi
     }
     val d = remember(p.desc, p.sub) { dropCredits(p.desc).ifBlank { p.sub } }
     // 6 lignes ; s'il y a plus de texte, il défile très lentement (comme dans le guide).
-    if (d.isNotBlank()) SlowDesc(d, Modifier.padding(top = 10.dp).fillMaxWidth().height(115.dp))
+    // Ligne jaune de l'épisode (comme « La page ») : elle prend la place d'une ligne de description, rien ne bouge dessous.
+    // Sans description, le texte de l'épisode est déjà à sa place : pas de ligne.
+    val ep = remember(p.desc, p.sub) { dropCredits(p.desc).let { if (it.isBlank()) "" else epLine(p.sub, it) } }
+    if (ep.isNotBlank()) Text(
+        ep, color = Th.warm(Th.dark(Color(0xFFFFE9A8))), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(top = 3.dp).height(18.dp)
+    )
+    if (d.isNotBlank()) SlowDesc(d, if (ep.isBlank()) Modifier.padding(top = 10.dp).fillMaxWidth().height(115.dp) else Modifier.padding(top = 8.dp).fillMaxWidth().height(96.dp))
 }
 
 private val STRIP_W = 160.dp
