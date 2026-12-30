@@ -1961,13 +1961,8 @@ private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp, inVod: Boolean = false,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                     )
                     // Disponible dans le VOD : même badge que le bandeau d'info (Lecture ▶ de la télécommande l'ouvre).
+                    // Pas d'épisode ici (il coupait la ligne après le badge) : il est dans la carte Info.
                     if (inVod) VodBadge(Modifier.padding(start = 8.dp))
-                    if (pr != null && pr.sub.isNotBlank() && pr.sub != pr.desc) {
-                        Text(
-                            "  " + pr.sub, color = Th.text.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
-                        )
-                    }
                 }
                 if (pr != null) {
                     Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1977,7 +1972,8 @@ private fun DetailInline(pr: Prog?, nowMs: Long, lw: Dp, inVod: Boolean = false,
                             "   " + pr.cat, color = Th.text.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                     }
-                    val d = remember(pr.desc) { dropCredits(pr.desc).replace('\n', ' ') }
+                    // Sans description, l'épisode prend sa place : le panneau n'est pas à moitié vide.
+                    val d = remember(pr.desc, pr.sub) { dropCredits(pr.desc).ifBlank { pr.sub }.replace('\n', ' ') }
                     if (d.isNotBlank()) Text(
                         d, color = Th.text.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 17.sp,
                         maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)
