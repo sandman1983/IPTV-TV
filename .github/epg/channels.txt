@@ -1,0 +1,93 @@
+# Movistar code | guide ID (.es). One channel per line; delete a line to drop the channel.
+TVE | La 1 HD.es
+LA2 | La 2.es
+A3 | Antena 3 HD.es
+C4 | Cuatro HD.es
+T5 | Telecinco HD.es
+SEXTA | La Sexta HD.es
+MPLUS | Movistar Plus HD.es
+TEN | Ten.es
+13TV | TRECE.es
+24H | 24 Horas.es
+MORIG | M+ Originales HD.es
+MV1 | M+ Estrenos HD.es
+MHITS | M+ Hits HD.es
+CPACCI | M+ Acción HD.es
+CPCOME | M+ Comedia HD.es
+CPCOLE | M+ Drama HD.es
+MINDI | M+ Indie HD.es
+MCLAS | M+ Clásicos HD.es
+DCESP | M+ Cine Español.es
+TCM | TCM HD.es
+SET | AXN Movies HD.es
+AXN | AXN HD.es
+FOXGE | STAR Channel HD.es
+SKYSHO | SkyShowtime.es
+SCI-FI | SciFi HD.es
+CL13 | Calle 13 HD.es
+TNT | Warner TV HD.es
+PCM | Comedy Central HD.es
+ENERGY | Energy.es
+NEOX | Neox.es
+DIVINI | Divinity.es
+ATRESS | Atreseries.es
+NOVA | Nova.es
+FDFIC | Factoría de Ficción.es
+BEMAD | Be Mad.es
+SQUI | Squirrel TV.es
+BBDRA | BBC Series.es
+MDOC | M+ Documentales HD.es
+NATGEO | National Geographic HD.es
+NATGW | Nat Geo Wild HD.es
+DCR | Discovery.es
+BBHIS | BBC History.es
+CAZPES | Caza y Pesca HD.es
+DKISS | DKISS.es
+DCRMAX | DMAX.es
+MEGA | Mega.es
+BBGEA | BBC Top Gear.es
+VAMOSD | M+ Vamos HD.es
+CHAPIO | M+ Liga de Campeones HD.es
+CHAP1 | M+ Liga de Campeones 2 HD.es
+MLIGA | M+ LaLiga HD.es
+DAZNLI | DAZN LaLiga HD.es
+M1SD | DAZN 1 HD.es
+MVF1 | DAZN F1 HD.es
+CPDEP | M+ Deportes HD.es
+MBALCT | M+ Baloncesto.es
+GOLF+ | M+ Golf HD.es
+MCOPA | Primera Federación.es
+MLIGS | LaLiga TV Hypermotion HD.es
+ESP | Eurosport 1 HD.es
+ESP2 | Eurosport 2.es
+TDEP | Teledeporte.es
+REALM | Real Madrid TV.es
+TVC | TV3 Catalunya.es
+ANTV | Canal Sur Andalucía.es
+DWSP | Dreamworks HD.es
+PLAYDC | Disney Channel.es
+CLANTV | Clan.es
+BOING | Boing.es
+NICK | Nickelodeon HD.es
+NICKJR | Nick JR.es
+BABY | Baby TV.es
+MTV | MTV España.es
+MEZZO | Mezzo.es
+MEZZLI | Mezzo.Live.HD.es
+CLASSD | Classica HD.es
+MLIG1 | M+ LaLiga 2 HD.es
+MLIG2 | M+ LaLiga 3 HD.es
+CHAP2 | M+ Liga de Campeones 3 HD.es
+CHAP3 | M+ Liga de Campeones 4.es
+CHAP4 | M+ Liga de Campeones 5.es
+CHAP5 | M+ Liga de Campeones 6.es
+VAM2SD | M+ Vamos 2.es
+MELLAV | M+ Vamos 3.es
+ARTHUR | M+ Deportes 2 HD.es
+USOP2 | M+ Deportes 3.es
+MBALC2 | M+ Baloncesto 2.es
+MBALC3 | M+ Baloncesto 3.es
+DAZNL2 | DAZN LaLiga 2 HD.es
+M2SD | DAZN 2 HD.es
+DAZN3 | DAZN 3 HD.es
+DAZN4 | DAZN 4 HD.es

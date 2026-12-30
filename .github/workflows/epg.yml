@@ -1,0 +1,34 @@
+name: EPG Movistar
+# Spanish guide, once a day, on the separate "epg" branch. Nothing to do with the app build.
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: epg
+jobs:
+  grab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Previous guide
+        run: |
+          mkdir -p /tmp/old /tmp/new
+          if git fetch --depth 1 origin epg; then git show FETCH_HEAD:movistar.xml.gz > /tmp/old/movistar.xml.gz || rm -f /tmp/old/movistar.xml.gz; fi
+      - name: Grab
+        run: python3 .github/epg/grab.py /tmp/new/movistar.xml.gz /tmp/old/movistar.xml.gz
+      # One single commit, replaced each day, so the repo does not grow.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd /tmp/new
+          git init -q -b epg
+          git config user.name "epg-bot"
+          git config user.email "epg-bot@users.noreply.github.com"
+          git add movistar.xml.gz
+          git commit -q -m "Guide $(date -u '+%Y-%m-%d %H:%M') UTC"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" epg
