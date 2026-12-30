@@ -231,6 +231,8 @@ def main(out, previous=None):
 
     tv = ET.Element("tv", {"generator-info-name": NAME})
     for _, cid in chans:
+        if not count[cid]:          # nothing for it today: the app must not offer it
+            continue
         c = ET.SubElement(tv, "channel", id=cid)
         ET.SubElement(c, "display-name", lang="fr").text = cid.rsplit(".", 1)[0].replace(".", " ")
     order = {cid: n for n, (_, cid) in enumerate(chans)}
