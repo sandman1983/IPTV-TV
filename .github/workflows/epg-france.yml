@@ -1,0 +1,34 @@
+name: EPG France
+# French guide (France, Belgium, Switzerland), once a day, on its own "epg-france" branch. Nothing to do with the app build or the Spanish guide.
+on:
+  schedule:
+    - cron: "0 10 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: epg-france
+jobs:
+  grab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Previous guide
+        run: |
+          mkdir -p /tmp/old /tmp/new
+          if git fetch --depth 1 origin epg-france; then git show FETCH_HEAD:france.xml.gz > /tmp/old/france.xml.gz || rm -f /tmp/old/france.xml.gz; fi
+      - name: Grab
+        run: python3 .github/epg/france.py /tmp/new/france.xml.gz /tmp/old/france.xml.gz
+      # One single commit, replaced each day, so the repo does not grow.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd /tmp/new
+          git init -q -b epg-france
+          git config user.name "epg-bot"
+          git config user.email "epg-bot@users.noreply.github.com"
+          git add france.xml.gz
+          git commit -q -m "French guide $(date -u '+%Y-%m-%d %H:%M') UTC [skip ci]"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" epg-france
