@@ -33,7 +33,9 @@ import kotlinx.coroutines.launch
 
 private const val P_ROWS = 9        // logos à l'écran
 private const val P_CATS = 10       // catégories à l'écran
-private const val P_UPS = 5         // lignes de « À suivre »
+private const val P_UPS = 4         // lignes de « À suivre »
+private val P_LINE = 26.dp          // hauteur d'une ligne
+private val P_FOOT = 22.dp          // sous la dernière ligne
 private val P_COL = 150.dp
 private val P_CATW = 214.dp
 
@@ -264,19 +266,19 @@ fun ChannelPage(
             }
             Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 26.dp).rule(Th.text.copy(alpha = 0.16f)))
             // ----- La page -----
-            if (ch != null) Column(Modifier.padding(start = 26.dp, top = 30.dp, bottom = 22.dp).width(410.dp).fillMaxHeight()) {
+            if (ch != null) Column(Modifier.padding(start = 26.dp, top = 30.dp, bottom = P_FOOT).width(410.dp).fillMaxHeight()) {
                 PageText(ch, shownP, if (showNums) numOf[ch.id] ?: 0 else 0, ch.id == current.id && upIdx < 0, nowMs, Modifier.weight(1f))
                 if (ups.isNotEmpty()) {
                     Text(tr("Up next"), color = Th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
                     Spacer(Modifier.height(4.dp))
-                    LazyColumn(state = us, userScrollEnabled = false, modifier = Modifier.fillMaxWidth().height(26.dp * P_UPS)) {
+                    LazyColumn(state = us, userScrollEnabled = false, modifier = Modifier.fillMaxWidth().height(P_LINE * P_UPS)) {
                         itemsIndexed(ups) { i, p -> UpLine(ch, p, i == upIdx, recs, nowMs) }
                     }
                 }
             }
         }
         // ----- Image du programme, en bas à droite : les visages et le logo de la chaîne, en haut, restent libres (cachée pendant le choix d'une catégorie : la page est décalée) -----
-        if (ch != null && zone != 2) PagePic(ch, shownP, Modifier.align(Alignment.BottomEnd).padding(bottom = 24.dp, end = 40.dp))
+        if (ch != null && zone != 2) PagePic(ch, shownP, Modifier.align(Alignment.BottomEnd).padding(bottom = P_FOOT + 1.dp, end = 40.dp))
         dvr?.let { d ->
             DvrMenu(
                 d.first, d.second, recs, remOn, nowMs, onDvr,
@@ -344,20 +346,18 @@ private fun UpLine(ch: Channel, p: Prog, on: Boolean, recs: List<Rec>, nowMs: Lo
     val solid = on && Th.solidFocus
     val sh = RoundedCornerShape(7.dp)
     Row(
-        Modifier.fillMaxWidth().height(26.dp).padding(vertical = 1.dp).clip(sh)
+        Modifier.fillMaxWidth().height(P_LINE).padding(vertical = 1.dp).clip(sh)
             .background(if (!on) Color.Transparent else if (solid) Th.focusBg else Th.lift(0x22))
             .then(if (on) Modifier.glassFrame(sh, width = 2.dp) else Modifier)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Autre jour : dit clairement.
-        val day = dayLabel(p.start, nowMs)
+        // Autre jour : dit en haut de la page dès qu'on est sur la ligne (ici, le mot flottait seul à droite).
         Text(hm(p.start), color = if (solid) Th.focusText else Th.time, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.width(48.dp))
         Text(p.title, color = if (solid) Th.focusText else Th.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         val id = "${ch.id}_${p.start}"
         if (recs.any { it.id == id + "_rec" && (it.state == "scheduled" || it.state == "recording") }) RecMark(ch.id, p, Modifier.padding(start = 6.dp), onLight = solid)
         if (recs.any { it.id == id + "_rem" && it.state == "scheduled" }) UpMark(if (solid) Th.focusText else Th.sel, Modifier.padding(start = 6.dp))
-        if (day != dayLabel(nowMs, nowMs)) Text(day, color = if (solid) Th.focusSub else Th.sub, fontSize = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
     }
 }
 
@@ -387,7 +387,8 @@ private fun PagePic(ch: Channel, p: Prog?, modifier: Modifier) {
     }
     val (rc, rp, rok) = ready ?: return
     val pic = rp.icon
-    Box(modifier.width(224.dp).aspectRatio(16f / 9f).clip(sh).background(Th.cardBg).glassEdge(sh)) {
+    // Exactement la hauteur des lignes de « À suivre », de la première à la dernière.
+    Box(modifier.height(P_LINE * P_UPS - 2.dp).aspectRatio(16f / 9f, matchHeightConstraintsFirst = true).clip(sh).background(Th.cardBg).glassEdge(sh)) {
         val alt: @Composable () -> Unit = { ArtBg(logo = rc.icon, cat = rp.cat, title = rp.title) }
         if (pic.isBlank() || !rok) alt()
         if (pic.isNotBlank()) {
