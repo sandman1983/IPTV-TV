@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 from grab import HEAD, clean, raw, size
 
 DAYS = 3
-NAME = "Elite TV France 1"     # change it when the content of a programme changes: the previous guide is then read again in full
+NAME = "Elite TV France 2"     # change it when the content of a programme changes: the previous guide is then read again in full
 WORKERS = 8
 HERE = os.path.dirname(os.path.abspath(__file__))
 BLUE = "https://services.sg101.prd.sctv.ch/catalog/tv/channels/list/(ids={};start={}0000;end={}0000;level=normal)"
@@ -130,9 +130,9 @@ def programme(cid, p):
         sub = ""
     add("title", title, lang="fr")
     if s and n:
-        # "T1 E3 · Name", like the Spanish guide: apps often skip <episode-num>. "Épisode 3" already says the number.
+        # "S1 E3 · Name" (S = saison; the Spanish guide has T = temporada): apps often skip <episode-num>. "Épisode 3" already says the number.
         sub = re.sub(rf"^(?:(?:Ep\.?|[ÉE]pisode)\s?0*{n}(?!\d)|0*{n}(?=[.:]\s))[\s:.·-]*", "", sub, flags=re.I).strip()
-        sub = f"T{s} E{n}" + (f" · {sub}" if sub else "")
+        sub = f"S{s} E{n}" + (f" · {sub}" if sub else "")
     add("sub-title", sub, lang="fr")
     add("desc", clean(p.get("desc")), lang="fr")
     if re.fullmatch(r"(?:19|20)\d\d", p.get("year") or ""):
