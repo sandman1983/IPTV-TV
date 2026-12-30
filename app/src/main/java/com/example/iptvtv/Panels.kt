@@ -758,7 +758,9 @@ fun PanelShell(
     }
     pl.scope = rememberCoroutineScope()
     val edgeMode = LocalEdgeScroll.current
-    pl.glide = LocalGlide.current
+    // Toutes les listes sur la 4e ligne glissent entières, cadre et texte ensemble. (Avant, sur certaines pages, seuls les textes
+    // glissaient dans des lignes fixes : partis d'une ligne plus bas, ils étaient coupés et toute la liste était vide un instant.)
+    pl.glide = LocalGlide.current || !edgeMode
     val act = remember { ActScope(FocusRequester()) }
     CompositionLocalProvider(LocalPanelList provides pl, LocalActScope provides act) {
     val snav = LocalSNav.current

@@ -450,7 +450,7 @@ fun ChannelPanel(
     } else {
         list.firstOrNull()?.id ?: -1
     }
-    val ls = rememberLazyListState(initialFirstVisibleItemIndex = (idx - 3).coerceAtLeast(0))
+    val ls = rememberLazyListState(initialFirstVisibleItemIndex = ListRule.top(idx, list.size))
     // Panneau de droite (description, Up next) : mis à jour 0,18 s après le dernier déplacement.
     // Pendant qu'on fait défiler, la liste glisse sans être freinée par le redessin du panneau.
     var infoId by remember { mutableStateOf(focused.id) }
@@ -476,7 +476,7 @@ fun ChannelPanel(
     suspend fun focusTarget() {
         val l = listNow0
         val i = l.indexOfFirst { it.id == fidNow }.coerceAtLeast(0)
-        val t = (i - 3).coerceIn(0, (l.size - 8).coerceAtLeast(0))
+        val t = ListRule.top(i, l.size)
         try { ls.scrollToItem(t) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
         delay(50)
         try { fr.requestFocus() } catch (ex: Exception) { }
@@ -490,7 +490,7 @@ fun ChannelPanel(
         if (colsNow) {
             // Catégories ouvertes (ex. retour de l'éditeur de catégorie) : le focus reste sur la catégorie courante.
             val ci = if (selCatNow.isEmpty()) 1 else srcCatsNow.indexOf(selCatNow) + 2
-            try { catState.scrollToItem((ci - 3).coerceIn(0, (srcCatsNow.size + 1 - 7).coerceAtLeast(0))) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+            try { catState.scrollToItem(ListRule.top(ci, srcCatsNow.size + 2)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
             delay(60)
             try { catFr.requestFocus() } catch (ex: Exception) { }
         } else {
@@ -530,7 +530,7 @@ fun ChannelPanel(
         snapshotFlow { focused.id }.collectLatest { id ->
             val i = listNow.indexOfFirst { it.id == id }
             if (i >= 0) {
-                val target = (i - 3).coerceIn(0, (listNow.size - 8).coerceAtLeast(0))
+                val target = ListRule.top(i, listNow.size, ls.firstVisibleItemIndex)
                 if (target != ls.firstVisibleItemIndex || ls.firstVisibleItemScrollOffset != 0) {
                     try {
                         // Glissement doux d'une ligne (au lieu d'un saut) ; saut direct seulement pour les grands écarts.
@@ -623,7 +623,7 @@ fun ChannelPanel(
                 val i = list.indexOfFirst { it.id == focused.id }
                 val to = i + if (ev.key == Key.DirectionDown) 1 else -1
                 if (i >= 0 && to in list.indices) {
-                    val target = (to - 3).coerceIn(0, (list.size - 8).coerceAtLeast(0))
+                    val target = ListRule.top(to, list.size, ls.firstVisibleItemIndex)
                     val h = ls.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: 0
                     val rows = target - ls.firstVisibleItemIndex
                     if (h > 0 && rows != 0 && kotlin.math.abs(rows) <= 1) ls.dispatchRawDelta(rows * h.toFloat() - ls.firstVisibleItemScrollOffset)
@@ -694,7 +694,7 @@ fun ChannelPanel(
                 delay(120)
                 // La catégorie de la chaîne en cours est amenée à l'écran avant de recevoir le focus.
                 val ci = if (selCat.isEmpty()) 1 else srcCats.indexOf(selCat) + 2
-                try { catState.scrollToItem((ci - 3).coerceIn(0, (srcCats.size + 1 - 7).coerceAtLeast(0))) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                try { catState.scrollToItem(ListRule.top(ci, srcCats.size + 2)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                 delay(60)
                 try { catFr.requestFocus() } catch (ex: Exception) { }
             }
@@ -739,10 +739,10 @@ fun ChannelPanel(
                             true
                         } else if ((ev.key == Key.DirectionDown || ev.key == Key.DirectionUp) && catFoc >= 0) {
                             // Comme les catégories des films : la sélection reste sur la 4e ligne et c'est la liste qui défile ;
-                            // elle ne descend vers le bas que pour les dernières catégories.
+                            // elle ne descend vers le bas que pour les dernières catégories. Liste courte : voir ListRule.
                             val to = (catFoc + if (ev.key == Key.DirectionDown) 1 else -1).coerceIn(0, lastCi)
                             wrapScope.launch {
-                                try { catState.scrollToItem((to - 3).coerceIn(0, (lastCi - 7).coerceAtLeast(0))) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                                try { catState.scrollToItem(ListRule.top(to, lastCi + 1, catState.firstVisibleItemIndex)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                                 for (k in 0 until 6) { try { catReq(to).requestFocus(); break } catch (e: Exception) { }; delay(16) }
                             }
                             true
