@@ -280,6 +280,52 @@ def doblem(e):
         d.text = re.sub(r"(?<=\w)([aeiou])\?(?=[a-zñ])", lambda m: "áéíóú"["aeiou".index(m[1])], x)
 
 
+DAY = re.compile(r"(?:seg|ter|qua|qui|sex|s[áa]b|dom)\.? \d{1,2}-[a-zç]{3}, \d{1,2}:\d\d", re.I)
+TEAMS = re.compile(r"\S (?:x|v|vs\.?|–|@) \S")
+
+
+def football(e):
+    """dobleM's Portuguese and German sport channels. The teams always stay in the title: the Football screen looks for them there."""
+    for tag in ("title", "sub-title", "desc"):
+        for x in e.findall(tag)[1:]:
+            e.remove(x)
+    for x in e.iter():
+        if x.text and "\\u" in x.text:
+            x.text = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), x.text)
+    title, sub, d = e.find("title"), (e.findtext("sub-title") or "").strip(), e.find("desc")
+    whole, episode = (title.text or "").strip() if title is not None else "", ""
+    m = re.match(r"(.+?) (?:T(\d{1,4}))?(?: ?E(\d{1,5}))?(?: · (.+))?$", whole, re.S)
+    if m and (m[2] or m[3]):
+        name, more, n = m[1].strip(), (m[4] or "").strip(), int(m[3] or 0)
+        x = re.fullmatch(r"(?:Episódio|Ep\.?) ?(\d+)", more, re.I)
+        if x:
+            n, more = n or int(x[1]), ""
+        if DAY.fullmatch(more) or more.lower() in name.lower():
+            more = ""                                   # the date, or the same name again
+        elif more.lower().startswith(name.lower()):
+            name, more = more, ""
+        elif re.search(r"\S x \S", more) and not TEAMS.search(name):
+            name, more = more, name                     # "Liga · A x B": the match is the title
+        tag = (f"T{int(m[2])} " if m[2] and int(m[2]) < 1000 else "") + f"E{n}" if n else ""      # "T1" alone says nothing
+        title.text, episode = name, " · ".join(x for x in (tag, more) if x)
+    elif " · " in whole:
+        a, b = whole.split(" · ", 1)
+        if b.strip().lower() in a.lower():
+            title.text = a.strip()
+    kinds = [x.strip() for x in sub.split("|")[0].split(",") if len(x.strip()) > 2]
+    if kinds:
+        for x in e.findall("category"):
+            e.remove(x)
+        c = ET.Element("category")
+        c.text = kinds[0]
+        e.insert(list(e).index(d) + 1 if d is not None else len(e), c)
+        if title is not None and title.text.endswith(": " + kinds[0]):
+            title.text = title.text[:-len(kinds[0]) - 2]        # "A x B: Futebol": the category says it
+    set_sub(e, episode)
+    if d is not None and d.text:
+        d.text = re.sub(r"^\s*·\s*", "", SPEC.sub("", d.text)).strip()
+
+
 def tidy(e, name):
     """What the big guide has but apps do not show: the episode numbers and, for the UK, the precise category."""
     if name in ("dobleM", "blue TV"):
@@ -332,8 +378,8 @@ def main(out, previous=None):
         for i, l in p.items():
             if l:
                 for e in l.values():
-                    if name == "dobleM" and i in lists["extras"]:       # not Football: it looks for both teams in the title
-                        doblem(e)
+                    if name == "dobleM":
+                        (doblem if i in lists["extras"] else football)(e)
                     else:
                         tidy(e, name)
                 progs[i], src[i] = l, name
