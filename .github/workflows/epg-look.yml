@@ -1,0 +1,53 @@
+name: EPG Look
+# Reading test only: publishes nothing.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - run: |
+          pip install -q --break-system-packages pillow
+          cat > look.py <<'P'
+          import base64, collections, datetime as dt, io, json, re, socket, ssl, time, urllib.parse, urllib.request
+          from PIL import Image, ImageDraw
+          def g(u, ref="https://www.vodafone.pt"):
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36", "Origin": ref, "Referer": ref + "/", "Accept": "*/*"}), timeout=60) as r: return r.read()
+              except Exception as e: print("STOP", u[:170], e); return b""
+          d = dt.date.today()
+          V = {"SIC": "2670", "TVI": "2671", "AXN": "2713", "HOLLY": "3026", "STAR": "2715", "FOOD": "2994", "MTV": "2925", "TRAVEL": "2993", "DISNEY": "8897", "RTPN": "7187", "DAZN1": "8829", "RTL": "2859", "HIST": "8783"}
+          W = Image.new("RGB", (4 * 330, len(V) * 205), "gray"); dr = ImageDraw.Draw(W)
+          for y, (n, c) in enumerate(V.items()):
+              q = []
+              for h in ("00-06", "06-12", "12-18", "18-00"):
+                  q += (json.loads(g(f"https://cdn.pt.vtv.vodafone.com/epg/{c}/{d.year}/{d:%m}/{d:%d}/{h}") or b"{}").get("result") or {}).get("objects") or []
+              if y == 2: print("SAMPLE", json.dumps(q[len(q) // 2], ensure_ascii=False)[:6000])
+              r = collections.Counter(i.get("ratio") for o in q for i in o.get("images") or [])
+              ge = collections.Counter(z["value"] for o in q for z in ((o.get("tags") or {}).get("genre") or {}).get("objects") or [])
+              print("VODA", n, len(q), "ratios", dict(r), "without picture", sum(not o.get("images") for o in q), "genres", dict(ge.most_common(8)))
+              x = 0; S = collections.Counter()
+              for t, o in {o.get("name"): o for o in q}.items():
+                  i = next((i["url"] for i in o.get("images") or [] if i.get("ratio") in ("16x9", "16:9")), None) or next((i["url"] for i in o.get("images") or []), None)
+                  if not i or x == 4: continue
+                  if y == 2 and x == 0: print("PIC", i)
+                  try: im = Image.open(io.BytesIO(g(i))).convert("RGB")
+                  except Exception as e: continue
+                  S[im.size] += 1; W.paste(im.resize((320, 180)), (x * 330, y * 205)); dr.text((x * 330 + 3, y * 205 + 183), f"{n} {im.size} {t[:28]}".encode("latin-1", "replace").decode("latin-1"), fill="white"); x += 1
+              print("SIZES", n, dict(S))
+          for k in range(7):
+              e = d + dt.timedelta(k)
+              a = len((json.loads(g(f"https://cdn.pt.vtv.vodafone.com/epg/2713/{e.year}/{e:%m}/{e:%d}/12-18") or b"{}").get("result") or {}).get("objects") or [])
+              b = json.loads(g(f"https://meogouser.apps.meo.pt/Services/GridTv/GridTv.svc/GetLiveChannelProgramsByDate?callLetter=AXNHD&date={e}&userAgent=IPTV_OFR_GTV", "https://www.meo.pt") or b"{}").get("Result") or []
+              print("DAY", k, "vodafone", a, "meo", len(b), b[0]["StartDate"] if b else "", b[-1]["EndDate"] if b else "")
+          for h in ("cdn-er-images.online.meo.pt", "3038.images-vfp2.ott.kaltura.com"):
+              try:
+                  with ssl.create_default_context().wrap_socket(socket.create_connection((h, 443), 20), server_hostname=h) as s: print("CERT", h, s.getpeercert()["issuer"])
+              except Exception as x: print("CERT", h, x)
+          o = io.BytesIO(); W.save(o, "JPEG", quality=80); s = base64.b64encode(o.getvalue()).decode()
+          for n in range(0, len(s), 4000): print("B64", s[n:n + 4000])
+          P
+          python3 look.py
