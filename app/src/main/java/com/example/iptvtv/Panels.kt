@@ -2603,10 +2603,8 @@ fun SettingsHub(
     var gfIdx by remember { mutableStateOf(0) }
     // Liste des chaînes d'un guide en mode sélection : chaînes cochées (puis « Remove guide from N channels »).
     var gPick by remember { mutableStateOf(false) }
-    var useOff by remember { mutableStateOf(setOf<Int>()) }        // « Use for my channels » : chaînes décochées
-    var useTick by remember { mutableStateOf(0) }                  // relit l'annulation possible
     var gTicked by remember { mutableStateOf(setOf<Int>()) }        // ligne à reprendre dans « Forgotten channels » (voisine après un retrait)
-    remember { GuideMap.load(ctx); GuideIdx.load(ctx); 0 }
+    remember { GuideMap.load(ctx); 0 }
     val byGuide = remember(all, GuideMap.order) { all.groupBy { GuideMap.owner(it.epgId) ?: "" } }
     // Sans guide par choix (« No guide for this channel ») : pas dans la liste des chaînes sans guide.
     val noGuide = remember(byGuide) { byGuide[""].orEmpty().filter { !it.hidden && it.epgId != NO_GUIDE } }
@@ -2731,7 +2729,6 @@ fun SettingsHub(
             "guide_chs" -> if (gPick) { gPick = false; gTicked = emptySet() }
                 else if (selEpg in cfg.epgs) { gMenuRet = "chs"; page = "guide_menu" } else page = "guides"
             "guide_shift" -> page = "guide_menu"
-            "guide_use" -> { gMenuRet = "use"; page = "guide_menu" }
             "gch_menu", "guide_forgot" -> page = "guide_chs"
             "tmdb_key", "omdb_key", "os_acct" -> page = "online"
             "online" -> page = "display"
@@ -3237,33 +3234,11 @@ fun SettingsHub(
             item { PInfo("On omdbapi.com: request a free key (1,000 lookups a day). Shows IMDb and Rotten Tomatoes scores on films and series instead of the provider's score.") }
             item { PInput("OMDb API key", epgIn, { epgIn = it }, autoFocus = true) }
         }
-        "guide_menu" -> {
-            val gIds = GuideIdx.ids[selEpg].orEmpty()
-            val use = remember(all, gIds) { GuideSwap.find(all, gIds) }
-            val old = remember(selEpg, useTick, cfg.ov) { GuideSwap.load(ctx, selEpg).filter { (id, x) -> cfg.ov[id]?.epg == x.second } }
-            PanelShell("Guide", { back() }, actions = { PButton("Back", { back() }) }) {
-            item { PItem("Rename", cfg.epgNames[selEpg].orEmpty().let { if (it.isBlank()) "No name" else own(it) }, { epgName = cfg.epgNames[selEpg].orEmpty(); page = "guide_ren" }, autoFocus = gMenuRet != "chs" && gMenuRet != "use") }
+        "guide_menu" -> PanelShell("Guide", { back() }, actions = { PButton("Back", { back() }) }) {
+            item { PItem("Rename", cfg.epgNames[selEpg].orEmpty().let { if (it.isBlank()) "No name" else own(it) }, { epgName = cfg.epgNames[selEpg].orEmpty(); page = "guide_ren" }, autoFocus = gMenuRet != "chs") }
             if (GuideMap.order.isNotEmpty()) item {
                 val n = byGuide[selEpg]?.size ?: 0
                 PItem("Channels", if (n == 0) "No channel of yours uses this guide" else "$n channel(s) get their programmes from it", { page = "guide_chs" }, autoFocus = gMenuRet == "chs")
-            }
-            // Mes chaînes dont l'ID est le même à la terminaison près : toutes changées en une fois.
-            item {
-                PItem("Use for my channels", if (gIds.isEmpty()) "Appears after the next guide update"
-                    else if (use.isEmpty()) "Nothing to change" else "${use.size} channel(s) have the same EPG ID with another ending", {
-                        if (use.isNotEmpty()) {
-                            val on = GuideSwap.ticked(use) { countryOf(it.cat, cfg) }
-                            useOff = use.map { it.first.id }.filter { it !in on }.toSet()
-                            pmem.last.remove("guide_use")
-                            page = "guide_use"
-                        }
-                    }, autoFocus = gMenuRet == "use")
-            }
-            if (old.isNotEmpty()) item {
-                PItem("Undo the change", "Puts the old EPG ID back in ${old.size} channel(s)", {
-                    onCfg(GuideSwap.undo(cfg, old)); GuideSwap.clear(ctx); useTick++; gMenuRet = "use"
-                    pmem.last["guide_menu"] = "Use for my channels"      // la ligne « Undo » disparaît
-                })
             }
             item { PItem("Address", own(selEpg), { epgIn = selEpg; page = "guide_url" }) }
             item {
@@ -3272,35 +3247,6 @@ fun SettingsHub(
             item { PItem("Shift time", shiftLabel(cfg.guideShift[selEpg] ?: 0) + " · all channels of this guide", { page = "guide_shift" }) }
             item {
                 PItem("Delete this guide", "", { onCfg(cfg.copy(epgs = cfg.epgs.filter { it != selEpg }, epgNames = cfg.epgNames - selEpg, guideShift = cfg.guideShift - selEpg)); page = "guides" })
-            }
-            }
-        }
-        // « Use for my channels » : OK coche / décoche ; la première ligne change toutes les chaînes cochées.
-        "guide_use" -> {
-            val gIds = GuideIdx.ids[selEpg].orEmpty()
-            val l = remember(all, gIds) { GuideSwap.find(all, gIds) }
-            val on = l.filter { it.first.id !in useOff }
-            PanelShell("Use for my channels", { back() }, actions = { PButton("Back", { back() }) }) {
-                item { PItem("Change the ticked channels", if (on.isEmpty()) "No channel ticked" else "${on.size} channel(s) \u00b7 only the EPG ID changes", {
-                    if (on.isNotEmpty()) {
-                        GuideSwap.save(ctx, selEpg, GuideSwap.before(cfg, on)); useTick++
-                        onCfg(GuideSwap.apply(cfg, on))
-                        gMenuRet = "use"; page = "guide_menu"
-                    }
-                }, autoFocus = true) }
-                item { PItem("Tick or untick everything", "OK on a channel ticks it", { useOff = if (on.isEmpty()) emptySet() else l.map { it.first.id }.toSet() }) }
-                items(l.size) { i ->
-                    val (c, id) = l[i]
-                    val tk = c.id !in useOff
-                    PItem(own(niceName(c.name)), own(c.epgId + " \u2192 " + id), { useOff = if (tk) useOff + c.id else useOff - c.id }, icon = c.icon,
-                        trailing = { f ->
-                            val col = if (f && Th.solidFocus) Th.focusText else Th.text
-                            Box(Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)).softEdge(RoundedCornerShape(5.dp), col, 2.dp)
-                                .background(if (tk) col else Color.Transparent), contentAlignment = Alignment.Center) {
-                                if (tk) Text("\u2713", color = if (f && Th.solidFocus) Th.focusBg else Th.bgBottom, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            }
-                        })
-                }
             }
         }
         // Chaînes de l'utilisateur qui prennent leurs programmes dans ce guide (dans l'ordre de ses listes).
