@@ -129,12 +129,55 @@ def set_sub(e, text):
         e.remove(sub)
 
 
+def caps(s):
+    """Part of the long words that start with a capital: a name has most of them, a sentence few."""
+    w = [x for x in re.findall(r"[^\W\d_][\w'’]*", s) if len(x) > 3]
+    return sum(x[0].isupper() for x in w) / len(w) if w else 1.0
+
+
+def split_name(e, sub, text):
+    """Sky writes "Name: story", epgshare cuts it at the first dot, wherever it is."""
+    title = e.find("title")
+    # "Name A; Name B; story of A" + "; story of B"
+    parts = [x.strip() for x in sub.split(";") if x.strip()]
+    if len(parts) > 1 and caps(parts[0]) >= 0.7 and len(parts[-1].split()) >= 5 and caps(parts[-1]) < 0.7:
+        glue = "" if text[:1] == ";" else "... " if text[:2] == ".." else ". "
+        parts = [x.strip() for x in (sub + glue + text.lstrip(". ")).split(";")]
+        parts = [x for x in parts if x.strip(" .")]
+        n = 0
+        while n < (len(parts) + 1) // 2 and len(parts[n]) <= 45 and caps(parts[n]) >= 0.7:
+            n += 1
+        sub, text = " / ".join(parts[:n]), " ".join(x + ("" if x[-1] in "!?." else ".") for x in parts[n:])
+    # "And the Whimper Is" + "..: Frasier and Roz ..."
+    elif re.match(r"\.{2,3}\s*", text):
+        m = re.match(r"\.{2,3}\s*", text)
+        rest = text[m.end():]
+        cut = re.match(r"(.{0,60}?)(?:: |\. |(?<=!) )(?=\S)", rest)
+        if sub:
+            if cut and rest[len(cut[1]):len(cut[1]) + 1] == ":":
+                sub, rest = f"{sub}... {cut[1]}".strip(), rest[cut.end():]
+            else:
+                sub += "..."
+        elif cut and title is not None and re.search(r"(?:\.{2,3}|…)$", (title.text or "").strip()):
+            title.text = re.sub(r"\s*(?:\.{2,3}|…)$", "", title.text.strip()) + " " + cut[1]
+            rest = rest[cut.end():]
+        text = rest
+    if text.strip(" .") == "":
+        text = ""
+    # A whole sentence is not a name.
+    if (len(sub.split()) >= 8 and caps(sub) < 0.5) or (len(sub.split()) >= 13 and caps(sub) < 0.7):
+        if not text or not (e.get("channel") or "").startswith("Virgin.") and not text.startswith(sub[:25]):
+            text = (sub + ("" if sub[-1] in ".!?" else ".") + " " + text).strip()
+        sub = ""
+    return sub, text
+
+
 def repair(e):
     """epgshare UK cuts Sky's text badly. Gives back (season, episode) when the end of the description had them."""
     d = e.find("desc")
-    if d is None or not (d.text or "").strip():
-        return 0, 0
-    text, sub, title = d.text.strip(), (e.findtext("sub-title") or "").strip(), (e.findtext("title") or "").strip()
+    if d is None:
+        d = ET.SubElement(e, "desc", lang="en")
+    text, sub, title = (d.text or "").strip(), (e.findtext("sub-title") or "").strip(), (e.findtext("title") or "").strip()
     s = n = 0
     # "... (S1, E." : the number went to episode-num, glued to the season ("(S1, E06)" -> 106).
     m = CUT.search(text)
@@ -159,6 +202,8 @@ def repair(e):
         text = text[:m.start()].rstrip() + end
         for x in e.findall("episode-num"):
             e.remove(x)                                 # what it says is wrong
+    sub, text = split_name(e, sub, text)
+    title = (e.findtext("title") or "").strip()
     # "Mr" + "Bean hits the road! ..." : cut at the dot of "Mr."
     if re.search(rf"(?:^|\s){ABBR}$", sub) or (re.search(r"(?:^|\s)[A-Z]$", sub) and re.match(r"[A-Z]\.", text)):
         whole = sub + ("." if re.match(r"[A-Z]\.", text) else ". ") + text
@@ -178,7 +223,10 @@ def repair(e):
         if words and not re.search(r"[.!?;,]\s", m[1].replace("Mr. ", "").replace("Dr. ", "").replace(", ", " ")) and sum(w[0].isupper() for w in words) >= 0.7 * len(words) \
                 and (n or numbers(e)[1]) and not re.match(r"(?:New|Brand New|Last|Also|Live|Repeat)\b[^:]{0,12}:", text, re.I):
             sub, text = m[1], text[m.end():]
-    d.text = text
+    if text:
+        d.text = text
+    else:
+        e.remove(d)
     set_sub(e, sub)
     return s, n
 
