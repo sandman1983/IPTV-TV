@@ -41,6 +41,9 @@ FIXED = {"956": ("Arryadia", "https://static-cdn.tv.sfr.net/data/img/pl/9/0/6/15
          "665": ("Medi 1 TV", "https://static-cdn.tv.sfr.net/data/img/pl/9/9/5/15187599.jpg"),
          "3380": ("Télé Maroc", "https://static-cdn.tv.sfr.net/data/img/pl/0/6/5/15185560.jpg")}
 
+# In no guide at all: written here, in blocks of three hours.
+ALONE = {"m24": ("M24", "La chaîne d'info en continu de la MAP", "Information", "https://static-cdn.tv.sfr.net/data/img/pl/3/7/1/15178173.jpg")}
+
 
 def page(url, tries=2):
     for n in range(tries):
@@ -316,6 +319,10 @@ def main(out, previous=None, pics_out="/tmp/pics", pics_before=None):
             got.setdefault(f"sfr:{sid}", []).extend(france.sfr((r or {}).get(sid) or []))
             if not r:
                 failed.add(f"sfr:{sid}")
+    for sid in want["fixed"]:
+        name, text, genre, pic = ALONE[sid]
+        pic = pic if france.size(france.raw(pic))[1] else ""
+        got[f"fixed:{sid}"] = [{"start": int(lo) + h * 3600, "stop": int(lo) + (h + 3) * 3600, "title": name, "desc": text, "genre": genre, "pic": pic} for h in range(0, DAYS * 24, 3)]
     for sid, (name, pic) in FIXED.items():
         there = france.size(france.raw(pic))[1]     # if SFR removes it, its picture of the day stays
         for p in got.get(f"sfr:{sid}") or []:

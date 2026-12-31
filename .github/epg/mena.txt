@@ -12,5 +12,6 @@ sfr:3774 | Chada.TV.mena
 # Only the name of the channel and a fixed picture: nobody gives their real programmes
 sfr:665 | Medi.1.TV.mena
 sfr:3380 | Tele.Maroc.mena
+fixed:m24 | M24.mena
 # Empty on snrt.ma for now: it appears by itself the day SNRT fills it
 snrt:4074 | Aflam.TV.mena
