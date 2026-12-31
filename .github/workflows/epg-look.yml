@@ -1,0 +1,39 @@
+name: EPG Look
+# Reading test only: publishes nothing.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          cat > look.py <<'P'
+          import collections, gzip, io, re, urllib.request, xml.etree.ElementTree as ET
+          UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"}
+          def g(u, t=60):
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=t) as r: return r.read(), r.headers.get("Content-Type")
+              except Exception as e: return b"", str(e)
+          for f in ("AE1", "SA2"):
+              b, w = g(f"https://epgshare01.online/epgshare01/epg_ripper_{f}.xml.gz", 120)
+              if not b: print("STOP", f, w); continue
+              r = ET.fromstring(gzip.decompress(b)); by = collections.defaultdict(list)
+              for p in r.iter("programme"): by[p.get("channel")].append(p)
+              names = {c.get("id"): c.findtext("display-name") for c in r.iter("channel")}
+              hosts = collections.Counter(re.sub(r"[^/]*$", "", p.find("icon").get("src")) for l in by.values() for p in l if p.find("icon") is not None)
+              print("FILE", f, len(names), "channels", sum(map(len, by.values())), "programmes", hosts.most_common(8))
+              print("LIST", f, "; ".join(f"{c}={len(l)}/{sum(p.find('icon') is not None for p in l)}/{sum(len(p.findtext('desc') or '') > 25 for p in l)}/{max(p.get('stop') for p in l)[4:8]}" for c, l in sorted(by.items())))
+              for c in [c for c in by if re.search(r"MBC.?2|Aoula|2M|Dubai.TV|Rotana.Cinema|Arryadia|Medi", c)][:8]:
+                  for p in by[c][14:17]: print("SAMPLE", re.sub(r"\s+", " ", ET.tostring(p, encoding="unicode"))[:900])
+              seen = []
+              for l in by.values():
+                  for p in l:
+                      if p.find("icon") is not None: seen.append(p.find("icon").get("src")); break
+              for u in seen[:3]:
+                  for v in (u, re.sub(r"//sat\.tv", "//www.sat.tv", u)):
+                      b, w = g(v, 25); print("PIC", v, len(b), w)
+          P
+          python3 look.py
