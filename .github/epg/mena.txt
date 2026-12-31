@@ -9,6 +9,7 @@ snrt:4073 | Assadissa.mena
 snrt:4075 | Tamazight.mena
 snrt:4069 | Laayoune.mena
 sfr:3774 | Chada.TV.mena
+shahid:387937 | MBC.5.mena
 # Only the name of the channel and a fixed picture: nobody gives their real programmes
 sfr:665 | Medi.1.TV.mena
 sfr:3380 | Tele.Maroc.mena
