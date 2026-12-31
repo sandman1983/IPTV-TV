@@ -1,8 +1,8 @@
 package com.example.iptvtv
 
-// Ligne à mettre en haut d'une liste de 8 lignes visibles (catégories et chaînes du panneau) quand la sélection va sur « to ».
+// Ligne à mettre en haut d'une liste de 9 lignes visibles (catégories et chaînes du panneau) quand la sélection va sur « to ».
 object ListRule {
-    const val ROWS = 8
+    const val ROWS = 9
     const val SHORT = 12
 
     // Liste longue : la sélection reste sur la 4e ligne et la liste défile dessous.

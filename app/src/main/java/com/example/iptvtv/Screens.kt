@@ -245,16 +245,6 @@ fun leftText(p: Prog, nowMs: Long): String {
 }
 
 @Composable
-fun ColTitle(t: String) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            tr(t).uppercase(), color = GOLD, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-            letterSpacing = 3.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
-        )
-    }
-}
-
-@Composable
 fun AutoScrollText(
     text: String, modifier: Modifier = Modifier,
     fontSz: androidx.compose.ui.unit.TextUnit = 14.sp, line: androidx.compose.ui.unit.TextUnit = 20.sp,
@@ -613,7 +603,7 @@ fun ChannelPanel(
                 val toLast = ev.key == Key.DirectionUp
                 wrapFrom[0] = focused.id
                 wrapScope.launch {
-                    try { ls.scrollToItem(if (toLast) (list.size - 8).coerceAtLeast(0) else 0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                    try { ls.scrollToItem(if (toLast) (list.size - ListRule.ROWS).coerceAtLeast(0) else 0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                     wrapTo = if (toLast) list.last().id else list.first().id
                 }
                 true
@@ -698,10 +688,9 @@ fun ChannelPanel(
                 delay(60)
                 try { catFr.requestFocus() } catch (ex: Exception) { }
             }
-            if (srcIds.size > 1) Column(Modifier.width(200.dp).fillMaxHeight()) {
-                ColTitle("Sources")
+            if (srcIds.size > 1) Column(Modifier.width(200.dp).fillMaxHeight().padding(vertical = 8.dp)) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val rowH2 = maxHeight / 8
+                    val rowH2 = maxHeight / ListRule.ROWS
                     LazyColumn(Modifier.fillMaxSize()) {
                         items(srcIds) { sid ->
                             val nm = sources.firstOrNull { it.id == sid || it.name == sid }?.name ?: "Source"
@@ -718,10 +707,10 @@ fun ChannelPanel(
                     }
                 }
             }
-            Column(Modifier.width(220.dp).fillMaxHeight()) {
-                ColTitle(if (selCo.isEmpty()) "Categories" else own(countryLabel(selCo)))
+            // Pas de titres au-dessus des colonnes : le pays est la première ligne, la catégorie ouverte est celle du cadre. Une ligne de plus.
+            Column(Modifier.width(220.dp).fillMaxHeight().padding(vertical = 8.dp)) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val rowH2 = maxHeight / 8
+                    val rowH2 = maxHeight / ListRule.ROWS
                     key(selSrc) {
                     LaunchedEffect(selCo) { if (selCo != country) try { catState.scrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                     val lastCi = srcCats.size + 1
@@ -795,21 +784,10 @@ fun ChannelPanel(
             }
         }
         Column(
-            Modifier.width(450.dp).fillMaxHeight()
+            Modifier.width(450.dp).fillMaxHeight().padding(vertical = 8.dp)
         ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("‹", color = Th.sub, fontSize = 24.sp, lineHeight = 26.sp, modifier = Modifier.padding(horizontal = 8.dp))
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        (if (selCat.isEmpty()) (if (selCo.isEmpty()) tr("All channels") else countryLabel(selCo) + " · " + tr("all")) else catName(selCat)).uppercase(), color = GOLD, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                        letterSpacing = 3.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                }
-                Text("›", color = Th.sub, fontSize = 24.sp, lineHeight = 26.sp, modifier = Modifier.padding(horizontal = 8.dp))
-            }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val rowH = maxHeight / 8
+                val rowH = maxHeight / ListRule.ROWS
                 LazyColumn(state = ls, modifier = Modifier.fillMaxSize()) {
                     items(list, key = { it.id }) { c ->
                         val pr = epg.now(c.epgId)
@@ -887,7 +865,8 @@ fun ChannelPanel(
                                     )
                                     if (pr != null) {
                                         Row(Modifier.fillMaxWidth().height(13.dp).padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            GoldBar(fracOf(pr, nowMs), Modifier.weight(1f), 4.dp)
+                                            // Fine et un peu en retrait : on lit d'abord les titres.
+                                            GoldBar(fracOf(pr, nowMs), Modifier.weight(1f).graphicsLayer { alpha = if (rf) 1f else 0.8f }, 2.dp)
                                             Text(
                                                 leftText(pr, nowMs), color = fcolor(GRAY, Color(0xFF45557A)), fontSize = 11.sp, lineHeight = 12.sp,
                                                 maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp)
