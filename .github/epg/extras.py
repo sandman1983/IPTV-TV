@@ -231,6 +231,55 @@ def repair(e):
     return s, n
 
 
+SPEC = re.compile(r"\s*(?:^|\n)\s*·\s*(?:País|Dirección|Director|Reparto|Música|Producción|Productora|Productor|Presenta|Presentador|Guion|Guión|Guionista|Fotografía|"
+                  r"Invitados?|Título original|Año|Duración|Montaje|Doblaje|Voces|Creador|Creadores)[^:\n]{0,20}:[^\n]*", re.I)
+
+
+def doblem(e):
+    """dobleM puts the episode in the title and "genre | year | age | stars" as the episode name: same layout as the Spanish guide made here."""
+    for tag in ("title", "sub-title", "desc"):
+        for x in e.findall(tag)[1:]:
+            e.remove(x)                         # the same text, for a second language
+    title, sub, d = e.find("title"), (e.findtext("sub-title") or "").strip(), e.find("desc")
+    name, episode = (title.text or "").strip() if title is not None else "", ""
+    m = re.match(r"(.+?)(?: T(\d{1,4}))?(?: E(\d{1,5}))?(?: · (.+))?$", name, re.S)
+    if m and (m[2] or m[3]):
+        s = int(m[2]) if m[2] and int(m[2]) < 1000 else 0          # T2026: a year, not a season
+        name = re.sub(r"\s*-?\s*S\d+E\d+$", "", m[1]).strip()
+        tag = " ".join(x for x in (f"T{s}" if s else "", f"E{int(m[3])}" if m[3] else "") if x)
+        extra = (m[4] or "").strip()
+        if extra.lower() == name.lower():
+            extra = ""
+        episode = " · ".join(x for x in (tag, extra) if x)
+        title.text = name
+    info = [x.strip() for x in sub.split("|")]
+    kinds = [x.strip() for x in info[0].split(",") if len(x.strip()) > 2 and x.strip() != "Otros"]
+    wide = kinds[0] if kinds else ""
+    fine = next((x for x in kinds[1:] if not re.match(r"Programa|Deportes?$|Promocional", x)), "")
+    if wide in ("Cine", "Series", "Documental"):
+        kind = f"{wide} · {fine}" if fine else wide
+    else:
+        kind = fine or {"Programas": "Programa", "Series De Animación Extranjeras": "Series · Animación", "Series Dramáticas Extranjeras": "Series · Drama", "Series Infantiles Extranjeras": "Series · Infantil"}.get(wide, wide)
+    if kind:
+        for x in e.findall("category"):
+            e.remove(x)
+        at = list(e).index(d) + 1 if d is not None else len(e)
+        c = ET.Element("category", lang="es")
+        c.text = kind
+        e.insert(at, c)
+        year = next((x for x in info[1:] if re.fullmatch(r"(?:19|20)\d\d", x)), "")
+        if year and e.find("date") is None:
+            y = ET.Element("date")
+            y.text = year
+            e.insert(at, y)
+    set_sub(e, episode)
+    if d is not None and d.text:
+        x = SPEC.sub("", re.sub(r"\s*<br ?/?>\.?", " ", d.text))
+        x = re.sub(r"^\s*·\s*", "", x).strip()
+        # "investigacio?n": an accent lost on the way
+        d.text = re.sub(r"(?<=\w)([aeiou])\?(?=[a-zñ])", lambda m: "áéíóú"["aeiou".index(m[1])], x)
+
+
 def tidy(e, name):
     """What the big guide has but apps do not show: the episode numbers and, for the UK, the precise category."""
     if name in ("dobleM", "blue TV"):
@@ -283,7 +332,10 @@ def main(out, previous=None):
         for i, l in p.items():
             if l:
                 for e in l.values():
-                    tidy(e, name)
+                    if name == "dobleM" and i in lists["extras"]:       # not Football: it looks for both teams in the title
+                        doblem(e)
+                    else:
+                        tidy(e, name)
                 progs[i], src[i] = l, name
                 if i in c:
                     chans[i] = c[i]
