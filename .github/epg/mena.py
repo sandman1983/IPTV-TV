@@ -26,6 +26,7 @@ JAZEERA = "https://www.aljazeera.com/graphql?"
 AJ = {"aja": ("Asia/Riyadh", "Al.Jazeera.HD.ae"), "aje": ("UTC", "Al.Jazeera.English.HD.ae")}     # clock of the page, same channel on sat.tv (pictures)
 COPY = ("www.snrt.ma", "www.sat.tv")
 RAW = "https://raw.githubusercontent.com/sandman1983/IPTV-TV/epg-mena/pics/"
+ENGLISH = ("400917", "400924", "400921")         # MBC 2, MBC Max, MBC Action: titles in English (films and series from abroad), stories in Arabic
 OFF = "نهاية الإرسال"                  # off air: without it the app has a hole ("No guide information")
 RABAT = ZoneInfo("Africa/Casablanca")
 # "Name موسم 3 حلقة 381": season and episode at the end of the title.
@@ -211,6 +212,18 @@ class Pictures:
             return False
 
 
+def english(items, rows):
+    """The English title of each programme, found by its start."""
+    names = {iso(x["actualFrom"]): clean(x.get("title")) for x in rows if x.get("actualFrom") and not x.get("emptySlot")}
+    n = 0
+    for p in items:
+        t = re.sub(r"\s*[-:]?\s*Season\s*\d+(?:\s*[-:]?\s*Episode\s*\d+)?\s*$", "", names.get(p["start"], ""), flags=re.I).strip()
+        if t:
+            p["title"] = t
+            n += 1
+    return n
+
+
 def tidy(items):
     """In order, without overlaps; the time left empty (adverts) between two programmes go to the one before."""
     out = []
@@ -308,6 +321,14 @@ def main(out, previous=None, pics_out="/tmp/pics", pics_before=None):
             if s is None:
                 failed.update(f"shahid:{x}" for x in some)
             time.sleep(1)
+
+    some, n = [x for x in want["shahid"] if x in ENGLISH], 0
+    for d in days if some else []:
+        s = page(SHAHID.replace("language=ar&Accept-Language=ar", "language=en&Accept-Language=en").format(",".join(some), d, d))
+        for c in json.loads(s).get("items") or [] if s else []:
+            n += english(got.get(f"shahid:{c.get('channelId')}") or [], c.get("items") or [])
+        time.sleep(1)
+    print(f"English titles: {n}")
 
     need = set(want["ae"]) | {AJ[x][1] for x in want["aj"]}
     body = extras.download(AE) if need else None
