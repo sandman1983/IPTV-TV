@@ -20,6 +20,10 @@ VF = "https://cdn.pt.vtv.vodafone.com/epg/{}/{:%Y/%m/%d}/{}"
 MEO = "https://meogouser.apps.meo.pt/Services/GridTv/GridTv.svc/GetLiveChannelProgramsByDate?callLetter={}&date={}&userAgent=IPTV_OFR_GTV"
 MEO_PIC = "https://cdn-er-images.online.meo.pt/eemstb/ImageHandler.ashx?"
 SPORT = re.compile(r"^(?:Sport\.TV|DAZN|Canal\.11|BTV|Eurosport|Sporting)")
+# Sport channels with nothing on: Vodafone sends its logo on white and "Estilo de vida". A dark sport picture instead.
+IDLE = re.compile(r"^(?:Sem Emiss[ãa]o|Fora de Horas)\.?$", re.I)
+IDLE_PIC = {"DAZN": "https://raw.githubusercontent.com/sandman1983/IPTV-TV/main/.github/epg/pictures/stadium.jpg",
+            "": "https://static-cdn.tv.sfr.net/data/img/pl/5/7/2/15994275.jpg"}
 # Vodafone gives several categories in any order, and apps show one: the most telling first.
 FIRST = ["Futebol", "Filme", "Telenovela", "Infantil", "Notícias", "Documentário", "Série", "Desporto"]
 VAGUE = {"Filmes e séries", "Entretenimento", "Sociedade e Economia", "Estilo de vida", "Ciência e Tecnologia"}
@@ -84,6 +88,8 @@ def meo(sid, day):
 
 
 def element(cid, p):
+    if SPORT.match(cid) and IDLE.match(clean(p["title"])):
+        p.update(genre="Desporto", pic=IDLE_PIC["DAZN" if cid.startswith("DAZN") else ""])
     sub = clean(p.get("sub"))
     if not p.get("episode") and (clean(p["title"]).lower().startswith(sub.lower()) or re.match(r"(?:seg|ter|qua|qui|sex|s[áa]b|dom)\.? \d+-\w{3}, \d", sub)):
         p["sub"] = ""               # the match again, or only the date

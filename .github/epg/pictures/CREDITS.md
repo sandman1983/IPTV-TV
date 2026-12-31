@@ -15,5 +15,6 @@ Used when a programme has no photo of its own. Cropped to 16:9 and reduced to 64
 - `culture-1.jpg`: [Old books placed on an old wooden office table.jpg](https://commons.wikimedia.org/wiki/File:Old_books_placed_on_an_old_wooden_office_table.jpg), Shixart1985, CC BY 2.0
 - `culture-2.jpg`: [Antwerp Belgium Museum-Plantin-Moretus-04.jpg](https://commons.wikimedia.org/wiki/File:Antwerp_Belgium_Museum-Plantin-Moretus-04.jpg), CEphoto, Uwe Aranas, CC BY-SA 3.0
 - `culture-3.jpg`: [Iranian Oud.JPG](https://commons.wikimedia.org/wiki/File:Iranian_Oud.JPG), Iranian Oud Player, CC BY-SA 4.0
+- `stadium.jpg`: [Drone Still 1.jpg](https://commons.wikimedia.org/wiki/File:Drone_Still_1.jpg), Lovemusicgermany, CC BY-SA 4.0 (Portuguese guide, DAZN with nothing on)
 
 `coran.jpg`: the picture that SNRT uses for its own Quran programmes.
