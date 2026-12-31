@@ -146,7 +146,7 @@ object AutoBackup {
             busy = false
         }.start()
     }
-    private fun why(e: Throwable): String =
+    fun why(e: Throwable): String =
         if (e is java.io.FileNotFoundException || e is SecurityException || e is IllegalArgumentException || e.message == NO_DISK) NO_DISK
         else if (e.message.orEmpty().contains("ENOSPC")) "The drive is full" else "The backup could not be written"
 
@@ -198,6 +198,16 @@ object AutoBackup {
         return "No backup for 7 days: ${err.replaceFirstChar { it.lowercase() }}"
     }
 
+    // Les réglages d'aujourd'hui gardés avant un grand changement (restauration, liste de chaînes). (hors du fil principal)
+    fun keepNow(ctx: Context) {
+        val c = ctx.applicationContext
+        val p = Place(c, loadCfg(c).dvrUri)
+        p.open(true)
+        val name = UNDO + df.format(Date()) + ".json"
+        val mine = content(c) ?: throw java.io.IOException("Your current settings could not be saved first. Nothing was changed.")
+        if (p.all().none { it.first == name }) p.write(name, mine)
+    }
+
     // Lecture d'une sauvegarde, état actuel gardé d'abord. Renvoie de quoi finir (fil principal), ou lève une erreur en clair. (hors du fil principal)
     fun prepare(ctx: Context, f: BkFile): () -> Unit {
         val c = ctx.applicationContext
@@ -206,11 +216,7 @@ object AutoBackup {
         if (r.first.isEmpty()) throw java.io.IOException("This backup has no source in it.")
         val prefs = JSONObject(text).optJSONObject("prefs")
         val dvr = loadCfg(c).dvrUri
-        val p = Place(c, dvr)
-        p.open(true)
-        val name = UNDO + df.format(Date()) + ".json"
-        val mine = content(c) ?: throw java.io.IOException("Your current settings could not be saved first. Nothing was changed.")
-        if (p.all().none { it.first == name }) p.write(name, mine)
+        keepNow(c)
         // La liste des enregistrements reste celle d'aujourd'hui : ceux faits depuis ne disparaissent pas.
         prefs?.let { x -> listOf("rec", "recnews", "oneline", "autobk").forEach { x.remove(it) } }
         return {

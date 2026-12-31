@@ -2650,6 +2650,7 @@ fun SettingsHub(
     var bkSel by remember { mutableStateOf<BkFile?>(null) }
     var bkBusy by remember { mutableStateOf(false) }
     val bkScope = rememberCoroutineScope()
+    val nowSources by rememberUpdatedState(sources)
     LaunchedEffect(page) {
         if (page == "src_bk" && bkList == null) {
             bkErr = ""
@@ -2679,6 +2680,48 @@ fun SettingsHub(
             } catch (ex: Exception) {
                 msg = "Export failed : ${ex.message}"
             }
+        }
+    }
+    // « Apply a channel list » : ce que le fichier choisi va changer (null = lecture en cours), puis les réglages d'avant pour « Undo ».
+    var clPlan by remember { mutableStateOf<ChanList.Plan?>(null) }
+    var clBusy by remember { mutableStateOf(false) }
+    var clErr by remember { mutableStateOf("") }
+    var clUndo by remember { mutableStateOf<Cfg?>(null) }
+    val clPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            clPlan = null; clErr = ""; clUndo = null; page = "applylist"
+            bkScope.launch {
+                try {
+                    val xs = nowSources.filter { it.enabled && it.type == "xtream" }.map { it.id }.toSet()
+                    val list = allLive
+                    clPlan = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        val rows = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.useLines { ChanList.read(it) }.orEmpty()
+                        ChanList.plan(rows, list, xs)
+                    }
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    clErr = "This file can't be read."
+                }
+            }
+        }
+    }
+    fun applyList() {
+        val p = clPlan ?: return
+        if (clBusy) return
+        clBusy = true; clErr = ""
+        bkScope.launch {
+            try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AutoBackup.keepNow(ctx) }
+                val was = cfgLive
+                val list = allLive
+                val next = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ChanList.apply(was, list, p) }
+                clUndo = was
+                onCfg(next)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                clErr = AutoBackup.why(e)
+            }
+            clBusy = false
         }
     }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -2734,6 +2777,7 @@ fun SettingsHub(
             "online" -> page = "display"
             "guide_url" -> page = "guide_menu"
             "guide_ren" -> page = "guide_menu"
+            "applylist" -> if (!clBusy) page = "channels"
             "chlist", "newcat", "delhidden" -> page = "channels"
             "city" -> page = "display"
             "recs", "series" -> page = "dvr"
@@ -2758,7 +2802,6 @@ fun SettingsHub(
         page = "src_form"
     }
     var linkBusy by remember { mutableStateOf(false) }
-    val nowSources by rememberUpdatedState(sources)
     fun saveForm() {
         val id = editingId ?: "s${System.currentTimeMillis()}"
         val old = sources.firstOrNull { it.id == id }
@@ -2818,7 +2861,7 @@ fun SettingsHub(
     val sec = when {
         page in listOf("sources", "sync", "setup") || page.startsWith("src_") -> "sources"
         page == "guides" || page.startsWith("guide_") || page == "pick_gdays" -> "guides"
-        page in listOf("channels", "logos", "logo_link", "logo_pack", "delhidden", "newcat", "chlist") -> "channels"
+        page in listOf("channels", "logos", "logo_link", "logo_pack", "delhidden", "newcat", "chlist", "applylist") -> "channels"
         page in listOf("player", "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad", "pick_skip") -> "player"
         page in listOf("dvr", "series", "recs", "rec_menu", "pick_recstart", "pick_recstop", "pick_remlead") -> "dvr"
         page == "about" -> "about"
@@ -3010,7 +3053,7 @@ fun SettingsHub(
             else if (l.isEmpty()) item { PItem("No backup yet", bkErr.ifBlank { "The first one is made when you leave the app" }, { back() }, autoFocus = true) }
             else items(l.size) { i ->
                 val b = l[i]
-                PItem(AutoBackup.label(b.time), if (b.undo) "Before your last restore" else "", { bkSel = b; bkErr = ""; page = "src_bkok" }, autoFocus = i == 0)
+                PItem(AutoBackup.label(b.time), if (b.undo) "Before your last restore or channel list" else "", { bkSel = b; bkErr = ""; page = "src_bkok" }, autoFocus = i == 0)
             }
         }
         "src_bkok" -> {
@@ -3421,8 +3464,34 @@ fun SettingsHub(
                 PItem("Remove hidden channels", if (nh == 0) "No hidden channel" else "$nh hidden · you can bring them back", { if (nh > 0) page = "delhidden" })
             }
             if (cfg.deleted.isNotEmpty()) item { PItem("Bring back removed channels", "${cfg.deleted.size} removed", { onCfg(cfg.copy(deleted = emptyList())); msg = "The removed channels are back." }) }
+            item { PHeader("Playlist file") }
             item { PItem("Export as a playlist", "Your visible channels, in an M3U file", { m3uExporter.launch("playlist.m3u") }) }
+            item {
+                PItem("Apply a channel list", "Guide IDs, logos and groups from an M3U file", {
+                    try { clPicker.launch(arrayOf("*/*")) } catch (ex: Exception) { msg = "No file browser on this TV." }
+                })
+            }
             if (msg.isNotBlank()) item { PInfo(msg) }
+        }
+        "applylist" -> PanelShell("Apply a channel list", { back() }) {
+            val p = clPlan
+            if (clErr.isNotBlank()) item { PInfo(clErr, true) }
+            if (p == null) { if (clErr.isBlank()) item { PInfo("Reading the list…") } }
+            else if (p.hits.isEmpty()) item { PInfo("No channel of this file is in your playlist.") }
+            else {
+                item { PInfo("${p.hits.size} channels found in your playlist.") }
+                if (p.missing > 0) item { PInfo("${p.missing} are no longer in your playlist.") }
+                if (p.other > 0) item { PInfo("${p.other} skipped: their name is not the same.") }
+                val u = clUndo
+                // La même ligne devient « Undo » : la sélection reste dessus.
+                item {
+                    PItem(
+                        if (u == null) "Apply" else "Undo",
+                        if (u != null) "Done. OK puts everything back as before." else if (clBusy) "Saving your settings first…" else "Guide ID, logo, group and order. Links stay your provider's.",
+                        { if (u == null) applyList() else { onCfg(u); clUndo = null } }, autoFocus = true
+                    )
+                }
+            }
         }
         "logos" -> PanelShell("Logos", { page = "channels" }, actions = { PButton("Back", { page = "channels" }) }) {
             item { PItem("Auto logos", "Fill missing logos from GitHub (tv-logos), by country", { logoMiss = true; autoLogos(true) }, autoFocus = logoMiss) }
