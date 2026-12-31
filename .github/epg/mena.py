@@ -8,7 +8,7 @@ SNRT and sat.tv pictures are copied next to the guide: Android 11 does not know 
 A channel that does not answer keeps what the previous guide had for it.
 If most channels fail, the script fails and writes nothing.
 """
-import collections, concurrent.futures as cf, datetime as dt, gzip, hashlib, html, io, json, os, re, shutil, sys, time, urllib.parse, urllib.request
+import collections, concurrent.futures as cf, datetime as dt, gzip, hashlib, html, io, json, os, re, shutil, sys, time, urllib.parse, urllib.request, zlib
 from zoneinfo import ZoneInfo
 import xml.etree.ElementTree as ET
 import extras
@@ -44,6 +44,16 @@ FIXED = {"956": ("Arryadia", "https://static-cdn.tv.sfr.net/data/img/pl/9/0/6/15
 # In no guide at all: written here, in blocks of three hours.
 ALONE = {"m24": ("M24", "La chaîne d'info en continu de la MAP", "Information", "https://static-cdn.tv.sfr.net/data/img/pl/3/7/1/15178173.jpg"),
          "aflam": ("Aflam 7", "La chaîne marocaine du cinéma", "Cinéma", "https://static-cdn.tv.sfr.net/data/img/pl/6/0/0/15178006.jpg")}
+
+# A programme without a photo of its own (SNRT then sends its logo on white): a picture on its subject, else one of its channel.
+OURS = "https://raw.githubusercontent.com/sandman1983/IPTV-TV/main/.github/epg/pictures/{}.jpg"
+SFR_PIC = "https://static-cdn.tv.sfr.net/data/img/pl/{}.jpg"
+SUBJECT = [(re.compile("قران|سوره |صلاه|الذكر الحكيم|الدعاء|الحزب|قراءه فرديه"), [OURS.format("coran")]),
+           (re.compile("نشره|نشرات|اخبار"), [SFR_PIC.format("9/9/5/15187599")]),
+           (re.compile("فيلم|افلام|مسلسل|سلسله|سينما"), [SFR_PIC.format("2/0/0/15178002"), SFR_PIC.format("0/0/5/15178500")])]
+CHANNEL = {"Assadissa.mena": [OURS.format(f"islam-{n}") for n in (1, 2, 3)], "Al.Maghribia.mena": [OURS.format(f"maroc-{n}") for n in (1, 2, 3, 4)],
+           "Tamazight.mena": [OURS.format(f"amazigh-{n}") for n in (1, 2, 3)], "Athaqafia.mena": [OURS.format(f"culture-{n}") for n in (1, 2, 3)],
+           **dict.fromkeys(("Al.Aoula.mena", "Laayoune.mena", "MBC.5.mena"), [SFR_PIC.format("0/6/5/15185560")])}
 
 
 def page(url, tries=2):
@@ -185,7 +195,7 @@ class Pictures:
     """Copies, 640 pixels wide at most, named after their address; the ones of the day before are used again."""
 
     def __init__(self, new, before):
-        self.new, self.before, self.done, self.stop, self.read = new, before, {}, set(), 0
+        self.new, self.before, self.done, self.stop, self.read, self.logos = new, before, {}, set(), 0, {}
         os.makedirs(new, exist_ok=True)
 
     def keep(self, name):
@@ -220,6 +230,54 @@ class Pictures:
                 self.stop.add(host)
                 print(f"pictures: {host} refuses ({e})", flush=True)
             return False
+
+    def logo(self, url):
+        """A logo alone on a light background."""
+        from PIL import Image
+        if not url.startswith(RAW):
+            return False
+        if url not in self.logos:
+            i = Image.open(os.path.join(self.new, url[len(RAW):])).convert("L").resize((64, 36))
+            n, light = max(i.point(lambda v: v // 16).getcolors())
+            self.logos[url] = light >= 13 and n > 0.8 * 64 * 36
+        return self.logos[url]
+
+
+def same(title):
+    """One spelling for a title: SNRT writes "الكراسـي العلمية ( إ عادة)" and "الكراسي العلمية"."""
+    t = re.sub("[\u0640\u064b-\u0652]", "", title)
+    t = re.sub("[أإآ]", "ا", t).replace("ى", "ي").replace("ة", "ه")
+    return " ".join(re.sub(r"[^\w\s]", " ", re.sub(r"[(*\-]\s*ا\s?عاده\s*[)*]?", " ", t)).split())
+
+
+def illustrate(keep, copies):
+    """Programmes without a photo: the photo of the same programme elsewhere in the guide, else a picture on the subject."""
+    photo, titles = {}, collections.defaultdict(set)
+    for cid in CHANNEL:
+        for p in keep.get(cid) or []:
+            if p["pic"] and copies.logo(p["pic"]):
+                p["pic"] = ""
+            if p["pic"]:
+                photo.setdefault(same(p["title"]), p["pic"])
+                titles[p["pic"]].add(same(p["title"]))
+    there, found, given = {}, 0, collections.Counter()
+    for cid, some in CHANNEL.items():
+        for p in keep.get(cid) or []:
+            if p["pic"]:
+                continue
+            t = same(p["title"])
+            if t in photo and len(titles[photo[t]]) == 1:       # SNRT also gives one photo to several programmes: not that one
+                p["pic"], found = photo[t], found + 1
+                continue
+            for pics in [x for rx, x in SUBJECT if rx.search(t)] + [some]:
+                pic = pics[zlib.crc32(f"12{t}".encode()) % len(pics)]
+                if pic not in there:
+                    there[pic] = bool(france.size(france.raw(pic))[1])
+                if there[pic]:
+                    p["pic"] = pic
+                    given[pic.rsplit("/", 1)[1]] += 1
+                    break
+    print(f"without a photo: {found} found elsewhere, {sum(given.values())} illustrated {dict(given)}, missing {[u for u, x in there.items() if not x]}")
 
 
 def english(items, rows):
@@ -399,6 +457,7 @@ def main(out, previous=None, pics_out="/tmp/pics", pics_before=None):
         for p in items:
             p["pic"] = copies.get(p.get("pic") or "")
     print(f"pictures copied: {sum(map(bool, copies.done.values()))}/{len(copies.done)}, {copies.read} read today")
+    illustrate(keep, copies)
 
     tv, body, empty = ET.Element("tv", {"generator-info-name": NAME}), [], []
     for src, cid in chans:
