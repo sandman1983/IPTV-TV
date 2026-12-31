@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Arabic guide -> XMLTV, only for the channels in mena.txt.
-Sources: SNRT (the Moroccan public channels), blue TV (2M), SFR (Chada TV) and Shahid (MBC, Saudi Arabia...).
+Sources: SNRT (the Moroccan public channels), blue TV (2M), SFR (Chada TV), Shahid (MBC, Saudi Arabia...), Al Jazeera
+and the Emirates guide of epgshare (Rotana, Abu Dhabi, LBC...: StarzPlay's channels start with "en:.", the others come from sat.tv).
 
-mena.py OUT.xml.gz [PREVIOUS.xml.gz]
+mena.py OUT.xml.gz PREVIOUS.xml.gz PICTURES_OUT PICTURES_BEFORE
+SNRT and sat.tv pictures are copied next to the guide: Android 11 does not know SNRT's certificate authority.
 A channel that does not answer keeps what the previous guide had for it.
 If most channels fail, the script fails and writes nothing.
 """
-import collections, concurrent.futures as cf, datetime as dt, gzip, html, json, os, re, sys, time, urllib.parse, urllib.request
+import collections, concurrent.futures as cf, datetime as dt, gzip, hashlib, html, io, json, os, re, shutil, sys, time, urllib.parse, urllib.request
 from zoneinfo import ZoneInfo
 import xml.etree.ElementTree as ET
+import extras
 import france
 from france import clean, iso, number, programme, stamp
 from grab import HEAD
@@ -18,6 +21,11 @@ NAME = "Elite TV Arabic 1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SNRT = "https://www.snrt.ma"
 SHAHID = "https://api2.shahid.net/proxy/v2.1/shahid-epg-api/?csvChannelIds={}&from={}T00:00:00.000Z&to={}T23:59:59.999Z&country=SA&language=ar&Accept-Language=ar"
+AE = "https://epgshare01.online/epgshare01/epg_ripper_AE1.xml.gz"
+JAZEERA = "https://www.aljazeera.com/graphql?"
+AJ = {"aja": ("Asia/Riyadh", "Al.Jazeera.HD.ae"), "aje": ("UTC", "Al.Jazeera.English.HD.ae")}     # clock of the page, same channel on sat.tv (pictures)
+COPY = ("www.snrt.ma", "www.sat.tv")
+RAW = "https://raw.githubusercontent.com/sandman1983/IPTV-TV/epg-mena/pics/"
 OFF = "نهاية الإرسال"                  # off air: without it the app has a hole ("No guide information")
 RABAT = ZoneInfo("Africa/Casablanca")
 # "Name موسم 3 حلقة 381": season and episode at the end of the title.
@@ -103,6 +111,106 @@ def shahid(items):
     return out
 
 
+WORD = r"(?:[A-Z][^\s,.]*\.?|al|el|bin|ben|abu|de)"
+NAMES = re.compile(rf"(?<=[.!?])\s+{WORD}(?:\s+{WORD}){{0,4}}(?:,\s*{WORD}(?:\s+{WORD}){{0,4}})*\s*\.?$")       # the cast, after the story
+KIND = re.compile(r"^(?:Magazine|Drama|Comedy|Arts|Debate|Investigation|Entertainment|Documentary|Newscast|Interview|Religion|Culture|Music|Sport|Romance|Thriller|Action|Social|Lifestyle|Cooking)\s+(?=[A-Z])")
+
+
+def emirates(cid, es):
+    """epgshare's Emirates guide."""
+    out, star = [], cid.startswith("en:.")
+    for e in es:
+        title, desc, cats = clean(e.findtext("title")), clean(e.findtext("desc")), [clean(c.text) for c in e.findall("category")]
+        s, n = extras.numbers(e)
+        if star:
+            m = re.match(r"S(\d+)\s*,\s*E(\d+)\s*:\s*", desc)                 # "S1 , E16 : story"
+            if m:
+                s, n, desc = int(m[1]), int(m[2]), desc[m.end():]
+            m = re.search(r"\bEp\s*(\d+)\.?$", desc)                         # "Title (S11)(2026) (11): Ep 29." is not a story
+            if m:
+                n, desc = int(m[1]), ""
+            m = re.search(r"\(S(\d+)\)|\sS(\d+)$", title)
+            if m:
+                s = int(m[1] or m[2])
+            title = re.sub(r"\s*\((?:S\d+|20\d\d)\)|\s+S\d+$", "", title).strip() or title
+            cats = [c for c in cats if c != "Live"]
+        else:
+            if desc.startswith("No Des"):
+                desc = ""
+            desc = KIND.sub("", NAMES.sub("", desc))
+        i = e.find("icon")
+        pic = i.get("src", "") if i is not None else ""
+        pic = "" if pic.endswith(".svg") else pic.replace("//sat.tv/", "//www.sat.tv/")          # without www the site does not answer
+        a, b = (int(extras.when(e.get(k)).replace(tzinfo=dt.timezone.utc).timestamp()) for k in ("start", "stop"))
+        if not cats and "Cinema" in cid and b - a >= 4200:
+            cats = ["Movie"]
+        out.append({"start": a, "stop": b, "title": title, "desc": desc, "season": s, "episode": n, "genre": " · ".join(cats[:2]), "pic": pic, "year": clean(e.findtext("date"))[:4]})
+    return out
+
+
+def jazeera(site, same):
+    """The channel's own schedule; the picture of the programme that starts at the same time on sat.tv."""
+    q = urllib.parse.urlencode({"wp-site": site, "operationName": "ArchipelagoSchedulePageQuery", "variables": '{"postName":"schedule","preview":""}', "extensions": "{}"})
+    try:
+        with urllib.request.urlopen(urllib.request.Request(JAZEERA + q, headers={"User-Agent": HEAD["User-Agent"], "wp-site": site}), timeout=60) as r:
+            rows = json.loads(r.read())["data"]["post"]["schedule"]
+    except Exception as e:
+        print(f"failed: Al Jazeera {site}: {e}", flush=True)
+        return None
+    pics, out = {p["start"]: p["pic"] for p in same}, []
+    for x in rows:
+        t, d = re.match(r"(\d+):(\d+)", x.get("showTimeslot") or ""), re.match(r"(\d+):(\d+)", x.get("duration") or "")
+        if not t or not d or not str(x.get("startDate") or "").isdigit():
+            continue
+        day = dt.datetime.fromtimestamp(int(x["startDate"]), dt.timezone.utc).replace(tzinfo=ZoneInfo(AJ[site][0]))
+        a = int((day + dt.timedelta(hours=int(t[1]), minutes=int(t[2]))).timestamp())
+        name, sub = (clean(x.get("showName")).split(" : ", 1) + [""])[:2]
+        out.append({"start": a, "stop": a + int(d[1]) * 3600 + int(d[2]) * 60, "title": name, "sub": sub, "desc": clean(x.get("showDescription")), "pic": pics.get(a, "")})
+    end = max((p["stop"] for p in out), default=0)
+    return out + [p for p in same if p["start"] >= end]             # the days it does not give yet
+
+
+class Pictures:
+    """Copies, 640 pixels wide at most, named after their address; the ones of the day before are used again."""
+
+    def __init__(self, new, before):
+        self.new, self.before, self.done, self.stop, self.read = new, before, {}, set(), 0
+        os.makedirs(new, exist_ok=True)
+
+    def keep(self, name):
+        a, b = os.path.join(self.before or "", name), os.path.join(self.new, name)
+        if not os.path.exists(b) and self.before and os.path.exists(a):
+            shutil.copy(a, b)
+        return os.path.exists(b)
+
+    def get(self, url):
+        host = urllib.parse.urlsplit(url).netloc
+        if host not in COPY:
+            return url
+        if url not in self.done:
+            name = hashlib.sha1(url.encode()).hexdigest()[:16] + ".jpg"
+            self.done[url] = RAW + name if self.keep(name) or self.fetch(url, host, name) else ""
+        return self.done[url]
+
+    def fetch(self, url, host, name):
+        from PIL import Image
+        if host in self.stop:
+            return False
+        try:
+            time.sleep(0.4)
+            with urllib.request.urlopen(urllib.request.Request(urllib.parse.quote(url, safe=":/?&=%"), headers={"User-Agent": HEAD["User-Agent"]}), timeout=40) as r:
+                i = Image.open(io.BytesIO(r.read())).convert("RGB")
+            i.thumbnail((640, 640))
+            i.save(os.path.join(self.new, name), quality=84, optimize=True)
+            self.read += 1
+            return True
+        except Exception as e:
+            if getattr(e, "code", 0) in (403, 429):         # the site says no: nothing more is asked from it today
+                self.stop.add(host)
+                print(f"pictures: {host} refuses ({e})", flush=True)
+            return False
+
+
 def tidy(items):
     """In order, without overlaps; the time left empty (adverts) between two programmes go to the one before."""
     out = []
@@ -143,7 +251,7 @@ def relay(items, main_channel):
     return out
 
 
-def main(out, previous=None):
+def main(out, previous=None, pics_out="/tmp/pics", pics_before=None):
     chans = []
     for line in open(os.path.join(HERE, "mena.txt"), encoding="utf-8"):
         if line.strip() and not line.startswith("#"):
@@ -201,6 +309,19 @@ def main(out, previous=None):
                 failed.update(f"shahid:{x}" for x in some)
             time.sleep(1)
 
+    need = set(want["ae"]) | {AJ[x][1] for x in want["aj"]}
+    body = extras.download(AE) if need else None
+    guide = extras.pick(body, need, now.replace(tzinfo=None) - dt.timedelta(days=1))[1] if body else {}
+    for c in need:
+        got[f"ae:{c}"] = emirates(c, list(guide.get(c, {}).values()))
+        if not body:
+            failed.add(f"ae:{c}")
+    for site in want["aj"]:
+        x = jazeera(site, got[f"ae:{AJ[site][1]}"])
+        got[f"aj:{site}"] = x or []
+        if x is None:
+            failed.add(f"aj:{site}")
+
     # The same programme without a picture elsewhere in the guide: it takes the one it has there.
     pics = {}
     for key, items in got.items():
@@ -233,13 +354,24 @@ def main(out, previous=None):
                 p["desc"] = known.get(p["title"]) or told.get(p["page"], "")
     print(f"SNRT stories read: {sum(map(bool, told.values()))}/{len(ask)}")
 
+    copies = Pictures(pics_out, pics_before)
+    for items in keep.values():
+        for p in items:
+            p["pic"] = copies.get(p.get("pic") or "")
+    print(f"pictures copied: {sum(map(bool, copies.done.values()))}/{len(copies.done)}, {copies.read} read today")
+
     tv, body, empty = ET.Element("tv", {"generator-info-name": NAME}), [], []
     for src, cid in chans:
-        lang = "ar" if src[0].startswith(("snrt", "shahid")) else "fr"
+        lang = "ar" if src[0].startswith(("snrt", "shahid", "aj:aja")) else "en" if src[0].startswith(("ae", "aj")) else "fr"
         es = [programme(cid, p, lang) for p in keep[cid]]
         if cid in missed:               # the previous guide fills the holes, never over a programme read today
             spans = [(e.get("start"), e.get("stop")) for e in es]
-            es += [e for e in old.get(cid, []) if e.get("stop") > stamp(lo) and not any(e.get("start") < b and e.get("stop") > a for a, b in spans)]
+            more = [e for e in old.get(cid, []) if e.get("stop") > stamp(lo) and not any(e.get("start") < b and e.get("stop") > a for a, b in spans)]
+            for e in more:
+                i = e.find("icon")
+                if i is not None and i.get("src", "").startswith(RAW) and not copies.keep(i.get("src")[len(RAW):]):
+                    e.remove(i)
+            es += more
         if not es:                      # nothing for it today: the app must not offer it
             empty.append(cid)
             continue
@@ -261,4 +393,4 @@ def main(out, previous=None):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:5])

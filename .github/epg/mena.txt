@@ -28,8 +28,8 @@ shahid:400924 | MBC.Max.mena
 shahid:418308 | MBC.Persia.mena
 shahid:414449 | Wanasa.mena
 # Saudi Arabia and others
-shahid:946938 | Al.Saudiya.mena
-shahid:946940 | SBC.mena
+shahid:946938+ae:en:.Saudi.1.ae | Al.Saudiya.mena
+shahid:946940+ae:SBC.HD.ae | SBC.mena
 shahid:946948 | Al.Ekhbariya.mena
 shahid:946945 | Thikrayat.mena
 shahid:995495 | Al.Thaqafiya.mena
@@ -43,8 +43,32 @@ shahid:1001845 | Asharq.Discovery.mena
 shahid:997605 | Asharq.Documentary.mena
 shahid:49923518527492 | MTV.Lebanon.mena
 shahid:49923775805582 | Al.Souriya.mena
-shahid:409390 | Spacetoon.mena
+shahid:409390+ae:en:.Spacetoon.ae | Spacetoon.mena
 shahid:49923697660442 | Iqraa.mena
 shahid:989622 | Aflam.mena
 shahid:986064 | Movies.Action.mena
 shahid:986069 | Movies.Thriller.mena
+# Al Jazeera
+aj:aja | Al.Jazeera.mena
+aj:aje | Al.Jazeera.English.mena
+ae:Al.Jazeera.Documentary.HD.ae | Al.Jazeera.Documentary.mena
+# Rotana, Emirates, Lebanon... (epgshare)
+ae:en:.Rotana.Cinema.KSA.ae | Rotana.Cinema.KSA.mena
+ae:en:.Rotana.Cinema.Egypt.ae | Rotana.Cinema.Egypt.mena
+ae:en:.Rotana.Classic.ae | Rotana.Classic.mena
+ae:en:.Rotana.Drama.ae | Rotana.Drama.mena
+ae:en:.Rotana.Comedy.ae | Rotana.Comedy.mena
+ae:en:.Rotana.Khaleejiah.ae | Rotana.Khalijia.mena
+ae:en:.Abu.Dhabi.TV.ae | Abu.Dhabi.TV.mena
+ae:en:.Al.Emarat.TV.ae | Al.Emarat.mena
+ae:en:.Sharjah.TV.ae | Sharjah.TV.mena
+ae:en:.Baynounah.TV.ae | Baynounah.mena
+ae:en:.National.Geographic.Abu.Dhabi.ae | Nat.Geo.Abu.Dhabi.mena
+ae:en:.LBC.Sat.ae | LBC.Sat.mena
+ae:en:.Al.Jadeed.ae | Al.Jadeed.mena
+ae:en:.Majid.TV.ae | Majid.mena
+ae:en:.Zee.Aflam.-.Live.ae | Zee.Aflam.mena
+ae:en:.Zee.Alwan.ae | Zee.Alwan.mena
+ae:en:.Kanal.D.Drama.ae | Kanal.D.Drama.mena
+ae:Sky.News.Arabia.HD.ae | Sky.News.Arabia.mena
+ae:Sada.El.Balad.ae | Sada.El.Balad.mena

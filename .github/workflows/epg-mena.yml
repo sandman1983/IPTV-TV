@@ -17,9 +17,11 @@ jobs:
       - name: Previous guide
         run: |
           mkdir -p /tmp/old /tmp/new
-          if git fetch --depth 1 origin epg-mena; then git show FETCH_HEAD:mena.xml.gz > /tmp/old/mena.xml.gz || rm -f /tmp/old/mena.xml.gz; fi
+          if git fetch --depth 1 origin epg-mena; then git show FETCH_HEAD:mena.xml.gz > /tmp/old/mena.xml.gz || rm -f /tmp/old/mena.xml.gz; git archive FETCH_HEAD pics 2>/dev/null | tar -x -C /tmp/old || true; fi
       - name: Grab
-        run: python3 .github/epg/mena.py /tmp/new/mena.xml.gz /tmp/old/mena.xml.gz
+        run: |
+          pip install -q --break-system-packages pillow
+          python3 .github/epg/mena.py /tmp/new/mena.xml.gz /tmp/old/mena.xml.gz /tmp/new/pics /tmp/old/pics
       # One single commit, replaced each day, so the repo does not grow.
       - name: Publish
         env:
@@ -29,6 +31,6 @@ jobs:
           git init -q -b epg-mena
           git config user.name "epg-bot"
           git config user.email "epg-bot@users.noreply.github.com"
-          git add mena.xml.gz
+          git add mena.xml.gz pics
           git commit -q -m "Arabic guide $(date -u '+%Y-%m-%d %H:%M') UTC [skip ci]"
           git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" epg-mena
