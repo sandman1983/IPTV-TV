@@ -2,9 +2,10 @@
 """Small guides with only the channels used, taken as they are from the big public guides (each downloaded once).
 
 extras.py OUT_FOLDER [PREVIOUS_FOLDER]      uk.txt -> uk.xml.gz, football.txt -> football.xml.gz, extras.txt -> extras.xml.gz
+Season and episode are written in front of the episode name; the rest of the text is not touched.
 A big guide that does not answer: its channels keep what the previous file had for them.
 """
-import collections, copy, datetime as dt, gzip, io, os, sys, time, urllib.request
+import collections, copy, datetime as dt, gzip, io, os, re, sys, time, urllib.request
 import xml.etree.ElementTree as ET
 from grab import HEAD
 
@@ -61,6 +62,57 @@ def pick(body, want, since):
     return chans, progs, names
 
 
+def numbers(e):
+    """Season and episode of a programme (0 = unknown), from xmltv_ns "12.1." or "S13 E2"."""
+    s = n = 0
+    for x in e.findall("episode-num"):
+        v = (x.text or "").strip()
+        if x.get("system") == "xmltv_ns":
+            m = re.match(r"\s*(\d*)[^.]*\.\s*(\d*)", v)
+            a, b = (int(m[1]) + 1 if m and m[1] else 0), (int(m[2]) + 1 if m and m[2] else 0)
+        else:
+            m = re.match(r"(?:S(\d+))?\s*(?:E(\d+))?", v)
+            a, b = int(m[1] or 0), int(m[2] or 0)
+        s, n = s or a, n or b
+    return (0 if s >= 1000 else s), n          # a year as the season means nothing on screen
+
+
+# epgshare UK gives a wide category, then the right one ("Entertainment", "Comedy"): apps show only the first.
+FIXED = {"Under 5": "Children", "Gradening": "Gardening", "Lifestyles": "Lifestyle", "Historical": "History", "Feature": "Documentary",
+         "Motors": "Motoring", "Rock&Pop": "Rock & Pop", "Racing": "Horse Racing"}
+
+
+def tidy(e, name):
+    """What the big guide has but apps do not show: the episode numbers and, for the UK, the precise category."""
+    if name == "dobleM":
+        return                                  # already has them in its titles
+    for x in e.iter():
+        if x.text and "\\u" in x.text:         # "Fu\\u00dfball"
+            x.text = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), x.text)
+    s, n = numbers(e)
+    tag = (f"S{s} " if s else "") + f"E{n}" if n else ""      # a season alone is often wrong
+    sub = e.find("sub-title")
+    old = ((sub.text if sub is not None else "") or "").strip()
+    if tag and not re.match(r"(?:S\d+ )?E\d+\b", old):
+        name_ = re.sub(rf"^(?:(?:Ep\.?|[ÉE]pisode|Aflevering|Folge)\s?0*{n}(?!\d))[\s:.·-]*", "", old, flags=re.I).strip()
+        if name_.lower() == (e.findtext("title") or "").strip().lower():
+            name_ = ""
+        if sub is None:
+            sub = ET.Element("sub-title")
+            e.insert(list(e).index(e.find("title")) + 1 if e.find("title") is not None else 0, sub)
+        sub.text = tag + (f" · {name_}" if name_ else "")
+    if name == "UK1":
+        c = e.findall("category")
+        if len(c) > 1:
+            wide, right = (c[0].text or "").strip(), (c[1].text or "").strip()
+            right = FIXED.get(right, right)
+            c[0].text = f"Film · {right}" if wide == "Movie" else f"Children · {right}" if wide == "Children" and right not in ("Children", "Cartoon") else right or wide
+            for x in c[1:]:
+                e.remove(x)
+        elif c and c[0].text == "Movie":
+            c[0].text = "Film"
+
+
 def main(out, previous=None):
     lists = {k: list(dict.fromkeys(l.rstrip("\r\n") for l in open(os.path.join(HERE, k + ".txt"), encoding="utf-8") if l.strip() and not l.startswith("#"))) for k in LISTS}
     ids = list(dict.fromkeys(i for l in lists.values() for i in l))
@@ -79,6 +131,8 @@ def main(out, previous=None):
         c, p, names[name] = got
         for i, l in p.items():
             if l:
+                for e in l.values():
+                    tidy(e, name)
                 progs[i], src[i] = l, name
                 if i in c:
                     chans[i] = c[i]
