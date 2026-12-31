@@ -1,6 +1,8 @@
 name: EPG Arabic
 # Arabic guide (Morocco, Middle East), once a day, on its own "epg-mena" branch. Nothing to do with the app build or the other guides.
 on:
+  schedule:
+    - cron: "0 8 * * *"
   workflow_dispatch:
 permissions:
   contents: write

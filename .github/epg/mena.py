@@ -22,6 +22,7 @@ OFF = "نهاية الإرسال"                  # off air: without it the app
 RABAT = ZoneInfo("Africa/Casablanca")
 # "Name موسم 3 حلقة 381": season and episode at the end of the title.
 NUMBERS = re.compile(r"\s*[-:،]?\s*(?:ال)?موسم\s*(\d+)(?:\s*[-:،]?\s*(?:ال)?حلقة\s*(\d+))?\s*$")
+YEAR = re.compile(r"^20\d\d\s+(?=\D)|\s*\|\s*20\d\d\s*$")        # "أسرتي| 2025"
 # Shahid mixes countries and seasons of the year with the genres.
 NOT_GENRE = {"أجنبي", "عربي", "تركي", "سوري", "مصري", "كويتي", "سعودي", "خليجي", "لبناني", "هندي", "كوري", "عراقي", "مغربي", "إماراتي", "أردني", "تونسي", "جزائري", "ياباني", "إيراني", "مدبلج"}
 
@@ -58,7 +59,7 @@ def snrt(s, tz=RABAT):
         last = at
         when = dt.datetime.strptime(day, "%Y%m%d") + dt.timedelta(days=extra, minutes=at)
         g, p, a = re.search(r'class="[^"]*genre-first[^"]*"[^>]*>(.*?)</', b, re.S), re.search(r'<img[^>]*src="([^"]+)"', b), re.search(r'href="(/[^"#]+)"', b)
-        out.append({"start": int(when.replace(tzinfo=tz).timestamp()), "title": words(n[1]), "genre": words(g and g[1]).replace("مباشر", "").strip(),
+        out.append({"start": int(when.replace(tzinfo=tz).timestamp()), "title": YEAR.sub("", words(n[1])) or words(n[1]), "genre": words(g and g[1]).replace("مباشر", "").strip(),
                     # The original picture (640x360) in place of the small copy.
                     "pic": urllib.parse.urljoin(SNRT, re.sub(r"/styles/[^/]+/public/", "/", html.unescape(p[1])).split("?")[0]) if p else "", "page": a[1] if a else ""})
     out = sorted({p["start"]: p for p in out}.values(), key=lambda p: p["start"])
@@ -103,16 +104,42 @@ def shahid(items):
 
 
 def tidy(items):
-    """In order, without overlaps; the few minutes of adverts between two programmes go to the one before."""
+    """In order, without overlaps; the time left empty (adverts) between two programmes go to the one before."""
     out = []
     for p in sorted(items, key=lambda p: p["start"]):
         if out:
             q = out[-1]
-            if p["start"] < q["stop"] or p["start"] - q["stop"] <= 30 * 60:
+            if p["start"] < q["stop"] or p["start"] - q["stop"] <= 75 * 60:
                 q["stop"] = p["start"]
             if q["stop"] <= q["start"]:
                 out.pop()
         out.append(p)
+    return out
+
+
+def clock_2m(items):
+    """Morocco went back to GMT for good on 20 September 2026 and blue TV still has 2M one hour early.
+    The midday news (12:45) tells: found an hour before, everything moves; once blue TV is right, nothing does."""
+    if any(p["title"] == "Al Akhbar" and 11 * 3600 + 1800 <= p["start"] % 86400 <= 12 * 3600 + 300 for p in items):
+        print("2M: one hour early at the source, corrected")
+        for p in items:
+            p["start"] += 3600
+            p["stop"] += 3600
+    for p in items:
+        if (p.get("desc") or "").startswith("Bringing the best in television"):
+            p["desc"] = ""
+    return items
+
+
+def relay(items, main_channel):
+    """Laayoune shows Al Aoula when it has no programme of its own."""
+    out = []
+    for p in items:
+        if p["title"] != OFF:
+            out.append(p)
+            continue
+        out += [{**q, "start": max(p["start"], q["start"]), "stop": min(p["stop"], q["stop"])} for q in main_channel
+                if min(p["stop"], q["stop"]) - max(p["start"], q["start"]) >= 300]
     return out
 
 
@@ -150,8 +177,12 @@ def main(out, previous=None):
     for sid in want["blue"]:
         r = [france.blue(sid, d) for d in days]
         got[f"blue:{sid}"] = list({p["start"]: p for x in r for p in x or []}.values())
+        if sid == "3":
+            clock_2m(got["blue:3"])
         if None in r:
             failed.add(f"blue:{sid}")
+    if got.get("snrt:4069") and got.get("snrt:1208"):
+        got["snrt:4069"] = relay(got["snrt:4069"], got["snrt:1208"])
     for d in days:
         r = (france.get(france.SFR.format(f"{d:%Y%m%d}")) or {}).get("epg")
         for sid in want["sfr"]:
