@@ -17,23 +17,25 @@ jobs:
               try:
                   with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=t) as r: return r.read(), r.headers.get("Content-Type")
               except Exception as e: return b"", str(e)
-          for f in ("AE1", "SA2"):
-              b, w = g(f"https://epgshare01.online/epgshare01/epg_ripper_{f}.xml.gz", 120)
-              if not b: print("STOP", f, w); continue
-              r = ET.fromstring(gzip.decompress(b)); by = collections.defaultdict(list)
-              for p in r.iter("programme"): by[p.get("channel")].append(p)
-              names = {c.get("id"): c.findtext("display-name") for c in r.iter("channel")}
-              hosts = collections.Counter(re.sub(r"[^/]*$", "", p.find("icon").get("src")) for l in by.values() for p in l if p.find("icon") is not None)
-              print("FILE", f, len(names), "channels", sum(map(len, by.values())), "programmes", hosts.most_common(8))
-              print("LIST", f, "; ".join(f"{c}={len(l)}/{sum(p.find('icon') is not None for p in l)}/{sum(len(p.findtext('desc') or '') > 25 for p in l)}/{max(p.get('stop') for p in l)[4:8]}" for c, l in sorted(by.items())))
-              for c in [c for c in by if re.search(r"MBC.?2|Aoula|2M|Dubai.TV|Rotana.Cinema|Arryadia|Medi", c)][:8]:
-                  for p in by[c][14:17]: print("SAMPLE", re.sub(r"\s+", " ", ET.tostring(p, encoding="unicode"))[:900])
-              seen = []
-              for l in by.values():
-                  for p in l:
-                      if p.find("icon") is not None: seen.append(p.find("icon").get("src")); break
-              for u in seen[:3]:
-                  for v in (u, re.sub(r"//sat\.tv", "//www.sat.tv", u)):
-                      b, w = g(v, 25); print("PIC", v, len(b), w)
+          b, w = g("https://epgshare01.online/epgshare01/epg_ripper_AE1.xml.gz", 120)
+          r = ET.fromstring(gzip.decompress(b)); by = collections.defaultdict(list)
+          for p in r.iter("programme"): by[p.get("channel")].append(p)
+          sig = collections.defaultdict(list)
+          for c, l in by.items(): sig[tuple((p.get("start"), p.findtext("title")) for p in l[:40])].append(c)
+          same = {c: len(v) for v in sig.values() for c in v}
+          def pic(p):
+              i = p.find("icon"); return i is not None and not i.get("src").endswith(".svg")
+          print("GOOD", "; ".join(f"{c}={len(l)}/{sum(map(pic, l))}/{same[c]}" for c, l in sorted(by.items()) if sum(map(pic, l)) >= .3 * len(l) and same[c] < 4))
+          print("DUP", [(len(v), v[:4]) for v in sorted(sig.values(), key=len, reverse=True)[:6]])
+          for c in by:
+              if re.search(r"(?i)arryadia|medi.?1|laayoune|maroc|SBC|saudi|MBC.4|Dubai.*TV|starzplay", c): print("SEE", c, len(by[c]), sum(map(pic, by[c])), same[c], [p.findtext("title") for p in by[c][14:17]])
+          P1 = [next(p.find("icon").get("src") for p in l if p.find("icon") is not None and "playco" in p.find("icon").get("src")) for l in by.values() if any(p.find("icon") is not None and "playco" in p.find("icon").get("src") for p in l)][:4]
+          import struct
+          def size(b):
+              i = 2
+              while i + 9 < len(b) and b[i] == 0xFF:
+                  if b[i+1] in (0xC0, 0xC1, 0xC2): return struct.unpack(">HH", b[i+5:i+9])[::-1]
+                  i += 2 + struct.unpack(">H", b[i+2:i+4])[0]
+          for u in P1: b, w = g(u, 25); print("PIC", u, len(b), w, size(b))
           P
           python3 look.py
