@@ -102,7 +102,7 @@ France.24.fr
 Sky.Sports.Ultra.HD.1.uk
 Sky.Sports.Ultra.HD.2.uk
 TNT.Sports.Ultimate.HD.uk
-BBC.One.Lon.HD.uk
-BBC.Two.HD.uk
+BBC.One.ch
+BBC.Two.ch
 U.and.Drama.uk
 U.and.Dave.HD.uk

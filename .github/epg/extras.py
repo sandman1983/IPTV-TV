@@ -7,6 +7,7 @@ A big guide that does not answer: its channels keep what the previous file had f
 """
 import collections, copy, datetime as dt, gzip, io, os, re, sys, time, urllib.request
 import xml.etree.ElementTree as ET
+import france
 from grab import HEAD
 
 LISTS = ("uk", "football", "extras")
@@ -15,6 +16,36 @@ SHARE = "https://epgshare01.online/epgshare01/epg_ripper_{}.xml.gz"
 # In this order: an ID found in two guides comes from the first one.
 SOURCES = [("dobleM", "https://raw.githubusercontent.com/davidmuma/EPG_dobleM/master/guiafanart.xml.gz")] + \
           [(x, SHARE.format(x)) for x in ("UK1", "FR1", "BE2", "CH1", "DE1", "NL1", "BEIN1", "HK1")]
+
+
+# Read straight from blue TV (Switzerland), better than any copy: episode, category and a picture for every programme.
+BLUE = {"BBC.One.ch": "37", "BBC.Two.ch": "39", "BBC.Three./.CBBC.ch": "85", "BBC.World.News.ch": "40", "CBeebies.ch": "86", "Fox.News.ch": "1509"}
+WIDE = {"100": "Film", "200": "Series", "300": "Entertainment", "400": "Documentary", "500": "Sport", "600": "Children", "700": "News", "800": "Shopping"}
+FINE = {"100.101": "Film · Sci-Fi", "100.102": "Film · Crime", "100.103": "Film · Adventure", "100.104": "Film · Fantasy", "100.105": "Film · Thriller", "100.106": "Film · Western",
+        "100.107": "Film · Horror", "100.109": "Film · Comedy", "100.110": "Film · Romance", "100.111": "Film · Drama", "100.112": "Film · Musical", "100.113": "Film · Action",
+        "100.114": "Film · History", "100.123": "Film · Biography", "100.127": "Film · Animation", "200.201": "Thriller series", "200.202": "Crime series", "200.204": "Comedy series",
+        "200.206": "Soap", "200.209": "Soap", "200.218": "Medical series", "200.219": "Fantasy series", "200.222": "Sci-Fi series", "200.225": "Drama series",
+        "300.307": "Music", "300.309": "Game Show", "300.314": "Concert", "300.316": "Reality", "300.317": "Talk Show", "300.318": "Comedy", "400.402": "Society", "400.403": "Culture",
+        "400.404": "Science", "400.407": "Motoring", "400.409": "Nature", "400.410": "Travel", "400.412": "History", "400.415": "Crime documentary", "400.417": "Cooking",
+        "400.418": "Health", "400.419": "Home & Garden", "400.422": "Religion", "500.501": "Football", "500.502": "Motor Sports", "500.505": "Tennis", "500.508": "Darts",
+        "500.513": "Horse Racing", "500.514": "Snooker", "500.522": "Golf", "500.523": "Cycling", "500.533": "Rugby", "600.608": "Cartoon", "700.702": "Magazine",
+        "700.703": "Current Affairs", "700.704": "Debate", "700.707": "Weather"}
+
+
+def blue(want):
+    """Programmes of the BLUE channels; one without an answer comes from epgshare's Swiss guide."""
+    progs, today = {}, dt.datetime.now(dt.timezone.utc).date()
+    for i, sid in BLUE.items():
+        days = [france.blue(sid, today + dt.timedelta(d)) for d in range(4)] if i in want else []
+        if not days or None in days or not any(days):
+            continue
+        progs[i] = {}
+        for p in (p for d in days for p in d if p.get("title") and p["stop"] > p["start"]):
+            if france.OFF.match(p["title"]):
+                p["title"] = "Close"
+            p["genre"] = FINE.get(p["code"]) or WIDE.get(p["code"].split(".")[0], "")
+            progs[i][france.stamp(p["start"])] = france.programme(i, p, "en")
+    return progs
 
 
 def download(url):
@@ -82,14 +113,86 @@ FIXED = {"Under 5": "Children", "Gradening": "Gardening", "Lifestyles": "Lifesty
          "Motors": "Motoring", "Rock&Pop": "Rock & Pop", "Racing": "Horse Racing"}
 
 
+ABBR = r"(?:Mr|Mrs|Ms|Dr|St|Prof|Sgt|Capt|Lt|vs)"
+CUT = re.compile(r"\s*\((?:S(?P<s>\d*), ?E|S(?P<s2>\d+), ?ep ?(?P<e2>\d*) ?of|(?:Episode|Part)? ?(?P<e3>\d*) ?of|(?P<d>\d{1,2})|)\.?$")
+
+
+def set_sub(e, text):
+    sub = e.find("sub-title")
+    if sub is None and text:
+        sub = ET.Element("sub-title")
+        at = [n for n, x in enumerate(e) if x.tag == "title"]
+        e.insert(at[0] + 1 if at else 0, sub)
+    if text:
+        sub.text = text
+    elif sub is not None:
+        e.remove(sub)
+
+
+def repair(e):
+    """epgshare UK cuts Sky's text badly. Gives back (season, episode) when the end of the description had them."""
+    d = e.find("desc")
+    if d is None or not (d.text or "").strip():
+        return 0, 0
+    text, sub, title = d.text.strip(), (e.findtext("sub-title") or "").strip(), (e.findtext("title") or "").strip()
+    s = n = 0
+    # "... (S1, E." : the number went to episode-num, glued to the season ("(S1, E06)" -> 106).
+    m = CUT.search(text)
+    if m:
+        x = e.find("episode-num")
+        v = (x.text or "").strip() if x is not None else ""
+        v = str(int(v.split(".")[0]) + 1) if re.match(r"\d+\.", v) else v if v.isdigit() else ""
+        end = ""
+        if m["s"] is not None:
+            if x is not None and x.get("system") != "xmltv_ns":
+                s, n = int(m["s"] or 0), int(v or 0)
+            elif m["s"] and v.startswith(m["s"]) and len(v) > len(m["s"]):
+                s, n = int(m["s"]), int(v[len(m["s"]):])
+            elif not m["s"] and len(v) > 2:
+                s, n = int(v[:-2]), int(v[-2:])
+        elif m["s2"]:
+            s, n = (int(m["s2"]), int(m["e2"])) if m["e2"] else (0, 0)
+        elif m["e3"]:
+            n = int(m["e3"])
+        elif m["d"] and v and 1 <= int(v) <= 12:
+            end = f" ({int(m['d'])}/{int(v)})"          # a date: "(13.12)"
+        text = text[:m.start()].rstrip() + end
+        for x in e.findall("episode-num"):
+            e.remove(x)                                 # what it says is wrong
+    # "Mr" + "Bean hits the road! ..." : cut at the dot of "Mr."
+    if re.search(rf"(?:^|\s){ABBR}$", sub) or (re.search(r"(?:^|\s)[A-Z]$", sub) and re.match(r"[A-Z]\.", text)):
+        whole = sub + ("." if re.match(r"[A-Z]\.", text) else ". ") + text
+        m = re.match(r"(.{4,60}?): (?=\S)", whole) or re.match(r"(.{4,38}?[^.\s]{3})\. (?=[A-Z])", whole[len(sub) + 1:])
+        if m and m.re.pattern.startswith("(.{4,60}"):
+            sub, text = m[1], whole[m.end():]
+        elif m and sum(w[0].isupper() for w in re.findall(r"\w{4,}", m[1])) >= 0.7 * len(re.findall(r"\w{4,}", m[1])):
+            sub, text = sub + "." + m[1], whole[len(sub) + 1 + m.end():]
+        else:
+            sub, text = "", whole
+        if sub.lower() == title.lower():
+            sub = ""
+    # No episode name, but the description starts with it: "The One With the Home Study: Monica ..."
+    if not sub:
+        m = re.match(r"(.{4,75}?): (?=\S)", text)
+        words = [w for w in re.findall(r"[^\W\d_][\w'’]*", m[1]) if len(w) > 3] if m else []
+        if words and not re.search(r"[.!?;,]\s", m[1].replace("Mr. ", "").replace("Dr. ", "").replace(", ", " ")) and sum(w[0].isupper() for w in words) >= 0.7 * len(words) \
+                and (n or numbers(e)[1]) and not re.match(r"(?:New|Brand New|Last|Also|Live|Repeat)\b[^:]{0,12}:", text, re.I):
+            sub, text = m[1], text[m.end():]
+    d.text = text
+    set_sub(e, sub)
+    return s, n
+
+
 def tidy(e, name):
     """What the big guide has but apps do not show: the episode numbers and, for the UK, the precise category."""
-    if name == "dobleM":
-        return                                  # already has them in its titles
+    if name in ("dobleM", "blue TV"):
+        return                                  # already have them
     for x in e.iter():
         if x.text and "\\u" in x.text:         # "Fu\\u00dfball"
             x.text = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), x.text)
-    s, n = numbers(e)
+    s, n = repair(e) if name == "UK1" else (0, 0)
+    if not n:
+        s, n = numbers(e)
     tag = (f"S{s} " if s else "") + f"E{n}" if n else ""      # a season alone is often wrong
     sub = e.find("sub-title")
     old = ((sub.text if sub is not None else "") or "").strip()
@@ -97,10 +200,7 @@ def tidy(e, name):
         name_ = re.sub(rf"^(?:(?:Ep\.?|[ÉE]pisode|Aflevering|Folge)\s?0*{n}(?!\d))[\s:.·-]*", "", old, flags=re.I).strip()
         if name_.lower() == (e.findtext("title") or "").strip().lower():
             name_ = ""
-        if sub is None:
-            sub = ET.Element("sub-title")
-            e.insert(list(e).index(e.find("title")) + 1 if e.find("title") is not None else 0, sub)
-        sub.text = tag + (f" · {name_}" if name_ else "")
+        set_sub(e, tag + (f" · {name_}" if name_ else ""))
     if name == "UK1":
         c = e.findall("category")
         if len(c) > 1:
@@ -118,6 +218,9 @@ def main(out, previous=None):
     ids = list(dict.fromkeys(i for l in lists.values() for i in l))
     since = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - dt.timedelta(hours=26)      # yesterday stays: for the replay
     chans, progs, src, down, names = {}, {}, {}, [], {}
+    for i, l in blue(set(ids)).items():
+        progs[i], src[i] = l, "blue TV"
+    print(f"blue TV: kept {len(progs)}", flush=True)
     for name, url in SOURCES:
         body, got = download(url), None
         if body:

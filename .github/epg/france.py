@@ -88,7 +88,7 @@ def blue(sid, day):
                     pics.setdefault((bool(i.get("HasTitle")), ("Landscape", "Stage", "Lane").index(i["Role"])), i["ContentPath"].lstrip("/"))
             out.append({"start": iso(when["AvailabilityStart"]), "stop": iso(when["AvailabilityEnd"]), "title": t.get("Title"), "sub": t.get("Subtitle"),
                         "desc": t.get("Summary") or t.get("ShortSummary"), "year": str(t.get("ReleaseDate") or "")[:4],
-                        "genre": GENRES.get(genre) or GENRES.get(genre.split(".")[0], ""), "season": number(s.get("Season"), 999), "episode": number(s.get("Episode"), 99999),
+                        "code": genre, "genre": GENRES.get(genre) or GENRES.get(genre.split(".")[0], ""), "season": number(s.get("Season"), 999), "episode": number(s.get("Episode"), 99999),
                         "pic": BLUE_PIC.format(pics[min(pics)]) if pics else ""})
     return out
 
@@ -119,7 +119,7 @@ def telenet(p):
         p["pic"] = TELENET_PIC.format(p["id"])
 
 
-def programme(cid, p):
+def programme(cid, p, lang="fr"):
     e = ET.Element("programme", start=stamp(p["start"]), stop=stamp(p["stop"]), channel=cid)
 
     def add(tag, text, **a):
@@ -128,16 +128,16 @@ def programme(cid, p):
     title, sub, s, n = clean(p["title"]), clean(p.get("sub")).strip('"'), p.get("season"), p.get("episode")
     if sub.lower() == title.lower():
         sub = ""
-    add("title", title, lang="fr")
+    add("title", title, lang=lang)
     if s and n:
         # "S1 E3 · Name" (S = saison; the Spanish guide has T = temporada): apps often skip <episode-num>. "Épisode 3" already says the number.
         sub = re.sub(rf"^(?:(?:Ep\.?|[ÉE]pisode)\s?0*{n}(?!\d)|0*{n}(?=[.:]\s))[\s:.·-]*", "", sub, flags=re.I).strip()
         sub = f"S{s} E{n}" + (f" · {sub}" if sub else "")
-    add("sub-title", sub, lang="fr")
-    add("desc", clean(p.get("desc")), lang="fr")
+    add("sub-title", sub, lang=lang)
+    add("desc", clean(p.get("desc")), lang=lang)
     if re.fullmatch(r"(?:19|20)\d\d", p.get("year") or ""):
         add("date", p["year"])
-    add("category", clean(p.get("genre")), lang="fr")
+    add("category", clean(p.get("genre")), lang=lang)
     if p.get("pic"):
         ET.SubElement(e, "icon", src=p["pic"])
     if s and n:
