@@ -36,6 +36,11 @@ YEAR = re.compile(r"^20\d\d\s+(?=\D)|\s*\|\s*20\d\d\s*$")        # "أسرتي| 
 NOT_GENRE = {"أجنبي", "عربي", "تركي", "سوري", "مصري", "كويتي", "سعودي", "خليجي", "لبناني", "هندي", "كوري", "عراقي", "مغربي", "إماراتي", "أردني", "تونسي", "جزائري", "ياباني", "إيراني", "مدبلج"}
 
 
+# SFR has no real programmes for these two: one title and one picture all day long.
+FIXED = {"665": ("Medi 1 TV", "https://static-cdn.tv.sfr.net/data/img/pl/9/9/5/15187599.jpg"),
+         "3380": ("Télé Maroc", "https://static-cdn.tv.sfr.net/data/img/pl/0/6/5/15185560.jpg")}
+
+
 def page(url, tries=2):
     for n in range(tries):
         try:
@@ -310,6 +315,11 @@ def main(out, previous=None, pics_out="/tmp/pics", pics_before=None):
             got.setdefault(f"sfr:{sid}", []).extend(france.sfr((r or {}).get(sid) or []))
             if not r:
                 failed.add(f"sfr:{sid}")
+    for sid, (name, pic) in FIXED.items():
+        there = france.size(france.raw(pic))[1]     # if SFR removes it, its picture of the day stays
+        for p in got.get(f"sfr:{sid}") or []:
+            text = p["title"] or ""
+            p.update(title=name, sub="", genre="", desc=p["desc"] or (text if text != name else ""), pic=pic if there else p["pic"])
     for d in days:
         for n in range(0, len(want["shahid"]), 8):
             some = want["shahid"][n:n + 8]
