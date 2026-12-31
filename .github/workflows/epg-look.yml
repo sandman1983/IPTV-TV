@@ -1,0 +1,19 @@
+name: EPG Look
+# Reading test only: publishes nothing.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          for u in https://www.snrt.ma/sites/default/files/2025-02/vignette-640x360.jpg https://www.snrt.ma/themes/snrtma/img/grille/jt.jpg; do
+            for a in "okhttp/4.12.0" "Dalvik/2.1.0 (Linux; U; Android 11; SHIELD Android TV Build/RQ1A.210105.003)" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"; do
+              echo "RES [$a] $(curl -s -o /tmp/x -m 40 -A "$a" -w '%{http_code} %{content_type} %{size_download} http%{http_version} tls=%{ssl_verify_result}' "$u") $(file -b /tmp/x | cut -c1-140)"
+            done
+          done
+          echo | openssl s_client -connect www.snrt.ma:443 -servername www.snrt.ma -showcerts 2>/dev/null | grep -E '^ *[0-9]* s:|^ *i:|Verify|Protocol|Cipher|NotAfter|v:' | sed 's/^/TLS /'
+          for t in tls1_2 tls1_3; do echo | openssl s_client -connect www.snrt.ma:443 -servername www.snrt.ma -$t 2>&1 | grep -E 'Cipher is|alert' | sed "s/^/TLS $t /"; done
