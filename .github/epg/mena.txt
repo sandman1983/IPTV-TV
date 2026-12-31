@@ -2,7 +2,7 @@
 # Morocco
 snrt:1208 | Al.Aoula.mena
 blue:3+sfr:340 | 2M.mena
-snrt:4070 | Arryadia.mena
+snrt:4070+sfr:956 | Arryadia.mena
 snrt:4071 | Athaqafia.mena
 snrt:4072 | Al.Maghribia.mena
 snrt:4073 | Assadissa.mena

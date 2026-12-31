@@ -36,8 +36,9 @@ YEAR = re.compile(r"^20\d\d\s+(?=\D)|\s*\|\s*20\d\d\s*$")        # "أسرتي| 
 NOT_GENRE = {"أجنبي", "عربي", "تركي", "سوري", "مصري", "كويتي", "سعودي", "خليجي", "لبناني", "هندي", "كوري", "عراقي", "مغربي", "إماراتي", "أردني", "تونسي", "جزائري", "ياباني", "إيراني", "مدبلج"}
 
 
-# SFR has no real programmes for these two: one title and one picture all day long.
-FIXED = {"665": ("Medi 1 TV", "https://static-cdn.tv.sfr.net/data/img/pl/9/9/5/15187599.jpg"),
+# SFR has no real programmes for these: one title and one picture all day long.
+FIXED = {"956": ("Arryadia", "https://static-cdn.tv.sfr.net/data/img/pl/9/0/6/15645609.jpg"),
+         "665": ("Medi 1 TV", "https://static-cdn.tv.sfr.net/data/img/pl/9/9/5/15187599.jpg"),
          "3380": ("Télé Maroc", "https://static-cdn.tv.sfr.net/data/img/pl/0/6/5/15185560.jpg")}
 
 
@@ -319,7 +320,7 @@ def main(out, previous=None, pics_out="/tmp/pics", pics_before=None):
         there = france.size(france.raw(pic))[1]     # if SFR removes it, its picture of the day stays
         for p in got.get(f"sfr:{sid}") or []:
             text = p["title"] or ""
-            p.update(title=name, sub="", genre="", desc=p["desc"] or (text if text != name else ""), pic=pic if there else p["pic"])
+            p.update(title=name, sub="", genre="" if "indéterminé" in (p["genre"] or "") else p["genre"], desc=p["desc"] or (text if text != name else ""), pic=pic if there else p["pic"])
     for d in days:
         for n in range(0, len(want["shahid"]), 8):
             some = want["shahid"][n:n + 8]
@@ -361,7 +362,7 @@ def main(out, previous=None, pics_out="/tmp/pics", pics_before=None):
                 pics.setdefault(p["title"], p["pic"])
     keep, missed = {}, []
     for src, cid in chans:
-        use = next((s for s in src if got.get(s)), None)
+        use = next((s for s in src if any(p["stop"] > now.timestamp() for p in got.get(s) or [])), None)     # old programmes do not count
         items = [p for p in tidy([p for p in got.get(use) or [] if clean(p.get("title")) and p["stop"] > p["start"]]) if p["stop"] > lo and p["start"] < hi]
         for p in items:
             p["pic"] = p.get("pic") or (pics.get(p["title"], "") if use.startswith("shahid") else "")
