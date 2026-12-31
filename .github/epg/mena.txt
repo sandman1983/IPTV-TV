@@ -1,0 +1,50 @@
+# source:channel | guide ID   (a+b = the second one is used when the first is empty)
+# Morocco
+snrt:1208 | Al.Aoula.mena
+blue:3+sfr:340 | 2M.mena
+snrt:4070 | Arryadia.mena
+snrt:4071 | Athaqafia.mena
+snrt:4072 | Al.Maghribia.mena
+snrt:4073 | Assadissa.mena
+snrt:4075 | Tamazight.mena
+snrt:4069 | Laayoune.mena
+sfr:3774 | Chada.TV.mena
+# MBC
+shahid:387238 | MBC.1.mena
+shahid:387248 | MBC.1.Masr.mena
+shahid:400917 | MBC.2.mena
+shahid:409385 | MBC.3.mena
+shahid:400919 | MBC.4.mena
+shahid:387937 | MBC.5.mena
+shahid:400921 | MBC.Action.mena
+shahid:409387 | MBC.Bollywood.mena
+shahid:387251 | MBC.Drama.mena
+shahid:387296 | MBC.Plus.Drama.mena
+shahid:387294 | MBC.Iraq.mena
+shahid:387290 | MBC.Masr.mena
+shahid:387293 | MBC.Masr.2.mena
+shahid:49923122575716 | MBC.Masr.Drama.mena
+shahid:400924 | MBC.Max.mena
+shahid:418308 | MBC.Persia.mena
+shahid:414449 | Wanasa.mena
+# Saudi Arabia and others
+shahid:946938 | Al.Saudiya.mena
+shahid:946940 | SBC.mena
+shahid:946948 | Al.Ekhbariya.mena
+shahid:946945 | Thikrayat.mena
+shahid:995495 | Al.Thaqafiya.mena
+shahid:946946 | Al.Quran.Al.Kareem.mena
+shahid:946942 | Al.Sunnah.Al.Nabawiyah.mena
+shahid:387286 | Al.Arabiya.mena
+shahid:1003218 | Al.Arabiya.Business.mena
+shahid:387288 | Al.Hadath.mena
+shahid:862837 | Asharq.News.mena
+shahid:1001845 | Asharq.Discovery.mena
+shahid:997605 | Asharq.Documentary.mena
+shahid:49923518527492 | MTV.Lebanon.mena
+shahid:49923775805582 | Al.Souriya.mena
+shahid:409390 | Spacetoon.mena
+shahid:49923697660442 | Iqraa.mena
+shahid:989622 | Aflam.mena
+shahid:986064 | Movies.Action.mena
+shahid:986069 | Movies.Thriller.mena

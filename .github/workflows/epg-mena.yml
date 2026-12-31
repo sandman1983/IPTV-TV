@@ -18,10 +18,8 @@ jobs:
           if git fetch --depth 1 origin epg-mena; then git show FETCH_HEAD:mena.xml.gz > /tmp/old/mena.xml.gz || rm -f /tmp/old/mena.xml.gz; fi
       - name: Grab
         run: python3 .github/epg/mena.py /tmp/new/mena.xml.gz /tmp/old/mena.xml.gz
-      # (publishing comes after the reading test)
       # One single commit, replaced each day, so the repo does not grow.
       - name: Publish
-        if: ${{ hashFiles('.github/epg/mena.txt') != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
