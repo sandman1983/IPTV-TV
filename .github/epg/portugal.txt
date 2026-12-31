@@ -1,0 +1,217 @@
+# source:channel | guide ID | category when the source gives none   (a+b = the second one is used when the first is empty)
+# vf = Vodafone Portugal, meo = MEO, share = epgshare PT1
+vf:3028+meo:RTP1+share:RTP.1.HD.pt | RTP.1.meo
+vf:2825+meo:RTP2+share:RTP.2.HD.pt | RTP.2.meo
+vf:7187+meo:RTPN+share:RTP.3.HD.pt | RTP.Noticias.meo
+vf:2670+meo:SIC+share:SIC.HD.pt | SIC.meo
+vf:2671+meo:TVI+share:TVI.HD.pt | TVI.meo
+vf:8399+meo:VMAISTVI+share:V+TVI.pt | V+.TVI.meo
+vf:8397+meo:TVIR+share:TVI.Reality.HD.pt | TVI.Reality.meo
+share:TVI.Internacional.pt | TVI.Internacional.meo
+share:SIC.Internacional.pt | SIC.Internacional.meo
+share:RTP.Internacional.pt | RTP.Internacional.meo
+vf:2936+meo:SICM+share:SIC.Mulher.HD.pt | SIC.Mulher.meo
+vf:2937+meo:SICC+share:SIC.Caras.HD.pt | SIC.Caras.meo
+vf:2915+meo:SICR+share:SIC.Radical.HD.pt | SIC.Radical.meo
+vf:8735+meo:SICNOV | SIC.Novelas.meo
+vf:2938+meo:SICK+share:SIC.K.HD.pt | SIC.K.meo
+vf:2935+meo:SICN+share:SIC.Notícias.HD.pt | SIC.Noticias.meo
+vf:2902+meo:QHD+share:Canal.Q.pt | Canal.Q.meo
+vf:2768+meo:PORTO+share:Porto.Canal.HD.pt | Porto.Canal.meo
+vf:7084+meo:RTPACR+share:RTP.Açores.pt | RTP.Acores.meo
+vf:2728+meo:RTPA+share:RTP.África.pt | RTP.Africa.meo
+vf:2727+meo:RTPM+share:RTP.Memória.pt | RTP.Memoria.meo
+vf:8424+meo:RTPMA+share:RTP.Madeira.pt | RTP.Madeira.meo
+vf:7090+meo:CASACOZ+share:Casa.e.Cozinha.HD.pt | Casa.e.Cozinha.meo
+meo:AZORES | Azores.TV.meo
+vf:2844+meo:24KTHD+share:24Kitchen.HD.pt | 24Kitchen.meo
+vf:5583+meo:ABOLA+share:A.Bola.TV.HD.pt | A.Bola.TV.meo | Desporto
+vf:8606+meo:AFRO+share:Afro.Music.Channel.pt | Afro.Music.meo | Música
+vf:2784+meo:ALJAZHD+share:Al.Jazeera.pt | Al.Jazeera.meo | Notícias
+vf:2996+meo:AMCHD+share:AMC.HD.pt | AMC.meo
+vf:3017+meo:AMCBRE+share:AMC.Break.HD.pt | AMC.Break.meo
+vf:8426+meo:AMCCRI+share:AMC.Crime.HD.pt | AMC.Crime.meo
+vf:3019+meo:ARIRANG | Arirang.TV.meo
+vf:2736+meo:ARTV+share:ARTV.pt | ARTV.meo
+vf:2713+meo:AXNHD+share:AXN.HD.pt | AXN.meo
+vf:2700+meo:AXNMHD+share:AXN.Movies.HD.pt | AXN.Movies.meo
+vf:2833+meo:AXWHD+share:AXN.White.HD.pt | AXN.White.meo
+vf:8781+meo:BABYT+share:Baby.TV.pt | Baby.TV.meo | Infantil
+vf:3405+meo:SLBHD+share:BTV1.HD.pt | BTV.meo | Desporto
+vf:8598 | BTV.CAM.1.meo | Desporto
+vf:8599 | BTV.CAM.2.meo | Desporto
+vf:8600 | BTV.CAM.3.meo | Desporto
+vf:8601 | BTV.CAM.4.meo | Desporto
+vf:2760+meo:BLOOM+share:Bloomberg.pt | Bloomberg.meo
+vf:5585+meo:C11+share:Canal.11.HD.pt | Canal.11.meo | Desporto
+vf:3026+meo:HOLHD+share:Canal.Hollywood.HD.pt | Canal.Hollywood.meo
+vf:2709+meo:CNOVA+share:Canção.Nova.pt | Cancao.Nova.meo
+vf:8005+meo:CNITO | Cartoonito.meo
+vf:8006+meo:CART+share:Cartoon.Network.HD.pt | Cartoon.Network.meo
+meo:CCTV4HD+share:CCTV.4.pt | CCTV.4.meo
+vf:3027+meo:CINEHD+share:Cinemundo.pt | Cinemundo.meo
+vf:3414+meo:CMTV+share:CMTV.HD.pt | CMTV.meo | Música
+vf:2750+meo:CNBC+share:CNBC.pt | CNBC.meo | Notícias
+vf:5678+meo:CNNPT+share:CNN.Portugal.HD.pt | CNN.Portugal.meo | Notícias
+vf:8396+meo:CNN+share:CNN.pt | CNN.meo | Notícias
+vf:2914+meo:DISCVHD+share:Discovery.HD.pt | Discovery.Channel.meo
+vf:8897+meo:DISNY+share:Disney.Channel.HD.pt | Disney.Channel.meo | Infantil
+vf:7522+meo:DISNYJ+share:Disney.Junior.HD.pt | Disney.Junior.meo | Infantil
+vf:2934 | DocuBox.meo
+vf:2781+share:DW.pt | DW.meo
+vf:2837+share:E!.Entertainment.HD.pt | E!.Entertainment.meo
+vf:8829+meo:DAZN1+share:DAZN.1.pt | DAZN.1.meo | Desporto
+vf:8830+meo:DAZN2+share:DAZN.2.pt | DAZN.2.meo | Desporto
+vf:8831+meo:DAZN3+share:DAZN.3.pt | DAZN.3.meo | Desporto
+vf:8832+meo:DAZN4+share:DAZN.4.pt | DAZN.4.meo | Desporto
+vf:8833+meo:DAZN5+share:DAZN.5.pt | DAZN.5.meo | Desporto
+share:DAZN.6.pt | DAZN.6.meo | Desporto
+vf:2747+meo:EURN+share:Euronews.pt | Euronews.meo | Notícias
+vf:2998+meo:EURNIHD | Euronews.English.meo | Notícias
+meo:EURNA | Euronews.Arabic.meo | Notícias
+vf:2675+meo:EURHD+share:Eurosport.1.HD.pt | Eurosport.1.meo | Desporto
+vf:5043+meo:EURS2HD+share:Eurosport.2.HD.pt | Eurosport.2.meo | Desporto
+vf:2706+meo:FTVHD+share:FTV.HD.pt | Fashion.TV.meo | Estilo de vida
+meo:FTV4K | Fashion.TV.4K.meo | Estilo de vida
+vf:2720 | FightBox.meo | Desporto
+vf:2994+share:Food.Network.HD.pt | Food.Network.meo
+vf:2715+meo:STARCHA+share:Star.Channel.HD.pt | STAR.Channel.meo
+vf:2893+meo:STARCOM+share:Star.Comedy.HD.pt | STAR.Comedy.meo
+vf:2847+meo:STARCRI+share:Star.Crime.HD.pt | STAR.Crime.meo
+vf:2717+meo:STARLIF+share:Star.Life.HD.pt | STAR.Life.meo
+vf:2845+meo:STARMOV+share:Star.Movies.HD.pt | STAR.Movies.meo
+vf:2770+meo:FR24F+share:France.24.(F).pt | France.24.F.meo | Notícias
+vf:2769+meo:FR24I+share:France.24.(I).pt | France.24.English.meo | Notícias
+vf:2692+share:Fuel.TV.HD.pt | Fuel.TV.meo
+vf:7075+meo:GAMET | Gametoon.meo
+vf:3020+meo:GLOB+share:Globo.HD.pt | Globo.meo
+share:Globo.News.pt | Globo.Now.meo
+vf:8783+meo:HISTHD+share:Canal.História.HD.pt | Historia.meo
+vf:2897+meo:KBS+share:KBS.World.HD.pt | KBS.World.meo
+vf:2927+meo:KURIAKO+share:Kuriakos.TV.pt | Kuriakos.TV.meo
+vf:2843+meo:LVTVHD+share:Localvisão.TV.HD.pt | Localvisao.TV.meo
+vf:8646+meo:MCM P+share:MCM.Pop.pt | MCM.Pop.meo | Música
+vf:2779+meo:MCMTHD+share:MCM.Top.pt | MCM.Top.meo | Música
+vf:2761+meo:MEZZO+share:Mezzo.pt | Mezzo.meo | Música
+vf:2931+meo:MEZHD+share:Mezzo.Live.HD.pt | Mezzo.Live.meo | Música
+vf:2925+share:MTV.Portugal.HD.pt | MTV.meo | Música
+share:MTV.00s.pt | MTV.00s.meo | Música
+share:MTV.Live.pt | MTV.Live.meo | Música
+vf:2708+share:MyZen.TV.pt | MyZen.TV.meo
+vf:2741+meo:NGHD+share:National.Geographic.HD.pt | National.Geographic.meo
+vf:2846+meo:WILDHD+share:National.Geographic.WILD.HD.pt | Nat.Geo.Wild.meo
+vf:2765+share:Nautical.Channel.pt | Nautical.Channel.meo
+vf:8711+meo:NEWSNOW+share:News.Now.pt | News.Now.meo | Notícias
+vf:2890+meo:NHKHD+share:NHK.World.TV.pt | NHK.World.meo
+vf:8645+meo:NICKELO+share:Nickelodeon.pt | Nickelodeon.meo | Infantil
+meo:NICKJR+share:Nick.Jr..pt | Nick.Jr.meo | Infantil
+vf:3016+meo:ODISSHD+share:ODISSEIA.HD.pt | Odisseia.meo
+vf:7185+meo:PANDA+share:Canal.Panda.HD.pt | Canal.Panda.meo | Infantil
+vf:7188+meo:PANDAK+share:Panda.KIDS.pt | Panda.Kids.meo | Infantil
+vf:2757+meo:PROTV | PRO.TV.meo
+vf:2772+meo:RAI1 | RAI.1.meo
+meo:RAI2 | RAI.2.meo
+meo:RAI3 | RAI.3.meo
+meo:ITALIA+share:Rai.Italia.pt | RAI.Italia.meo
+vf:2773+meo:RAINEWS | RAI.News.meo | Notícias
+meo:SCUOLA | RAI.Scuola.meo
+meo:STORIA | RAI.Storia.meo | Documentário
+vf:2812+meo:RECNEW+share:Record.News.pt | Record.News.meo | Notícias
+vf:2854+meo:REC HD+share:Record.pt | Record.TV.meo
+vf:2859+share:RTL.pt | RTL.meo
+vf:2860+share:Super.RTL.pt | Super.RTL.meo
+vf:2849+meo:SKYN+share:Sky.News.pt | Sky.News.meo | Notícias
+vf:5609+meo:SMAISHD+share:S+.HD.pt | S+.meo
+vf:3004+meo:SCPHD+share:Sporting.TV.HD.pt | Sporting.TV.meo | Desporto
+vf:2930+meo:SPTVHD+share:SPORT.TV+.HD.pt | Sport.TV.+.meo | Desporto
+vf:2729+meo:SPT1HD+share:SPORT.TV1.HD.pt | Sport.TV.1.meo | Desporto
+vf:2730+meo:SPT2HD+share:SPORT.TV2.HD.pt | Sport.TV.2.meo | Desporto
+vf:2731+meo:SPT3HD+share:SPORT.TV3.HD.pt | Sport.TV.3.meo | Desporto
+vf:2811+meo:SPT4HD+share:SPORT.TV4.HD.pt | Sport.TV.4.meo | Desporto
+vf:2719+meo:SPT5HD+share:SPORT.TV5.HD.pt | Sport.TV.5.meo | Desporto
+vf:7251+meo:SPT6HD+share:Sport.TV.6.HD.pt | Sport.TV.6.meo | Desporto
+vf:8835+meo:SPT7HD+share:Sport.TV.7.HD.pt | Sport.TV.7.meo | Desporto
+share:Sport.TV.NBA.pt | Sport.TV.NBA.meo | Desporto
+vf:2743 | Stingray.CMusic.meo | Música
+vf:2701+meo:SYFHD+share:Syfy.HD.pt | SyFy.meo
+vf:8398+meo:TLC+share:TLC.pt | TLC.meo
+vf:2751 | TPA.Internacional.meo
+meo:TPA+share:TPA.Notícias.pt | TPA.Noticias.meo | Notícias
+vf:2723+share:Trace.Toca.pt | Trace.Toca.meo | Música
+vf:3015+meo:TRAHD+share:Trace.Urban.HD.pt | Trace.Urban.meo | Música
+share:Trace.Brasil.pt | Trace.Brasil.meo | Música
+vf:2993+share:Travel.Channel.HD.pt | Travel.Channel.meo
+vf:2832+meo:TVCACTH+share:TVCine.ACTION.HD.pt | TVCine.Action.meo
+vf:3024+meo:TVCEDIH+share:TVCine.EDITION.HD.pt | TVCine.Edition.meo
+vf:2831+meo:TVCEMOH+share:TVCine.EMOTION.HD.pt | TVCine.Emotion.meo
+vf:2712+meo:TVCTOPH+share:TVCine.TOP.HD.pt | TVCine.Top.meo
+vf:2884 | TVC.News.meo | Notícias
+vf:2748+meo:TVEIHD+share:TVEi.pt | TVE.Internacional.meo
+vf:2749+meo:TVE24HD+share:TVE.24h.pt | TVE.24h.meo | Notícias
+vf:2710+meo:TVGAL+share:TV.Galicia.pt | TV.Galicia.meo
+vf:8368+meo:UNIFE+share:Unifé.TV.pt | Unife.TV.meo
+share:vh1.pt | VH1.meo | Música
+meo:1E1INT+share:1+1.pt | 1+1.International.meo
+meo:1E1UNEW | 1+1.United.News.meo | Notícias
+meo:3SAT | 3SAT.meo
+meo:ALMALUS | Alma.Lusa.meo
+meo:ARD | ARD.meo
+vf:2746+meo:BBC W | BBC.World.News.meo | Notícias
+share:Biggs.pt | Biggs.meo | Infantil
+meo:BNT4+share:BNT.World.pt | BNT.4.meo
+meo:BOMSOM | BomSom.TV.meo | Música
+meo:BVN+share:BVN.pt | BVN.meo
+vf:2815+meo:C180+share:Canal.180.pt | Canal.180.meo
+vf:2857+meo:CAÇAPHD+share:Caça.e.Pesca.pt | Caca.e.Pesca.meo
+vf:4861+meo:CAÇAVHD | Cacavision.meo
+meo:CGTNHD+share:CGTN.pt | CGTN.meo | Notícias
+meo:CGTNDHD | CGTN.Documentary.meo | Documentário
+meo:CONECTV | Conectv.meo
+vf:8933+meo:CONTALA | Conta.La.meo
+vf:2785+meo:CUBAV+share:Cubavisión.Internacional.pt | Cubavision.meo
+vf:8976+meo:DAYSTAE | Daystar.Espanol.meo
+vf:8975+meo:DAYSTAI | Daystar.meo
+vf:8529+meo:DIZI+share:Dizi.pt | Dizi.Channel.meo
+vf:2883+meo:DOGTVHD+share:DOGTV.pt | Dog.TV.meo
+meo:DUCKTV | Duck.TV.meo | Infantil
+meo:FIGHTSP | Fight.Sports.meo | Desporto
+vf:5610+meo:FREEDOM | Freedom.meo | Notícias
+meo:GALERIA+share:Canal.Galeria.pt | Galeria.meo | Estilo de vida
+vf:8775+meo:HGTV | Home.&.Garden.TV.meo | Estilo de vida
+meo:I24I | i24.News.English.meo | Notícias
+vf:8776+meo:ID+share:ID.Investigation.Discovery.pt | Investigation.Discovery.meo | Documentário
+meo:KANUCA | Kanuca.TV.meo | Infantil
+meo:KIKA | KIKA.meo | Infantil
+meo:LOLLY | Lolly.Kids.meo | Infantil
+meo:NEWBR+share:New.Brasil.pt | New.Brasil.meo
+meo:NOVOT | Novo.Tempo.meo
+vf:8518+meo:ONETORO+share:OneToro.TV.pt | OneToro.TV.meo
+meo:OPTO | OPTO.meo
+meo:PHCNE | Phoenix.CNE.meo | Notícias
+meo:RUSSTHD+share:Russia.Today.pt | Russia.Today.meo | Notícias
+vf:2711+meo:SETAS+share:SET.Asia.pt | SET.Asia.meo
+vf:2794+meo:MAX+share:MAX.pt | SET.Max.meo
+meo:STARCIN | STAR.Cinema.meo | Filme
+meo:CLASSIC | Stingray.Classica.meo | Música
+meo:DJAZZ | Stingray.Djazz.meo | Música
+meo:ICOHD+share:Stingray.iConcerts.HD.pt | Stingray.iConcerts.meo | Música
+meo:LOUD | Stingray.Loud.meo | Música
+meo:RETRO | Stingray.Retro.meo | Música
+meo:TAGES24 | Tagesschau24.meo | Notícias
+vf:8782+meo:TCV+share:TCV.Internacional.pt | TCV.Internacional.meo
+meo:TELESUR+share:TeleSUR.pt | Telesur.meo | Notícias
+meo:TVA | Televisao.Africa.meo
+meo:TRAXP | Travelxp.meo | Documentário
+meo:TRTWHD | TRT.World.meo | Notícias
+meo:MAANAIM | TV.Maanaim.meo
+meo:UME | UM.Europa.meo
+meo:VEJA | Veja.meo
+vf:8901+meo:WSPORT+share:W-Sport.pt | W.Sport.meo | Desporto
+meo:ZDF | ZDF.meo
+meo:ZDFNEO | ZDFNEO.meo
+meo:ZEECIN | Zee.Cinema.meo | Filme
+meo:ZEETV | Zee.TV.meo
+share:NOS.Studios.HD.pt | NOS.Studios.meo | Filme
+share:ZAP.Viva.HD.pt | ZAP.Viva.meo
+meo:KVARTV | Kvartal.TV.meo
+meo:DEST | MEO.Destaques.meo
