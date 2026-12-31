@@ -1,0 +1,61 @@
+name: EPG Look
+# Reading test only: publishes nothing.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - run: |
+          pip install -q --break-system-packages pillow
+          cat > look.py <<'P'
+          import base64, collections, datetime as dt, io, json, re, time, urllib.parse, urllib.request
+          from PIL import Image, ImageDraw
+          def g(u, q=0):
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36", "Accept": "*/*"}), timeout=60) as r: return r.read()
+              except Exception as e:
+                  if not q: print("STOP", u[:170], e)
+                  return b""
+          J = lambda b: json.loads(b) if b else {}
+          d = dt.date.today(); cells = []
+          def pic(tag, u, title):
+              try: im = Image.open(io.BytesIO(g(u, 1))).convert("RGB")
+              except Exception: return None
+              cells.append((tag, im, title)); return im.size
+          ch = {c["id"]: c["name"] for c in J(g("https://spark-prod-nl.gnp.cloud.ziggogo.tv/eng/web/linear-service/v2/channels?cityId=65535&language=en&productClass=Orion-DASH&platform=web")) or [] if not c.get("isHidden")}
+          print("ZIGGO channels", len(ch), ", ".join(ch.values())[:2500])
+          seg = J(g(f"https://staticqbr-prod-nl.gnp.cloud.ziggogo.tv/eng/web/epg-service-lite/nl/en/events/segments/{d:%Y%m%d}180000")).get("entries") or []
+          print("ZIGGO segment", len(seg)); want = re.compile(r"^(NPO 1|RTL 4|SBS ?6|ESPN|Discovery|Film1 Premiere|Ziggo Sport|Eurosport 1|Nickelodeon.*)( HD)?$"); done = set(); first = 1
+          S = collections.defaultdict(collections.Counter)
+          for e in seg:
+              n = ch.get(e["channelId"], "")
+              if not want.match(n) or n in done: continue
+              done.add(n); ev = e.get("events") or []; print("ZIGGO", n, len(ev))
+              for k, x in enumerate(ev[:6]):
+                  D = J(g(f"https://spark-prod-nl.gnp.cloud.ziggogo.tv/eng/web/linear-service/v2/replayEvent/{urllib.parse.quote(x['id'], safe=':~,')}?returnLinearContent=true&forceLinearResponse=true&language=nl"))
+                  if first: print("SAMPLE", json.dumps(D, ensure_ascii=False)[:1800]); first = 0
+                  sizes = {}
+                  for kind in ("episodeStill", "posterTile"):
+                      s = pic(f"{n} {kind}", f"https://staticqbr-prod-nl.gnp.cloud.ziggogo.tv/image-service/intent/{x['id']}/{kind}", x.get("title", "")) if k < 3 else (lambda b: Image.open(io.BytesIO(b)).size if b[:3] in (b"\xff\xd8\xff", b"\x89PN", b"RIF") else None)(g(f"https://staticqbr-prod-nl.gnp.cloud.ziggogo.tv/image-service/intent/{x['id']}/{kind}", 1))
+                      sizes[kind] = s; S[kind][s] += 1
+                  print("ZEV", n, "|", x.get("title"), "|", D.get("episodeName"), "|", D.get("genres"), "|", D.get("seasonNumber"), D.get("episodeNumber"), "|", (D.get("longDescription") or D.get("shortDescription") or "")[:60], "|", sizes)
+          print("ZSIZES", {k: dict(v) for k, v in S.items()})
+          a = int(dt.datetime(d.year, d.month, d.day, tzinfo=dt.timezone.utc).timestamp())
+          for i, n in (("1", "NPO 1"), ("6", "SBS6"), ("3036", "ESPN 1"), ("13", "Discovery"), ("3025", "Film1")):
+              q = (J(g(f"https://clientapi.tv.delta.nl/guide/channels/list?start={a}&end={a+86400}&includeDetails=true&channels={i}")) or {}).get(i) or []
+              if i == "1" and q: print("DELTA sample", json.dumps(q[len(q)//2], ensure_ascii=False)[:1200])
+              print("DELTA", n, len(q), "with picture", sum(bool(((x.get("images") or {}).get("thumbnail") or {}).get("url")) for x in q))
+              for x in q[len(q)//2:len(q)//2+3]:
+                  u = ((x.get("images") or {}).get("thumbnail") or {}).get("url")
+                  if u: print("DSIZE", pic(f"Delta {n}", u, x.get("title", "")), u[:140])
+          C = 6; W = Image.new("RGB", (C * 260, (len(cells) // C + 1) * 170), "gray"); dr = ImageDraw.Draw(W)
+          for k, (t, im, n) in enumerate(cells):
+              s = im.size; im = im.copy(); im.thumbnail((256, 144)); W.paste(im, (k % C * 260, k // C * 170)); dr.text((k % C * 260 + 2, k // C * 170 + 146), f"{t} {s}\n{n[:38]}".encode("latin-1", "replace").decode("latin-1"), fill="white")
+          o = io.BytesIO(); W.save(o, "JPEG", quality=80); s = base64.b64encode(o.getvalue()).decode()
+          for n in range(0, len(s), 4000): print("B64", "S", s[n:n + 4000])
+          P
+          python3 look.py
