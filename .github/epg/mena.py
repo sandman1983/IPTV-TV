@@ -42,7 +42,8 @@ FIXED = {"956": ("Arryadia", "https://static-cdn.tv.sfr.net/data/img/pl/9/0/6/15
          "3380": ("Télé Maroc", "https://static-cdn.tv.sfr.net/data/img/pl/0/6/5/15185560.jpg")}
 
 # In no guide at all: written here, in blocks of three hours.
-ALONE = {"m24": ("M24", "La chaîne d'info en continu de la MAP", "Information", "https://static-cdn.tv.sfr.net/data/img/pl/3/7/1/15178173.jpg")}
+ALONE = {"m24": ("M24", "La chaîne d'info en continu de la MAP", "Information", "https://static-cdn.tv.sfr.net/data/img/pl/3/7/1/15178173.jpg"),
+         "aflam": ("Aflam 7", "La chaîne marocaine du cinéma", "Cinéma", "https://static-cdn.tv.sfr.net/data/img/pl/6/0/0/15178006.jpg")}
 
 
 def page(url, tries=2):

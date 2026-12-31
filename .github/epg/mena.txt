@@ -14,5 +14,5 @@ shahid:387937 | MBC.5.mena
 sfr:665 | Medi.1.TV.mena
 sfr:3380 | Tele.Maroc.mena
 fixed:m24 | M24.mena
-# Empty on snrt.ma for now: it appears by itself the day SNRT fills it
-snrt:4074 | Aflam.TV.mena
+# Empty on snrt.ma for now: the fixed one until the day SNRT fills it
+snrt:4074+fixed:aflam | Aflam.TV.mena
