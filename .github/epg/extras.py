@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Small guide with only the channels of extras.txt, taken as they are from the big public guides.
+"""Small guides with only the channels used, taken as they are from the big public guides (each downloaded once).
 
-extras.py OUT.xml.gz [PREVIOUS.xml.gz]
+extras.py OUT_FOLDER [PREVIOUS_FOLDER]      uk.txt -> uk.xml.gz, football.txt -> football.xml.gz, extras.txt -> extras.xml.gz
 A big guide that does not answer: its channels keep what the previous file had for them.
 """
 import collections, copy, datetime as dt, gzip, io, os, sys, time, urllib.request
 import xml.etree.ElementTree as ET
 from grab import HEAD
 
+LISTS = ("uk", "football", "extras")
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHARE = "https://epgshare01.online/epgshare01/epg_ripper_{}.xml.gz"
 # In this order: an ID found in two guides comes from the first one.
@@ -61,7 +62,8 @@ def pick(body, want, since):
 
 
 def main(out, previous=None):
-    ids = list(dict.fromkeys(l.rstrip("\r\n") for l in open(os.path.join(HERE, "extras.txt"), encoding="utf-8") if l.strip() and not l.startswith("#")))
+    lists = {k: list(dict.fromkeys(l.rstrip("\r\n") for l in open(os.path.join(HERE, k + ".txt"), encoding="utf-8") if l.strip() and not l.startswith("#"))) for k in LISTS}
+    ids = list(dict.fromkeys(i for l in lists.values() for i in l))
     since = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - dt.timedelta(hours=26)      # yesterday stays: for the replay
     chans, progs, src, down, names = {}, {}, {}, [], {}
     for name, url in SOURCES:
@@ -81,16 +83,18 @@ def main(out, previous=None):
                 if i in c:
                     chans[i] = c[i]
         print(f"{name}: {len(body) / 1e6:.1f} MB, {len(names[name])} channels, kept {len(p)}", flush=True)
-    if down and previous and os.path.exists(previous):
-        root = ET.parse(gzip.open(previous)).getroot()
-        was, wasc = collections.defaultdict(dict), {e.get("id"): e for e in root.iter("channel")}
+    for k, l in lists.items() if down and previous else ():
+        old = os.path.join(previous, k + ".xml.gz")
+        if not os.path.exists(old):
+            continue
+        root = ET.parse(gzip.open(old)).getroot()
+        need, wasc = set(l) - set(progs), {e.get("id"): e for e in root.iter("channel")}
         for e in root.iter("programme"):
-            if e.get("channel") in ids and e.get("channel") not in progs and when(e.get("stop") or e.get("start")) >= since:
-                was[e.get("channel")][e.get("start")] = e
-        for i, l in was.items():
-            progs[i], src[i] = l, "previous"
-            if i in wasc:
-                chans[i] = wasc[i]
+            i = e.get("channel")
+            if i in need and when(e.get("stop") or e.get("start")) >= since:
+                progs.setdefault(i, {})[e.get("start")], src[i] = e, "previous"
+                if i in wasc:
+                    chans[i] = wasc[i]
     print("not answering:", ", ".join(down) or "none")
     print(f"channels {len(progs)}/{len(ids)}, programmes {sum(map(len, progs.values()))}")
     print("no programmes:")
@@ -99,22 +103,24 @@ def main(out, previous=None):
             print("  -", i, "| listed in", ", ".join(n for n, s in names.items() if i in s) or "no guide")
     if len(progs) < len(ids) * 0.4:
         sys.exit("Guide too small: the previous one stays in place.")
-    tv = ET.Element("tv", {"generator-info-name": "Elite TV extras 1"})
-    for i in ids:
-        if i in progs:
+    for k, l in lists.items():
+        tv = ET.Element("tv", {"generator-info-name": "Elite TV " + k})
+        l = [i for i in l if i in progs]
+        for i in l:
             c = chans.get(i)
             if c is None:
                 c = ET.Element("channel", id=i)
                 ET.SubElement(c, "display-name").text = i
             c.tail = "\n"
             tv.append(c)
-    for i in ids:
-        for st in sorted(progs.get(i, {}), key=when):
-            progs[i][st].tail = "\n"
-            tv.append(progs[i][st])
-    with gzip.open(out, "wb", 9) as f:
-        f.write(ET.tostring(tv, encoding="utf-8", xml_declaration=True))
-    print(f"{out}: {os.path.getsize(out) / 1e6:.2f} MB")
+        for i in l:
+            for st in sorted(progs[i], key=when):
+                progs[i][st].tail = "\n"
+                tv.append(progs[i][st])
+        f = os.path.join(out, k + ".xml.gz")
+        with gzip.open(f, "wb", 9) as z:
+            z.write(ET.tostring(tv, encoding="utf-8", xml_declaration=True))
+        print(f"{k}.xml.gz: {len(l)} channels, {sum(len(progs[i]) for i in l)} programmes, {os.path.getsize(f) / 1e6:.2f} MB")
 
 
 if __name__ == "__main__":

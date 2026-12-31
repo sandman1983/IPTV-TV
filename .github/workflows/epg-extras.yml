@@ -1,5 +1,5 @@
 name: EPG Extras
-# Only the channels of extras.txt, taken from the big public guides. On its own "epg-extras" branch. Nothing to do with the app build.
+# Only the channels of uk.txt, football.txt and extras.txt, taken from the big public guides. On its own "epg-extras" branch. Nothing to do with the app build.
 on:
   schedule:
     - cron: "0 10 * * *"
@@ -17,9 +17,9 @@ jobs:
       - name: Previous guide
         run: |
           mkdir -p /tmp/old /tmp/new
-          if git fetch --depth 1 origin epg-extras; then git show FETCH_HEAD:extras.xml.gz > /tmp/old/extras.xml.gz || rm -f /tmp/old/extras.xml.gz; fi
+          if git fetch --depth 1 origin epg-extras; then for k in uk football extras; do git show FETCH_HEAD:$k.xml.gz > /tmp/old/$k.xml.gz || rm -f /tmp/old/$k.xml.gz; done; fi
       - name: Grab
-        run: python3 .github/epg/extras.py /tmp/new/extras.xml.gz /tmp/old/extras.xml.gz
+        run: python3 .github/epg/extras.py /tmp/new /tmp/old
       # One single commit, replaced each day, so the repo does not grow.
       - name: Publish
         env:
@@ -29,6 +29,6 @@ jobs:
           git init -q -b epg-extras
           git config user.name "epg-bot"
           git config user.email "epg-bot@users.noreply.github.com"
-          git add extras.xml.gz
+          git add uk.xml.gz football.xml.gz extras.xml.gz
           git commit -q -m "Extras guide $(date -u '+%Y-%m-%d %H:%M') UTC [skip ci]"
           git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" epg-extras
