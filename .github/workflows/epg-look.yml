@@ -1,0 +1,61 @@
+name: EPG Look
+# Reading test only: publishes nothing.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - run: |
+          pip install -q --break-system-packages pillow
+          cat > look.py <<'P'
+          import collections, concurrent.futures as cf, datetime as dt, hashlib, io, json, time, urllib.parse, urllib.request
+          from PIL import Image
+          def g(u, h=None):
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36", "Accept": "*/*", **(h or {})}), timeout=60) as r: return r.status, r.headers, r.read()
+              except Exception as e: return getattr(e, "code", str(e)), {}, b""
+          def sz(b):
+              try: im = Image.open(io.BytesIO(b)); return im.size, im.format, len(b) // 1024
+              except Exception: return None
+          B = "https://staticqbr-prod-nl.gnp.cloud.ziggogo.tv"; S = "https://spark-prod-nl.gnp.cloud.ziggogo.tv/eng/web/linear-service/v2"
+          C = json.loads(g(S + "/channels?cityId=65535&language=en&productClass=Orion-DASH&platform=web")[2])
+          ev = {}; d = dt.date.today(); per = collections.Counter()
+          for n in range(-1, 9):
+              l = []
+              for h in ("00", "06", "12", "18"):
+                  r = g(f"{B}/eng/web/epg-service-lite/nl/en/events/segments/{d+dt.timedelta(n):%Y%m%d}{h}0000"); E = json.loads(r[2]).get("entries") or [] if r[2] else []
+                  l.append((r[0], sum(len(e.get("events") or []) for e in E)))
+                  for e in E:
+                      for x in e.get("events") or []:
+                          if n in (0, 1, 2): ev[(e["channelId"], x["id"])] = x
+              print("DAY", n, l)
+          for (c, i), x in ev.items(): per[c] += 1
+          print("EVENTS", len(ev), "distinct ids", len({i for _, i in ev}), "same id on 2 channels", len(ev) - len({i for _, i in ev}))
+          print("EVX", json.dumps(next(iter(ev.values()))))
+          print("PER", dict(per))
+          smp = {}
+          for (c, i), x in ev.items():
+              if per[c] and len(smp.setdefault(c, [])) < 4: smp[c].append((i, x))
+          one = next(iter(ev))[1]; P = f"{B}/image-service/intent/{one}/"
+          for k in ("episodeStill", "episodeStill?w=640&h=360", "episodeStill?w=640&h=360&mode=box", "episodeStill?width=640&height=360", "episodeStill?w=640", "episodeStill?imwidth=640", "posterTile?w=640&h=360&mode=box", "detailedBackground?w=640&h=360&mode=box", "titleTreatment?w=640&h=360"):
+              r = g(P + k); print("SIZE", k, r[0], sz(r[2]), dict(r[1]).get("Content-Type"), dict(r[1]).get("Location"))
+          t = time.time(); H = collections.Counter(); ex = {}; stat = collections.defaultdict(collections.Counter); nd = collections.Counter()
+          def q(a):
+              c, i, x = a; r = g(f"{B}/image-service/intent/{i}/episodeStill?w=640&h=360&mode=box"); D = g(f"{S}/replayEvent/{urllib.parse.quote(i, safe=':~,')}?returnLinearContent=true&forceLinearResponse=true&language=nl")
+              return c, x, r[0], sz(r[2]), hashlib.md5(r[2]).hexdigest()[:8], D[0], json.loads(D[2]) if D[2] else {}
+          with cf.ThreadPoolExecutor(8) as p:
+              for c, x, s, z, h, ds, D in p.map(q, [(c, i, x) for c, l in smp.items() for i, x in l]):
+                  stat[c][(s, z and z[0])] += 1; H[h] += 1; ex.setdefault(h, set()).add((c, x.get("title"))); nd[ds, bool(D.get("longDescription") or D.get("shortDescription")), bool(D.get("genres"))] += 1
+          print("TIME", round(time.time() - t), "s for", sum(H.values())); print("DETAIL", dict(nd))
+          tot = collections.Counter()
+          for v in stat.values(): tot.update(v)
+          print("PICS", dict(tot))
+          for c, v in stat.items():
+              if any(k[0] != 200 or not k[1] for k in v): print("BADPIC", c, dict(v))
+          for h, n in H.most_common(25): print("SAME", h, n, sorted(ex[h], key=str)[:5])
+          P
+          python3 look.py
