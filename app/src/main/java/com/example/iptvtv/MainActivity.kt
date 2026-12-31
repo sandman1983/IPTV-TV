@@ -339,8 +339,8 @@ private val EV_YEAR_RX = Regex("(19|20)\\d{2}")
 private val EV_YEARSUB_RX = Regex("(19|20)\\d{2}(\\s*\\|.*)?")
 private val EV_ROUND_RX = Regex("(?i)^((?:jornada|journée|matchday|ronda|round)\\s*\\d+|J\\d+)\\s*[:·-]\\s*")
 private val SPORT_RX = Regex("deport|sport|cricket|críquet", RegexOption.IGNORE_CASE)
-private // Titre qui n'est qu'un identifiant ("paris-premiere", "rmc-story") : minuscules reliées par des tirets.
-val SLUG_RX = Regex("^[a-z0-9]+(?:-[a-z0-9]+)+$")
+private // Titre qui n'est qu'un identifiant ("paris-premiere", "rmc-story") : minuscules reliées par des tirets, une lettre au moins ("9-1-1" est un vrai titre).
+val SLUG_RX = Regex("^(?=.*[a-z])[a-z0-9]+(?:-[a-z0-9]+)+$")
 val EP_RX = Regex("\\s*\\bT(\\d{1,4})\\s*E(\\d{1,5})\\s*$")
 fun kodiClean(s: String): String {
     if (s.indexOf('[') < 0) return s
