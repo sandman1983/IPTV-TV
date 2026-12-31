@@ -8,7 +8,6 @@ vf:2671+meo:TVI+share:TVI.HD.pt | TVI.meo
 vf:8399+meo:VMAISTVI+share:V+TVI.pt | V+.TVI.meo
 vf:8397+meo:TVIR+share:TVI.Reality.HD.pt | TVI.Reality.meo
 share:TVI.Internacional.pt | TVI.Internacional.meo
-share:SIC.Internacional.pt | SIC.Internacional.meo
 share:RTP.Internacional.pt | RTP.Internacional.meo
 vf:2936+meo:SICM+share:SIC.Mulher.HD.pt | SIC.Mulher.meo
 vf:2937+meo:SICC+share:SIC.Caras.HD.pt | SIC.Caras.meo
@@ -85,7 +84,6 @@ vf:2769+meo:FR24I+share:France.24.(I).pt | France.24.English.meo | Notícias
 vf:2692+share:Fuel.TV.HD.pt | Fuel.TV.meo
 vf:7075+meo:GAMET | Gametoon.meo
 vf:3020+meo:GLOB+share:Globo.HD.pt | Globo.meo
-share:Globo.News.pt | Globo.Now.meo
 vf:8783+meo:HISTHD+share:Canal.História.HD.pt | Historia.meo
 vf:2897+meo:KBS+share:KBS.World.HD.pt | KBS.World.meo
 vf:2927+meo:KURIAKO+share:Kuriakos.TV.pt | Kuriakos.TV.meo
@@ -95,8 +93,6 @@ vf:2779+meo:MCMTHD+share:MCM.Top.pt | MCM.Top.meo | Música
 vf:2761+meo:MEZZO+share:Mezzo.pt | Mezzo.meo | Música
 vf:2931+meo:MEZHD+share:Mezzo.Live.HD.pt | Mezzo.Live.meo | Música
 vf:2925+share:MTV.Portugal.HD.pt | MTV.meo | Música
-share:MTV.00s.pt | MTV.00s.meo | Música
-share:MTV.Live.pt | MTV.Live.meo | Música
 vf:2708+share:MyZen.TV.pt | MyZen.TV.meo
 vf:2741+meo:NGHD+share:National.Geographic.HD.pt | National.Geographic.meo
 vf:2846+meo:WILDHD+share:National.Geographic.WILD.HD.pt | Nat.Geo.Wild.meo
@@ -150,14 +146,12 @@ vf:2748+meo:TVEIHD+share:TVEi.pt | TVE.Internacional.meo
 vf:2749+meo:TVE24HD+share:TVE.24h.pt | TVE.24h.meo | Notícias
 vf:2710+meo:TVGAL+share:TV.Galicia.pt | TV.Galicia.meo
 vf:8368+meo:UNIFE+share:Unifé.TV.pt | Unife.TV.meo
-share:vh1.pt | VH1.meo | Música
 meo:1E1INT+share:1+1.pt | 1+1.International.meo
 meo:1E1UNEW | 1+1.United.News.meo | Notícias
 meo:3SAT | 3SAT.meo
 meo:ALMALUS | Alma.Lusa.meo
 meo:ARD | ARD.meo
 vf:2746+meo:BBC W | BBC.World.News.meo | Notícias
-share:Biggs.pt | Biggs.meo | Infantil
 meo:BNT4+share:BNT.World.pt | BNT.4.meo
 meo:BOMSOM | BomSom.TV.meo | Música
 meo:BVN+share:BVN.pt | BVN.meo
@@ -197,13 +191,11 @@ meo:DJAZZ | Stingray.Djazz.meo | Música
 meo:ICOHD+share:Stingray.iConcerts.HD.pt | Stingray.iConcerts.meo | Música
 meo:LOUD | Stingray.Loud.meo | Música
 meo:RETRO | Stingray.Retro.meo | Música
-meo:TAGES24 | Tagesschau24.meo | Notícias
 vf:8782+meo:TCV+share:TCV.Internacional.pt | TCV.Internacional.meo
 meo:TELESUR+share:TeleSUR.pt | Telesur.meo | Notícias
 meo:TVA | Televisao.Africa.meo
 meo:TRAXP | Travelxp.meo | Documentário
 meo:TRTWHD | TRT.World.meo | Notícias
-meo:MAANAIM | TV.Maanaim.meo
 meo:UME | UM.Europa.meo
 meo:VEJA | Veja.meo
 vf:8901+meo:WSPORT+share:W-Sport.pt | W.Sport.meo | Desporto
@@ -213,5 +205,3 @@ meo:ZEECIN | Zee.Cinema.meo | Filme
 meo:ZEETV | Zee.TV.meo
 share:NOS.Studios.HD.pt | NOS.Studios.meo | Filme
 share:ZAP.Viva.HD.pt | ZAP.Viva.meo
-meo:KVARTV | Kvartal.TV.meo
-meo:DEST | MEO.Destaques.meo

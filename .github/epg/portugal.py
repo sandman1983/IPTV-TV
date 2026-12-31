@@ -42,8 +42,10 @@ def raw(url, site, tries=3):
             time.sleep(2 * (n + 1))
 
 
-def category(names):
+def category(names, series=False):
     names = list(dict.fromkeys(names))
+    if series and "Filmes e séries" in names:               # often only "Aventura", "Ação"
+        names.append("Série")
     return next((x for x in FIRST if x in names), None) or next((x for x in names if x not in VAGUE), None) or next(iter(names), "")
 
 
@@ -60,7 +62,7 @@ def vodafone(sid, day):
             pic = pics.get("cc") or pics.get("bg")          # "ca" is a poster: stretched in 16:9
             s, e = number(m.get("season number"), 99), number(m.get("episode num"), 99999)
             out.append({"start": x.get("startDate") or 0, "stop": x.get("endDate") or 0, "title": x.get("name"), "sub": m.get("episode name"), "desc": x.get("description"),
-                        "genre": category(g.get("value") for g in ((x.get("tags") or {}).get("genre") or {}).get("objects") or []), "year": m.get("year") or "",
+                        "genre": category([g.get("value") for g in ((x.get("tags") or {}).get("genre") or {}).get("objects") or []], bool(s and e)), "year": m.get("year") or "",
                         "season": s, "episode": e, "pic": pic + "/width/640/height/360" if pic else ""})     # without a size: 120x90
     return out
 
@@ -82,6 +84,9 @@ def meo(sid, day):
 
 
 def element(cid, p):
+    sub = clean(p.get("sub"))
+    if not p.get("episode") and (clean(p["title"]).lower().startswith(sub.lower()) or re.match(r"(?:seg|ter|qua|qui|sex|s[áa]b|dom)\.? \d+-\w{3}, \d", sub)):
+        p["sub"] = ""               # the match again, or only the date
     if p.get("episode") and not p.get("season"):            # soaps have no season
         n = p["episode"]
         rest = re.sub(rf"^(?:Ep\.?|Epis[óo]dio)\s*0*{n}(?!\d)[\s:.·-]*", "", clean(p.get("sub")), flags=re.I)
@@ -145,13 +150,15 @@ def main(out, previous=None):
         print(f"MEO pictures: {len(seen) - len(bad)}/{len(seen)} shows")
 
     # Shows by name: RTP Internacional repeats RTP 1, so it takes its pictures.
-    photo = {}
+    photo, kind = {}, {}
     for key, items in got.items():
         for p in items.values() if not key.startswith("share:") else []:
             if key.startswith("meo:") and p["check"] in bad:
                 p["pic"] = ""
             if p["pic"]:
                 photo.setdefault(clean(p["title"]).lower(), p["pic"])
+            if p["genre"]:
+                kind.setdefault(clean(p["title"]).lower(), p["genre"])
 
     keep, missed, count, by = {}, set(), collections.Counter(), collections.Counter()
     for src, cid, genre in chans:
@@ -163,6 +170,10 @@ def main(out, previous=None):
         for t, p in (got[use] if use else {}).items():
             if use.startswith("share:"):
                 p.set("channel", cid)
+                for c in p.findall("category"):             # epgshare says "News" for everything on some channels
+                    c.text = kind.get(clean(p.findtext("title")).lower()) or (c.text if c.text != "News" else "")
+                    if not c.text:
+                        p.remove(c)
                 pic = photo.get(clean(p.findtext("title")).lower())
                 if pic:
                     for i in p.findall("icon"):

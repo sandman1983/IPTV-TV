@@ -13,32 +13,9 @@ jobs:
       - run: |
           pip install -q --break-system-packages pillow
           cat > look.py <<'P'
-          import base64, io, json, time, urllib.request
-          from PIL import Image, ImageDraw
-          J = json.load(open(".github/logos.json")); ok = []
-          def g(u):
-              for n in range(2):
-                  try:
-                      with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"}), timeout=30) as r: return r.read()
-                  except Exception as e: err = e; time.sleep(1)
-              return b""
-          for i, us in J:
-              best = None
-              for u in us[:7]:
-                  b = g(u)
-                  try: im = Image.open(io.BytesIO(b)); im.load(); im = im.convert("RGBA")
-                  except Exception: print("LOGO", json.dumps([i, u, "FAIL", 0, 0], ensure_ascii=False)); continue
-                  a = im.resize((80, 80)); px = list(a.getdata()); clear = sum(p[3] < 40 for p in px) / len(px); vis = [max(p[:3]) for p in px if p[3] > 128]
-                  bright = sum(vis) / len(vis) if vis else 0; dark = sum(v < 60 for v in vis) / len(vis) if vis else 1
-                  print("LOGO", json.dumps([i, u, list(im.size), round(clear, 2), round(dark, 2)], ensure_ascii=False))
-                  sc = (clear > 0.08, dark < 0.6, im.width >= 150)
-                  if best is None or sc > best[0]: best = (sc, u, im)
-                  if all(sc): break
-              if best: ok.append((i, best[2]))
-          C = 12; W = Image.new("RGB", (C * 150, (len(ok) // C + 1) * 110), (24, 27, 36)); d = ImageDraw.Draw(W)
-          for k, (i, im) in enumerate(ok):
-              im.thumbnail((136, 80)); x, y = k % C * 150, k // C * 110; W.paste(im, (x + 7, y + 5), im); d.text((x + 4, y + 92), i[:24].encode("latin-1", "replace").decode("latin-1"), fill="white")
-          o = io.BytesIO(); W.save(o, "JPEG", quality=85); s = base64.b64encode(o.getvalue()).decode()
-          for n in range(0, len(s), 4000): print("B64", s[n:n + 4000])
+          import base64, io, json, urllib.request
+          for i, u in json.load(open(".github/logos.json")).items():
+              with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"}), timeout=30) as r: s = base64.b64encode(r.read()).decode()
+              for n in range(0, len(s), 4000): print("B64", i, s[n:n + 4000])
           P
           python3 look.py
