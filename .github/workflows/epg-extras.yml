@@ -1,0 +1,34 @@
+name: EPG Extras
+# Only the channels of extras.txt, taken from the big public guides. On its own "epg-extras" branch. Nothing to do with the app build.
+on:
+  schedule:
+    - cron: "0 10 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: epg-extras
+jobs:
+  grab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Previous guide
+        run: |
+          mkdir -p /tmp/old /tmp/new
+          if git fetch --depth 1 origin epg-extras; then git show FETCH_HEAD:extras.xml.gz > /tmp/old/extras.xml.gz || rm -f /tmp/old/extras.xml.gz; fi
+      - name: Grab
+        run: python3 .github/epg/extras.py /tmp/new/extras.xml.gz /tmp/old/extras.xml.gz
+      # One single commit, replaced each day, so the repo does not grow.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd /tmp/new
+          git init -q -b epg-extras
+          git config user.name "epg-bot"
+          git config user.email "epg-bot@users.noreply.github.com"
+          git add extras.xml.gz
+          git commit -q -m "Extras guide $(date -u '+%Y-%m-%d %H:%M') UTC [skip ci]"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" epg-extras
