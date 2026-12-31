@@ -648,6 +648,31 @@ fun setOvMany(ov: Map<Int, Ov>, chs: Iterable<Channel>, f: (Ov) -> Ov): Map<Int,
 }
 
 
+// Catégorie masquée : le masquage est noté chaîne par chaîne, donc une chaîne ajoutée ensuite par le fournisseur (ou rangée
+// par lui dans cette catégorie) la faisait revenir, seule dedans. À chaque mise à jour, ces chaînes-là sont masquées aussi.
+// Une seule chaîne restée visible dans la catégorie : elle n'est pas masquée, la nouvelle se montre.
+fun hiddenNew(old: List<Channel>, new: List<Channel>, g: Cfg): List<Int> {
+    if (old.isEmpty()) return emptyList()
+    val del = g.deleted.toHashSet()
+    fun gone(c: Channel) = c.id in del || g.ov[c.id]?.hidden == true
+    fun eff(c: Channel) = g.ov[c.id]?.cat.orEmpty().ifBlank { c.cat }
+    val was = old.associateBy { it.id }
+    val srcs = old.mapTo(HashSet()) { it.src }
+    val byEff = old.groupBy { eff(it) }
+    val byRaw = old.groupBy { it.cat }      // catégorie renommée puis masquée : la nouvelle chaîne porte encore le nom d'origine
+    return new.filter { c ->
+        val b = was[c.id]
+        val o = g.ov[c.id]
+        // Source ajoutée à l'instant, chaîne déjà masquée, rangée à la main, ou déjà connue à la même place : rien à faire.
+        if (c.src !in srcs || gone(c) || !o?.cat.isNullOrBlank() || (if (b != null) b.cat == c.cat else o != null)) false
+        else {
+            val l = (byEff[c.cat] ?: byRaw[c.cat]).orEmpty().filter { it.id != c.id }
+            val mine = l.filter { it.src == c.src }.ifEmpty { l }
+            mine.isNotEmpty() && mine.all { gone(it) }
+        }
+    }.map { it.id }
+}
+
 // Chaînes changées de catégorie : elles passent à la fin de leur nouvelle catégorie,
 // pour que les numéros restent à la suite (pas de trou dans l'ancienne catégorie, pas de numéro isolé dans la nouvelle).
 fun orderToCat(all: List<Channel>, ids: Set<Int>, cat: String): List<Int> {

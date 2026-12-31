@@ -1797,6 +1797,12 @@ fun App() {
             }
             guideUrls = urls.filter { it.isNotBlank() }.distinct()
             val okAll = rep.none { it.startsWith("ERROR") }
+            // Catégories masquées : ce que le fournisseur vient d'y ajouter est masqué aussi (avant de montrer la liste).
+            if (same && newCh.isNotEmpty()) {
+                val was = channels; val g0 = cfg
+                val hid = withContext(Dispatchers.Default) { hiddenNew(was, newCh, g0).toHashSet() }
+                if (hid.isNotEmpty()) { cfg = cfg.copy(ov = setOvMany(cfg.ov, newCh.filter { it.id in hid }) { it.copy(hidden = true) }); saveCfg(ctx, cfg) }
+            }
             if (newCh.isNotEmpty() || !haveCache) channels = newCh
             val g = fetchGuides(guideUrls, rep, !haveCache, newCh, keepIds)
             if (g.progs.isNotEmpty() || g.chans.isNotEmpty() || !(haveCache || same)) epgRaw = g
