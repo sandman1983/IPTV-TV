@@ -21,11 +21,10 @@ jobs:
                       with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=60) as r: return r.read()
                   except Exception as e: err = e; time.sleep(4)
               print("STOP", u[:120], err)
-          Q = {"A": ["Hassan II Mosque Casablanca night", "zellige Morocco pattern", "Koutoubia mosque dusk", "Morocco mosque interior arches"],
-               "M": ["Marrakesh Jemaa el-Fnaa evening", "Rabat Kasbah of the Udayas", "Chefchaouen blue street", "Casablanca skyline"],
-               "T": ["High Atlas Morocco mountains", "Ait Benhaddou sunset", "Berber carpet Morocco", "Dades valley Morocco"],
-               "C": ["old library books shelves dark", "Bou Inania Madrasa Fes", "oud musical instrument", "Moroccan theatre stage"],
-               "S": ["television studio cameras", "tv studio control room", "stage lights dark", "television studio lighting"]}
+          Q = {"A": ["Hassan II Mosque night", "zellige Morocco", "Koutoubia night", "Hassan II Mosque interior"],
+               "M": ["Marrakesh Jemaa el-Fna night", "Chefchaouen street", "Casablanca aerial", "Essaouira sunset", "Rabat Mohammed VI Tower"],
+               "T": ["High Atlas Morocco", "Ait Benhaddou", "Berber carpet", "Dades Morocco", "Toubkal"],
+               "C": ["library shelves", "old books", "theatre curtain", "Moroccan lute oud"]}
           for k, qs in Q.items():
               W = Image.new("RGB", (6 * 214, len(qs) * 136), "gray"); d = ImageDraw.Draw(W)
               for y, q in enumerate(qs):
