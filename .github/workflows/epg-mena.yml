@@ -1,0 +1,34 @@
+name: EPG Arabic
+# Arabic guide (Morocco, Middle East), once a day, on its own "epg-mena" branch. Nothing to do with the app build or the other guides.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: epg-mena
+jobs:
+  grab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Previous guide
+        run: |
+          mkdir -p /tmp/old /tmp/new
+          if git fetch --depth 1 origin epg-mena; then git show FETCH_HEAD:mena.xml.gz > /tmp/old/mena.xml.gz || rm -f /tmp/old/mena.xml.gz; fi
+      - name: Grab
+        run: python3 .github/epg/mena.py /tmp/new/mena.xml.gz /tmp/old/mena.xml.gz
+      # (publishing comes after the reading test)
+      # One single commit, replaced each day, so the repo does not grow.
+      - name: Publish
+        if: ${{ hashFiles('.github/epg/mena.txt') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd /tmp/new
+          git init -q -b epg-mena
+          git config user.name "epg-bot"
+          git config user.email "epg-bot@users.noreply.github.com"
+          git add mena.xml.gz
+          git commit -q -m "Arabic guide $(date -u '+%Y-%m-%d %H:%M') UTC [skip ci]"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" epg-mena
