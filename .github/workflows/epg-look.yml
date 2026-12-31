@@ -21,15 +21,15 @@ jobs:
                       with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=60) as r: return r.read()
                   except Exception as e: err = e; time.sleep(4)
               print("STOP", u[:120], err)
-          Q = {"A": ["Hassan II Mosque night", "zellige Morocco", "Koutoubia night", "Hassan II Mosque interior"],
-               "M": ["Marrakesh Jemaa el-Fna night", "Chefchaouen street", "Casablanca aerial", "Essaouira sunset", "Rabat Mohammed VI Tower"],
-               "T": ["High Atlas Morocco", "Ait Benhaddou", "Berber carpet", "Dades Morocco", "Toubkal"],
-               "C": ["library shelves", "old books", "theatre curtain", "Moroccan lute oud"]}
+          Q = {"A": ["Hassan II Mosque", "zellij mosaic Morocco"],
+               "M": ["Marrakech Jemaa el Fna", "Chefchaouen", "Casablanca Morocco city"],
+               "T": ["High Atlas Morocco", "Ait Benhaddou", "Berber carpet"],
+               "C": ["library bookshelves", "theatre curtain", "oud lute"]}
           for k, qs in Q.items():
               W = Image.new("RGB", (6 * 214, len(qs) * 136), "gray"); d = ImageDraw.Draw(W)
               for y, q in enumerate(qs):
-                  u = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode({"action": "query", "format": "json", "generator": "search", "gsrsearch": "filetype:bitmap " + q, "gsrnamespace": 6, "gsrlimit": 30, "prop": "imageinfo", "iiprop": "url|size|extmetadata", "iiurlwidth": 640})
-                  j = json.loads(g(u) or b"{}"); x = 0
+                  u = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode({"action": "query", "format": "json", "generator": "search", "gsrsearch": "filetype:bitmap " + q, "gsrnamespace": 6, "gsrlimit": 40, "prop": "imageinfo", "iiprop": "url|size|extmetadata", "iiurlwidth": 640})
+                  time.sleep(12); j = json.loads(g(u) or b"{}"); x = 0; print("GOT", q, len((j.get("query") or {}).get("pages", {})), str(j.get("error"))[:200])
                   for p in sorted((j.get("query") or {}).get("pages", {}).values(), key=lambda p: p["index"]):
                       i = p["imageinfo"][0]; lic = i["extmetadata"].get("LicenseShortName", {}).get("value", "")
                       if x == 6 or i["width"] < 1200 or not 1.3 <= i["width"] / i["height"] <= 2.0 or not re.match(r"CC|Public|No rest", lic): continue
@@ -40,7 +40,7 @@ jobs:
                       h = int(im.width * 9 / 16); t = max(0, (im.height - h) // 2)
                       W.paste(im.crop((0, t, im.width, t + h)).resize((210, 118)), (x * 214, y * 136)); d.text((x * 214 + 2, y * 136 + 120), f"{k}{y}{x}", fill="white")
                       who = re.sub(r"<[^>]+>", "", i["extmetadata"].get("Artist", {}).get("value", "")).strip()[:50].replace("\n", " ")
-                      print("ITEM", f"{k}{y}{x}", "|", p["title"], "|", lic, "|", who); x += 1; time.sleep(0.4)
+                      print("ITEM", f"{k}{y}{x}", "|", p["title"], "|", lic, "|", who); x += 1; time.sleep(1.5)
               o = io.BytesIO(); W.save(o, "JPEG", quality=80); s = base64.b64encode(o.getvalue()).decode()
               for n in range(0, len(s), 4000): print("B64", k, s[n:n + 4000])
           P
