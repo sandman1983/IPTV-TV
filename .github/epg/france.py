@@ -20,7 +20,7 @@ TELENET = "https://staticqbr-prod-be.gnp.cloud.telenet.tv/eng/web/epg-service-li
 TELENET_ONE = "https://spark-prod-be.gnp.cloud.telenet.tv/eng/web/linear-service/v2/replayEvent/{}?returnLinearContent=true&language=fr"
 TELENET_PIC = "https://staticqbr-prod-be.gnp.cloud.telenet.tv/image-service/intent/{}/episodeStill"
 AGENT = {"User-Agent": HEAD["User-Agent"], "Accept": "application/json,*/*;q=0.8", "Accept-Language": "fr"}
-OFF = re.compile(r"(?:Sendepause|Geen uitzending|Fin des programmes|Programmes? non disponibles?)\b", re.I)
+OFF = re.compile(r"(?:Sendepause|Geen uitzending)\b", re.I)      # off air, in another language
 
 # blue TV only gives numbers for its genres.
 GENRES = {
@@ -172,7 +172,10 @@ def main(out, previous=None):
 
     def put(key, items):
         for p in items:
-            if clean(p.get("title")) and p["stop"] > p["start"] and not OFF.match(clean(p["title"])):
+            if clean(p.get("title")) and p["stop"] > p["start"]:
+                # Off air stays in the guide: without it the app has a hole ("No guide information").
+                if OFF.match(clean(p["title"])):
+                    p["title"] = "Fin des programmes"
                 got[key][p["start"]] = p
 
     with cf.ThreadPoolExecutor(WORKERS) as pool:
