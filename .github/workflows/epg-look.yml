@@ -1,0 +1,36 @@
+name: EPG Look
+# Reading test only: publishes nothing.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          cat > look.py <<'P'
+          import datetime as dt, gzip, json, re, urllib.request
+          UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"}
+          def g(u):
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=90) as r: return r.read()
+              except Exception as e: print("STOP", u[:130], e); return b""
+          t = dt.datetime.now(dt.timezone.utc)
+          for n in range(3):
+              d = t + dt.timedelta(n)
+              x = (json.loads(g(f"https://static-cdn.tv.sfr.net/data/epg/gen8/guide_web_{d:%Y%m%d}.json") or b"{}").get("epg") or {}).get("956") or []
+              print("SFR", f"{d:%d/%m}", len(x))
+              for p in x: print("SFR ", f"{dt.datetime.fromtimestamp(p['startDate']/1000, dt.timezone.utc):%d %H:%M}", p.get("title"), "|", p.get("subTitle"), "|", p.get("genre"), "|", (p.get("longSynopsis") or p.get("description") or "")[:70], "|", [i["url"] for i in p.get("images") or [] if i.get("type") == "landscape"][:1])
+          for f in ("FR1", "BE2", "NL1", "CH1", "ES1"):
+              b = g(f"https://epgshare01.online/epgshare01/epg_ripper_{f}.xml.gz")
+              if not b: continue
+              s = gzip.decompress(b).decode("utf-8", "replace")
+              ids = re.findall(r'<channel id="([^"]*(?:rr?iy?adia|ryadia)[^"]*)"', s, re.I)
+              print("SHARE", f, len(s), ids)
+              for i in ids:
+                  ps = re.findall(r'<programme[^>]*channel="' + re.escape(i) + r'".*?</programme>', s, re.S)
+                  print("SHARE ", i, len(ps)); [print("SHARE  ", re.sub(r"\s+", " ", p)[:330]) for p in ps[:4]]
+          P
+          python3 look.py
