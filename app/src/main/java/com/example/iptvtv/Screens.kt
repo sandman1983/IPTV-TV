@@ -894,6 +894,21 @@ fun ChannelPanel(
                     )
                     Spacer(Modifier.width(14.dp))
                 }
+                // À côté du logo : une ligne de moins au-dessus du titre, pour la description.
+                if (shownP != null) {
+                    Row(
+                        Modifier.clip(RoundedCornerShape(4.dp))
+                            // Programme en cours : « NOW » (comme Sky), pastille claire ; « UP NEXT » garde sa couleur.
+                            .background(if (upIdx < 0) Th.text.copy(alpha = 0.18f) else Th.selTint)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            tr(if (upIdx < 0) "NOW" else "UP NEXT"), color = if (upIdx < 0) Th.text else GOLD,
+                            fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(12.dp))
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -904,21 +919,9 @@ fun ChannelPanel(
                     Column(Modifier.fillMaxSize()) {
                         Row(Modifier.fillMaxWidth()) {
                             Column(Modifier.weight(1f)) {
-                                Row(
-                                    Modifier.clip(RoundedCornerShape(4.dp))
-                                        // Programme en cours : « NOW » (comme Sky), pastille claire ; « UP NEXT » garde sa couleur.
-                                        .background(if (upIdx < 0) Th.text.copy(alpha = 0.18f) else Th.selTint)
-                                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        tr(if (upIdx < 0) "NOW" else "UP NEXT"), color = if (upIdx < 0) Th.text else GOLD,
-                                        fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1
-                                    )
-                                }
                                 Text(
                                     shownP.title, color = Th.w, fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                                    maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)
+                                    maxLines = 3, overflow = TextOverflow.Ellipsis
                                 )
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                                     Text(
@@ -935,11 +938,11 @@ fun ChannelPanel(
                                 }
                                 // Saison, épisode et son nom sur la ligne jaune (comme « La page ») ; la catégorie, seule, sur la ligne grise.
                                 if (epTxt.isNotBlank()) {
-                                    Text(epTxt, color = Th.warm(Th.dark(Color(0xFFFFE9A8))), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(epTxt, color = Th.warm(Th.dark(Color(0xFFFFE9A8))), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
                                 }
                                 val genreLine = shownP.cat
                                 if (genreLine.isNotBlank()) {
-                                    Text(genreLine, color = GRAY, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+                                    Text(genreLine, color = GRAY, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
                                 }
                             }
                             if (shownP.icon.isNotBlank()) {
