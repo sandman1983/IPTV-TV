@@ -5138,14 +5138,16 @@ object LiveVod {
     // On compare aussi : la durée du créneau, le même titre plusieurs fois de suite (= série), le genre et l'année du guide.
     // Dans le doute : rien (un badge absent ne gêne pas, un mauvais film si).
     class Hint(val clean: String, val q: String, val min: Int, val epi: Boolean, val filmCat: Boolean, val serCat: Boolean,
-               val doc: Boolean, val other: Boolean, val year: Int?, val hasSub: Boolean) {
+               val doc: Boolean, val other: Boolean, val year: Int?, val hasSub: Boolean,
+               val whole: Int = min) {      // film coupé en deux par un flash : durée du début de la 1re partie à la fin de la dernière
         val short = q.length <= 8 && !clean.trim().contains(' ')        // « Jules », « Rome » : titres très courants
         val movieOk = !epi && !other && !(serCat && !filmCat)
         val seriesOk = !other && !(filmCat && !serCat && !epi)
-        val key = "$q|$min|$epi|$filmCat|$serCat|$doc|$other|${year ?: 0}|${short && hasSub}"
+        val key = "$q|$min|$whole|$epi|$filmCat|$serCat|$doc|$other|${year ?: 0}|${short && hasSub}"
         // Durée : un film ne tient pas dans un créneau plus court que lui (12 % de marge : guides arrondis, générique coupé) ;
         // avec la publicité le créneau peut être nettement plus long. Durée du film inconnue : au moins 1 heure.
-        fun fits(runtime: Int) = if (runtime > 0) min >= runtime * 0.88 && min <= runtime * 2.5 + 15 else min >= 60
+        fun fits(runtime: Int) = one(min, runtime) || (whole != min && one(whole, runtime))
+        private fun one(m: Int, runtime: Int) = if (runtime > 0) m >= runtime * 0.88 && m <= runtime * 2.5 + 15 else m >= 60
     }
     private val RX_FILMC = Regex("film|movie|\\bcine|cin[ée]ma|pel[ií]cula|spielfilm")
     private val RX_SERC = Regex("s[ée]rie|serial|feuilleton|sitcom|\\bsoap|telenovela|episod")
@@ -5167,8 +5169,24 @@ object LiveVod {
         val dvb = c.contains("movie") && c.contains("drama")
         val film = !dvb && RX_FILMC.containsMatchIn(c)
         val ser = RX_SERC.containsMatchIn(c)
-        return Hint(clean, q, min, twice || (hintOf(p)?.season ?: 0) > 0, film, ser, !film && RX_DOCC.containsMatchIn(c),
-            !film && !ser && RX_OTHERC.containsMatchIn(c), y.toIntOrNull() ?: guideYear(p.desc), p.sub.isNotBlank())
+        // Le guide dit « film » et le même titre revient après une courte coupure (ITV : « FYI Daily » au milieu) : ses deux parties, pas des épisodes.
+        val season = (hintOf(p)?.season ?: 0) > 0
+        // Collé au précédent sans coupure : des épisodes, comme avant.
+        val glued = around != null && around.any { x -> x.start != p.start && (kotlin.math.abs(x.start - p.stop) < 60000L || kotlin.math.abs(x.stop - p.start) < 60000L) && vnorm(cleanTitle(x.title).first) == q }
+        val cut = film && !ser && !season && !glued
+        val whole = if (cut && around != null) filmSpan(p, around) { vnorm(cleanTitle(it.title).first) == q } else min
+        return Hint(clean, q, min, (twice && !cut) || season, film, ser, !film && RX_DOCC.containsMatchIn(c),
+            !film && !ser && RX_OTHERC.containsMatchIn(c), y.toIntOrNull() ?: guideYear(p.desc), p.sub.isNotBlank(), whole)
+    }
+
+    // Minutes du début de la première partie à la fin de la dernière ; les parties se suivent à 12 min près.
+    internal fun filmSpan(p: Prog, around: List<Prog>, same: (Prog) -> Boolean): Int {
+        val near = 12 * 60000L
+        val l = around.filter { kotlin.math.abs(it.start - p.start) < 6 * 3_600_000L && same(it) }.sortedBy { it.start }
+        var a = p.start; var b = p.stop
+        for (x in l) if (x.start >= b && x.start - b <= near) b = x.stop
+        for (x in l.asReversed()) if (x.stop <= a && a - x.stop <= near) a = x.start
+        return ((b - a) / 60000L).toInt()
     }
 
     // Seulement en mémoire : si l'index n'est pas encore prêt, pas de badge (aucun travail lourd ici).
