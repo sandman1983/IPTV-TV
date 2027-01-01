@@ -45,7 +45,7 @@ def plain(t, most=1490):
     t = clean(re.sub(r"(?:\\[nrt])+", " ", t or ""))
     if len(t) <= most:
         return t
-    ends = [m.end() for m in re.finditer(r"[.!?…][\"“”»)]*(?= )", t[:most + 1])]
+    ends = [m.end() for m in re.finditer(r"(?<!\d)[.!?…][\"“”»)]*(?= )", t[:most + 1])]
     return t[:ends[-1]] if ends and ends[-1] > most // 2 else t[:most].rsplit(" ", 1)[0] + "…"
 
 
