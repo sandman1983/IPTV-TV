@@ -2,8 +2,10 @@ name: EPG Movistar
 # Spanish guide, once a day, on the separate "epg" branch. Nothing to do with the app build.
 on:
   schedule:
-    # Late morning (UTC): some channels publish their day only then.
-    - cron: "0 8 * * *"
+    # At night (UTC), because GitHub can start hours late. The second and third only work if today's guide is not done yet.
+    - cron: "17 0 * * *"
+    - cron: "17 3 * * *"
+    - cron: "17 6 * * *"
   workflow_dispatch:
 permissions:
   contents: write
@@ -19,10 +21,13 @@ jobs:
         run: |
           mkdir -p /tmp/old /tmp/new
           if git fetch --depth 1 origin epg; then git show FETCH_HEAD:movistar.xml.gz > /tmp/old/movistar.xml.gz || rm -f /tmp/old/movistar.xml.gz; fi
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(TZ=UTC git log -1 --date=format-local:%F --format=%cd FETCH_HEAD 2>/dev/null)" = "$(date -u +%F)" ]; then echo "Already updated today."; echo "DONE=1" >> "$GITHUB_ENV"; fi
       - name: Grab
+        if: env.DONE != '1'
         run: python3 .github/epg/grab.py /tmp/new/movistar.xml.gz /tmp/old/movistar.xml.gz
       # One single commit, replaced each day, so the repo does not grow.
       - name: Publish
+        if: env.DONE != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

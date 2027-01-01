@@ -2,7 +2,10 @@ name: EPG Portugal
 # Portuguese guide, once a day, on its own "epg-portugal" branch. Nothing to do with the app build or the other guides.
 on:
   schedule:
-    - cron: "0 8 * * *"
+    # At night (UTC), because GitHub can start hours late. The second and third only work if today's guide is not done yet.
+    - cron: "21 0 * * *"
+    - cron: "21 3 * * *"
+    - cron: "21 6 * * *"
   workflow_dispatch:
 permissions:
   contents: write
@@ -18,10 +21,13 @@ jobs:
         run: |
           mkdir -p /tmp/old /tmp/new
           if git fetch --depth 1 origin epg-portugal; then git show FETCH_HEAD:portugal.xml.gz > /tmp/old/portugal.xml.gz || rm -f /tmp/old/portugal.xml.gz; fi
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(TZ=UTC git log -1 --date=format-local:%F --format=%cd FETCH_HEAD 2>/dev/null)" = "$(date -u +%F)" ]; then echo "Already updated today."; echo "DONE=1" >> "$GITHUB_ENV"; fi
       - name: Grab
+        if: env.DONE != '1'
         run: python3 .github/epg/portugal.py /tmp/new/portugal.xml.gz /tmp/old/portugal.xml.gz
       # One single commit, replaced each day, so the repo does not grow.
       - name: Publish
+        if: env.DONE != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
