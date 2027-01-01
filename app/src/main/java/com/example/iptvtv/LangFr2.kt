@@ -401,4 +401,5 @@ Right now => Maintenant
 Tonight => Ce soir
 Tomorrow evening => Demain soir
 Started {} ago => Depuis {}
+The file contains your login. Keep it for your own devices. => Le fichier contient l'identifiant et le mot de passe. À garder pour ses propres appareils.
 """

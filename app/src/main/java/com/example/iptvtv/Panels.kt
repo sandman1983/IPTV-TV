@@ -2686,25 +2686,15 @@ fun SettingsHub(
                 catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; bkErr = e.message.orEmpty(); emptyList() }
         }
     }
+    // Pays choisi pour la playlist exportée (« » : tous).
+    var m3uCo by remember { mutableStateOf("") }
     val m3uExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri ->
         if (uri != null) {
             try {
-                val sb = StringBuilder("#EXTM3U\n")
-                var n = 0
-                for (c in all) {
-                    if (c.hidden || c.url.isBlank()) continue
-                    fun q(t: String) = t.replace("\"", "'").replace("\n", " ")
-                    val su = StreamHdr.split(c.url)
-                    sb.append("#EXTINF:-1 tvg-id=\"").append(q(c.epgId)).append("\" tvg-name=\"").append(q(c.name))
-                        .append("\" tvg-logo=\"").append(q(c.icon)).append("\" group-title=\"").append(q(c.cat)).append("\",")
-                        .append(q(c.name)).append('\n')
-                    su.second["User-Agent"]?.let { sb.append("#EXTVLCOPT:http-user-agent=").append(q(it)).append('\n') }
-                    su.second["Referer"]?.let { sb.append("#EXTVLCOPT:http-referrer=").append(q(it)).append('\n') }
-                    sb.append(su.first).append('\n')
-                    n++
-                }
-                ctx.contentResolver.openOutputStream(uri)?.use { it.write(sb.toString().toByteArray()) }
-                msg = "Playlist exported ($n channels)."
+                val l = Playlist.pick(all, cfg, m3uCo)
+                ctx.contentResolver.openOutputStream(uri)?.use { it.write(Playlist.text(l).toByteArray()) }
+                msg = "Playlist exported (${l.size} channels)."
+                if (page == "m3u_co") page = "channels"
             } catch (ex: Exception) {
                 msg = "Export failed : ${ex.message}"
             }
@@ -2806,6 +2796,7 @@ fun SettingsHub(
             "guide_url" -> page = "guide_menu"
             "guide_ren" -> page = "guide_menu"
             "applylist" -> if (!clBusy) page = "channels"
+            "m3u_co" -> page = "channels"
             "chlist", "newcat", "delhidden" -> page = "channels"
             "city" -> page = "display"
             "recs", "series" -> page = "dvr"
@@ -2889,7 +2880,7 @@ fun SettingsHub(
     val sec = when {
         page in listOf("sources", "sync", "setup") || page.startsWith("src_") -> "sources"
         page == "guides" || page.startsWith("guide_") || page == "pick_gdays" -> "guides"
-        page in listOf("channels", "logos", "logo_link", "logo_pack", "delhidden", "newcat", "chlist", "applylist") -> "channels"
+        page in listOf("channels", "logos", "logo_link", "logo_pack", "delhidden", "newcat", "chlist", "applylist", "m3u_co") -> "channels"
         page in listOf("player", "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad", "pick_skip") -> "player"
         page in listOf("dvr", "series", "recs", "rec_menu", "pick_recstart", "pick_recstop", "pick_remlead") -> "dvr"
         page == "about" -> "about"
@@ -3493,12 +3484,24 @@ fun SettingsHub(
             }
             if (cfg.deleted.isNotEmpty()) item { PItem("Bring back removed channels", "${cfg.deleted.size} removed", { onCfg(cfg.copy(deleted = emptyList())); msg = "The removed channels are back." }) }
             item { PHeader("Playlist file") }
-            item { PItem("Export as a playlist", "Your visible channels, in an M3U file", { m3uExporter.launch("playlist.m3u") }) }
+            item { PItem("Export as a playlist", "Your visible channels, in an M3U file", { msg = ""; page = "m3u_co" }) }
             item {
                 PItem("Apply a channel list", "Guide IDs, logos and groups from an M3U file", {
                     try { clPicker.launch(arrayOf("*/*")) } catch (ex: Exception) { msg = "No file browser on this TV." }
                 })
             }
+            if (msg.isNotBlank()) item { PInfo(msg) }
+        }
+        // Un fichier par pays, ou tous ; seulement les pays qui ont des chaînes visibles.
+        "m3u_co" -> PanelShell("Export as a playlist", { back() }) {
+            val n = Playlist.counts(all, cfg)
+            fun save(co: String) {
+                m3uCo = co
+                try { m3uExporter.launch(Playlist.file(if (co.isEmpty()) "" else countryLabel(co))) } catch (ex: Exception) { msg = "No file browser on this TV." }
+            }
+            item { PInfo("The file contains your login. Keep it for your own devices.") }
+            item { PItem("All countries", "${n.sumOf { it.second }} channel(s)", { save("") }, autoFocus = true) }
+            for ((co, k) in n) item { PItem(own(countryLabel(co)), "$k channel(s)", { save(co) }) }
             if (msg.isNotBlank()) item { PInfo(msg) }
         }
         "applylist" -> PanelShell("Apply a channel list", { back() }) {

@@ -631,4 +631,5 @@ Right now => Ahora
 Tonight => Esta noche
 Tomorrow evening => Mañana noche
 Started {} ago => Desde hace {}
+The file contains your login. Keep it for your own devices. => El archivo contiene el usuario y la contraseña. Solo para dispositivos propios.
 """
