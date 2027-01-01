@@ -614,7 +614,7 @@ fun niceName(s: String): String {
 // Préfixes détectés dans la playlist (refaits quand la playlist change).
 object NamePfx {
     @Volatile var set: Set<String> = emptySet()
-    fun update(p: Set<String>) { if (p != set) { set = p; NICE_CACHE.clear() } }
+    fun update(p: Set<String>) { if (p != set) { set = p; NICE_CACHE.clear(); Versions.reset() } }
 }
 
 private fun niceNameRaw(s: String): String {

@@ -456,21 +456,29 @@ fun mkey(s: String): String = NONALNUM.replace(TAGS.replace(s.lowercase(), " "),
 // Préfixes du fournisseur ("UK 4K- ", "FR | ", "|FR| "...) : un début de nom suivi d'un séparateur, répété sur beaucoup de chaînes.
 private val PFX = Regex("^\\s*([^-:|»>]{1,14}?)\\s*[-:|»>]+\\s+(?=\\S)")
 
+// Sans espace après le séparateur (« NL 4K-NPO 1 », « FR|TF1 ») : seulement un code pays en capitales, avec ou sans qualité
+// (sinon « Canal-J » ou « C-Star » y passeraient).
+private val PFX_TIGHT = Regex("^\\s*([A-Z]{2,3}\\s+(?:8K|4K|UHD|QHD|FHD|HD|SD|HEVC|RAW|VIP)|(?!TV)[A-Z]{2})[-:|»>](?=[\\p{L}\\p{N}])")
+private fun pfxOf(name: String): MatchResult? = PFX.find(name) ?: PFX_TIGHT.find(name)
+
 fun detectPrefixes(all: List<Channel>): Set<String> {
     val cnt = HashMap<String, Int>()
+    val sure = HashSet<String>()      // pays + qualité collés au nom : sans ambiguïté, même sur un petit groupe d'une grande liste
     for (c in all) {
-        val m = PFX.find(c.name) ?: continue
+        val wide = PFX.find(c.name)
+        val m = wide ?: PFX_TIGHT.find(c.name) ?: continue
         val p = m.groupValues[1].trim().lowercase()
         if (p.isNotEmpty()) cnt[p] = (cnt[p] ?: 0) + 1
+        if (wide == null && ' ' in p) sure.add(p)
     }
     val min = maxOf(5, all.size / 200)
-    return cnt.filter { it.value >= min }.keys
+    return cnt.filter { it.value >= (if (it.key in sure) 5 else min) }.keys
 }
 
 fun stripPrefixes(name: String, prefixes: Set<String>): String {
     var s = name
     repeat(2) {
-        val m = PFX.find(s)
+        val m = pfxOf(s)
         if (m != null && m.groupValues[1].trim().lowercase() in prefixes) s = s.substring(m.range.last + 1)
     }
     return s
@@ -699,6 +707,7 @@ fun orderToCat(all: List<Channel>, ids: Set<Int>, cat: String): List<Int> {
 object Versions {
     private val TAGS = Regex("(?i)\\b(sd|hd|fhd|uhd|qhd|4k|8k|hevc|h\\.?26[45]|x26[45]|\\d{2,3}\\s?fps|fps|backup|bk|raw|hq|lq|1080[pi]?|720p?|2160p?|multi|vip)\\b")
     private val KEYS = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun reset() = KEYS.clear()      // préfixes de la playlist changés : les noms de base aussi
     // Expressions préparées une seule fois (avant : recréées pour chaque chaîne, plusieurs secondes sur une grosse liste).
     private val RX_BR = Regex("[\\[\\]()|{}]")
     private val RX_SEP = Regex("[^\\p{L}\\p{N}+]+")
