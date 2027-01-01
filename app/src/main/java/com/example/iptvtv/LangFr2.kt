@@ -408,9 +408,4 @@ Always first => Toujours en premier
 Always last => Toujours en dernier
 Reset order => Réinitialiser l'ordre
 Back to the order of the app => Retour à l'ordre de l'app
-Translate descriptions => Traduire les descriptions
-Downloading German… => Téléchargement de l'allemand…
-German to English, translated by Google => De l'allemand à l'anglais, traduit par Google
-Download failed. Turn it off and on again. => Échec du téléchargement. Éteindre puis rallumer.
-German to English, in the vertical list => De l'allemand à l'anglais, dans la liste verticale
 """
