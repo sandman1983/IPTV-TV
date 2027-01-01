@@ -3972,7 +3972,13 @@ private fun SearchPage(
     val side = remember { arrayOf("") }            // "" = le clavier (lastKey) ; sinon le genre quitté
     fun resSig() = query.trim() + "|" + (genre?.first ?: "")
     fun memRes(k: String) { resMem[0] = k; resMem[1] = resSig() }
+    val recAt = remember { intArrayOf(0) }         // recherche récente quittée : on y revient
     fun toResults() {
+        // Rien à droite (aucun résultat) : les recherches récentes, sinon elles étaient hors d'atteinte.
+        if (shown.isEmpty() && !(typed && people.isNotEmpty())) {
+            if (recents.isNotEmpty() && !(genre != null && genreList == null)) try { rq("recent#${recAt[0].coerceIn(0, recents.size - 1)}").requestFocus() } catch (e: Exception) { }
+            return
+        }
         val back = resMem[0].takeIf { it.isNotEmpty() && resMem[1] == resSig() }
         val key = back ?: if (query.trim().length >= 2 && people.isNotEmpty()) "ppl#0" else "sres#0"
         scope.launch {
@@ -4108,7 +4114,7 @@ private fun SearchPage(
                         val recState = rememberLazyListState()
                         LazyRow(
                             state = recState,
-                            modifier = Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                            modifier = Modifier.onPreviewKeyEvent { ev -> if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && recAt[0] == 0) { toSide(); true } else false }.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                                 .drawWithContent {
                                     drawContent()
                                     val e0 = recState.layoutInfo.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size > recState.layoutInfo.viewportEndOffset } == true
@@ -4125,7 +4131,7 @@ private fun SearchPage(
                         ) {
                             items(recents.size) { i ->
                                 val q = recents[i]
-                                Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { try { recState.animateScrollToItem(i) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }) {
+                                Box(Modifier.onFocusChanged { if (it.hasFocus) recAt[0] = i; if (it.hasFocus) scope.launch { try { recState.animateScrollToItem(i) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } } }) {
                                     RecentPill(q, rq("recent#$i"), { genre = null; onQuery(q) }, { askRemove = q })
                                 }
                             }
