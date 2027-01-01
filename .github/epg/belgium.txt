@@ -1,0 +1,67 @@
+# Telenet channel | guide ID | language     (published in the same file as the Dutch guide)
+# To drop a channel: delete its line. A missing line changes nothing for the others.
+# --- Flemish
+eenhd | VRT.1.telenet | nl
+ketnetcanvashd | VRT.Canvas.telenet | nl
+vtmhd | VTM.telenet | nl
+2behd | VTM.2.telenet | nl
+vitaya | VTM.3.telenet | nl
+acht | VTM.4.telenet | nl
+caz2 | VTM.Gold.telenet | nl
+vtmkzoom | VTM.Life.telenet | nl
+vierhd | Play.telenet | nl
+vijfhd | Play.Fictie.telenet | nl
+zes | Play.Actie.telenet | nl
+zeven | Play.Kerst.telenet | nl
+foxbelgium | STAR.Channel.telenet | nl
+bbcfirst | BBC.Belgium.telenet | nl
+atv | ATV.telenet | nl
+kanaalz | Kanaal.Z.telenet | nl
+mtv | MTV.telenet | nl
+tmf | Comedy.Central.telenet | nl
+# --- Kids
+babytv | Baby.TV.telenet | nl
+nickelodeon | Nickelodeon.telenet | nl
+nickjr | Nick.Jr.telenet | nl
+disneyvl | Disney.Channel.telenet | nl
+cartoonnetwork | Cartoon.Network.telenet | nl
+nickelodeonfr | Nickelodeon.FR.telenet | fr
+# --- Documentary and lifestyle
+dicoveryhd | Discovery.telenet | nl
+iddiscovery | ID.telenet | nl
+natgeohd | National.Geographic.telenet | nl
+natgeowild | National.Geographic.Wild.telenet | nl
+natgeohdfr | National.Geographic.FR.telenet | fr
+e | E.Entertainment.telenet | nl
+# --- Belgian in French
+rtldistrict | RTL.District.telenet | fr
+belvision | Bel.RTL.telenet | fr
+ab4 | ABX.telenet | fr
+ln24 | LN24.telenet | fr
+canalz | Canal.Z.telenet | fr
+artebelgique | Arte.Belgique.telenet | fr
+tvbreizh | TV.Breizh.telenet | fr
+be1hd | Be.1.telenet | fr
+be1p1h | Be.1+1h.telenet | fr
+becinehd | Be.Cine.telenet | fr
+beserieshd | Be.Series.telenet | fr
+tlb | BX1.telenet | fr
+matele | MAtele.telenet | fr
+telesambre | Telesambre.telenet | fr
+tvlux | TV.Lux.telenet | fr
+notele | noTele.telenet | fr
+telemb | Tele.MB.telenet | fr
+antennec | ACTV.telenet | fr
+# --- Sport
+primesporthd | Play.Sports.1.telenet | nl
+sportinghd2 | Play.Sports.2.telenet | nl
+sporting3 | Play.Sports.3.telenet | nl
+sporting4 | Play.Sports.4.telenet | nl
+jplnl01 | DAZN.Pro.League.1.telenet | nl
+jplnl02 | DAZN.Pro.League.2.telenet | nl
+jplfr01 | DAZN.Pro.League.1.FR.telenet | fr
+jplfr02 | DAZN.Pro.League.2.FR.telenet | fr
+eurosporthd | Eurosport.1.telenet | nl
+eurosport2 | Eurosport.2.telenet | nl
+eurosportfr | Eurosport.1.FR.telenet | fr
+sport10 | Sport.10.telenet | nl
