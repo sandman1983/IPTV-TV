@@ -1,0 +1,82 @@
+name: EPG Look
+# Reading test only: publishes nothing.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - run: |
+          pip install -q --break-system-packages pillow
+          cat > /tmp/l.py <<'P'
+          import urllib.request, re, gzip, io, random, collections, base64, concurrent.futures as cf, xml.etree.ElementTree as ET
+          from PIL import Image, ImageDraw, ImageFile
+          random.seed(3)
+          B = "https://epgshare01.online/epgshare01/"
+          UA = {"User-Agent": "Mozilla/5.0"}
+          def get(u, n=-1, t=60):
+              with urllib.request.urlopen(urllib.request.Request(u.replace(" ", "%20"), headers=UA), timeout=t) as r: return r.read(n)
+          page = get(B).decode("utf-8", "replace")
+          files = sorted(set(re.findall(r'epg_ripper_[A-Za-z0-9_]+\.xml\.gz', page)))
+          print("ITEM FILES", len(files), " ".join(f[11:-7] for f in files))
+          COVERED = re.compile(r"^(ES|FR|UK|GB|PT|NL|BE|DE|ALL)\d*(_|$)")
+          todo = [f for f in files if not COVERED.match(f[11:-7])]
+          def size(u):
+              try:
+                  b = get(u, 400000, 25); p = ImageFile.Parser(); p.feed(b)
+                  if p.image: return u, p.image.size, b
+              except Exception as e: return u, None, None
+              return u, None, None
+          rows = []
+          def one(f):
+              name = f[11:-7]
+              try: raw = get(B + f, -1, 240)
+              except Exception as e: return name, "STOP " + repr(e)[:80], None
+              ch = set(); n = ic = desc = ep = cat = 0; last = ""; by = collections.defaultdict(list); multi = 0
+              try:
+                  for _, e in ET.iterparse(gzip.GzipFile(fileobj=io.BytesIO(raw))):
+                      if e.tag == "programme":
+                          n += 1; ch.add(e.get("channel")); last = max(last, (e.get("stop") or "")[:8])
+                          i = e.find("icon"); desc += bool(e.findtext("desc")); ep += e.find("episode-num") is not None; cat += e.find("category") is not None
+                          if i is not None and (i.get("src") or "").startswith("http"):
+                              ic += 1; l = by[e.get("channel")]
+                              if len(l) < 40: l.append(i.get("src"))
+                          e.clear()
+              except Exception as x: 
+                  if not n: return name, "STOP " + repr(x)[:80], None
+              want = []; seen = set(); cs = list(by); random.shuffle(cs)
+              while len(want) < 60 and any(by[c] for c in cs):
+                  for c in cs:
+                      if by[c] and len(want) < 60:
+                          u = by[c].pop(random.randrange(len(by[c])))
+                          if u not in seen: seen.add(u); want.append(u)
+              with cf.ThreadPoolExecutor(8) as p: r = list(p.map(size, want))
+              ok = [(u, s, b) for u, s, b in r if s]
+              def kind(s):
+                  q = s[0] / s[1]
+                  return "16:9" if 1.70 <= q <= 1.86 else "3:2/4:3" if 1.25 <= q < 1.70 else "portrait" if q < .95 else "square" if q < 1.25 else "wide"
+              k = collections.Counter(kind(s) for _, s, _ in ok); w = sorted(s[0] for _, s, _ in ok if kind(s) == "16:9")
+              host = collections.Counter(u.split("/")[2] for u, _, _ in ok).most_common(2)
+              txt = f"ch {len(ch)} withpic-ch {len(by)} prog {n} pic {100*ic//max(n,1)}% desc {100*desc//max(n,1)}% ep {100*ep//max(n,1)}% cat {100*cat//max(n,1)}% last {last} | opened {len(ok)}/{len(want)} 16:9 {100*k['16:9']//max(len(ok),1)}% {dict(k)} width {w[len(w)//2] if w else '-'} (min {w[0] if w else '-'}) {host}"
+              return name, txt, [b for u, s, b in ok if kind(s) == "16:9"][:7]
+          with cf.ThreadPoolExecutor(3) as p: res = list(p.map(one, todo))
+          good = []
+          for name, t, im in res:
+              print("ITEM", name, t, flush=True)
+              if im and int(re.search(r"16:9 (\d+)%", t)[1]) >= 40: good.append((name, im))
+          W = Image.new("RGB", (80 + 7 * 180, 104 * max(len(good), 1))); D = ImageDraw.Draw(W)
+          for y, (name, im) in enumerate(good):
+              D.text((4, y * 104 + 44), name)
+              for x, b in enumerate(im):
+                  try:
+                      p = ImageFile.Parser(); ImageFile.LOAD_TRUNCATED_IMAGES = True
+                      W.paste(Image.open(io.BytesIO(b)).convert("RGB").resize((176, 99)), (80 + x * 180, y * 104))
+                  except Exception: pass
+          o = io.BytesIO(); W.save(o, "JPEG", quality=62); s = base64.b64encode(o.getvalue()).decode()
+          for i in range(0, len(s), 3000): print("B64 S", s[i:i + 3000])
+          print("GOT end")
+          P
+          python3 /tmp/l.py
