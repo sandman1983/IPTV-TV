@@ -130,6 +130,14 @@ def main(out, previous=None):
         for t, p in (got[use] if use else {}).items():
             if not clean(p.get("title")) or p["stop"] <= max(p["start"], lo):
                 continue
+            if use.startswith("share:"):
+                for m in src:
+                    q = next((got[m][t + d] for d in (0, 60, -60, 120, -120, 300, -300) if t + d in got[m]), None) if m.startswith("magenta:") else None
+                    if q:
+                        p["desc"] = p["desc"] or q["desc"]
+                        p["sub"] = p["sub"] or q["sub"]
+                        if not p["episode"]:
+                            p["season"], p["episode"] = q["season"], q["episode"]
             if not use.startswith("blue:"):
                 n = names(p["title"])
                 pic = pics.get((n, names(p.get("sub")))) or pics.get((n, None))
