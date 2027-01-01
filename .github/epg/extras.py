@@ -8,7 +8,7 @@ A big guide that does not answer: its channels keep what the previous file had f
 import collections, copy, datetime as dt, gzip, io, os, re, sys, time, urllib.request
 import xml.etree.ElementTree as ET
 import france
-from grab import HEAD
+from grab import HEAD, decode
 
 LISTS = ("uk", "football", "extras")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -289,9 +289,6 @@ def football(e):
     for tag in ("title", "sub-title", "desc"):
         for x in e.findall(tag)[1:]:
             e.remove(x)
-    for x in e.iter():
-        if x.text and "\\u" in x.text:
-            x.text = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), x.text)
     title, sub, d = e.find("title"), (e.findtext("sub-title") or "").strip(), e.find("desc")
     whole, episode = (title.text or "").strip() if title is not None else "", ""
     m = re.match(r"(.+?) (?:T(\d{1,4}))?(?: ?E(\d{1,5}))?(?: · (.+))?$", whole, re.S)
@@ -330,11 +327,6 @@ def tidy(e, name):
     """What the big guide has but apps do not show: the episode numbers and, for the UK, the precise category."""
     if name in ("dobleM", "blue TV"):
         return                                  # already have them
-    for x in e.iter():
-        if x.text and "\\u" in x.text:         # "Fu\\u00dfball"
-            x.text = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), x.text)
-        if x.text and "\\n" in x.text:         # a line break written as two characters
-            x.text = re.sub(r"\s*(?:\\[nr])+\s*", " ", x.text).strip()
     s, n = repair(e) if name == "UK1" else (0, 0)
     if not n:
         s, n = numbers(e)
@@ -380,6 +372,9 @@ def main(out, previous=None):
         for i, l in p.items():
             if l:
                 for e in l.values():
+                    for x in e:
+                        if x.text and re.search(r"[&\\ÂÃ]", x.text):
+                            x.text = decode(x.text)
                     if name == "dobleM":
                         (doblem if i in lists["extras"] else football)(e)
                     else:

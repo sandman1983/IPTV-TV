@@ -39,6 +39,17 @@ def get(url, tries=3, text=False):
             time.sleep(2 * (n + 1))
 
 
+def decode(s):
+    """Characters the big guides wrote as codes: "&#039;", "\\u00f1", "\\n", "\\"", and accents read wrongly ("Ã±")."""
+    s = s or ""
+    for _ in range(2):                      # sometimes written twice: "&amp;#039;"
+        s = re.sub(r"&(?:#\d{1,6}|#x[0-9a-fA-F]{1,5}|[a-zA-Z]{2,8});", lambda m: html.unescape(m[0]), s)
+    s = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), s).encode("utf-16", "surrogatepass").decode("utf-16", "ignore")      # an emoji is two codes
+    s = re.sub(r"\s*(?:\\[nrt](?![a-z]{2}))+\s*|\s*(?:\\n)+\s*", " ", s)
+    s = re.sub(r"\\([\"'/]|$)", r"\1", s).strip()
+    return re.sub("[ÂÃ][\u0080-\u00bf]", lambda m: m[0].encode("latin-1").decode("utf-8"), s)
+
+
 def clean(s):
     return BAD.sub("", re.sub(r"\s+", " ", str(s or ""))).strip()
 

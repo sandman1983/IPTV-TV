@@ -8,6 +8,7 @@ A channel that does not answer keeps what the previous guide had. If most channe
 """
 import collections, concurrent.futures as cf, datetime as dt, gzip, html, json, os, re, sys, urllib.parse, urllib.request, uuid
 import xml.etree.ElementTree as ET
+from grab import decode
 from france import OFF, blue, clean, get, number, programme, stamp
 
 DAYS = 3
@@ -42,7 +43,7 @@ def names(t):
 
 def plain(t, most=1490):
     """epgshare writes line breaks as the two characters "\\n". The app cuts a description at 1500: a longer one ends here on a whole sentence."""
-    t = clean(re.sub(r"(?:\\[nrt])+", " ", t or ""))
+    t = clean(decode(t))
     if len(t) <= most:
         return t
     ends = [m.end() for m in re.finditer(r"(?<!\d)[.!?…][\"“”»)]*(?= )", t[:most + 1])]
@@ -155,7 +156,7 @@ def main(out, previous=None):
                     lent[cid] += 1
             if SOON.match(clean(p["title"])) or OFF.match(clean(p["title"])):
                 p = {"start": p["start"], "stop": p["stop"], "title": "Sendepause" if "pause" in p["title"] or "schluss" in p["title"] else clean(p["title"]), "pic": ""}
-            p.update(title=plain(p["title"]), sub=plain(p.get("sub")), desc=plain(p.get("desc")))
+            p.update(title=plain(p["title"]), sub=plain(p.get("sub")), desc=plain(p.get("desc")), genre=plain(p.get("genre")))
             keep[(cid, stamp(t))] = programme(cid, p, "de")
         if any(s in failed for s in src):           # the previous guide fills the holes, never over a programme read today
             new = [(e.get("start"), e.get("stop")) for k, e in keep.items() if k[0] == cid]
