@@ -1,0 +1,37 @@
+name: EPG Look
+# Reading test only: publishes nothing.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - run: |
+          pip install -q --break-system-packages pillow
+          cat > /tmp/l.py <<'P'
+          import urllib.request, json, datetime as dt, io, base64, collections
+          from PIL import Image, ImageDraw
+          def g(u, h={}): return urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0", **h}), timeout=40)
+          seen = collections.OrderedDict(); T = collections.Counter()
+          for d in range(0, 7):
+              day = dt.date.today() + dt.timedelta(d)
+              j = json.loads(g(f"https://awk.epgsky.com/hawk/linear/schedule/{day:%Y%m%d}/132,122", {"X-SkyOTT-Territory": "DE"}).read())
+              for s in j["schedule"]:
+                  for e in s["events"]:
+                      seen.setdefault(e.get("programmeuuid"), e["t"]); T[e["t"]] += 1
+          for t in T: print("ITEM T", t)
+          W = Image.new("RGB", (1280, 1000)); D = ImageDraw.Draw(W); n = bad = 0; sz = collections.Counter(); hs = collections.Counter()
+          for u, t in seen.items():
+              try:
+                  r = g(f"https://images.metadata.sky.com/pd-image/{u}/16-9/1280"); b = r.read(); im = Image.open(io.BytesIO(b)).convert("RGB"); sz[im.size] += 1; hs[hash(b)] += 1
+                  if n < 20 and hs[hash(b)] == 1:
+                      W.paste(im.resize((316, 178)), (n % 4 * 320, n // 4 * 200)); D.text((n % 4 * 320, n // 4 * 200 + 180), t[:50].encode("latin-1", "replace").decode("latin-1")); n += 1
+              except Exception as x: bad += 1; print("ITEM BAD", t[:60], x)
+          print("GOT", len(seen), "bad", bad, sz, "different", len(hs), hs.most_common(3))
+          o = io.BytesIO(); W.save(o, "JPEG", quality=60); s = base64.b64encode(o.getvalue()).decode()
+          for i in range(0, len(s), 3000): print("B64 S", s[i:i + 3000])
+          P
+          python3 /tmp/l.py
