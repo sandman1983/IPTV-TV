@@ -3566,14 +3566,19 @@ fun PlayerScreen(
             tick++
         }
     }
-    // Zapping : vignettes des chaînes voisines (Haut / Bas) et du programme suivant prêtes d'avance. Un petit délai : la chaîne
+    // Zapping : vignettes des chaînes voisines (Haut / Bas) prêtes d'avance, les deux que montre la barre d'info (en cours et
+    // « à suivre »), et les programmes suivants de la chaîne (Droite). Un petit délai : la chaîne
     // démarre d'abord, et un zapping rapide ne lance rien. Refait toutes les 10 min, quand les programmes ont changé.
     val picC = pendZap ?: c
     LaunchedEffect(picC.id, epg, nowMs / 600_000L) {
         delay(600)
         val urls = ArrayList<String>()
-        for (k in zapNear(channels.size, channels.indexOfFirst { it.id == picC.id })) epg.now(channels[k].epgId)?.icon?.let { urls.add(it) }
-        epg.upcoming(picC.epgId, 1).firstOrNull()?.icon?.let { urls.add(it) }
+        for (k in zapNear(channels.size, channels.indexOfFirst { it.id == picC.id })) {
+            val id = channels[k].epgId
+            epg.now(id)?.icon?.let { urls.add(it) }
+            epg.upcoming(id, 1).firstOrNull()?.icon?.let { urls.add(it) }
+        }
+        epg.upcoming(picC.epgId, 3).forEach { urls.add(it.icon) }
         PicPrefetch.run(lvCtx, urls.filter { it.isNotBlank() })
     }
     // Opening the mini player or the channel list hides the infobar for good (it must not come back when they close).
