@@ -40,6 +40,15 @@ def names(t):
     return re.sub(r"[^\w]+", " ", clean(t).lower().replace("ß", "ss")).strip()
 
 
+def plain(t, most=1490):
+    """epgshare writes line breaks as the two characters "\\n". The app cuts a description at 1500: a longer one ends here on a whole sentence."""
+    t = clean(re.sub(r"(?:\\[nrt])+", " ", t or ""))
+    if len(t) <= most:
+        return t
+    ends = [m.end() for m in re.finditer(r"[.!?…][\"“”»)]*(?= )", t[:most + 1])]
+    return t[:ends[-1]] if ends and ends[-1] > most // 2 else t[:most].rsplit(" ", 1)[0] + "…"
+
+
 def magenta(sid, day):
     """One day of one channel. None = no answer."""
     d = get(MAGENTA + urllib.parse.urlencode({"byId": sid, "byListingTime": f"{day}T00:00:00.000Z~{day + dt.timedelta(1)}T00:00:00.000Z", "byLocationId": GERMANY, "cid": str(uuid.uuid4())}))
@@ -146,6 +155,7 @@ def main(out, previous=None):
                     lent[cid] += 1
             if SOON.match(clean(p["title"])) or OFF.match(clean(p["title"])):
                 p = {"start": p["start"], "stop": p["stop"], "title": "Sendepause" if "pause" in p["title"] or "schluss" in p["title"] else clean(p["title"]), "pic": ""}
+            p.update(title=plain(p["title"]), sub=plain(p.get("sub")), desc=plain(p.get("desc")))
             keep[(cid, stamp(t))] = programme(cid, p, "de")
         if any(s in failed for s in src):           # the previous guide fills the holes, never over a programme read today
             new = [(e.get("start"), e.get("stop")) for k, e in keep.items() if k[0] == cid]

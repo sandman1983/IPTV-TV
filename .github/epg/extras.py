@@ -333,6 +333,8 @@ def tidy(e, name):
     for x in e.iter():
         if x.text and "\\u" in x.text:         # "Fu\\u00dfball"
             x.text = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), x.text)
+        if x.text and "\\n" in x.text:         # a line break written as two characters
+            x.text = re.sub(r"\s*(?:\\[nr])+\s*", " ", x.text).strip()
     s, n = repair(e) if name == "UK1" else (0, 0)
     if not n:
         s, n = numbers(e)
