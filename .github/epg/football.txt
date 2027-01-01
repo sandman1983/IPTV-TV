@@ -42,5 +42,9 @@ Sky.Sport.7.de
 Sky.Sport.8.de
 Sky.Sport.9.de
 Sky.Sport.10.de
+Sky.Sport.F1.de
+Sky.Sport.Golf.de
+Sky.Sport.Tennis.de
+Sky.Sport.Top.Event.de
 DAZN.1.de
 DAZN.2.de

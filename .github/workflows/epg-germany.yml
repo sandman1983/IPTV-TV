@@ -1,0 +1,40 @@
+name: EPG Germany
+# German guide, once a day, on its own "epg-germany" branch. Nothing to do with the app build or the Spanish guide.
+on:
+  schedule:
+    # At night (UTC), because GitHub can start hours late. The second and third only work if today's guide is not done yet.
+    - cron: "23 0 * * *"
+    - cron: "23 3 * * *"
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: epg-germany
+jobs:
+  grab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Previous guide
+        run: |
+          mkdir -p /tmp/old /tmp/new
+          if git fetch --depth 1 origin epg-germany; then git show FETCH_HEAD:germany.xml.gz > /tmp/old/germany.xml.gz || rm -f /tmp/old/germany.xml.gz; fi
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(TZ=UTC git log -1 --date=format-local:%F --format=%cd FETCH_HEAD 2>/dev/null)" = "$(date -u +%F)" ]; then echo "Already updated today."; echo "DONE=1" >> "$GITHUB_ENV"; fi
+      - name: Grab
+        if: env.DONE != '1'
+        run: python3 .github/epg/germany.py /tmp/new/germany.xml.gz /tmp/old/germany.xml.gz
+      # One single commit, replaced each day, so the repo does not grow.
+      - name: Publish
+        if: env.DONE != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd /tmp/new
+          git init -q -b epg-germany
+          git config user.name "epg-bot"
+          git config user.email "epg-bot@users.noreply.github.com"
+          git add germany.xml.gz
+          git commit -q -m "German guide $(date -u '+%Y-%m-%d %H:%M') UTC [skip ci]"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" epg-germany
