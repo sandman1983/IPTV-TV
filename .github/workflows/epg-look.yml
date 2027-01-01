@@ -1,0 +1,67 @@
+name: EPG Look
+# Reading test only: publishes nothing.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q --break-system-packages pillow
+          cat > .github/epg/look.py <<'P'
+          import base64, collections, datetime as dt, io, json, re, time, urllib.parse, urllib.request, uuid
+          from PIL import Image, ImageDraw
+          import france as F
+          def g(u):
+              for n in range(2):
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/120.0 Safari/537.36"}), timeout=90) as r: return r.read()
+                  except Exception as e: err = e
+              print("STOP", u[:140], str(err)[:80]); return b""
+          def sz(u):
+              try: im = Image.open(io.BytesIO(g(u))).convert("RGB"); return im.size, im
+              except Exception: return None, None
+          H = "https://feed.entertainment.tv.theplatform.eu/f/mdeprod/mdeprod-"; now = time.time(); d = dt.date.today()
+          ch = []
+          for s in range(1, 1000, 100):
+              e = json.loads(g(f"{H}channel-stations-main?lang=short-de&sort=dt%24displayChannelNumber&range={s}-{s+99}&cid={uuid.uuid4()}") or b"{}").get("entries") or []
+              for x in e:
+                  st = next(iter((x.get("stations") or {}).values()), {}); ch.append((x["id"].rsplit("/", 1)[1], x.get("dt$displayChannelNumber"), st.get("title"), x.get("dt$isRadio"), x.get("dt$quality") or st.get("dt$quality")))
+              if len(e) < 100: break
+          print("CHANNELS", len(ch)); print("LIST", "; ".join(f"{i}={n}={t}={q}" for i, n, t, r, q in ch if not r)[:16000])
+          ids = [c[0] for c in ch if not c[3]]; S = {}
+          def sched(ids, a, b):
+              q = urllib.parse.urlencode({"byId": "|".join(ids), "byListingTime": f"{a}T00:00:00Z~{b}T00:00:00Z", "byLocationId": "http://data.entertainment.tv.theplatform.eu/entertainment/data/Location/245991976396", "range": "1-100", "cid": str(uuid.uuid4())})
+              return json.loads(g(f"{H}all-channel-schedules?{q}") or b"{}").get("entries") or []
+          t = time.time()
+          for k in range(0, len(ids), 50):
+              for e in sched(ids[k:k+50], d, d + dt.timedelta(1)): S[e["id"].rsplit("/", 1)[1]] = e
+          print("DAY in", round(time.time() - t), "s; with progs", sum(bool(e.get("listings")) for e in S.values()), "missing", [(c[0], c[2]) for c in ch if not c[3] and not (S.get(c[0]) or {}).get("listings")][:80])
+          x = next(e for i, e in S.items() if e.get("listings") and "RTL" in str(dict((c[0], c[2]) for c in ch).get(i)))["listings"][3]; print("SAMPLE", json.dumps(x, ensure_ascii=False)[:5000])
+          A = [(c, l, l["program"]) for c in ch if c[0] in S for l in S[c[0]].get("listings") or [] if l.get("program")]; N = len(A); pc = lambda f: round(100 * sum(bool(f(p, l)) for _, l, p in A) / N)
+          print("ALL", N, "desc", pc(lambda p, l: p.get("description")), "pic", pc(lambda p, l: p.get("thumbnails")), "tags", pc(lambda p, l: p.get("tags")), "sub", pc(lambda p, l: p.get("secondaryTitle")), "ep", pc(lambda p, l: p.get("tvSeasonEpisodeNumber")))
+          print("THUMBKEYS", collections.Counter((k, v.get("width"), v.get("height")) for _, _, p in A for k, v in (p.get("thumbnails") or {}).items()).most_common(12))
+          print("TAGS", collections.Counter((t.get("scheme"), t.get("title")) for _, _, p in A for t in p.get("tags") or []).most_common(90))
+          for n in (3, 5, 7, 10):
+              e = sched(ids[:3], d + dt.timedelta(n), d + dt.timedelta(n + 1)); print("AHEAD", n, [len(z.get("listings") or []) for z in e])
+          cells = []
+          for nm in ("Das Erste", "RTL", "ProSieben", "VOX", "Sky Atlantic", "Sky Cinema Action", "13TH STREET", "Sky Nature", "GEO Television", "Nick Jr.", "TELE 5", "Sky Sport Bundesliga", "Sky Sport Premier League", "Sky Sport News", "SPORTDIGITAL FUSSBALL", "DAZN 1"):
+              c = next((c for c in ch if (c[2] or "").lower() == nm.lower() and (S.get(c[0]) or {}).get("listings")), None)
+              if not c: print("NO", nm); continue
+              L = [l for l in S[c[0]]["listings"] if l.get("program")]; z = []
+              for k, l in enumerate(L[len(L)//2:][:16:4]):
+                  p = l["program"]; v = sorted((p.get("thumbnails") or {}).values(), key=lambda v: -(v.get("width") or 0)); s, im = sz(v[0]["url"]) if v else (None, None); z.append(s)
+                  if k < 3: cells.append((nm, im, s, p.get("title")))
+                  print("EV", nm, "|", p.get("title"), "|", p.get("secondaryTitle"), "|", p.get("tvSeasonNumber"), p.get("tvSeasonEpisodeNumber"), "|", [t["title"] for t in p.get("tags") or []][:4], "|", (p.get("description") or "")[:70].replace("\n", " "), "|", s)
+          C = 6; W = Image.new("RGB", (C * 220, (len(cells) // C + 1) * 155), "gray"); dr = ImageDraw.Draw(W)
+          for k, (t, im, s, n) in enumerate(cells):
+              if im: im.thumbnail((216, 122)); W.paste(im, (k % C * 220, k // C * 155))
+              dr.text((k % C * 220 + 2, k // C * 155 + 124), f"{t} {s}\n{(n or '')[:34]}".encode("latin-1", "replace").decode("latin-1"), fill="white")
+          o = io.BytesIO(); W.save(o, "JPEG", quality=78); s = base64.b64encode(o.getvalue()).decode()
+          for n in range(0, len(s), 4000): print("B64", "S", s[n:n + 4000])
+          P
+          cd .github/epg && python3 look.py
