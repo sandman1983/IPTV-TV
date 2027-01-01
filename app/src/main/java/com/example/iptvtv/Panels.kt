@@ -775,15 +775,15 @@ fun PanelShell(
     val toolsLeft = side != null && sideTools && actions != null
     // Menu de gauche dessiné une seule fois par SNavFrame (il ne clignote plus en changeant de section) : ici, seulement la liste.
     val hosted = LocalSNavHosted.current && snav != null
-    val lines = LocalLines.current && !Th.atelier
+    val lines = !Th.atelier
     Row(Modifier.fillMaxSize()) {
         if (!two) {
             Box(Modifier.weight(0.48f).fillMaxHeight().background(Th.scrim))
             Box(Modifier.width(1.dp).fillMaxHeight().rule(Th.divider))
         } else if (!hosted) {
             // Deux colonnes : la vidéo reste visible à gauche et se fond dans le panneau.
-            Box(Modifier.weight(1f).fillMaxHeight().background(sideVeil()))
-            Column(Modifier.width(196.dp).fillMaxHeight().background(Th.guideBg).padding(start = 14.dp, end = 10.dp, top = 28.dp)) {
+            Box(Modifier.weight(1f).fillMaxHeight().background(sideVeil(setBg())))
+            Column(Modifier.width(196.dp).fillMaxHeight().background(setBg()).padding(start = 14.dp, end = 10.dp, top = 28.dp)) {
                 if (snav?.head != null) Box(Modifier.padding(start = 6.dp, bottom = 16.dp)) { snav.head?.invoke() }
                 else Text(tr(if (snav != null) "Settings" else if (toolsLeft) "Tools" else side!!.label), color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
                 if (snav != null) {
@@ -809,7 +809,7 @@ fun PanelShell(
             Box(Modifier.width(1.dp).fillMaxHeight().rule(Th.divider))
         }
         Row(
-            (if (!two) Modifier.weight(0.52f) else if (hosted) Modifier.fillMaxWidth() else Modifier.width(400.dp)).fillMaxHeight().background(if (lines) setBg() else Th.guideBg)
+            (if (!two) Modifier.weight(0.52f) else if (hosted) Modifier.fillMaxWidth() else Modifier.width(400.dp)).fillMaxHeight().background(setBg())
         ) {
             Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, end = 16.dp, top = 28.dp)) {
                 if (title.isNotEmpty()) {
@@ -985,7 +985,7 @@ fun SNavFrame(snav: SNav?, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalSNav provides snav) {
         Row(Modifier.fillMaxSize()) {
             // La vidéo reste visible à gauche et se fond dans le panneau.
-            val bg = if (LocalLines.current && !Th.atelier) setBg() else Th.guideBg
+            val bg = setBg()
             Box(Modifier.weight(1f).fillMaxHeight().background(sideVeil(bg)))
             Column(Modifier.width(196.dp).fillMaxHeight().background(bg).padding(start = 14.dp, end = 10.dp, top = 28.dp)) {
                 val h = snav.head
@@ -1005,7 +1005,7 @@ fun SNavFrame(snav: SNav?, content: @Composable () -> Unit) {
 fun PanelDialogHost(onBack: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         // Une fenêtre ouverte depuis un panneau à sections (ex. éditeur de chaîne depuis les réglages) dessine ses propres colonnes.
-        CompositionLocalProvider(LocalSNavHosted provides false, LocalLines provides false) { content() }
+        CompositionLocalProvider(LocalSNavHosted provides false) { content() }
     }
 }
 
@@ -1056,8 +1056,8 @@ fun PItem(
     val co = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     val mem = LocalPMem.current
     val edge = LocalEdgeScroll.current
-    // Réglages : ligne simple, sans case (Lines.kt).
-    val line = LocalLines.current && !Th.atelier
+    // Dans un panneau : ligne simple, sans case (Lines.kt).
+    val line = pl != null && !Th.atelier
     val lineIx = LocalLineIx.current
     val gapV = if (line) 1.dp else 3.dp
     if (line && pl != null && lineIx >= 0) androidx.compose.runtime.SideEffect { if (pl.rows[lineIx] != true) pl.rows[lineIx] = true }
@@ -1086,7 +1086,7 @@ fun PItem(
         // Pages qui glissent : c'est la liste qui se place (PanelList.aim), jamais le système.
         (if (pl != null && pl.glide && !edge) ownBarScroll(pl.bar) else Modifier).fillMaxWidth()
             .then(if (line && pl != null) Modifier.drawBehind {
-                if (lineAbove(lineIx, pl.rows, pl.lineFoc)) drawRect(Th.w(0x22), androidx.compose.ui.geometry.Offset(12.dp.toPx(), 0f), androidx.compose.ui.geometry.Size(size.width - 24.dp.toPx(), 1f.coerceAtLeast(0.5.dp.toPx())))
+                if (lineAbove(lineIx, pl.rows, pl.lineFoc)) drawRect(Th.w(0x52), androidx.compose.ui.geometry.Offset(12.dp.toPx(), 0f), androidx.compose.ui.geometry.Size(size.width - 24.dp.toPx(), 1.dp.toPx()))
             } else Modifier)
             .padding(vertical = gapV).clip(RoundedCornerShape(9.dp))
             .focusRequester(fr)
@@ -1353,7 +1353,7 @@ fun PButton(label: String, onClick: () -> Unit, autoFocus: Boolean = false) {
 private fun NotALine() {
     val pl = LocalPanelList.current
     val ix = LocalLineIx.current
-    if (LocalLines.current && pl != null && ix >= 0) androidx.compose.runtime.SideEffect { if (pl.rows[ix] != false) pl.rows[ix] = false }
+    if (pl != null && ix >= 0) androidx.compose.runtime.SideEffect { if (pl.rows[ix] != false) pl.rows[ix] = false }
 }
 
 @Composable
@@ -2913,7 +2913,7 @@ fun SettingsHub(
         try { park.requestFocus() } catch (e: Exception) { }
         if (!parkOn[1]) parkOn[0] = false
     }
-    CompositionLocalProvider(LocalPMem provides pmem, LocalEdgeScroll provides true, LocalLines provides true) { SNavFrame(snav) {
+    CompositionLocalProvider(LocalPMem provides pmem, LocalEdgeScroll provides true) { SNavFrame(snav) {
     Box(
         Modifier.size(1.dp).focusRequester(park)
             .onFocusChanged {

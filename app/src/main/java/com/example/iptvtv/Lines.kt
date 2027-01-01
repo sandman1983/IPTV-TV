@@ -6,9 +6,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 
-// Réglages en lignes simples : on les lit, on ne les choisit pas des yeux comme des chaînes. Pas de case autour de chaque
+// Panneaux (réglages, audio, édition…) en lignes simples : on les lit, on ne les choisit pas des yeux comme des cartes. Pas de case autour de chaque
 // réglage, seule la ligne choisie a son cadre ; un trait fin entre deux lignes du même groupe. Caravage garde ses cases.
-val LocalLines = compositionLocalOf { false }
 
 // Place d'une ligne dans sa liste (-1 : inconnue), pour savoir si celle du dessus est aussi un réglage ou un titre de groupe.
 val LocalLineIx = compositionLocalOf { -1 }

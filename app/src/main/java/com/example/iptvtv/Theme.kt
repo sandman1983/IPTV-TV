@@ -703,8 +703,8 @@ fun androidx.compose.ui.Modifier.glassEdge(shape: androidx.compose.ui.graphics.S
 
 // Fondus derrière la barre d'info, le mini lecteur et les listes latérales (Recent, lecteur d'un match) :
 // longue pente douce, moins sombre, sans bord visible sur la vidéo.
-// Fond des réglages : plus plein que les autres panneaux, un sous-titre ou un logo de la vidéo ne passe plus sous les textes.
-fun setBg(): Color = Th.guideBg.copy(alpha = 0.96f)
+// Fond des panneaux : plus plein que le guide, un sous-titre ou un logo de la vidéo ne passe plus sous les textes.
+fun setBg(): Color = if (Th.atelier) Th.guideBg else Th.guideBg.copy(alpha = 0.96f)
 // Panneau à droite (réglages, recherche, outils) : l'image se fond dans le panneau. Neon : seulement près du panneau.
 fun sideVeil(bg: Color = Th.guideBg): androidx.compose.ui.graphics.Brush =
     if (Th.deep) androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 0.66f to Color.Transparent, 0.88f to bg.copy(alpha = 0.4f), 1f to bg)
