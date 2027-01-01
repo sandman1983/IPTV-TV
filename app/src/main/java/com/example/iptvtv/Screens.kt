@@ -883,18 +883,13 @@ fun ChannelPanel(
                 }
             }
         }
-        if (!cols) Box(Modifier.weight(1f).fillMaxHeight()) {
-            Column(Modifier.fillMaxSize().padding(24.dp)) {
+        if (!cols) BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+            // Même grille que les tuiles des chaînes (8 dp de marge, 3 dp autour de chaque tuile) : « À suivre » va du haut
+            // de la 7e au bas de la 9e.
+            val upBoxH = (maxHeight - 16.dp) / ListRule.ROWS * 3 - 6.dp
+            Column(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 110.dp)) {
-                if (fc.icon.isNotBlank()) {
-                    AsyncImage(
-                        model = fc.icon, contentDescription = null, colorFilter = invFilter(fc.invert),
-                        modifier = Modifier.size(72.dp, 48.dp).logoPlate(), contentScale = ContentScale.Fit,
-                        alignment = Alignment.CenterStart
-                    )
-                    Spacer(Modifier.width(14.dp))
-                }
-                // À côté du logo : une ligne de moins au-dessus du titre, pour la description.
+                // Avant le logo : aligné avec le titre et « À suivre », et tous les logos partent du même endroit.
                 if (shownP != null) {
                     Row(
                         Modifier.clip(RoundedCornerShape(4.dp))
@@ -908,6 +903,14 @@ fun ChannelPanel(
                             fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1
                         )
                     }
+                    Spacer(Modifier.width(14.dp))
+                }
+                if (fc.icon.isNotBlank()) {
+                    AsyncImage(
+                        model = fc.icon, contentDescription = null, colorFilter = invFilter(fc.invert),
+                        modifier = Modifier.size(72.dp, 48.dp).logoPlate(), contentScale = ContentScale.Fit,
+                        alignment = Alignment.CenterStart
+                    )
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -965,7 +968,7 @@ fun ChannelPanel(
                 val upGold = if (ltUp) Color(0xFF8A6100) else GOLD
                 val boxScale by animateFloatAsState(if (browsing) 1.03f else 1f, label = "upBox")
                 Column(
-                    Modifier.fillMaxWidth().graphicsLayer { scaleX = boxScale; scaleY = boxScale }
+                    Modifier.fillMaxWidth().then(if (Th.upList) Modifier.height(upBoxH) else Modifier).graphicsLayer { scaleX = boxScale; scaleY = boxScale }
                         .clip(RoundedCornerShape(14.dp))
                         // Même fond sombre et même liseré au repos et quand on le parcourt : seul le léger agrandissement le signale.
                         .background(TILE_DARK)
@@ -994,10 +997,9 @@ fun ChannelPanel(
                     }
                     Spacer(Modifier.height(if (Th.upList) 2.dp else 8.dp))
                     if (Th.upList) {
-                    LazyColumn(
-                        state = upState, modifier = Modifier.fillMaxWidth().height((minOf(ups.size, 5) * 24).dp),
-                        verticalArrangement = Arrangement.spacedBy(1.dp)
-                    ) {
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val upRow = maxHeight / 5
+                    LazyColumn(state = upState, modifier = Modifier.fillMaxSize()) {
                         itemsIndexed(ups) { i, u ->
                             val sel = i == upIdx
                             val mins = ((u.stop - u.start) / 60000L).toInt()
@@ -1005,7 +1007,7 @@ fun ChannelPanel(
                             val hasR = recs.any { it.id == "${fc.id}_${u.start}_rec" && (it.state == "scheduled" || it.state == "recording") }
                             val hasM = recs.any { it.id == "${fc.id}_${u.start}_rem" && it.state == "scheduled" }
                             Row(
-                                Modifier.fillMaxWidth().height(23.dp).clip(RoundedCornerShape(7.dp))
+                                Modifier.fillMaxWidth().height(upRow).padding(bottom = 1.dp).clip(RoundedCornerShape(7.dp))
                                     .background(if (sel) (if (Th.solidFocus) Th.focusBg else if (ltUp) Color(0x14000000) else Th.lift(0x22)) else Color.Transparent)
                                     .then(if (sel) Modifier.glassFrame(RoundedCornerShape(7.dp), width = 2.dp) else Modifier)
                                     .padding(horizontal = 8.dp),
@@ -1026,6 +1028,7 @@ fun ChannelPanel(
                                 Text(durTxt, color = if (sel && Th.solidFocus) Th.focusSub else upSub, fontSize = 12.sp, maxLines = 1, softWrap = false)
                             }
                         }
+                    }
                     }
                     } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
