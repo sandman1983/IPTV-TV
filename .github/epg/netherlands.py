@@ -9,6 +9,7 @@ What does not answer keeps what the previous guide had. If most channels fail, t
 import collections, concurrent.futures as cf, datetime as dt, gzip, json, os, re, sys, urllib.error, urllib.parse, urllib.request, time
 from zoneinfo import ZoneInfo
 import xml.etree.ElementTree as ET
+from finish import finish
 from france import clean, number, programme, raw, size, stamp
 
 DAYS, SPORT_DAYS = 3, 7
@@ -146,6 +147,7 @@ def main(out, previous=None):
     order = {cid: n for n, (_, cid) in enumerate(chans)}
     for k in sorted(keep, key=lambda k: (order[k[0]], k[1])):
         tv.append(keep[k])
+    finish(tv)
     with gzip.open(out, "wb", 9) as f:
         f.write(ET.tostring(tv, encoding="utf-8", xml_declaration=True))
     print(f"{out}: {os.path.getsize(out) // 1024} KB")

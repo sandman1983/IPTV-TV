@@ -18,3 +18,5 @@ Used when a programme has no photo of its own. Cropped to 16:9 and reduced to 64
 - `stadium.jpg`: [Drone Still 1.jpg](https://commons.wikimedia.org/wiki/File:Drone_Still_1.jpg), Lovemusicgermany, CC BY-SA 4.0 (Portuguese guide, DAZN with nothing on)
 
 `coran.jpg`: the picture that SNRT uses for its own Quran programmes.
+
+`night.jpg`, `night-kids.jpg`, `shopping.jpg`: drawn for this project (nothing on, nothing on for children's channels, teleshopping). To change one, upload another 16:9 picture with the same name.

@@ -8,6 +8,7 @@ A big guide that does not answer: its channels keep what the previous file had f
 import collections, copy, datetime as dt, gzip, io, json, os, re, sys, time, urllib.request
 import xml.etree.ElementTree as ET
 import france
+from finish import finish
 from grab import HEAD, clean, decode
 
 LISTS = ("uk", "football", "extras")
@@ -481,6 +482,8 @@ def main(out, previous=None):
             for st in sorted(progs[i], key=when):
                 progs[i][st].tail = "\n"
                 tv.append(progs[i][st])
+        if k != "extras":
+            finish(tv)
         f = os.path.join(out, k + ".xml.gz")
         with gzip.open(f, "wb", 9) as z:
             z.write(ET.tostring(tv, encoding="utf-8", xml_declaration=True))
