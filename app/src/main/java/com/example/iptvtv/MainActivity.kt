@@ -3566,6 +3566,16 @@ fun PlayerScreen(
             tick++
         }
     }
+    // Zapping : vignettes des chaînes voisines (Haut / Bas) et du programme suivant prêtes d'avance. Un petit délai : la chaîne
+    // démarre d'abord, et un zapping rapide ne lance rien. Refait toutes les 10 min, quand les programmes ont changé.
+    val picC = pendZap ?: c
+    LaunchedEffect(picC.id, epg, nowMs / 600_000L) {
+        delay(600)
+        val urls = ArrayList<String>()
+        for (k in zapNear(channels.size, channels.indexOfFirst { it.id == picC.id })) epg.now(channels[k].epgId)?.icon?.let { urls.add(it) }
+        epg.upcoming(picC.epgId, 1).firstOrNull()?.icon?.let { urls.add(it) }
+        PicPrefetch.run(lvCtx, urls.filter { it.isNotBlank() })
+    }
     // Opening the mini player or the channel list hides the infobar for good (it must not come back when they close).
     LaunchedEffect(mini, panel) { if (mini || panel) { show = false; evIdx = -1 } }
     // Le mini lecteur reste ouvert pendant une pause.

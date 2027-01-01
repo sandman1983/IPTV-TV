@@ -13,6 +13,10 @@ import kotlinx.coroutines.sync.withPermit
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 
+// Chaînes où mène le prochain appui sur Haut ou Bas, la plus proche d'abord (la liste tourne en rond, comme le zapping).
+internal fun zapNear(n: Int, i: Int): List<Int> =
+    if (i !in 0 until n) emptyList() else listOf(1, -1, 2, -2).map { (i + it + 2 * n) % n }.filter { it != i }.distinct()
+
 // Préchargement discret des vignettes (comme Netflix / Google TV) : les images qu'on va probablement voir
 // sont mises sur le disque avant que la sélection n'arrive.
 // Limites : 3 téléchargements à la fois pour toute l'app, images déjà sur le disque ignorées,
