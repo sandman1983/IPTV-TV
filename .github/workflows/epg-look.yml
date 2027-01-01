@@ -1,0 +1,29 @@
+name: EPG Look
+# Reading test only: publishes nothing.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - run: |
+          cat > /tmp/l.py <<'P'
+          import urllib.request, json, datetime as dt
+          S = {"132":"DAZN 1","3027":"DAZN 1b","9246":"DAZN 1c","122":"DAZN 2","3028":"DAZN 2b","9247":"DAZN 2c","268":"Sky Sport 1"}
+          for d in (0, 1, 2, 6):
+              day = dt.date.today() + dt.timedelta(d)
+              try:
+                  r = urllib.request.urlopen(urllib.request.Request(f"https://awk.epgsky.com/hawk/linear/schedule/{day:%Y%m%d}/{','.join(S)}", headers={"X-SkyOTT-Territory": "DE", "User-Agent": "Mozilla/5.0"}), timeout=40)
+                  j = json.loads(r.read()); print("GOT", day, r.status, [(s["sid"], len(s["events"])) for s in j["schedule"]])
+                  n = 0
+                  for s in j["schedule"]:
+                      for e in s["events"]:
+                          if d in (1, 2) and s["sid"] in ("132", "122", "3027", "3028", "268") or n < 1:
+                              n += 1; print("ITEM", S.get(s["sid"]), dt.datetime.utcfromtimestamp(e["st"]).strftime("%d %H:%M"), e["d"] // 60, "|", e.get("t"), "|", (e.get("sy") or "")[:150], "|", e.get("programmeuuid", "")[:8])
+                  if d == 1: print("ITEM FULL", json.dumps(j["schedule"][0]["events"][3], ensure_ascii=False)[:900])
+              except Exception as e: print("STOP", day, repr(e))
+          P
+          python3 /tmp/l.py
