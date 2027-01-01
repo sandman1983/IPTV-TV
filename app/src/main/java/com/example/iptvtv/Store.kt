@@ -437,6 +437,19 @@ fun newCatName(g: Cfg, name: String, existing: Collection<String>): String {
     return n
 }
 
+// Catégorie renommée : elle garde son pays. Souvent il n'était lisible que dans l'ancien nom (« NL | Sport » -> « Sport ») ;
+// sans ça, « BE | Sport » renommée pareil tombait dans la même catégorie. Même nom, même pays : réunies, comme avant.
+// Rend le nom à utiliser et le pays à noter (null : rien à noter, le nom suffit ou le pays est inconnu).
+fun renamedCat(g: Cfg, from: String, to: String, existing: Collection<String>): Pair<String, String?> {
+    val set = g.catCountry[from]?.takeIf { it.isNotBlank() }
+    val co = set ?: detectCountry(to).takeIf { it != "OTHER" } ?: detectCountry(from)
+    if (set == null && co == "OTHER") return to to null
+    val have = existing.toHashSet().apply { addAll(g.cats); remove(from) }
+    var n = to
+    while (n in have && countryOf(n, g) != co) n += "\u200B"
+    return n to (if (set != null || detectCountry(n) != co) co else null)
+}
+
 // Une catégorie créée pendant qu'un pays est choisi rejoint ce pays.
 fun withCountry(g: Cfg, name: String): Cfg =
     if (g.country.isNotEmpty() && countryOf(name, g) != g.country) g.copy(catCountry = g.catCountry + (name to g.country)) else g

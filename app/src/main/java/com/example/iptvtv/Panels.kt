@@ -2316,10 +2316,12 @@ fun CategoryEditor(
         val ns = names.toHashSet()
         onCfg(cfg.copy(ov = setOvMany(cfg.ov, all.filter { it.cat in ns }) { it.copy(hidden = hide) }))
     }
-    fun rename(from: String, to: String) {
+    fun rename(from: String, name: String) {
+        val (to, co) = renamedCat(cfg, from, name, all.map { it.cat }.distinct())
         val ov = setOvMany(cfg.ov, all.filter { it.cat == from }) { it.copy(cat = to) }
         val cc = HashMap(cfg.catCountry)
-        cc.remove(from)?.let { cc[to] = it }
+        cc.remove(from)
+        if (co != null) cc[to] = co
         onCfg(cfg.copy(ov = ov, cats = cfg.cats.map { if (it == from) to else it }.distinct(), catCountry = cc,
             footOnly = cfg.footOnly.map { if (it == from) to else it }.distinct(),
             lockCats = cfg.lockCats.map { if (it == from) to else it }.distinct(),
@@ -2407,7 +2409,7 @@ fun CategoryEditor(
                 }
             }
             "edit" -> PanelShell("Edit category", { back() }, false) {
-                item { PItem("Rename", own(cur), { text = cur; page = "rename" }, autoFocus = true) }
+                item { PItem("Rename", own(cur), { text = cur.replace("\u200B", ""); page = "rename" }, autoFocus = true) }
                 item { PItem("Restore original name", "Undo renaming", { restore(cur); onClose() }) }
                 item { PItem("Show all channels", "Make every channel of this category visible", { setHidden(listOf(cur), false) }) }
                 // Visible seulement dans Football : ses chaînes servent aux matchs (Watch on…), nulle part ailleurs.
@@ -2426,7 +2428,7 @@ fun CategoryEditor(
                 actions = {
                     PButton("Save", {
                         val v = text.trim()
-                        if (v.isNotBlank() && v != cur) { rename(cur, v); onClose() } else page = "edit"
+                        if (v.isNotBlank() && v != cur.replace("\u200B", "")) { rename(cur, v); onClose() } else page = "edit"
                     })
                     PButton("Cancel", { page = "edit" })
                 }
