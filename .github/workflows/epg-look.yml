@@ -1,0 +1,57 @@
+name: EPG Look
+# Reading test only: publishes nothing.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q --break-system-packages pillow
+          cat > .github/epg/look.py <<'P'
+          import base64, collections, concurrent.futures as cf, datetime as dt, gzip, io, re, sys, time, urllib.request, xml.etree.ElementTree as E
+          from PIL import Image, ImageDraw
+          import france as F
+          def g(u):
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/120.0 Safari/537.36"}), timeout=90) as r: return r.read(), r.headers.get("Last-Modified")
+              except Exception as e: return b"", str(e)[:60]
+          def sz(u):
+              b, _ = g(u)
+              try: im = Image.open(io.BytesIO(b)).convert("RGB"); return im.size, im
+              except Exception: return None, None
+          now = time.time(); T = lambda s: dt.datetime.strptime(s, "%Y%m%d%H%M%S %z").timestamp()
+          b, lm = g("https://epgshare01.online/epgshare01/epg_ripper_DE1.xml.gz"); print("DE1", len(b), lm)
+          A = collections.defaultdict(list)
+          for p in E.fromstring(gzip.decompress(b)).iter("programme"): A[p.get("channel")].append(p)
+          allp = [p for l in A.values() for p in l]; n = len(allp); pc = lambda f, l=allp: round(100 * sum(bool(f(p)) for p in l) / max(len(l), 1))
+          print("DE1 all: channels", len(A), "progs", n, "pic", pc(lambda p: p.find("icon") is not None), "desc", pc(lambda p: p.findtext("desc")), "cat", pc(lambda p: p.findtext("category")), "ep", pc(lambda p: p.find("episode-num") is not None), "sub", pc(lambda p: p.findtext("sub-title")))
+          print("IDS", ", ".join(f"{c}:{pc(lambda p: p.find('icon') is not None, l)}" for c, l in sorted(A.items()))[:7000])
+          cells = []; want = {"ARD|Das.?Erste": "25", "^ZDF.de|^ZDF.HD": "656", "^RTL.de|^RTL.HD": "360", "^SAT": "375", "^Pro.?Sieben(.HD)?.de": "322", "^VOX(.HD)?.de": "651", "^Kabel.?Eins(.HD)?.de": "226", "^SUPER.?RTL|^Super": "411", "^Sky.Sport.Bundesliga.de": "1962", "^Sky.Sport.News": "1033", "^SPORT1.de": "", "^DAZN.1": "1452"}
+          for rx, sid in want.items():
+              c = next((c for c in sorted(A) if re.search(rx, c, re.I)), None)
+              if c:
+                  l = [p for p in A[c] if T(p.get("stop")) > now]; S = collections.Counter()
+                  for k, p in enumerate(l[:40:5]):
+                      i = p.find("icon"); s, im = sz(i.get("src")) if i is not None else (None, None); S[s] += 1
+                      if k < 3: cells.append((f"epgshare {c}", im, p.findtext("title")))
+                  print("==DE1", c, len(l), "till", l and dt.datetime.utcfromtimestamp(max(T(p.get("stop")) for p in l)), "pic", pc(lambda p: p.find("icon") is not None, l), "desc", pc(lambda p: p.findtext("desc"), l), "cat", pc(lambda p: p.findtext("category"), l), "ep", pc(lambda p: p.find("episode-num") is not None, l), dict(S), [(p.findtext("title"), p.findtext("sub-title"), p.findtext("category")) for p in l[1:3]])
+              if sid:
+                  d = dt.date.today(); l = [x for k in range(3) for x in F.blue(sid, d + dt.timedelta(k)) or [] if x["stop"] > now]; S = collections.Counter()
+                  for k, x in enumerate(l[:40:5]):
+                      s, im = sz(x["pic"]) if x["pic"] else (None, None); S[s] += 1
+                      if k < 3: cells.append((f"blue {sid} {rx[:14]}", im, x["title"]))
+                  print("==BLUE", sid, rx, len(l), "till", l and dt.datetime.utcfromtimestamp(max(x["stop"] for x in l)), "pic", pc(lambda x: x["pic"], l), "desc", pc(lambda x: x["desc"], l), "cat", pc(lambda x: x["genre"], l), "ep", pc(lambda x: x["episode"], l), dict(S), [(x["title"], x["sub"], x["genre"]) for x in l[1:3]])
+          C = 6; W = Image.new("RGB", (C * 220, (len(cells) // C + 1) * 155), "gray"); dr = ImageDraw.Draw(W)
+          for k, (t, im, n) in enumerate(cells):
+              s = None
+              if im: s = im.size; im.thumbnail((216, 122)); W.paste(im, (k % C * 220, k // C * 155))
+              dr.text((k % C * 220 + 2, k // C * 155 + 124), f"{t} {s}\n{(n or '')[:34]}".encode("latin-1", "replace").decode("latin-1"), fill="white")
+          o = io.BytesIO(); W.save(o, "JPEG", quality=78); s = base64.b64encode(o.getvalue()).decode()
+          for n in range(0, len(s), 4000): print("B64", "S", s[n:n + 4000])
+          P
+          cd .github/epg && python3 look.py
