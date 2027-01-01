@@ -459,6 +459,17 @@ fun ChannelPanel(
         }
     }
     val shownP: Prog? = if (upIdx in ups.indices) ups[upIdx] else fp
+    // Vignettes prêtes d'avance : chaînes voisines (Haut / Bas), puis programmes suivants de la chaîne choisie (comme « La page »).
+    val pfCtx = LocalContext.current
+    LaunchedEffect(focused.id, list, epg, nowMs / 600_000L) {
+        delay(120)
+        val i = list.indexOfFirst { it.id == focused.id }
+        if (i >= 0) PicPrefetch.run(pfCtx, listNear(list.size, i, i, 3).mapNotNull { epg.now(list[it].epgId)?.icon }.filter { it.isNotBlank() })
+    }
+    LaunchedEffect(fc.id, upIdx, ups) {
+        delay(200)
+        PicPrefetch.run(pfCtx, ups.drop((upIdx + 1).coerceAtLeast(0)).take(3).map { it.icon }.filter { it.isNotBlank() })
+    }
     var shown by remember { mutableStateOf(false) }
     val fidNow by rememberUpdatedState(fid)
     val listNow0 by rememberUpdatedState(list)

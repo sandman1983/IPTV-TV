@@ -17,6 +17,10 @@ import java.util.concurrent.ConcurrentHashMap
 internal fun zapNear(n: Int, i: Int): List<Int> =
     if (i !in 0 until n) emptyList() else listOf(1, -1, 2, -2).map { (i + it + 2 * n) % n }.filter { it != i }.distinct()
 
+// Liste (sans tourner en rond) : k lignes après et avant celles déjà visibles (from..to), la plus proche d'abord.
+internal fun listNear(n: Int, from: Int, to: Int, k: Int): List<Int> =
+    (1..k).flatMap { listOf(to + it, from - it) }.filter { it in 0 until n }
+
 // Préchargement discret des vignettes (comme Netflix / Google TV) : les images qu'on va probablement voir
 // sont mises sur le disque avant que la sélection n'arrive.
 // Limites : 3 téléchargements à la fois pour toute l'app, images déjà sur le disque ignorées,

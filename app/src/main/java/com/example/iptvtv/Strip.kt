@@ -137,6 +137,14 @@ fun ChannelStrip(
     fun chipOfCat() = chips.indexOf(cat).coerceAtLeast(0)
 
     val ls = rememberLazyListState(initialFirstVisibleItemIndex = (selIdx - 2).coerceAtLeast(0))
+    // Images des cartes juste hors de l'écran, des deux côtés : elles arrivent déjà avec leur image.
+    LaunchedEffect(selId, list, epg, nowMs / 600_000L) {
+        delay(150)
+        val v = ls.layoutInfo.visibleItemsInfo
+        val a = v.firstOrNull()?.index ?: selIdx
+        val b = v.lastOrNull()?.index ?: selIdx
+        if (a >= 0) PicPrefetch.run(pfCtx, listNear(list.size, a, b, 4).mapNotNull { epg.now(list[it].epgId)?.icon }.filter { it.isNotBlank() })
+    }
     val cs = rememberLazyListState()
     val chipBar = remember { BarGlide() }   // glissement de la barre (le même que le football)
     // Sélection « Sky Glass » : un seul cadre qui glisse d'une carte à l'autre. La carte choisie est centrée
