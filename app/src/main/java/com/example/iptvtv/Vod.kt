@@ -1407,11 +1407,11 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     // sans attendre que le catalogue (des milliers de titres) soit relu.
     val coPrefs = remember { ctx.getSharedPreferences("vod_ui", 0) }
     val savedCo = remember(kind) { coPrefs.getString("co_$kind", "").orEmpty().split(",").filter { it.isNotBlank() } }
-    val countries = remember(catalog, cfg.catCountry, VodPrefs.cc) {
-        if (catalog == null) savedCo
+    val countries = remember(catalog, cfg.catCountry, cfg.coOrder, VodPrefs.cc) {
+        if (catalog == null) coSorted(savedCo, cfg.coOrder)
         else {
             val has = catalog?.cats.orEmpty().filter { it.src in srcIds }.map { vodCountry(it, cfg, VodPrefs.cc) }.toHashSet()
-            countryOrder(has)
+            countryOrder(has, cfg)
         }
     }
     LaunchedEffect(countries, catalog != null) {

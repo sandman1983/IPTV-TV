@@ -2688,6 +2688,8 @@ fun SettingsHub(
                 catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; bkErr = e.message.orEmpty(); emptyList() }
         }
     }
+    // Pays qui ont des chaînes visibles, dans l'ordre de l'app (l'ordre choisi s'applique ensuite).
+    val coShown = remember(all, cfg.catCountry) { countriesPresent(all.filter { !it.hidden }, cfg.copy(coOrder = emptyList())) }
     // Pays choisi pour la playlist exportée (« » : tous).
     var m3uCo by remember { mutableStateOf("") }
     val m3uExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri ->
@@ -2799,6 +2801,7 @@ fun SettingsHub(
             "guide_ren" -> page = "guide_menu"
             "applylist" -> if (!clBusy) page = "channels"
             "m3u_co" -> page = "channels"
+            "co_order" -> if (moving.isNotEmpty()) moving = "" else page = "channels"
             "chlist", "newcat", "delhidden" -> page = "channels"
             "city" -> page = "display"
             "recs", "series" -> page = "dvr"
@@ -2882,7 +2885,7 @@ fun SettingsHub(
     val sec = when {
         page in listOf("sources", "sync", "setup") || page.startsWith("src_") -> "sources"
         page == "guides" || page.startsWith("guide_") || page == "pick_gdays" -> "guides"
-        page in listOf("channels", "logos", "logo_link", "logo_pack", "delhidden", "newcat", "chlist", "applylist", "m3u_co") -> "channels"
+        page in listOf("channels", "logos", "logo_link", "logo_pack", "delhidden", "newcat", "chlist", "applylist", "m3u_co", "co_order") -> "channels"
         page in listOf("player", "pick_alang", "pick_tlang", "pick_tlang2", "pick_buf", "pick_vdec", "pick_adec", "pick_pad", "pick_skip") -> "player"
         page in listOf("dvr", "series", "recs", "rec_menu", "pick_recstart", "pick_recstop", "pick_remlead") -> "dvr"
         page == "about" -> "about"
@@ -3478,6 +3481,9 @@ fun SettingsHub(
         "channels" -> PanelShell("Channels", { back() }, actions = { PButton("Done", { back() }) }) {
             item { PSwitch("Channel numbers", "", cfg.showNums, { onCfg(cfg.copy(showNums = !cfg.showNums)) }, autoFocus = true) }
             item { PValue2("Logos", logoMsg.ifBlank { "Fill or replace the missing ones" }) { page = "logos" } }
+            if (coShown.count { it != "OTHER" } > 1) item {
+                PItem("Order of countries", own(coSorted(coShown, cfg.coOrder).filter { it != "OTHER" }.take(4).joinToString(", ") { countryLabel(it) }), { moving = ""; page = "co_order" })
+            }
             item { PSwitch("Mix all sources together", "Same categories shown as one", cfg.merge, { onCfg(cfg.copy(merge = !cfg.merge)) }) }
             item { PHeader("Clean up") }
             item {
@@ -3493,6 +3499,45 @@ fun SettingsHub(
                 })
             }
             if (msg.isNotBlank()) item { PInfo(msg) }
+        }
+        // Ordre des pays : même geste que le menu de gauche (OK pour prendre, Haut / Bas, OK pour poser).
+        "co_order" -> {
+            val cos = coSorted(coShown, cfg.coOrder)
+            val mine = cos.filter { it != "OTHER" }
+            CompositionLocalProvider(LocalEdgeScroll provides false) { PanelShell(
+                "Order of countries", { back() },
+                actions = { PButton("Done", { moving = ""; page = "channels" }) },
+                follow = mine, followIndex = if (moving.isEmpty()) -1 else mine.indexOf(moving) + 2
+            ) {
+                item { PInfo("OK to pick a country, Up / Down to move it, then OK to drop it.") }
+                item { PItem("All countries", "Always first", { }) }
+                itemsIndexed(mine, key = { _, k -> k }) { i, k ->
+                    val mv = moving == k
+                    // armed : le relâchement du OK qui a pris le pays ne doit pas le reposer.
+                    val armed = remember(k) { booleanArrayOf(false) }
+                    val mpl = LocalPanelList.current
+                    Box(Modifier.flip(mpl, k, mv).onPreviewKeyEvent {
+                        if (!mv) { armed[0] = false; false }
+                        else when (it.key) {
+                            Key.DirectionUp, Key.DirectionDown -> {
+                                if (it.type == KeyEventType.KeyDown && (it.nativeKeyEvent.repeatCount == 0 || mpl?.settled != false))
+                                    onCfg(cfg.copy(coOrder = coMove(cos, cfg.coOrder, k, if (it.key == Key.DirectionUp) -1 else 1)))
+                                true
+                            }
+                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                                if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) armed[0] = true
+                                else if (it.type == KeyEventType.KeyUp && armed[0]) { armed[0] = false; moving = "" }
+                                true
+                            }
+                            else -> false
+                        }
+                    }) {
+                        PItem(own((if (mv) "\u2195  " else "${i + 1}.  ") + countryLabel(k)), if (mv) "Moving: Up / Down, then OK" else "", { moving = k }, autoFocus = i == 0, onLong = { moving = k })
+                    }
+                }
+                if ("OTHER" in cos) item { PItem(own(countryLabel("OTHER")), "Always last", { }) }
+                item { PItem("Reset order", "Back to the order of the app", { moving = ""; onCfg(cfg.copy(coOrder = emptyList())) }) }
+            } }
         }
         // Un fichier par pays, ou tous ; seulement les pays qui ont des chaînes visibles.
         "m3u_co" -> PanelShell("Export as a playlist", { back() }) {

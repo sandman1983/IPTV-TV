@@ -85,6 +85,7 @@ data class Cfg(
     val lockCats: List<String> = emptyList(),       // catégories verrouillées par le code (Lock.kt)
     val remLead: Int = 5,                          // rappel : minutes avant le début
     val startLast: Boolean = false,                 // l'app s'ouvre sur la dernière chaîne, en plein écran
+    val coOrder: List<String> = emptyList(),        // ordre des pays choisi à la main (vide : ordre de l'app)
     val autoVer: Boolean = false                    // chaîne morte : passe toute seule à une autre version (AutoVer.kt)
 )
 
@@ -166,6 +167,7 @@ fun cfgToJson(g: Cfg): JSONObject {
     j.put("sh", JSONObject().also { o -> for ((k, v) in g.epgShift) if (v != 0) o.put(k, v) })
     j.put("cc", JSONObject().also { o -> for ((k, v) in g.catCountry) o.put(k, v) })
     j.put("cty", JSONArray(g.countries))
+    j.put("cor", JSONArray(g.coOrder))
     j.put("fo", JSONArray(g.footOnly))
     j.put("lk", JSONArray(g.lockCats))
     j.put("lo", JSONArray(g.liveOnly))
@@ -203,6 +205,7 @@ fun cfgFromJson(j: JSONObject): Cfg {
         epgShift = j.optJSONObject("sh")?.let { o -> o.keys().asSequence().associateWith { k -> o.optInt(k) } } ?: emptyMap(),
         catCountry = j.optJSONObject("cc")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
         countries = j.optJSONArray("cty")?.let { d -> (0 until d.length()).map { d.getString(it) }.filter { it.startsWith("@") } } ?: emptyList(),
+        coOrder = j.optJSONArray("cor")?.let { d -> (0 until d.length()).map { d.getString(it) } } ?: emptyList(),
         remLead = j.optInt("rl", 5).coerceIn(1, 60),
         lockCats = j.optJSONArray("lk")?.let { d -> (0 until d.length()).map { d.getString(it) } } ?: emptyList(),
         footOnly = j.optJSONArray("fo")?.let { d -> (0 until d.length()).map { d.getString(it) } } ?: emptyList(),
@@ -357,9 +360,25 @@ val COUNTRY_CODES = listOf("UK", "ES", "FR", "BE", "PT", "DE", "IT", "NL", "TR",
 
 // Pays ajoutés à la main : code "@Nom" (le nom est affiché tel quel). Rangés avant « Other ».
 fun isOwnCountry(c: String) = c.startsWith("@")
-fun allCountryCodes(g: Cfg): List<String> = COUNTRY_CODES.dropLast(1) + g.countries + "OTHER"
-fun countryOrder(has: Set<String>): List<String> =
-    (COUNTRY_CODES.dropLast(1) + has.filter { isOwnCountry(it) }.sortedBy { it.lowercase() } + "OTHER").filter { it in has }
+fun allCountryCodes(g: Cfg): List<String> = coSorted(COUNTRY_CODES.dropLast(1) + g.countries + "OTHER", g.coOrder)
+fun countryOrder(has: Set<String>, g: Cfg): List<String> =
+    coSorted((COUNTRY_CODES.dropLast(1) + has.filter { isOwnCountry(it) }.sortedBy { it.lowercase() } + "OTHER").filter { it in has }, g.coOrder)
+
+// Ordre choisi à la main d'abord, puis les pays qui n'y sont pas encore (ordre de l'app) ; « Other », les restes, toujours en dernier.
+fun coSorted(l: List<String>, pref: List<String>): List<String> {
+    if (pref.isEmpty()) return l
+    val p = pref.filter { it in l && it != "OTHER" }.distinct()
+    return p + l.filter { it !in p && it != "OTHER" } + l.filter { it == "OTHER" }
+}
+// Déplace un pays d'un cran dans la liste affichée ; les pays rangés mais absents en ce moment gardent leur suite.
+fun coMove(shown: List<String>, pref: List<String>, k: String, dir: Int): List<String> {
+    val l = shown.filter { it != "OTHER" }.toMutableList()
+    val i = l.indexOf(k)
+    val j = i + dir
+    if (i < 0 || j !in l.indices) return pref
+    l[i] = l[j]; l[j] = k
+    return l + pref.filter { it !in l }
+}
 
 fun countryLabel(c: String): String = if (isOwnCountry(c)) c.drop(1) else tr(countryEn(c))
 private fun countryEn(c: String): String = when (c) {
@@ -423,7 +442,7 @@ fun filterCountry(chs: List<Channel>, country: String, g: Cfg): List<Channel> {
 fun countriesPresent(chs: List<Channel>, g: Cfg): List<String> {
     val has = HashSet<String>()
     for (cat in chs.map { it.cat }.distinct()) has.add(countryOf(cat, g))
-    return countryOrder(has)
+    return countryOrder(has, g)
 }
 
 // Nouvelle catégorie : si le même nom existe déjà dans un AUTRE pays (ex. « Events » en Espagne, créée ici en France),

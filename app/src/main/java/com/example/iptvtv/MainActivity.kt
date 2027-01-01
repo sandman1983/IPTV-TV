@@ -1131,7 +1131,7 @@ fun App() {
     val onCycleCountry = { cfg = cycleCountry(cfg, shown); saveCfg(ctx, cfg) }
     // Écran Replay : seulement les pays qui ont des chaînes avec replay (les autres sont sautés).
     // Son choix de pays lui est propre ; à l'ouverture il part du pays de l'accueil s'il a du replay.
-    val replayCountries = remember(shown, cfg.catCountry) { countriesPresent(shown.filter { Catchup.liveOk(it) }, cfg) }
+    val replayCountries = remember(shown, cfg.catCountry, cfg.coOrder) { countriesPresent(shown.filter { Catchup.liveOk(it) }, cfg) }
     var replayCountry by remember { mutableStateOf<String?>(null) }
     val rc = replayCountry ?: when {
         replayCountries.size <= 1 -> ""

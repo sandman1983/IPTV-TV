@@ -402,4 +402,10 @@ Tonight => Ce soir
 Tomorrow evening => Demain soir
 Started {} ago => Depuis {}
 The file contains your login. Keep it for your own devices. => Le fichier contient l'identifiant et le mot de passe. À garder pour ses propres appareils.
+Order of countries => Ordre des pays
+OK to pick a country, Up / Down to move it, then OK to drop it. => OK pour prendre un pays, Haut / Bas pour le déplacer, puis OK pour le poser.
+Always first => Toujours en premier
+Always last => Toujours en dernier
+Reset order => Réinitialiser l'ordre
+Back to the order of the app => Retour à l'ordre de l'app
 """

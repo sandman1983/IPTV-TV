@@ -10,7 +10,7 @@ internal object Playlist {
     // Pays présents (dans l'ordre de l'app) avec leur nombre de chaînes visibles.
     fun counts(all: List<Channel>, g: Cfg): List<Pair<String, Int>> {
         val n = pick(all, g, "").groupingBy { it.cat }.eachCount().entries.groupBy({ countryOf(it.key, g) }, { it.value }).mapValues { it.value.sum() }
-        return countryOrder(n.keys).map { it to n.getValue(it) }
+        return countryOrder(n.keys, g).map { it to n.getValue(it) }
     }
 
     fun file(country: String): String {

@@ -78,7 +78,7 @@ fun ChannelPage(
     val onCountryNow by rememberUpdatedState(onCountry)
     val selCoNow by rememberUpdatedState(selCo)
     DisposableEffect(Unit) { onDispose { if (selCoNow != country) onCountryNow(selCoNow) } }
-    val coList = remember(all, cfgG.catCountry) { listOf("") + countriesPresent(all, cfgG) }
+    val coList = remember(all, cfgG.catCountry, cfgG.coOrder) { listOf("") + countriesPresent(all, cfgG) }
     val allC = remember(all, selCo, cfgG.catCountry) { filterCountry(all, selCo, cfgG) }
     val favIds = Favs.ids
     val cats = remember(allC, favIds) { Favs.cats(allC, allC.map { it.cat }.distinct()) }

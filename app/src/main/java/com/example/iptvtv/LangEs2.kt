@@ -632,4 +632,10 @@ Tonight => Esta noche
 Tomorrow evening => Mañana noche
 Started {} ago => Desde hace {}
 The file contains your login. Keep it for your own devices. => El archivo contiene el usuario y la contraseña. Solo para dispositivos propios.
+Order of countries => Orden de los países
+OK to pick a country, Up / Down to move it, then OK to drop it. => OK para tomar un país, Arriba / Abajo para moverlo y OK para soltarlo.
+Always first => Siempre el primero
+Always last => Siempre el último
+Reset order => Restablecer el orden
+Back to the order of the app => Volver al orden de la app
 """

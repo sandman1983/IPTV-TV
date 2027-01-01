@@ -326,7 +326,7 @@ fun ChannelPanel(
     val countryIn = country
     DisposableEffect(Unit) { onDispose { if (selCoNow != countryIn) onCountryNow(selCoNow) } }
     val allC = remember(all, selCo, cfgG.catCountry) { filterCountry(all, selCo, cfgG) }
-    val coList = remember(all, cfgG.catCountry) { listOf("") + countriesPresent(all, cfgG) }
+    val coList = remember(all, cfgG.catCountry, cfgG.coOrder) { listOf("") + countriesPresent(all, cfgG) }
     // Ouverture : le groupe d'où la chaîne en cours a été choisie (ex. « All »), comme TiviMate / Sparkle ;
     // sinon la catégorie de la chaîne.
     var selSrc by remember { mutableStateOf(current.src) }
