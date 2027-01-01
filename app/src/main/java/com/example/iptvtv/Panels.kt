@@ -775,7 +775,6 @@ fun PanelShell(
     val toolsLeft = side != null && sideTools && actions != null
     // Menu de gauche dessiné une seule fois par SNavFrame (il ne clignote plus en changeant de section) : ici, seulement la liste.
     val hosted = LocalSNavHosted.current && snav != null
-    val lines = !Th.atelier
     Row(Modifier.fillMaxSize()) {
         if (!two) {
             Box(Modifier.weight(0.48f).fillMaxHeight().background(Th.scrim))
@@ -875,7 +874,7 @@ fun PanelShell(
                     // Réglages : une marge en haut et en bas, pour que le cadre (et le reflet) de la ligne choisie ne soit jamais
                     // rogné par le bord de la liste quand elle est tout en haut ou tout en bas.
                     contentPadding = if (edgeMode) PaddingValues(top = 10.dp, bottom = 12.dp) else PaddingValues(top = 6.dp, bottom = 40.dp)
-                ) { if (lines) LineScope(this).content() else content() }
+                ) { LineScope(this).content() }      // dans tous les thèmes : sinon l'aperçu de Caravage refaisait les lignes et la sélection retournait au thème d'avant
                 // Deux colonnes : pas de colonne de boutons à droite. Seuls les vrais boutons (Save, Delete…) restent,
                 // sous la liste ; Done / Back / Close / Cancel disparaissent (la touche Retour fait la même chose).
                 if (two && actions != null && !toolsLeft) {
@@ -1106,7 +1105,7 @@ fun PItem(
             .onFocusChanged {
                 f = it.isFocused
                 if (it.isFocused) onFocus()
-                if (line && pl != null) { if (it.isFocused) pl.lineFoc = lineIx else if (pl.lineFoc == lineIx) pl.lineFoc = -1 }
+                if (pl != null) { if (it.isFocused) pl.lineFoc = lineIx else if (pl.lineFoc == lineIx) pl.lineFoc = -1 }
                 // Dès qu'on est dans la liste, la sélection automatique d'ouverture est terminée : un premier élément
                 // qui revient à l'écran (après être sorti en défilant) ne reprend plus la sélection (saut tout en haut).
                 if (it.isFocused && pl != null) { pl.last = fr; pl.autoDone = true; pl.opened = true }
@@ -3992,7 +3991,7 @@ fun SettingsHub(
             PanelShell("Theme", { leave() }, false) {
                 item { PInfo("Move through the themes to preview them live. OK keeps it, Back cancels.") }
                 for ((m, n, d) in opts) item {
-                    PRadio(n, d, themeKeep == m, { Th.set(ctx, m); themeKeep = -1; page = "display" }, autoFocus = themeKeep == m, onFocus = { Th.mode = m })
+                    PRadio(n, d, themeKeep == m, { Th.set(ctx, m); themeKeep = -1; page = "display" }, autoFocus = Th.mode == m, onFocus = { Th.mode = m })
                 }
             }
         }

@@ -1505,16 +1505,34 @@ private fun VodPage(kind: String, onKind: (String) -> Unit, srcs: List<Source>, 
     var results by remember { mutableStateOf<List<Vod>>(emptyList()) }
     // Mots des titres préparés une fois (accents enlevés, articles "the / la / le / el…" ignorés).
     val index = remember(built) { arrayOfNulls<List<Pair<Vod, List<String>>>>(1) }
+    val altIndex = remember(built) { arrayOfNulls<VodIndex>(1) }
     LaunchedEffect(query, built) {
         val qw = sWords(query)
+        AltTitles.busy = false
         if (qw.isEmpty() || query.trim().length < 2) { results = emptyList(); return@LaunchedEffect }
         delay(250)
-        results = withContext(Dispatchers.Default) {
+        var all = emptyList<Vod>()      // tous les trouvés, versions comprises
+        val mine = withContext(Dispatchers.Default) {
             val ix = index[0] ?: built?.byCat?.values?.flatten().orEmpty().distinctBy { vodKey(it) }.map { it to (sWords(it.title) + sWords(cleanTitle(it.name).first)).distinct() }.also { index[0] = it }
             ix.mapNotNull { (v, tw) -> sScore(qw, tw).let { if (it < 0) null else Triple(v, it, tw.size) } }
                 .sortedWith(compareByDescending<Triple<Vod, Int, Int>> { it.second }.thenBy { it.third }.thenBy { it.first.title })
-                .map { it.first }.let { dedupe(it) }.take(200)
+                .map { it.first }.also { all = it }.let { dedupe(it) }.take(200)
         }
+        // Titre connu sous un autre nom : ajouté à la fin, après une courte pause (les affiches déjà là ne bougent pas).
+        AltTitles.busy = query.trim().length >= 3
+        results = mine
+        try {
+            delay(350)
+            val other = AltTitles.find(ctx, query, kind == "series")
+            if (other.isEmpty()) return@LaunchedEffect
+            val more = withContext(Dispatchers.Default) {
+                val ix = altIndex[0] ?: VodIndex(built?.byCat?.values?.flatten().orEmpty().distinctBy { vodKey(it) }).also { altIndex[0] = it }
+                val keys = all.mapTo(HashSet()) { vodKey(it) }
+                val ids = all.mapNotNullTo(HashSet()) { v -> v.tmdb.takeIf { it.isNotBlank() && it != "0" } }
+                dedupe(other.flatMap { ix.find(it) }.distinctBy { vodKey(it) }.filter { vodKey(it) !in keys && it.tmdb !in ids })
+            }
+            if (more.isNotEmpty()) results = (mine + more).take(200)
+        } finally { AltTitles.busy = false }
     }
     // Titres de référence de tout le catalogue, une fois, en arrière-plan (4 demandes à la fois) ; la page se retrie
     // toutes les 150 réponses. Ensuite, seuls les nouveaux titres sont demandés.
@@ -3443,6 +3461,42 @@ private fun near1(a: String, b: String): Boolean {
     }
     return d + (a.length - i) + (b.length - j) <= 1
 }
+// La recherche correspond-elle à l'un des titres de ce film (anglais, français, espagnol, original) ?
+internal fun altHit(q: String, titles: Collection<String>): Boolean {
+    val qw = sWords(q)
+    return qw.isNotEmpty() && titles.any { sScore(qw, sWords(it)) >= 0 }
+}
+
+// Autres titres d'un film (TMDB) : « Hateful Eight » trouve « Les Huit Salopards », et l'inverse. Une recherche en trois langues,
+// gardée en mémoire ; seuls les titres présents dans la liste du fournisseur sont montrés (VodIndex).
+private object AltTitles {
+    var busy by mutableStateOf(false)
+    private val c = HashMap<String, List<TItem>>()
+    suspend fun find(ctx: android.content.Context, q: String, ser: Boolean): List<TItem> = withContext(Dispatchers.IO) {
+        val w = q.trim().lowercase()
+        val key = Tmdb.key(ctx)
+        if (key.isBlank() || w.length < 3) return@withContext emptyList()
+        val k = "$ser|$w"
+        synchronized(c) { c[k] }?.let { return@withContext it }
+        val got = listOf("en-US", "fr-FR", "es-ES").map { lang ->
+            async {
+                try { VodData.tmdbGet(key, "search/${if (ser) "tv" else "movie"}?include_adult=false&language=$lang&query=" + URLEncoder.encode(w, "UTF-8"))?.optJSONArray("results") }
+                catch (e: Exception) { null }
+            }
+        }.awaitAll()
+        val all = LinkedHashMap<String, MutableList<TItem>>()
+        for (a in got) if (a != null) for (i in 0 until a.length()) {
+            val o = a.optJSONObject(i) ?: continue
+            val t = if (ser) TItem(o.optString("id"), o.optString("name"), o.optString("original_name"), o.optString("first_air_date").take(4))
+                    else TItem(o.optString("id"), o.optString("title"), o.optString("original_title"), o.optString("release_date").take(4))
+            if (t.id.isNotBlank() && t.title.isNotBlank()) all.getOrPut(t.id) { ArrayList() }.add(t)
+        }
+        val out = all.values.filter { l -> altHit(w, l.flatMap { listOf(it.title, it.orig) }) }.flatten()
+        if (got.all { it != null }) synchronized(c) { if (c.size > 200) c.clear(); c[k] = out }
+        out
+    }
+}
+
 // Score d'un titre (mots tw) pour la recherche (mots qw) ; -1 = pas trouvé.
 private fun sScore(qw: List<String>, tw: List<String>): Int {
     if (tw.isEmpty()) return -1
@@ -4100,7 +4154,7 @@ private fun SearchPage(
                     if (countryName.isNotBlank()) Text("  ·  $countryName", color = Th.sub, fontSize = 13.sp)
                 }
                 when {
-                    typed && shown.isEmpty() && people.isEmpty() -> Text(tr("No results") + (if (countryName.isNotBlank()) " · $countryName" else ""), color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
+                    typed && shown.isEmpty() && people.isEmpty() -> if (!AltTitles.busy) Text(tr("No results") + (if (countryName.isNotBlank()) " · $countryName" else ""), color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
                     genre != null && genreList == null -> Box(Modifier.padding(top = 30.dp, start = 30.dp)) { VLoading("") }
                     genre != null && shown.isEmpty() -> Text(tr("None of the popular ${genre!!.second.lowercase()} titles are available from your provider."), color = Th.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
                 }
