@@ -105,21 +105,6 @@ NL_000134_019296 | 192TV.ziggo
 NL_000131_019248 | Stingray.DJAZZ.ziggo
 NL_000130_019274 | Mezzo.ziggo
 NL_000129_020044 | Stingray.Classica.ziggo
-# --- Dutch regions
-NL_000136_019583 | RTV.Noord.ziggo
-NL_000137_019214 | Omrop.Fryslan.ziggo
-NL_000138_019591 | RTV.Drenthe.ziggo
-NL_000139_019592 | Oost.ziggo
-NL_000140_019594 | Omroep.Gelderland.ziggo
-NL_000141_019209 | Omroep.Flevoland.ziggo
-NL_000142_019211 | NH.ziggo
-NL_000143_019207 | RTV.Utrecht.ziggo
-NL_000144_019212 | RTV.West.ziggo
-NL_000145_019208 | RTV.Rijnmond.ziggo
-NL_000146_019213 | Omroep.Zeeland.ziggo
-NL_000147_019593 | Omroep.Brabant.ziggo
-NL_000148_019144 | L1.TV.ziggo
-NL_000149_019210 | AT5.ziggo
 # --- Other countries
 NL_000031_019362 | VRT.1.ziggo
 NL_000032_019226 | VRT.Canvas.ziggo
@@ -137,20 +122,3 @@ NL_000047_019428 | TVE.ziggo
 NL_000243_000000 | Rai.1.ziggo
 NL_000049_019514 | RTV7.ziggo
 NL_000051_019047 | 2M.ziggo
-NL_000050_019353 | TRT.Turk.ziggo
-NL_000156_020072 | ShowTurk.ziggo
-NL_000157_019270 | Euro.D.ziggo
-NL_000158_019266 | Eurostar.ziggo
-NL_000159_019273 | Haberturk.ziggo
-NL_000160_019277 | TV8.Int.ziggo
-NL_000162_019250 | TRT.Cocuk.ziggo
-NL_000163_019272 | ATV.Avrupa.ziggo
-NL_000164_020070 | TRT.Muzik.ziggo
-NL_000150_020075 | Star.Plus.ziggo
-NL_000151_020074 | Star.Gold.ziggo
-NL_000152_020077 | Zee.TV.ziggo
-NL_000153_020076 | Zee.Cinema.ziggo
-NL_000154_020078 | Zing.ziggo
-NL_000155_020073 | Sony.TV.Asia.ziggo
-NL_200034_100000 | Sony.Max.ziggo
-NL_200035_100000 | Colors.TV.ziggo
