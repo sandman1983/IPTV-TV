@@ -5,10 +5,10 @@ extras.py OUT_FOLDER [PREVIOUS_FOLDER]      uk.txt -> uk.xml.gz, football.txt ->
 Season and episode are written in front of the episode name; the rest of the text is not touched.
 A big guide that does not answer: its channels keep what the previous file had for them.
 """
-import collections, copy, datetime as dt, gzip, io, os, re, sys, time, urllib.request
+import collections, copy, datetime as dt, gzip, io, json, os, re, sys, time, urllib.request
 import xml.etree.ElementTree as ET
 import france
-from grab import HEAD, decode
+from grab import HEAD, clean, decode
 
 LISTS = ("uk", "football", "extras")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -46,6 +46,69 @@ def blue(want):
             p["genre"] = FINE.get(p["code"]) or WIDE.get(p["code"].split(".")[0], "")
             progs[i][france.stamp(p["start"])] = france.programme(i, p, "en")
     return progs
+
+
+# DAZN Germany read from Sky Germany's guide: both teams of every match, episode names and descriptions. No pictures: those stay epgshare's.
+SKY = {"DAZN.1.de": "132", "DAZN.2.de": "122"}
+SKY_URL = "https://awk.epgsky.com/hawk/linear/schedule/{:%Y%m%d}/{}"
+# German names that hide the club, or name its neighbour ("Espanyol Barcelona", "Real Betis Sevilla"): as the Football screen knows them.
+CLUBS = {"AC Florenz": "Fiorentina", "AS Rom": "AS Roma", "Lazio Rom": "Lazio", "SSC Neapel": "SSC Napoli", "AC Mailand": "AC Milan", "Inter Mailand": "Inter", "Juventus Turin": "Juventus",
+         "FC Turin": "Torino", "CFC Genua": "Genoa", "FC Genua": "Genoa", "FC Venedig": "Venezia", "Real Betis Sevilla": "Real Betis", "Espanyol Barcelona": "Espanyol",
+         "OGC Nizza": "OGC Nice", "Racing Straßburg": "RC Strasbourg", "RC Straßburg": "RC Strasbourg"}
+
+
+def sky_text(t, desc):
+    """Sky's "Live LaLiga 26/27: A - B" -> title, episode, description, is it a match. "Live" goes: it is missing on many live matches."""
+    t, desc = re.sub(r"^Live ", "", clean(decode(t))), clean(decode(desc))
+    if desc.rstrip(".") == t.rstrip("."):
+        desc = ""
+    m = re.match(r"(Originals: .+?|.+?)\s*: (.+)$", t)
+    if not m:
+        return t, "", desc, False
+    head, rest = m[1], m[2].replace(" : ", " · ").replace(" I ", " · ")
+    teams = rest.split(" - ")
+    if len(teams) == 2 and not desc and not re.search(r"Darts|Features|Highlight|Top Goals|Magazin", head, re.I) and not re.search(r"Session|Episode|Folge", rest):
+        if "TBC" in teams:
+            return head, "", "", True
+        return " - ".join(CLUBS.get(x.strip(), x.strip()) for x in teams), head, "", True
+    return head, rest, desc, False
+
+
+def sky(progs):
+    """Replaces the SKY channels, if Sky answers for every day."""
+    today, done = dt.datetime.now(dt.timezone.utc).date(), []
+    for i, sid in SKY.items():
+        found = {}
+        try:
+            for d in range(-1, 6):
+                u = urllib.request.Request(SKY_URL.format(today + dt.timedelta(d), sid), headers={"User-Agent": HEAD["User-Agent"], "X-SkyOTT-Territory": "DE"})
+                with urllib.request.urlopen(u, timeout=60) as r:
+                    l = [e for c in json.loads(r.read())["schedule"] if str(c["sid"]) == sid for e in c["events"]]
+                if not l and d < 3:
+                    raise ValueError(f"nothing for day {d}")
+                found.update({e["st"]: e for e in l})
+            old = {when(k): e for k, e in progs.get(i, {}).items()}
+            byname, new = {}, {}
+            for e in old.values():
+                byname.setdefault(clean(e.findtext("title")).lower(), e)
+            for st, e in sorted(found.items()):
+                title, sub, desc, match = sky_text(e.get("t") or "", e.get("sy") or "")
+                if not title or not e.get("d"):
+                    continue
+                p = {"start": st, "stop": st + e["d"], "title": title}
+                if not france.OFF.match(title):
+                    t = dt.datetime.fromtimestamp(st, dt.timezone.utc).replace(tzinfo=None)
+                    was = next((old[t + dt.timedelta(minutes=n)] for n in (0, 5, -5, 10, -10) if t + dt.timedelta(minutes=n) in old), None)
+                    was = was if was is not None else byname.get((sub if match else title).lower())
+                    icon = was.find("icon") if was is not None else None
+                    p.update(sub=sub, desc=desc, pic=icon.get("src") if icon is not None else "",
+                             genre="Fußball" if match else "Darts" if "Darts" in title else was.findtext("category") or "" if was is not None else "")
+                new[france.stamp(st)] = france.programme(i, p, "de")
+            progs[i] = new
+            done.append(i)
+        except Exception as x:
+            print(f"Sky Germany: {i}: {x}: epgshare stays")
+    return done
 
 
 def download(url):
@@ -395,6 +458,7 @@ def main(out, previous=None):
                 progs.setdefault(i, {})[e.get("start")], src[i] = e, "previous"
                 if i in wasc:
                     chans[i] = wasc[i]
+    print("Sky Germany:", ", ".join(sky(progs)) or "none")
     print("not answering:", ", ".join(down) or "none")
     print(f"channels {len(progs)}/{len(ids)}, programmes {sum(map(len, progs.values()))}")
     print("no programmes:")
