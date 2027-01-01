@@ -668,12 +668,17 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
         return true
     }
 
+    // Réglages en lignes (voir Lines.kt) : place -> réglage (vrai) ou titre (faux) ; lineFoc = place de la ligne choisie.
+    val rows = androidx.compose.runtime.mutableStateMapOf<Int, Boolean>()
+    var lineFoc by mutableStateOf(-1)
+    private fun head(v: androidx.compose.foundation.lazy.LazyListItemInfo) = rows[v.index]?.not() ?: (rowH > 0f && v.size < rowH * 0.6f)
+
     // Écart (en px) entre la ligne actuelle et la suivante / précédente sélectionnable (titre de section sauté).
     fun stride(curTopInList: Float, dir: Int): Float {
         val vis = state.layoutInfo.visibleItemsInfo
         val cur = vis.minByOrNull { kotlin.math.abs(it.offset - curTopInList) } ?: return 0f
         var n = vis.firstOrNull { it.index == cur.index + dir } ?: return 0f
-        if (rowH > 0f && n.size < rowH * 0.6f) n = vis.firstOrNull { it.index == n.index + dir } ?: return 0f
+        if (head(n)) n = vis.firstOrNull { it.index == n.index + dir } ?: return 0f
         return (n.offset - cur.offset).toFloat()
     }
 
@@ -684,7 +689,7 @@ class PanelList(val state: androidx.compose.foundation.lazy.LazyListState) {
         val cur = vis.minByOrNull { kotlin.math.abs(it.offset - curTopInList) } ?: return
         var next = vis.firstOrNull { it.index == cur.index + 1 } ?: return
         // Titre de section (ligne basse, non sélectionnable) : on prend aussi la ligne qui suit.
-        if (rowH > 0f && next.size < rowH * 0.6f) next = vis.firstOrNull { it.index == next.index + 1 } ?: next
+        if (head(next)) next = vis.firstOrNull { it.index == next.index + 1 } ?: next
         val limit = (bottom - top) - fadePx
         val need = next.offset + next.size - limit
         if (need <= 1f || !state.canScrollForward) return
@@ -769,6 +774,7 @@ fun PanelShell(
     val toolsLeft = side != null && sideTools && actions != null
     // Menu de gauche dessiné une seule fois par SNavFrame (il ne clignote plus en changeant de section) : ici, seulement la liste.
     val hosted = LocalSNavHosted.current && snav != null
+    val lines = LocalLines.current && !Th.atelier
     Row(Modifier.fillMaxSize()) {
         if (!two) {
             Box(Modifier.weight(0.48f).fillMaxHeight().background(Th.scrim))
@@ -802,7 +808,7 @@ fun PanelShell(
             Box(Modifier.width(1.dp).fillMaxHeight().rule(Th.divider))
         }
         Row(
-            (if (!two) Modifier.weight(0.52f) else if (hosted) Modifier.fillMaxWidth() else Modifier.width(400.dp)).fillMaxHeight().background(Th.guideBg)
+            (if (!two) Modifier.weight(0.52f) else if (hosted) Modifier.fillMaxWidth() else Modifier.width(400.dp)).fillMaxHeight().background(if (lines) setBg() else Th.guideBg)
         ) {
             Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, end = 16.dp, top = 28.dp)) {
                 if (title.isNotEmpty()) {
@@ -868,7 +874,7 @@ fun PanelShell(
                     // Réglages : une marge en haut et en bas, pour que le cadre (et le reflet) de la ligne choisie ne soit jamais
                     // rogné par le bord de la liste quand elle est tout en haut ou tout en bas.
                     contentPadding = if (edgeMode) PaddingValues(top = 10.dp, bottom = 12.dp) else PaddingValues(top = 6.dp, bottom = 40.dp)
-                ) { content() }
+                ) { if (lines) LineScope(this).content() else content() }
                 // Deux colonnes : pas de colonne de boutons à droite. Seuls les vrais boutons (Save, Delete…) restent,
                 // sous la liste ; Done / Back / Close / Cancel disparaissent (la touche Retour fait la même chose).
                 if (two && actions != null && !toolsLeft) {
@@ -978,8 +984,9 @@ fun SNavFrame(snav: SNav?, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalSNav provides snav) {
         Row(Modifier.fillMaxSize()) {
             // La vidéo reste visible à gauche et se fond dans le panneau.
-            Box(Modifier.weight(1f).fillMaxHeight().background(sideVeil()))
-            Column(Modifier.width(196.dp).fillMaxHeight().background(Th.guideBg).padding(start = 14.dp, end = 10.dp, top = 28.dp)) {
+            val bg = if (LocalLines.current && !Th.atelier) setBg() else Th.guideBg
+            Box(Modifier.weight(1f).fillMaxHeight().background(sideVeil(bg)))
+            Column(Modifier.width(196.dp).fillMaxHeight().background(bg).padding(start = 14.dp, end = 10.dp, top = 28.dp)) {
                 val h = snav.head
                 if (h != null) Box(Modifier.padding(start = 6.dp, bottom = 16.dp)) { h() }
                 else Text(tr("Settings"), color = Th.sel, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
@@ -997,7 +1004,7 @@ fun SNavFrame(snav: SNav?, content: @Composable () -> Unit) {
 fun PanelDialogHost(onBack: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         // Une fenêtre ouverte depuis un panneau à sections (ex. éditeur de chaîne depuis les réglages) dessine ses propres colonnes.
-        CompositionLocalProvider(LocalSNavHosted provides false) { content() }
+        CompositionLocalProvider(LocalSNavHosted provides false, LocalLines provides false) { content() }
     }
 }
 
@@ -1048,6 +1055,11 @@ fun PItem(
     val co = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     val mem = LocalPMem.current
     val edge = LocalEdgeScroll.current
+    // Réglages : ligne simple, sans case (Lines.kt).
+    val line = LocalLines.current && !Th.atelier
+    val lineIx = LocalLineIx.current
+    val gapV = if (line) 1.dp else 3.dp
+    if (line && pl != null && lineIx >= 0) androidx.compose.runtime.SideEffect { if (pl.rows[lineIx] != true) pl.rows[lineIx] = true }
     val saved = mem?.last?.get(mem.page())
     // Lu une seule fois : sinon, après une mise à jour de la liste, l'élément prenait le focus et le sortait de la colonne de gauche.
     val navFirst0 = LocalSNav.current?.focusNav?.get(0) == true
@@ -1071,11 +1083,14 @@ fun PItem(
     }
     Row(
         // Pages qui glissent : c'est la liste qui se place (PanelList.aim), jamais le système.
-        (if (pl != null && pl.glide && !edge) ownBarScroll(pl.bar) else Modifier).fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(9.dp))
+        (if (pl != null && pl.glide && !edge) ownBarScroll(pl.bar) else Modifier).fillMaxWidth()
+            .then(if (line && pl != null) Modifier.drawBehind {
+                if (lineAbove(lineIx, pl.rows, pl.lineFoc)) drawRect(Th.w(0x22), androidx.compose.ui.geometry.Offset(12.dp.toPx(), 0f), androidx.compose.ui.geometry.Size(size.width - 24.dp.toPx(), 1f.coerceAtLeast(0.5.dp.toPx())))
+            } else Modifier)
+            .padding(vertical = gapV).clip(RoundedCornerShape(9.dp))
             .focusRequester(fr)
             // Fond uni du thème + fin liseré clair (sans dégradé)
-            .background(Th.cell)
-            .glassEdge(RoundedCornerShape(9.dp), if (f) 1f else 0f)
+            .then(if (line) Modifier else Modifier.background(Th.cell).glassEdge(RoundedCornerShape(9.dp), if (f) 1f else 0f))
             .then(if (f) Modifier.background(if (Th.solidFocus) Th.focusBg else if (Th.light) Color(0x14000000) else Th.lift(0x22)) else Modifier)
             // Sélection : même cadre verre que les listes et les cartes, en plus fin.
             .then(if (f) Modifier.glassFrame(RoundedCornerShape(9.dp), width = 2.dp) else Modifier)
@@ -1083,13 +1098,14 @@ fun PItem(
                 co[0] = it
                 if (pl != null) {
                     pl.tops[fr] = it.boundsInWindow().top
-                    val h = it.size.height + with(dens) { 6.dp.toPx() }
+                    val h = it.size.height + with(dens) { (gapV * 2).toPx() }
                     if (h > 0f && (pl.rowH <= 0f || h < pl.rowH)) pl.rowH = h
                 }
             }
             .onFocusChanged {
                 f = it.isFocused
                 if (it.isFocused) onFocus()
+                if (line && pl != null) { if (it.isFocused) pl.lineFoc = lineIx else if (pl.lineFoc == lineIx) pl.lineFoc = -1 }
                 // Dès qu'on est dans la liste, la sélection automatique d'ouverture est terminée : un premier élément
                 // qui revient à l'écran (après être sorti en défilant) ne reprend plus la sélection (saut tout en haut).
                 if (it.isFocused && pl != null) { pl.last = fr; pl.autoDone = true; pl.opened = true }
@@ -1104,7 +1120,7 @@ fun PItem(
                         val r = c.boundsInWindow()
                         // Comme les catégories de la liste des chaînes : la sélection reste sur la 4e ligne et la liste glisse dessous ;
                         // au début et à la fin de la liste, elle va jusqu'au bord.
-                        val rowH = if (pl.rowH > 0f) pl.rowH else r.height + with(dens) { 6.dp.toPx() }
+                        val rowH = if (pl.rowH > 0f) pl.rowH else r.height + with(dens) { (gapV * 2).toPx() }
                         // Premier élément à moitié caché en haut (sous le fondu) : la liste revient tout en haut, sans coupure.
                         if (pl.state.firstVisibleItemIndex == 0 && pl.state.firstVisibleItemScrollOffset > 0 && r.top < pl.top + rowH) {
                             try { pl.state.animateScrollToItem(0) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
@@ -1141,7 +1157,7 @@ fun PItem(
                     val c = co[0]
                     if (!pl.glide && c != null && c.isAttached) {
                         val r = c.boundsInWindow()
-                        val rowH = if (pl.rowH > 0f) pl.rowH else r.height + with(dens) { 6.dp.toPx() }
+                        val rowH = if (pl.rowH > 0f) pl.rowH else r.height + with(dens) { (gapV * 2).toPx() }
                         val line4 = pl.top + 3f * rowH
                         val down = it.key == Key.DirectionDown
                         val atLine = if (down) r.top >= line4 - 2f && pl.state.canScrollForward
@@ -1166,7 +1182,7 @@ fun PItem(
             .clickable { onClick() }
             // Cadre fixe : seul le contenu (textes, icônes) glisse ; le fond et le cadre de la ligne ne bougent pas.
             .then(if (pl != null && !edge && !pl.glide) Modifier.graphicsLayer { translationY = pl.slide.value } else Modifier)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = if (line) 7.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (leading != null) {
@@ -1331,8 +1347,17 @@ fun PButton(label: String, onClick: () -> Unit, autoFocus: Boolean = false) {
     }
 }
 
+// Titre de groupe, texte ou champ : pas de trait juste dessous.
+@Composable
+private fun NotALine() {
+    val pl = LocalPanelList.current
+    val ix = LocalLineIx.current
+    if (LocalLines.current && pl != null && ix >= 0) androidx.compose.runtime.SideEffect { if (pl.rows[ix] != false) pl.rows[ix] = false }
+}
+
 @Composable
 fun PHeader(t: String) {
+    NotALine()
     Text(
         tr(t).uppercase(), color = Th.sel, fontSize = 12.sp, fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp)
@@ -1341,6 +1366,7 @@ fun PHeader(t: String) {
 
 @Composable
 fun PInfo(text: String, error: Boolean = false) {
+    NotALine()
     Text(
         tr(text), color = if (error) Th.err else Th.text, fontSize = 13.sp,
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
@@ -1349,6 +1375,7 @@ fun PInfo(text: String, error: Boolean = false) {
 
 @Composable
 fun PInput(label: String, value: String, onChange: (String) -> Unit, autoFocus: Boolean = false, password: Boolean = false) {
+    NotALine()
     val fr = remember { FocusRequester() }
     val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val fm = androidx.compose.ui.platform.LocalFocusManager.current
@@ -2885,7 +2912,7 @@ fun SettingsHub(
         try { park.requestFocus() } catch (e: Exception) { }
         if (!parkOn[1]) parkOn[0] = false
     }
-    CompositionLocalProvider(LocalPMem provides pmem, LocalEdgeScroll provides true) { SNavFrame(snav) {
+    CompositionLocalProvider(LocalPMem provides pmem, LocalEdgeScroll provides true, LocalLines provides true) { SNavFrame(snav) {
     Box(
         Modifier.size(1.dp).focusRequester(park)
             .onFocusChanged {
