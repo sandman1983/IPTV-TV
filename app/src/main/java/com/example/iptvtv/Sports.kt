@@ -1555,7 +1555,7 @@ fun SportsScreen(
                         // En direct : la chaîne passe au mini téléviseur et devient celle du match.
                         else if (started) { SportsMem.pref[pm.key] = c.id; SportsMem.lastTune = System.currentTimeMillis(); onPreview(c); pick = null; watchOn = false }
                         else { recRet = rk; recFor = c to p }
-                    }, icon = c.icon, autoFocus = if (recRet.isNotEmpty()) recRet == rk else if (started) (chosen(pm)?.id == c.id) else i == 0,
+                    }, icon = c.icon, invert = c.invert, autoFocus = if (recRet.isNotEmpty()) recRet == rk else if (started) (chosen(pm)?.id == c.id) else i == 0,
                         // Appui long : enregistrer (utile quand OK lance la chaîne).
                         onLong = { recRet = rk; recFor = c to p },
                         // Rediffusion à l'antenne : « NOW » (couleur du thème), le temps restant en clair, et l'avancement du programme.

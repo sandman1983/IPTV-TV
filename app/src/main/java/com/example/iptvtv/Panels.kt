@@ -313,7 +313,7 @@ fun RecItemCard(r: Rec) {
         Text(r.title, color = Th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (r.logo.isNotBlank()) {
-                AsyncImage(model = r.logo, contentDescription = null, modifier = Modifier.size(34.dp, 22.dp), contentScale = ContentScale.Fit)
+                AsyncImage(model = r.logo, contentDescription = null, modifier = Modifier.size(34.dp, 22.dp), contentScale = ContentScale.Fit, colorFilter = invFilter(InvLogos.of(r)))
                 Spacer(Modifier.width(8.dp))
             }
             Text(niceName(r.chName), color = Th.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1038,6 +1038,7 @@ fun PItem(
     onClick: () -> Unit,
     autoFocus: Boolean = false,
     icon: String = "",
+    invert: Boolean = false,      // « Invert logotype colors » de la chaîne
     onLong: (() -> Unit)? = null,
     leading: (@Composable (Boolean) -> Unit)? = null,
     trailing: (@Composable (Boolean) -> Unit)? = null,
@@ -1191,7 +1192,7 @@ fun PItem(
         }
         if (icon.isNotBlank()) {
             // High Contrast : ligne choisie blanche -> fin contour d'ombre autour du logo (sinon un logo blanc disparaît).
-            ShadowLogo(icon, false, Modifier.size(44.dp, 28.dp), halo = f && Th.paleFocus, w = 44.dp, h = 28.dp)
+            ShadowLogo(icon, invert, Modifier.size(44.dp, 28.dp), halo = f && Th.paleFocus, w = 44.dp, h = 28.dp)
             Spacer(Modifier.width(14.dp))
         }
         Column(Modifier.weight(1f)) {
@@ -1968,13 +1969,13 @@ fun ChannelEditor(
             // Le choix reste (zapping, accueil, guide, Multiview, après redémarrage) jusqu'à « Original version ».
             "ver" -> PanelShell("Other version", { back() }, false) {
                 val inUse = cfg.ov[e.id]?.src ?: 0
-                if (inUse != 0) item { PItem("Original version", "Your provider's usual stream", { onVersion?.invoke(e); onClose() }, icon = e.icon) }
+                if (inUse != 0) item { PItem("Original version", "Your provider's usual stream", { onVersion?.invoke(e); onClose() }, icon = e.icon, invert = e.invert) }
                 items(vers.size) { i ->
                     val v = vers[i]
                     val q = Versions.quality(v.name)
                     val on = inUse == v.id
                     PItem(own(niceName(v.name)), listOfNotNull(if (on) "In use" else null, q.ifBlank { null }, if (v.hidden) "Hidden" else null, own(v.cat)).joinToString(" · "),
-                        { onVersion?.invoke(v); onClose() }, icon = e.icon.ifBlank { v.icon }, autoFocus = on)     // même chaîne, même logo
+                        { onVersion?.invoke(v); onClose() }, icon = e.icon.ifBlank { v.icon }, invert = if (e.icon.isBlank()) v.invert else e.invert, autoFocus = on)     // même chaîne, même logo
                 }
             }
             "edit" -> CompositionLocalProvider(LocalGlide provides true, LocalPMem provides editMem) { PanelShell("Edit channel", { back() }, false) {
@@ -1982,7 +1983,7 @@ fun ChannelEditor(
                 val isFav = e.id in Favs.ids
                 // Favoris : seulement dans le menu rapide (plus en tête d'Edit channel).
                 item { PItem("Rename", own(niceName(e.name)), { open("rename", niceName(e.name)) }, autoFocus = true) }
-                item { PItem("Change logo (URL)", if (e.icon.isBlank()) "None" else own(e.icon), { open("logo", e.icon) }, icon = e.icon) }
+                item { PItem("Change logo (URL)", if (e.icon.isBlank()) "None" else own(e.icon), { open("logo", e.icon) }, icon = e.icon, invert = e.invert) }
                 item { PItem("Search logo (tv-logos)", "Find a logo by name on GitHub", { open("logosearch", searchName(e.name, all)) }) }
                 item { PItem("Change EPG ID", if (e.epgId == NO_GUIDE) "No guide (removed for this channel)" else own(e.epgId).takeIf { e.epgId.isNotBlank() } ?: "None", { open("epg", searchName(e.name, all)) }) }
                 item { PItem("Shift EPG time", shiftLabel(cfg.epgShift[e.epgId] ?: 0), { if (e.epgId.isNotBlank()) page = "shift" }) }
@@ -3354,7 +3355,7 @@ fun SettingsHub(
                         if (c.epgId in fg) "Forgotten \u00b7 at the next guide update" else null).joinToString(" · "),
                         // Mode sélection : OK coche / décoche (la sélection ne bouge pas) ; sinon le petit menu de la chaîne.
                         { gChSel = c.id; if (gPick) gTicked = if (tk) gTicked - c.id else gTicked + c.id else page = "gch_menu" },
-                        icon = c.icon, autoFocus = if (selIn) c.id == gChSel else (i == 0 && gChSel != -2),
+                        icon = c.icon, invert = c.invert, autoFocus = if (selIn) c.id == gChSel else (i == 0 && gChSel != -2),
                         trailing = if (!gPick) null else { f ->
                             val col = if (f && Th.solidFocus) Th.focusText else Th.text
                             Box(Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)).softEdge(RoundedCornerShape(5.dp), col, 2.dp)
@@ -3417,7 +3418,7 @@ fun SettingsHub(
             items(noGuide.size) { i ->
                 val c = noGuide[i]
                 PItem(own(niceName(c.name)), listOfNotNull(c.cat.ifBlank { null }?.let { own(it) }, if (c.epgId.isBlank()) "No EPG ID" else "EPG ID not found: " + c.epgId).joinToString(" · "),
-                    { editCh = c.id }, icon = c.icon, autoFocus = i == 0)
+                    { editCh = c.id }, icon = c.icon, invert = c.invert, autoFocus = i == 0)
             }
         }
         "guide_shift" -> PickList(
@@ -3698,7 +3699,7 @@ fun SettingsHub(
                         own(niceName(c.name)) + if (c.hidden) "  " + tr("(hidden)") else "",
                         "EPG : ${c.epgId.ifBlank { "—" }}",
                         { editCh = c.id },
-                        autoFocus = c.id == firstId, icon = c.icon
+                        autoFocus = c.id == firstId, icon = c.icon, invert = c.invert
                     ) }
                 }
             }

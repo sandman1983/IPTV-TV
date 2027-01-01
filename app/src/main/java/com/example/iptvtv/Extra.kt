@@ -888,7 +888,7 @@ fun MultiviewScreen(main: ExoPlayer, channels: List<Channel>, epg: Epg, start: C
                         PItem(
                             own(niceName(c.name)), own(epg.now(c.epgId)?.title.orEmpty()),
                             { if (pi !in order) order.add(pi); slots[pi] = c; sel = pi; picking = -1 },
-                            autoFocus = if (curId != null) c.id == curId else idx == 0, icon = c.icon
+                            autoFocus = if (curId != null) c.id == curId else idx == 0, icon = c.icon, invert = c.invert
                         )
                     }
                 }

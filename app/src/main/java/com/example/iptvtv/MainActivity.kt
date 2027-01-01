@@ -101,6 +101,12 @@ data class Channel(
     val arcUrl: String = ""
 )
 
+// Logos inversés (numéro de chaîne -> logo) : un enregistrement ne garde que l'adresse du logo, pas ce réglage.
+object InvLogos {
+    @Volatile var map: Map<Int, String> = emptyMap()
+    fun of(r: Rec): Boolean = r.logo.isNotBlank() && map[r.chId] == r.logo
+}
+
 // Inverse les couleurs du logo (RVB), en gardant la transparence.
 fun invFilter(on: Boolean): androidx.compose.ui.graphics.ColorFilter? =
     if (!on) null else androidx.compose.ui.graphics.ColorFilter.colorMatrix(
@@ -1070,7 +1076,9 @@ fun App() {
     // Liste toute prête : refaite seulement quand ce qui touche les chaînes change
     // (modifs, ordre, suppression, priorité des logos, playlist, logos du guide) ; pas pour le thème, le tampon, etc.
     remember(channels) { NamePfx.update(detectPrefixes(channels)); 0 }
-    val all = remember(channels, cfg.ov, cfg.order, cfg.deleted, cfg.logoPrio, epg.chans) { applyCfg(channels, cfg, epg.icons) }
+    val all = remember(channels, cfg.ov, cfg.order, cfg.deleted, cfg.logoPrio, epg.chans) {
+        applyCfg(channels, cfg, epg.icons).also { l -> InvLogos.map = l.filter { it.invert }.associate { it.id to it.icon } }
+    }
     // Prépare en arrière-plan les noms simplifiés des versions (SD / HD / FHD…) : « Other version » est prêt à l'ouverture du menu.
     LaunchedEffect(all) { withContext(Dispatchers.Default) { for (c in all) Versions.key(c.name) } }
     // Chaînes supprimées, gardées à part pour pouvoir les rétablir depuis "Show / Hide".

@@ -649,7 +649,7 @@ fun RecPlayerScreen(main: ExoPlayer, rec: Rec?, recs: List<Rec>, onPick: (String
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (rec.logo.isNotBlank()) {
-                    ShadowLogo(rec.logo, false, Modifier.size(60.dp, 38.dp), halo = false)
+                    ShadowLogo(rec.logo, InvLogos.of(rec), Modifier.size(60.dp, 38.dp), halo = false)
                     Spacer(Modifier.width(14.dp))
                 }
                 Column(Modifier.weight(1f)) {
