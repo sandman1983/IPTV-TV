@@ -2,10 +2,8 @@ name: EPG Extras
 # Only the channels of uk.txt, football.txt and extras.txt, taken from the big public guides. On its own "epg-extras" branch. Nothing to do with the app build.
 on:
   schedule:
-    # At night (UTC), because GitHub can start hours late. The second and third only work if today's guide is not done yet.
-    - cron: "19 0 * * *"
-    - cron: "19 3 * * *"
-    - cron: "19 6 * * *"
+    # Six times a day (UTC): the big public guides renew some channels late (CANAL+ Live). Less than a minute each time.
+    - cron: "19 1,5,9,13,17,21 * * *"
   workflow_dispatch:
 permissions:
   contents: write
@@ -21,13 +19,10 @@ jobs:
         run: |
           mkdir -p /tmp/old /tmp/new
           if git fetch --depth 1 origin epg-extras; then for k in uk football extras; do git show FETCH_HEAD:$k.xml.gz > /tmp/old/$k.xml.gz || rm -f /tmp/old/$k.xml.gz; done; fi
-          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(TZ=UTC git log -1 --date=format-local:%F --format=%cd FETCH_HEAD 2>/dev/null)" = "$(date -u +%F)" ]; then echo "Already updated today."; echo "DONE=1" >> "$GITHUB_ENV"; fi
       - name: Grab
-        if: env.DONE != '1'
         run: python3 .github/epg/extras.py /tmp/new /tmp/old
       # One single commit, replaced each day, so the repo does not grow.
       - name: Publish
-        if: env.DONE != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

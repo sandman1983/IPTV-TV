@@ -98,7 +98,6 @@ CNN.HD.uk
 Bloomberg.HD.uk
 BBC.NEWS.HD.uk
 BBC.Parliament.HD.uk
-France.24.fr
 Sky.Sports.Ultra.HD.1.uk
 Sky.Sports.Ultra.HD.2.uk
 TNT.Sports.Ultimate.HD.uk

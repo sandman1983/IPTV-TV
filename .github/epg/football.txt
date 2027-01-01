@@ -8,19 +8,6 @@ Now.Sports.Premier.League.1.hk
 Now.Sports.1.hk
 Now.Sports.2.hk
 Now.Sports.3.hk
-PT | Sport TV +
-PT | Sport TV 1
-PT | Sport TV 2
-PT | Sport TV 3
-PT | Sport TV 4
-PT | Sport TV 5
-PT | Sport TV 6
-PT | Canal 11
-PT | DAZN 1
-PT | DAZN 2
-PT | DAZN 3
-PT | DAZN 4
-PT | DAZN 5
 beIN_SPORTS1_DIGITAL_Mono_AR.bein
 beIN_SPORTS2_DIGITAL_Mono_AR.bein
 beIN_SPORTS3_DIGITAL_Mono_AR.bein
@@ -33,8 +20,10 @@ logos-_beINSPORTS9_AR.bein
 beIN_SPORTS_XTRA1_Digital_Mono_AR.bein
 beIN_SPORTS_XTRA2_Digital_Mono_AR.bein
 logos-_beINSPORTSXTRA3_AR.bein
+SPORT1+.de
 Sport1.ch
 Sky.Bundesliga.1.ch
+Sky.Sport.Bundesliga.1.de
 Sky.Sport.Bundesliga.2.de
 Sky.Sport.Bundesliga.3.de
 Sky.Sport.Bundesliga.4.de
@@ -55,13 +44,3 @@ Sky.Sport.9.de
 Sky.Sport.10.de
 DAZN.1.de
 DAZN.2.de
-ESPN.nl
-ESPN.2.nl
-ESPN.3.nl
-ESPN.4.nl
-Ziggo.Sport.1.nl
-Ziggo.Sport.2.nl
-Ziggo.Sport.3.nl
-Ziggo.Sport.4.nl
-Ziggo.Sport.5.nl
-Ziggo.Sport.6.nl
