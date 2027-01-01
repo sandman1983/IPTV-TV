@@ -642,6 +642,7 @@ class MainActivity : ComponentActivity() {
         Lang.load(this)
         Catchup.load(this)
         Lock.load(this)
+        Translate.load(this)
         MiniTv.load(this)
         WakeStart.load(this)
         WakeStart.service(this)

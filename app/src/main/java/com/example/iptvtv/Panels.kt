@@ -3236,6 +3236,12 @@ fun SettingsHub(
             item { PValue("Days ahead", GuideDays.label(GuideDays.hours), { gSel = "#days"; page = "pick_gdays" }, autoFocus = gSel.isEmpty() || gSel == "#days") }
             item { PSwitch("Only use my guides", "Ignores your provider's guide", cfg.ownEpgOnly, { onCfg(cfg.copy(ownEpgOnly = !cfg.ownEpgOnly)) }) }
             item { PInfo("Changes apply at the next guide update.") }
+            item { PSwitch("Translate descriptions", when (Translate.state) {
+                "load" -> "Downloading German…"
+                "ready" -> "German to English, translated by Google"
+                "fail" -> "Download failed. Turn it off and on again."
+                else -> "German to English, in the vertical list"
+            }, Translate.on, { Translate.set(ctx, !Translate.on) }) }
             item { PHeader("Your guides") }
             item { PItem("Add a guide", "", { gSel = "#add"; epgIn = ""; epgName = ""; page = "guide_add" }, autoFocus = gSel == "#add") }
             items(cfg.epgs.size) { i ->

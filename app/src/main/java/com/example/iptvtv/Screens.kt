@@ -466,9 +466,16 @@ fun ChannelPanel(
         val i = list.indexOfFirst { it.id == focused.id }
         if (i >= 0) PicPrefetch.run(pfCtx, listNear(list.size, i, i, 3).mapNotNull { epg.now(list[it].epgId)?.icon }.filter { it.isNotBlank() })
     }
+    // Descriptions des chaînes voisines traduites d'avance.
+    if (Translate.on) LaunchedEffect(focused.id, list, epg, nowMs / 600_000L, Translate.state) {
+        delay(120)
+        val i = list.indexOfFirst { it.id == focused.id }
+        if (i >= 0) Translate.warm(listNear(list.size, i, i, 3).mapNotNull { epg.now(list[it].epgId)?.desc })
+    }
     LaunchedEffect(fc.id, upIdx, ups) {
         delay(200)
         PicPrefetch.run(pfCtx, ups.drop((upIdx + 1).coerceAtLeast(0)).take(3).map { it.icon }.filter { it.isNotBlank() })
+        Translate.warm(ups.drop((upIdx + 1).coerceAtLeast(0)).take(2).map { it.desc })
     }
     var shown by remember { mutableStateOf(false) }
     val fidNow by rememberUpdatedState(fid)
@@ -964,7 +971,7 @@ fun ChannelPanel(
                             }
                         }
                         AutoScrollText(
-                            shownP.desc.ifBlank { if (epTxt.isBlank()) shownP.sub else "" },
+                            translated(shownP.desc).ifBlank { if (epTxt.isBlank()) shownP.sub else "" },
                             Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp, bottom = if (Th.upList) 18.dp else 8.dp),
                             speed = 4.5f
                         )

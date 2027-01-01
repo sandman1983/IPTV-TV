@@ -27,6 +27,8 @@ android {
         minSdk = 23
         targetSdk = 34
         versionCode = buildMinute
+        // Boîtiers Android TV seulement (ARM) : la bibliothèque de traduction existe aussi pour PC, inutile ici.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         // Date de fabrication, affichée dans Settings > About.
         versionName = "1.0 (" + SimpleDateFormat("d MMM yyyy, HH:mm", Locale.ENGLISH).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(buildMinute * 60000L)) + " UTC)"
     }
@@ -58,6 +60,8 @@ android {
             }
         }
     }
+    // Bibliothèques natives compressées : fichier à télécharger plus petit.
+    packaging { jniLibs { useLegacyPackaging = true } }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
 }
 dependencies {
@@ -75,6 +79,8 @@ dependencies {
     // QR code de « With a phone » (3.3.3 : la dernière qui marche dès Android 6).
     implementation("com.google.zxing:core:3.3.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // Descriptions en anglais, traduites sur l'appareil (Translate.kt).
+    implementation("com.google.mlkit:translate:17.0.3")
     testImplementation("junit:junit:4.13.2")
     // Même famille de lecteur XML que celui d'Android.
     testImplementation("net.sf.kxml:kxml2:2.3.0")
