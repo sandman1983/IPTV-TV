@@ -49,7 +49,7 @@ object Welcome {
 private val W_BG = Color(0xFF06070B)   // même fond que l'écran de démarrage
 
 @Composable
-private fun WelcomeBg(content: @Composable BoxScope.() -> Unit) {
+fun WelcomeBg(content: @Composable BoxScope.() -> Unit) {
     AlwaysDark()
     val gold = Th.sel
     Box(
@@ -275,18 +275,21 @@ private fun WelcomeForm(m3u: Boolean, onFile: () -> Unit, onSource: (Source) -> 
 // Chargement de la première source : chaînes trouvées, puis guide. L'accueil s'ouvre quand tout est prêt,
 // ou après 30 s si les chaînes sont là (le guide continue derrière). Aucune chaîne : retour au formulaire.
 @Composable
-fun FirstLoad(status: String, count: Int, onDone: () -> Unit, onFail: (String) -> Unit) {
+fun FirstLoad(status: String, count: Int, guide: Boolean, onDone: () -> Unit, onFail: (String) -> Unit) {
     val st by rememberUpdatedState(status)
     val n by rememberUpdatedState(count)
-    BackHandler { onFail("") }
-    LaunchedEffect(Unit) {
+    val end by rememberUpdatedState(onDone)
+    BackHandler { if (guide) end() else onFail("") }      // catégories déjà choisies : Retour ouvre l'app sans attendre le guide
+    LaunchedEffect(guide) {
         val t0 = System.currentTimeMillis()
         // Attend que le chargement ait vraiment commencé.
-        while (!st.startsWith("Loading") && System.currentTimeMillis() - t0 < 5000L) delay(50)
+        while (!guide && !st.startsWith("Loading") && System.currentTimeMillis() - t0 < 5000L) delay(50)
         while (true) {
             val busy = st.startsWith("Loading")
-            if (n > 0 && (!busy || System.currentTimeMillis() - t0 > 30_000L)) { delay(500); onDone(); return@LaunchedEffect }
-            if (n == 0 && !busy) { onFail("No channels found. Check the address and try again."); return@LaunchedEffect }
+            // Première étape : dès que les chaînes sont là. Deuxième : le guide, 30 s au plus.
+            if (n > 0 && !guide) { delay(700); end(); return@LaunchedEffect }
+            if (guide && (!busy || System.currentTimeMillis() - t0 > 30_000L)) { end(); return@LaunchedEffect }
+            if (!guide && n == 0 && !busy) { onFail("No channels found. Check the address and try again."); return@LaunchedEffect }
             delay(150)
         }
     }

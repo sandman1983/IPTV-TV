@@ -217,6 +217,8 @@ private fun ToolIcon(label: String, col: Color) {
                 drawArc(col, -60f, 290f, false, androidx.compose.ui.geometry.Offset(w * 0.16f, w * 0.16f), androidx.compose.ui.geometry.Size(w * 0.68f, w * 0.68f), style = st)
                 ln(0.67f, 0.2f, 0.72f, 0.4f); ln(0.67f, 0.2f, 0.48f, 0.26f)
             }
+            l == "done" -> { ln(0.14f, 0.54f, 0.4f, 0.78f); ln(0.4f, 0.78f, 0.86f, 0.24f) }
+            l.startsWith("unselect") -> rr(0.12f, 0.12f, 0.76f, 0.76f)
             l.startsWith("select") -> { rr(0.12f, 0.12f, 0.76f, 0.76f); ln(0.3f, 0.52f, 0.45f, 0.66f); ln(0.45f, 0.66f, 0.72f, 0.36f) }
             l.startsWith("clear") -> { rr(0.12f, 0.12f, 0.76f, 0.76f); ln(0.36f, 0.36f, 0.64f, 0.64f); ln(0.64f, 0.36f, 0.36f, 0.64f) }
             else -> drawCircle(col, w * 0.12f, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.5f))
@@ -1288,10 +1290,10 @@ fun PRadio(title: String, sub: String, selected: Boolean, onClick: () -> Unit, a
 }
 
 @Composable
-fun PButton(label: String, onClick: () -> Unit, autoFocus: Boolean = false) {
+fun PButton(label: String, onClick: () -> Unit, autoFocus: Boolean = false, always: Boolean = false) {
     // Deux colonnes (réglages, panneaux d'édition) : la touche Retour remplace ces boutons.
     val two = LocalSNav.current != null || LocalPSide.current != null
-    if (two && label in setOf("Done", "Back", "Close", "Cancel")) return
+    if (two && !always && label in setOf("Done", "Back", "Close", "Cancel")) return
     var f by remember { mutableStateOf(false) }
     val fr = remember { FocusRequester() }
     // Le premier bouton du panneau (ex. Save) reçoit le focus quand on appuie sur Droite depuis la liste.
@@ -2604,6 +2606,7 @@ fun SettingsHub(
         }
     }
     var selSrc by remember { mutableStateOf<Source?>(null) }
+    var catPick by remember { mutableStateOf<Source?>(null) }      // choix des catégories de cette source (CatPicker.kt)
     var editingId by remember { mutableStateOf<String?>(null) }
     var type by remember { mutableStateOf("xtream") }
     var fName by remember { mutableStateOf("") }
@@ -2784,7 +2787,7 @@ fun SettingsHub(
             "src_backup" -> page = "sources"
             "src_bk" -> page = "src_backup"
             "src_bkok" -> if (!bkBusy) page = "src_bk"
-            "src_cats", "src_acc" -> page = "src_menu"
+            "src_acc" -> page = "src_menu"
             "src_type" -> if (canExit) page = "setup"
             "src_phone" -> page = "src_type"
             "src_form" -> page = if (editingId != null) "src_menu" else "src_type"
@@ -2865,7 +2868,7 @@ fun SettingsHub(
                 linkBusy = false
                 if (page != "src_form" || editingId != null) return@launch      // formulaire quitté entre-temps : rien n'est ajouté
                 val l = nowSources
-                onSources(l + r); msg = ""; page = if (l.isEmpty()) "" else "setup"
+                onSources(l + r); msg = ""; page = if (l.isEmpty()) "" else "setup"; catPick = r
             }
             return
         }
@@ -2874,6 +2877,7 @@ fun SettingsHub(
             onSources(if (editingId != null) sources.map { if (it.id == s.id) s else it } else sources + s)
             msg = ""
             page = if (first) "" else "setup"
+            if (editingId == null) catPick = s      // nouvelle source : on choisit ses catégories tout de suite
         }
     }
 
@@ -3113,7 +3117,7 @@ fun SettingsHub(
                 PanelShell(own(s.name), { back() }, actions = { PButton("Back", { back() }) }) {
                     item { PItem("Edit", "", { openForm(s) }, autoFocus = true) }
                     item { PItem("Account status", "Expiry, connections, login check", { accTxt = "Checking..."; page = "src_acc" }) }
-                    item { PItem("Choose categories", "Pick the ones you want to keep", { page = "src_cats" }) }
+                    item { PItem("Choose categories", cfg.newCats.count { it.startsWith(s.id + "|") }.let { if (it == 0) "Pick the ones you want to keep" else "$it new, hidden for now" }, { catPick = s }) }
                     item { PItem("Delete this source", "", { onSources(sources.filter { it.id != s.id }); page = "setup" }) }
                 }
             }
@@ -3124,35 +3128,6 @@ fun SettingsHub(
                 LaunchedEffect(s.id) { accTxt = fetchAccount(s) }
                 PanelShell(s.name + " : account", { back() }, actions = { PButton("Back", { back() }) }) {
                     item { PInfo(accTxt.split("\n").joinToString("\n") { tr(it) }) }
-                }
-            }
-        }
-        "src_cats" -> {
-            val s = selSrc
-            if (s != null) {
-                val mine = remember(all, s) { all.filter { it.src == s.id || it.src == s.name } }
-                val scats = remember(mine) { mine.map { it.cat }.distinct() }
-                val mineBy = remember(mine) { mine.groupBy { it.cat } }
-                fun setHid(names: Collection<String>, hide: Boolean) {
-                    val ns = names.toHashSet()
-                    onCfg(cfg.copy(ov = setOvMany(cfg.ov, mine.filter { it.cat in ns }) { it.copy(hidden = hide) }))
-                }
-                val keptCount = scats.count { c -> mineBy[c]?.any { !it.hidden } == true }
-                PanelShell(
-                    s.name + " : categories", { back() },
-                    scrollTo = 0,
-                    actions = {
-                        PButton("Select all", { setHid(scats, false) })
-                        PButton("Unselect all", { setHid(scats, true) })
-                        PButton("Done", { back() })
-                    }
-                ) {
-                    item { PInfo("$keptCount of ${scats.size} categories selected. OK = select / unselect.") }
-                    items(scats, key = { it }) { c ->
-                        val n = mineBy[c]?.size ?: 0
-                        val on = mineBy[c]?.any { !it.hidden } == true
-                        PSwitch(own(c), "$n channel(s)", on, { setHid(listOf(c), on) }, autoFocus = c == scats.first())
-                    }
                 }
             }
         }
@@ -3179,8 +3154,10 @@ fun SettingsHub(
                 Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                     PhoneBox(130) { l ->
                         val first = sources.isEmpty()
-                        onSources(sources + phoneSource(l))
+                        val ns = phoneSource(l)
+                        onSources(sources + ns)
                         page = if (first) "" else "setup"
+                        catPick = ns
                     }
                 }
             }

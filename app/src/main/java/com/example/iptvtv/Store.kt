@@ -86,6 +86,9 @@ data class Cfg(
     val remLead: Int = 5,                          // rappel : minutes avant le début
     val startLast: Boolean = false,                 // l'app s'ouvre sur la dernière chaîne, en plein écran
     val coOrder: List<String> = emptyList(),        // ordre des pays choisi à la main (vide : ordre de l'app)
+    val hideNew: List<String> = emptyList(),        // sources dont les nouvelles catégories restent masquées (CatPicker.kt)
+    val knownCats: Map<String, List<String>> = emptyMap(),  // source -> catégories déjà vues
+    val newCats: List<String> = emptyList(),        // « source|catégorie » masquées à leur arrivée, pas encore vues par l'utilisateur
     val autoVer: Boolean = false                    // chaîne morte : passe toute seule à une autre version (AutoVer.kt)
 )
 
@@ -168,6 +171,9 @@ fun cfgToJson(g: Cfg): JSONObject {
     j.put("cc", JSONObject().also { o -> for ((k, v) in g.catCountry) o.put(k, v) })
     j.put("cty", JSONArray(g.countries))
     j.put("cor", JSONArray(g.coOrder))
+    j.put("hn", JSONArray(g.hideNew))
+    j.put("kc", JSONObject().also { o -> for ((k, v) in g.knownCats) o.put(k, JSONArray(v)) })
+    j.put("nc", JSONArray(g.newCats))
     j.put("fo", JSONArray(g.footOnly))
     j.put("lk", JSONArray(g.lockCats))
     j.put("lo", JSONArray(g.liveOnly))
@@ -206,6 +212,9 @@ fun cfgFromJson(j: JSONObject): Cfg {
         catCountry = j.optJSONObject("cc")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap(),
         countries = j.optJSONArray("cty")?.let { d -> (0 until d.length()).map { d.getString(it) }.filter { it.startsWith("@") } } ?: emptyList(),
         coOrder = j.optJSONArray("cor")?.let { d -> (0 until d.length()).map { d.getString(it) } } ?: emptyList(),
+        hideNew = j.optJSONArray("hn")?.let { d -> (0 until d.length()).map { d.getString(it) } } ?: emptyList(),
+        knownCats = j.optJSONObject("kc")?.let { o -> o.keys().asSequence().associateWith { k -> o.getJSONArray(k).let { d -> (0 until d.length()).map { d.getString(it) } } } } ?: emptyMap(),
+        newCats = j.optJSONArray("nc")?.let { d -> (0 until d.length()).map { d.getString(it) } } ?: emptyList(),
         remLead = j.optInt("rl", 5).coerceIn(1, 60),
         lockCats = j.optJSONArray("lk")?.let { d -> (0 until d.length()).map { d.getString(it) } } ?: emptyList(),
         footOnly = j.optJSONArray("fo")?.let { d -> (0 until d.length()).map { d.getString(it) } } ?: emptyList(),

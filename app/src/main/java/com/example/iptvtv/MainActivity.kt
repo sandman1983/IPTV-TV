@@ -799,6 +799,7 @@ fun App() {
     var bg by remember { mutableStateOf<Channel?>(null) }
     var full by remember { mutableStateOf(false) }
     var screen by remember { mutableStateOf("") }
+    var firstStep by remember { mutableStateOf(0) }      // 0 chaînes, 1 choix des catégories, 2 guide
     var firstLoad by remember { mutableStateOf(false) }   // première source : écran de chargement avant l'accueil
     // Écran d'où l'on a ouvert Recherche / Réglages / Multiview depuis le menu : Retour y revient (et non toujours à l'accueil).
     var menuFrom by remember { mutableStateOf("") }
@@ -1812,6 +1813,17 @@ fun App() {
                 val hid = withContext(Dispatchers.Default) { hiddenNew(was, newCh, g0).toHashSet() }
                 if (hid.isNotEmpty()) { cfg = cfg.copy(ov = setOvMany(cfg.ov, newCh.filter { it.id in hid }) { it.copy(hidden = true) }); saveCfg(ctx, cfg) }
             }
+            // Catégories jamais vues (CatPicker.kt) : notées, et masquées si la source le demande.
+            if (newCh.isNotEmpty()) {
+                val was = channels; val g0 = cfg
+                val r = withContext(Dispatchers.Default) { newCats(was, newCh, g0) }
+                if (r.hide.isNotEmpty() || r.fresh.isNotEmpty() || r.known != g0.knownCats) {
+                    val hid = r.hide.toHashSet()
+                    cfg = cfg.copy(ov = if (hid.isEmpty()) cfg.ov else setOvMany(cfg.ov, newCh.filter { it.id in hid }) { it.copy(hidden = true) },
+                        knownCats = r.known, newCats = (cfg.newCats + r.fresh).distinct())
+                    saveCfg(ctx, cfg)
+                }
+            }
             if (newCh.isNotEmpty() || !haveCache) channels = newCh
             val g = fetchGuides(guideUrls, rep, !haveCache, newCh, keepIds)
             if (g.progs.isNotEmpty() || g.chans.isNotEmpty() || !(haveCache || same)) epgRaw = g
@@ -1993,13 +2005,18 @@ fun App() {
             }
             when {
                 // Première source en cours de chargement (ajoutée depuis la page de bienvenue).
-                firstLoad && sources.isNotEmpty() -> FirstLoad(status, channels.size,
-                    { firstLoad = false; screen = ""; Welcome.clear() },
+                // Les chaînes sont là : on choisit ses catégories pendant que le guide se charge derrière.
+                firstLoad && sources.isNotEmpty() && firstStep == 1 -> WelcomeBg {
+                    CatPicker(sources[0], all, cfg, { cfg = it; saveCfg(ctx, it) }) { firstStep = 2 }
+                }
+                firstLoad && sources.isNotEmpty() -> FirstLoad(status, if (firstStep == 0) channels.count { it.src == sources[0].id } else channels.size, firstStep == 2,
+                    { if (firstStep == 0) firstStep = if (channels.distinctBy { it.cat }.size > 1) 1 else 2
+                      else { firstLoad = false; screen = ""; Welcome.clear() } },
                     // Aucune chaîne (ou Retour) : la source est retirée, le formulaire revient avec ce qui a été tapé.
                     { m -> firstLoad = false; Welcome.err = m; channels = emptyList(); saveSources(ctx, emptyList()); sources = emptyList() })
                 // Aucune source : page de bienvenue (les Réglages n'ont pas de sens avant).
                 sources.isEmpty() -> WelcomeScreen(
-                    { src -> val l = listOf(src); saveSources(ctx, l); sources = l; firstLoad = true },
+                    { src -> val l = listOf(src); saveSources(ctx, l); sources = l; firstStep = 0; firstLoad = true },
                     { l, c, prefs ->
                         // Sauvegarde d'un autre appareil : tout est écrit, puis l'app redémarre pour tout relire.
                         if (prefs != null) importPrefs(ctx, prefs)

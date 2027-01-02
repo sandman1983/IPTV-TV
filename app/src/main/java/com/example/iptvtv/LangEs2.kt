@@ -638,4 +638,10 @@ Always first => Siempre el primero
 Always last => Siempre el último
 Reset order => Restablecer el orden
 Back to the order of the app => Volver al orden de la app
+{n} of {n} categories => {} de {} categorías
+Hide new categories => Ocultar las categorías nuevas
+Those your provider adds later => Las que añada el proveedor
+OK = keep or remove. To finish: Left, then Done. => OK = conservar o quitar. Para terminar: Izquierda y Listo.
+Keep at least one category. => Conserva al menos una categoría.
+{n} new, hidden for now => {} nueva(s), oculta(s) por ahora
 """
