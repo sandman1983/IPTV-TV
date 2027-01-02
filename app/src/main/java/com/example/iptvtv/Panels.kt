@@ -4012,6 +4012,8 @@ fun SettingsHub(
 
     val ec = editCh
     if (ec != null) ChannelEditor(ec, all, cfg, guide, onCfg, quick = false) { editCh = null }
+    val cp = catPick
+    if (cp != null) CatPicker(cp, all, cfg, onCfg) { catPick = null }
     val ecat = editCatName
     if (ecat != null) CategoryEditor(ecat, all, cfg, onCfg) { editCatName = null }
 }
