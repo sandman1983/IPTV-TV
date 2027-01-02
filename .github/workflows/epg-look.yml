@@ -1,0 +1,64 @@
+name: EPG Look
+# Reading test only: publishes nothing.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - run: |
+          pip install -q --break-system-packages pillow
+          cat > /tmp/l.py <<'P'
+          import urllib.request, json, io, random, collections, base64, datetime as dt, concurrent.futures as cf
+          from PIL import Image, ImageDraw, ImageFile
+          ImageFile.LOAD_TRUNCATED_IMAGES = True
+          random.seed(5)
+          def get(u): return urllib.request.urlopen(urllib.request.Request(u.replace(" ", "%20"), headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/120.0.0.0 Safari/537.36"}), timeout=40).read()
+          try:
+              ch = json.loads(get("https://apid.sky.it/gtv/v1/channels?env=DTH"))["channels"]
+              print("GOT channels", len(ch)); print("ITEM NAMES", "; ".join(c["name"] for c in ch)[:3500])
+          except Exception as e: print("STOP channels", repr(e)); raise SystemExit
+          day = dt.date.today()
+          pick = [c for c in ch if any(k in c["name"] for k in ("Sky Cinema", "Sky Sport", "DAZN", "Sky Uno", "Sky Serie", "Sky Atlantic", "Sky Invest", "Sky Crime", "Sky Arte", "Sky Docum", "Sky Nature", "Rai 1", "Canale 5", "Italia 1", "TV8", "Cielo", "La7", "Nove"))]
+          ev = {}
+          for c in pick:
+              try:
+                  ev[c["name"]] = json.loads(get(f"https://apid.sky.it/gtv/v1/events?from={day}T00:00:00Z&to={day + dt.timedelta(1)}T00:00:00Z&pageSize=999&pageNum=0&env=DTH&channels={c['id']}"))["events"]
+              except Exception as e: print("STOP", c["name"], repr(e)[:80])
+          al = [(n, e) for n, l in ev.items() for e in l]
+          keys = collections.Counter(i.get("key") for _, e in al for i in e["content"].get("imagesMap") or [])
+          print("GOT events", len(al), "keys", dict(keys))
+          for n, e in random.sample(al, 1): print("ITEM FULL", json.dumps(e, ensure_ascii=False)[:2500])
+          for d in (3, 6, 8):
+              x = day + dt.timedelta(d)
+              try: print("ITEM DAY", d, len(json.loads(get(f"https://apid.sky.it/gtv/v1/events?from={x}T00:00:00Z&to={x + dt.timedelta(1)}T00:00:00Z&pageSize=999&pageNum=0&env=DTH&channels={pick[0]['id']}"))["events"]))
+              except Exception as e: print("ITEM DAY", d, repr(e)[:80])
+          for n, l in ev.items():
+              c = [e["content"] for e in l]; m = max(len(c), 1)
+              print("ITEM CH", n, len(l), "desc", 100 * sum(bool(e.get("eventSynopsis")) for e in l) // m, "ep", 100 * sum(bool(x.get("episodeNumber")) for x in c) // m, "imgs", dict(collections.Counter(i.get("key") for x in c for i in x.get("imagesMap") or [])), "|", " / ".join(e["eventTitle"] for e in l[9:12])[:130])
+          def im(a):
+              n, t, k, u = a
+              try: return a, Image.open(io.BytesIO(get(u if u.startswith("http") else "https://guidatv.sky.it" + u))).convert("RGB")
+              except Exception as e: return a, repr(e)[:60]
+          W = Image.new("RGB", (1300, 1700)); D = ImageDraw.Draw(W); y = 0
+          for k in keys:
+              s = {}
+              for n, e in al:
+                  for i in e["content"].get("imagesMap") or []:
+                      u = (i.get("img") or {}).get("url")
+                      if i.get("key") == k and u: s.setdefault(u, (n, e["eventTitle"], k, u))
+              l = list(s.values()); random.shuffle(l)
+              with cf.ThreadPoolExecutor(6) as p: r = list(p.map(im, l[:45]))
+              g = [(a, x) for a, x in r if not isinstance(x, str)]; bad = [x for a, x in r if isinstance(x, str)]
+              print("ITEM KEY", k, "different", len(l), "opened", len(g), "sizes", collections.Counter(x.size for _, x in g).most_common(6), "errors", collections.Counter(bad).most_common(2), l[0][3][:150] if l else "")
+              if g and g[0][1].size[0] > g[0][1].size[1] and y < 1600:
+                  for j, (a, x) in enumerate(g[:21]):
+                      x.thumbnail((180, 105)); W.paste(x, (j % 7 * 185, y + j // 7 * 128)); D.text((j % 7 * 185, y + j // 7 * 128 + 106), (a[0][4:16] + ": " + a[1])[:30].encode("latin-1", "replace").decode("latin-1"))
+                  y += (min(len(g), 21) + 6) // 7 * 128 + 24; D.text((0, y - 18), "^ " + str(k))
+          o = io.BytesIO(); W.crop((0, 0, 1300, max(y, 50))).save(o, "JPEG", quality=65); s = base64.b64encode(o.getvalue()).decode()
+          for i in range(0, len(s), 3000): print("B64 S", s[i:i + 3000])
+          P
+          python3 /tmp/l.py
